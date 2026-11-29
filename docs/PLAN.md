@@ -114,7 +114,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
   - `.env.e2e`: `VITE_MOCK_API=1` (committed; no secrets).
   - npm scripts: `dev`, `dev:e2e`, `typecheck`, `lint`, `test`, `check` (typecheck + lint + test, no `--fix`, no snapshot updates), `e2e`, `build`, `verify` (check + e2e + build; extended in M9).
   - Smoke tests: `src/app/smoke.test.tsx` renders the app; `tests/e2e/smoke.spec.ts` opens `/` and sees "PromptPit".
-- [ ] **M0.3 Claude Code setup and the green gate** (PROMPT.md Step 3.5–3.9)
+- [x] **M0.3 Claude Code setup and the green gate** (PROMPT.md Step 3.5–3.9)
   1. `CLAUDE.md`, `.claude/agents/*.md` (from PROMPT.md appendix), `scripts/lint-changed.mjs`, `.env.example` (`GITHUB_TOKEN=`).
   2. Owner approvals: settings.json, Playwright MCP, restart.
   3. `npm run verify` green; commit.
@@ -1028,3 +1028,5 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - The smoke unit test is `src/app/smoke.test.tsx` and imports `@/App` (a placeholder until M1.4).
 - **2026-11-29 M0.3:** Playwright MCP was already configured at user scope and connected, so the project-scope `claude mcp add` (PROMPT.md Step 3.8b) was skipped. The custom agents loaded without a restart.
 - **2026-11-29 Owner request: dependency supply-chain check.** All 404 installed packages come from registry.npmjs.org with sha512 hashes and valid registry signatures (149 also have provenance attestations), and `npm audit` found 0 vulnerabilities. The 37 direct dependencies were vetted against their official repos. This is now enforced by `npm run deps:check` (part of `verify`), the `dependency-check` skill, and a proposed PostToolUse(Bash) hook (`scripts/deps-hook.mjs`). **Every task that adds a dependency must pass `deps:check` and record the vetted package in `scripts/deps-policy.json`.**
+- **2026-11-29 Owner approvals (M0.3):** `.claude/settings.json` approved as in PROMPT.md Step 3.8a, plus a second PostToolUse hook (`Bash` → `scripts/deps-hook.mjs`). Both hooks were confirmed live in-session without a restart. The owner also asked for `.npmrc` with `ignore-scripts=true`: no package runs install scripts, and `deps:check` fails if the setting is lost. A clean `npm ci` + `npm run verify` passed with it. **If a future dependency needs its install script, ask the owner; don't disable the setting.**
+- **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.

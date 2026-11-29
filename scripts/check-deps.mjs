@@ -62,6 +62,19 @@ function normalizeRepo(url) {
   report('Registry is the official npm registry', problems, [`registry: ${reg}`])
 }
 
+// ---- 1b. Install scripts are disabled (owner decision 2026-11-29) -------------------------
+{
+  const problems = []
+  const npmrcPath = path.join(root, '.npmrc')
+  const npmrc = existsSync(npmrcPath) ? readFileSync(npmrcPath, 'utf8') : ''
+  if (!/^\s*ignore-scripts\s*=\s*true\s*$/m.test(npmrc)) problems.push('project .npmrc does not set ignore-scripts=true')
+  const effective = npm(['config', 'get', 'ignore-scripts']).stdout.trim()
+  if (effective !== 'true' && problems.length === 0) {
+    problems.push(`effective ignore-scripts is "${effective}": an env var (npm_config_ignore_scripts) or other config overrides .npmrc`)
+  }
+  report('Package install scripts are disabled', problems, ['ignore-scripts=true'])
+}
+
 // ---- 2. package.json specs and lockfile sync ------------------------------------------
 const pkg = readJson('package.json')
 const lock = readJson('package-lock.json')

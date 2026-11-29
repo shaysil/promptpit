@@ -14,13 +14,14 @@ npm run deps:check            # full check, needs network (~40 s)
 npm run deps:check -- --offline   # lockfile-only checks, when there is no network
 ```
 
-It is also part of `npm run verify`. Exit 0 means all eight checks passed. Never report dependencies as safe from an `--offline` run: signatures, `npm audit` and the repo check were skipped.
+It is also part of `npm run verify`. Exit 0 means every check passed. Never report dependencies as safe from an `--offline` run: signatures, `npm audit` and the repo check were skipped.
 
 ## 2. Handle each failure
 
 | FAIL line | Meaning | Fix |
 |---|---|---|
 | Registry is the official npm registry | `npm config` or an `.npmrc` points at another registry (or a scoped one) | Remove the override. Ask the owner if it was intentional. |
+| Package install scripts are disabled | `.npmrc` lost `ignore-scripts=true`, or `npm_config_ignore_scripts` / another config overrides it | Restore the line. If a package truly needs its install script, ask the owner; never turn the setting off to make an install work. |
 | package.json uses registry versions… | A `git:`/`github:`/`file:`/URL/`npm:` alias spec, or package.json and the lockfile disagree | Use a registry version. Run `npm install` to resync. A non-registry spec needs the owner's approval in `allowedNonRegistrySpecs`. |
 | Every locked package comes from the registry… | A tarball from another host, or a missing/non-sha512 hash | Treat as possible tampering. Don't "fix" by editing the lockfile: delete the entry, reinstall from the registry, rerun, tell the owner. |
 | Only approved packages run install scripts | A package runs pre/post-install code | Find who pulls it in (`npm explain <pkg>`). Prefer a version or alternative without it. Allowing it needs the owner's approval. |
