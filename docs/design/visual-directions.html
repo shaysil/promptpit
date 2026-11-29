@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptPit visual directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap">
+<style>
+  /* ---------- comparison frame (neutral, so the directions carry the color) ---------- */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #E7E8EB; color: #1E2126; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5; }
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 36px 20px 72px; }
+  .intro h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.01em; }
+  .intro p { margin: 0; max-width: 66ch; color: #4A4F58; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(410px, 1fr)); gap: 44px 24px; margin-top: 32px; justify-items: center; align-items: start; }
+  .dir { width: 410px; display: flex; flex-direction: column; gap: 16px; }
+  .dir-head h2 { margin: 0; font-size: 21px; }
+  .dir-head p { margin: 4px 0 0; color: #474C55; font-size: 14.5px; }
+  .spec { background: #fff; border-radius: 14px; padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 16px; }
+  .spec h3 { margin: 0 0 8px; font-size: 14px; color: #30343B; }
+  .swatches { display: grid; gap: 8px; }
+  .sw { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.3; }
+  .chip { width: 34px; height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .sw .role { display: block; color: #5A5F69; font-size: 12.5px; }
+  .sw .hex { color: #5A5F69; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .type-line { margin: 0 0 6px; font-size: 13px; color: #5A5F69; }
+  .type-line span { display: block; color: #1E2126; font-size: 19px; line-height: 1.25; }
+  .footnote { margin-top: 40px; font-size: 13px; color: #5A5F69; }
+
+  /* ---------- shared app structure ---------- */
+  .app { color: var(--ink); background: var(--bg); font-size: 15px; line-height: 1.45; }
+  .phone { width: 398px; height: 800px; border: 9px solid #1C1E22; border-radius: 44px; overflow: hidden; display: flex; flex-direction: column; align-self: center; }
+  .statusbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 26px 2px; font-size: 13px; font-weight: 700; }
+  .sb-icons { display: flex; gap: 5px; align-items: center; }
+  .sb-icons i { display: block; width: 15px; height: 9px; border-radius: 2px; background: currentColor; opacity: .85; }
+  .sb-icons i.bat { width: 23px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; background: linear-gradient(90deg, currentColor 72%, transparent 0) content-box; padding: 1.5px; opacity: 1; }
+  .appbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 6px; }
+  .tabs { display: flex; gap: 6px; padding: 4px 14px 10px; }
+  .tab { padding: 6px 13px; font-size: 14px; font-weight: 600; color: var(--muted); border-radius: 999px; }
+  .scroll { flex: 1; min-height: 0; overflow: hidden; padding: 0 10px; display: flex; flex-direction: column; gap: 10px; }
+  .composer { display: flex; align-items: center; gap: 10px; background: var(--panel); padding: 9px 12px; border-radius: var(--r-post); }
+  .composer-field { color: var(--muted); font-size: 14px; }
+  .post { background: var(--panel); border-radius: var(--r-post); padding: 14px 14px 6px; display: flex; flex-direction: column; gap: 12px; }
+  .post-head { display: flex; gap: 10px; align-items: center; }
+  .who { display: flex; flex-direction: column; line-height: 1.25; }
+  .name { font-weight: 700; font-size: 15px; }
+  .when { font-size: 12.5px; color: var(--muted); }
+  .av { width: 38px; height: 38px; flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 700; border-radius: 50%; }
+  .av.sm { width: 32px; height: 32px; font-size: 12px; }
+  .caption { margin: 0; font-size: 14.5px; }
+  .prompt-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .copy { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .prompt-text { margin: 0; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .more { display: inline-block; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
+  .output { font-size: 14px; }
+  .output p { margin: 2px 0 0; }
+  .output-label { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .repo { border: 1.5px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .repo-name { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14.5px; }
+  .repo-desc { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .repo-meta { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); align-items: center; }
+  .repo-meta span { display: inline-flex; align-items: center; gap: 4px; }
+  .repo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+  .btn { font: inherit; font-size: 13.5px; font-weight: 700; padding: 9px 10px; border-radius: 6px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .likers { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .actions { display: flex; gap: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font: inherit; font-size: 14px; font-weight: 600; background: none; border: 0; padding: 9px; color: var(--muted); cursor: pointer; }
+  .act .n { font-weight: 700; color: var(--ink); }
+  .act.liked { color: var(--like); }
+  .bottomnav { display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 6px 20px; background: var(--panel); border-top: 1px solid var(--line); }
+  .bottomnav a { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted); position: relative; }
+  .bottomnav a.on { color: var(--nav-on); }
+  .badge { position: absolute; top: -5px; left: calc(50% + 3px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 800; display: grid; place-items: center; background: var(--badge-bg); color: var(--badge-fg); }
+  .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ic.sm { width: 14px; height: 14px; }
+  .ic.fill { fill: currentColor; }
+  .mini { border-radius: 16px; padding: 12px; }
+  .mini .post { padding-bottom: 4px; }
+
+  /* ---------- A. Pit Board ---------- */
+  .dA { --bg:#F2F4F6; --panel:#FFFFFF; --ink:#1F232A; --muted:#687080; --line:#DDE1E7; --brand:#2340D8; --signal:#FFD21F;
+        --like:#2340D8; --nav-on:#2340D8; --badge-bg:#FFD21F; --badge-fg:#1F232A; --r-post:6px;
+        font-family: "Archivo", system-ui, sans-serif; font-variation-settings: "wdth" 100; }
+  .dA .wordmark { font-weight: 850; font-size: 22px; font-variation-settings: "wdth" 125; letter-spacing: -0.015em; }
+  .dA .name, .dA .repo-name { font-variation-settings: "wdth" 108; }
+  .dA .av { border-radius: 8px; background: var(--ink); color: #fff; font-weight: 800; font-variation-settings: "wdth" 115; }
+  .dA .av-me { background: var(--brand); }
+  .dA .tab.on { background: var(--ink); color: #fff; }
+  .dA .prompt { background: var(--brand); color: #fff; border-radius: 4px; padding-bottom: 12px; overflow: hidden; }
+  .dA .prompt-top { padding-left: 14px; }
+  .dA .model { font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.82); }
+  .dA .copy { background: var(--signal); color: var(--ink); border: 0; font: 700 12.5px/1 "Archivo", sans-serif; font-variation-settings: "wdth" 110; padding: 10px 13px; border-radius: 0 0 0 7px; }
+  .dA .prompt-text { font-family: "Red Hat Mono", monospace; font-size: 13px; line-height: 1.6; padding: 8px 14px 6px; }
+  .dA .more { color: #fff; margin-left: 14px; }
+  .dA .output-label { color: var(--ink); }
+  .dA .btn { border-radius: 4px; }
+  .dA .repo { border-radius: 6px; }
+  .dA.dark { --bg:#161A23; --panel:#1F2431; --ink:#E9ECF1; --muted:#9BA4B4; --line:#2F3646; --like:#8FA1FF; --nav-on:#A4B3FF; }
+  .dA.dark .av { background: #3A4254; color: #fff; }
+
+  /* ---------- B. Lab Notebook ---------- */
+  .dB { --bg:#E6EEE0; --panel:#F7FAF3; --ink:#283029; --muted:#5E6A5F; --line:#CAD8C1; --rule:#D3E0CA; --brand:#2F56C8;
+        --like:#C2412D; --nav-on:#283029; --badge-bg:#C2412D; --badge-fg:#FFFFFF; --hi:#F4E45C; --r-post:3px;
+        font-family: "Recursive", system-ui, sans-serif; font-variation-settings: "MONO" 0, "CASL" 0, "slnt" 0; }
+  .dB .wordmark { font-size: 23px; font-weight: 800; letter-spacing: -0.01em; font-variation-settings: "MONO" 0, "CASL" 1, "slnt" 0; }
+  .dB .when, .dB .model, .dB .output-label, .dB .likers { font-variation-settings: "MONO" 0, "CASL" 1, "slnt" -8; }
+  .dB .tab { border-radius: 0; padding: 4px 8px; }
+  .dB .tab.on { color: var(--ink); background: linear-gradient(transparent 42%, var(--hi) 42%, var(--hi) 90%, transparent 90%); }
+  .dB .av { background: #DDE7D5; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); font-weight: 800; font-variation-settings: "MONO" 0, "CASL" 1, "slnt" 0; }
+  .dB .post, .dB .composer { box-shadow: inset 0 0 0 1px var(--line); }
+  .dB .prompt { border-left: 2px solid rgba(194,65,45,.6); padding-left: 12px; }
+  .dB .model { color: var(--brand); font-size: 14px; font-weight: 600; }
+  .dB .copy { font: 600 12px/1 "Recursive", monospace; font-variation-settings: "MONO" 1, "CASL" 0, "slnt" 0; color: var(--brand); background: transparent; border: 1.5px solid var(--brand); border-radius: 3px; padding: 6px 9px; }
+  .dB .prompt-text { margin-top: 6px; font-family: "Recursive", monospace; font-variation-settings: "MONO" 1, "CASL" 0, "slnt" 0; font-size: 12.8px; line-height: 24px;
+                     background-image: linear-gradient(transparent 23px, var(--rule) 23px); background-size: 100% 24px; }
+  .dB .more { color: var(--brand); margin-top: 4px; }
+  .dB .output-label { font-size: 14px; color: var(--ink); font-weight: 600; }
+  .dB .btn { border-radius: 3px; }
+  .dB .repo { border: 1px solid #AFC0A6; border-radius: 3px; background: #FBFDF8; }
+  .dB.dark { --bg:#19201B; --panel:#212A23; --ink:#DCE6D6; --muted:#9AA897; --line:#344137; --rule:#2E3A31; --brand:#93ACF7; --like:#EE806D; }
+  .dB.dark .av { background: #2C372F; }
+  .dB.dark .btn.primary { color: #121A33; }
+
+  /* ---------- C. Riso Zine ---------- */
+  .dC { --bg:#F5F5F8; --panel:#FFFFFF; --ink:#1D2440; --muted:#5D6380; --line:#E2E4ED; --brand:#3255A4; --pink:#FF48B0;
+        --like:#E62E96; --nav-on:#1D2440; --badge-bg:#FF48B0; --badge-fg:#1D2440; --r-post:16px;
+        font-family: "Atkinson Hyperlegible", system-ui, sans-serif; }
+  .dC .wordmark { font-family: "Dela Gothic One", sans-serif; font-size: 22px; color: var(--brand); text-shadow: 2px 2px 0 rgba(255,72,176,.9); letter-spacing: .01em; }
+  .dC .tab.on { background: var(--ink); color: #fff; }
+  .dC .av { background: var(--pink); color: var(--ink); }
+  .dC .av-me { background: var(--brand); color: #fff; }
+  .dC .composer { border-radius: 999px; }
+  .dC .prompt { background-color: var(--brand); background-image: radial-gradient(rgba(255,255,255,.14) 1px, transparent 1.4px); background-size: 6px 6px;
+                color: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 5px 5px 0 var(--pink); margin: 0 5px 5px 0; }
+  .dC .model { font-weight: 700; font-size: 13px; }
+  .dC .copy { background: var(--pink); color: var(--ink); border: 0; border-radius: 999px; padding: 7px 12px; font: 700 12.5px/1 "Atkinson Hyperlegible", sans-serif; }
+  .dC .prompt-text { font-family: "Courier Prime", monospace; font-size: 13.5px; line-height: 1.55; margin-top: 8px; }
+  .dC .more { color: #fff; margin-top: 6px; }
+  .dC .output-label { color: var(--ink); }
+  .dC .btn { border-radius: 999px; }
+  .dC .repo { border-radius: 14px; }
+  .dC.dark { --bg:#161A2D; --panel:#1E2440; --ink:#F2F1F8; --muted:#A6ABC6; --line:#30375A; --like:#FF62BF; --nav-on:#F2F1F8; }
+  .dC.dark .tab.on { color: #161A2D; }
+  .dC.dark .av { color: #1D2440; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
+    <symbol id="i-comment" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-8h6v8"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></symbol>
+  </defs>
+</svg>
+
+<template id="tpl-screen">
+  <div class="statusbar"><span>9:41</span><span class="sb-icons"><i></i><i></i><i class="bat"></i></span></div>
+  <header class="appbar">
+    <span class="wordmark">PromptPit</span>
+    <span class="av av-me sm" aria-label="Your profile">DL</span>
+  </header>
+  <nav class="tabs" aria-label="Feed"><a class="tab on">Everyone</a><a class="tab">Friends</a></nav>
+  <main class="scroll">
+    <div class="composer"><span class="av av-me sm">DL</span><span class="composer-field">Share a prompt, a project or a thought</span></div>
+    <article class="post">
+      <header class="post-head">
+        <span class="av">MR</span>
+        <span class="who"><b class="name">Maya Rosen</b><span class="when">Shared a prompt, 2 h ago</span></span>
+      </header>
+      <p class="caption">First thing I've built that I actually use every day. The heatmap took one prompt, the streak logic took three.</p>
+      <section class="prompt">
+        <div class="prompt-top"><span class="model">Claude Opus 5.5</span><button class="copy"><svg class="ic sm"><use href="#i-copy"/></svg>Copy prompt</button></div>
+        <p class="prompt-text">Build a habit tracker as a single-page React + Vite app. Store everything in localStorage. Show a 12-week heatmap like GitHub's contribution graph, one row per habit. Make it installable as a PWA and keep every component under 150 lines.</p>
+        <a class="more">Show full prompt</a>
+      </section>
+      <section class="output">
+        <span class="output-label">Output</span>
+        <p>Created 9 files. HabitGrid renders 84 day cells per habit, and streaks come from a useStreaks() hook.</p>
+      </section>
+      <section class="repo">
+        <div class="repo-name"><svg class="ic sm"><use href="#i-code"/></svg>maya-rosen/habit-heatmap</div>
+        <p class="repo-desc">12-week habit heatmap you can install on your phone</p>
+        <div class="repo-meta"><span>TypeScript</span><span><svg class="ic sm"><use href="#i-star"/></svg>14</span><span>Updated yesterday</span></div>
+        <div class="repo-actions"><button class="btn">View code</button><button class="btn primary">Open live app</button></div>
+      </section>
+      <p class="likers">Omar Haddad, Tal Mizrahi and 22 others like this</p>
+      <footer class="actions">
+        <button class="act liked"><svg class="ic fill"><use href="#i-heart"/></svg>Like <span class="n">24</span></button>
+        <button class="act"><svg class="ic"><use href="#i-comment"/></svg>Comment <span class="n">6</span></button>
+      </footer>
+    </article>
+  </main>
+  <nav class="bottomnav" aria-label="Main">
+    <a class="on"><svg class="ic"><use href="#i-home"/></svg>Feed</a>
+    <a><svg class="ic"><use href="#i-users"/></svg>People</a>
+    <a><svg class="ic"><use href="#i-plus"/></svg>Post</a>
+    <a><svg class="ic"><use href="#i-bell"/></svg>Alerts<span class="badge">3</span></a>
+    <a><svg class="ic"><use href="#i-user"/></svg>Profile</a>
+  </nav>
+</template>
+
+<template id="tpl-mini">
+  <article class="post">
+    <header class="post-head">
+      <span class="av">MR</span>
+      <span class="who"><b class="name">Maya Rosen</b><span class="when">Shared a prompt, 2 h ago</span></span>
+    </header>
+    <section class="prompt">
+      <div class="prompt-top"><span class="model">Claude Opus 5.5</span><button class="copy"><svg class="ic sm"><use href="#i-copy"/></svg>Copy prompt</button></div>
+      <p class="prompt-text" style="-webkit-line-clamp:3">Build a habit tracker as a single-page React + Vite app. Store everything in localStorage. Show a 12-week heatmap like GitHub's contribution graph.</p>
+    </section>
+    <div class="repo-actions" style="margin-top:0"><button class="btn">View code</button><button class="btn primary">Open live app</button></div>
+    <footer class="actions">
+      <button class="act liked"><svg class="ic fill"><use href="#i-heart"/></svg>Like <span class="n">24</span></button>
+      <button class="act"><svg class="ic"><use href="#i-comment"/></svg>Comment <span class="n">6</span></button>
+    </footer>
+  </article>
+</template>
+
+<div class="wrap">
+  <div class="intro">
+    <h1>Three visual directions for PromptPit</h1>
+    <p>The same screen and post in three looks: Maya shares the prompt behind her habit tracker, with a link to the repo. Each direction has one bold idea, and everything else stays quiet. Pick one, or tell me what to take from each.</p>
+  </div>
+
+  <div class="grid">
+    <!-- A -->
+    <section class="dir">
+      <div class="dir-head">
+        <h2>A. Pit Board</h2>
+        <p>A pit board is how a race crew signals a driver at full speed: big, blunt and impossible to misread. Prompts get that treatment, as a saturated blue board with a yellow copy tab. Avatars are square like car-number plates.</p>
+      </div>
+      <div class="phone app dA" data-screen></div>
+      <div class="spec">
+        <div>
+          <h3>Palette</h3>
+          <div class="swatches">
+            <div class="sw"><span class="chip" style="background:#2340D8"></span><span><b>Pit blue</b><span class="role">Prompts, primary buttons, likes</span></span><span class="hex">#2340D8</span></div>
+            <div class="sw"><span class="chip" style="background:#FFD21F"></span><span><b>Signal yellow</b><span class="role">Copy prompt, notification badges</span></span><span class="hex">#FFD21F</span></div>
+            <div class="sw"><span class="chip" style="background:#1F232A"></span><span><b>Graphite</b><span class="role">Text, active tab</span></span><span class="hex">#1F232A</span></div>
+            <div class="sw"><span class="chip" style="background:#687080"></span><span><b>Tarmac</b><span class="role">Secondary text</span></span><span class="hex">#687080</span></div>
+            <div class="sw"><span class="chip" style="background:#F2F4F6"></span><span><b>Track white</b><span class="role">Background</span></span><span class="hex">#F2F4F6</span></div>
+          </div>
+        </div>
+        <div>
+          <h3>Type</h3>
+          <p class="type-line"><span style="font-family:Archivo;font-weight:850;font-variation-settings:'wdth' 125">Archivo, expanded</span>The same family, from expanded for the wordmark to regular width for reading</p>
+          <p class="type-line"><span style="font-family:'Red Hat Mono'">Red Hat Mono</span>Prompts and code</p>
+        </div>
+        <div>
+          <h3>Dark mode</h3>
+          <div class="mini app dA dark" data-mini></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- B -->
+    <section class="dir">
+      <div class="dir-head">
+        <h2>B. Lab Notebook</h2>
+        <p>Every prompt is an experiment: what you asked, what ran it and what came back. Posts read like entries in an engineering notebook, with the prompt on ruled lines behind a red margin and the model noted by hand. A highlighter marks what's current or new.</p>
+      </div>
+      <div class="phone app dB" data-screen></div>
+      <div class="spec">
+        <div>
+          <h3>Palette</h3>
+          <div class="swatches">
+            <div class="sw"><span class="chip" style="background:#E6EEE0"></span><span><b>Pad green</b><span class="role">Background, like engineering paper</span></span><span class="hex">#E6EEE0</span></div>
+            <div class="sw"><span class="chip" style="background:#283029"></span><span><b>Graphite</b><span class="role">Text</span></span><span class="hex">#283029</span></div>
+            <div class="sw"><span class="chip" style="background:#2F56C8"></span><span><b>Blue pencil</b><span class="role">Buttons, links, model notes</span></span><span class="hex">#2F56C8</span></div>
+            <div class="sw"><span class="chip" style="background:#C2412D"></span><span><b>Red pencil</b><span class="role">Likes, notification badges, margin line</span></span><span class="hex">#C2412D</span></div>
+            <div class="sw"><span class="chip" style="background:#F4E45C"></span><span><b>Highlighter</b><span class="role">Current tab, unread items</span></span><span class="hex">#F4E45C</span></div>
+          </div>
+        </div>
+        <div>
+          <h3>Type</h3>
+          <p class="type-line"><span style="font-family:Recursive;font-variation-settings:'MONO' 0,'CASL' 0,'slnt' 0">Recursive, one family in three voices</span>Sans for the interface</p>
+          <p class="type-line"><span style="font-family:Recursive;font-variation-settings:'MONO' 1,'CASL' 0,'slnt' 0">Recursive mono</span>Prompts and code</p>
+          <p class="type-line"><span style="font-family:Recursive;font-variation-settings:'MONO' 0,'CASL' 1,'slnt' -8">Recursive casual</span>Handwritten notes: model, time, output</p>
+        </div>
+        <div>
+          <h3>Dark mode</h3>
+          <div class="mini app dB dark" data-mini></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- C -->
+    <section class="dir">
+      <div class="dir-head">
+        <h2>C. Riso Zine</h2>
+        <p>The other kind of pit: the crowd at the front of the stage. This look borrows from two-ink risograph gig flyers, with blue and fluorescent pink printed slightly out of register. It's loud in the wordmark and the prompt, and plain everywhere else.</p>
+      </div>
+      <div class="phone app dC" data-screen></div>
+      <div class="spec">
+        <div>
+          <h3>Palette</h3>
+          <div class="swatches">
+            <div class="sw"><span class="chip" style="background:#3255A4"></span><span><b>Riso blue</b><span class="role">Prompts, primary buttons, wordmark</span></span><span class="hex">#3255A4</span></div>
+            <div class="sw"><span class="chip" style="background:#FF48B0"></span><span><b>Fluorescent pink</b><span class="role">Overprint, likes, badges</span></span><span class="hex">#FF48B0</span></div>
+            <div class="sw"><span class="chip" style="background:#1D2440"></span><span><b>Ink</b><span class="role">Text, active tab</span></span><span class="hex">#1D2440</span></div>
+            <div class="sw"><span class="chip" style="background:#5D6380"></span><span><b>Mist</b><span class="role">Secondary text</span></span><span class="hex">#5D6380</span></div>
+            <div class="sw"><span class="chip" style="background:#F5F5F8"></span><span><b>Paper</b><span class="role">Background</span></span><span class="hex">#F5F5F8</span></div>
+          </div>
+        </div>
+        <div>
+          <h3>Type</h3>
+          <p class="type-line"><span style="font-family:'Dela Gothic One'">Dela Gothic One</span>Wordmark only</p>
+          <p class="type-line"><span style="font-family:'Atkinson Hyperlegible'">Atkinson Hyperlegible</span>Reading text, built for legibility</p>
+          <p class="type-line"><span style="font-family:'Courier Prime'">Courier Prime</span>Prompts, like typed copy pasted into a zine</p>
+        </div>
+        <div>
+          <h3>Dark mode</h3>
+          <div class="mini app dC dark" data-mini></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <p class="footnote">Static mockup. Fonts load from Google Fonts, so this page needs an internet connection. Colors are checked for readable contrast: text on the blue boards is 7:1 or better.</p>
+</div>
+
+<script>
+  const screen = document.getElementById('tpl-screen');
+  const mini = document.getElementById('tpl-mini');
+  document.querySelectorAll('[data-screen]').forEach(el => el.appendChild(screen.content.cloneNode(true)));
+  document.querySelectorAll('[data-mini]').forEach(el => el.appendChild(mini.content.cloneNode(true)));
+</script>
+</body>
+</html>
