@@ -1,0 +1,44 @@
+{
+  "app": {
+    "name": "PromptPit"
+  },
+  "nav": {
+    "feed": "פיד",
+    "people": "אנשים",
+    "post": "פרסום",
+    "alerts": "התראות",
+    "profile": "פרופיל",
+    "settings": "הגדרות"
+  },
+  "common": {
+    "close": "סגירה",
+    "cancel": "ביטול",
+    "confirm": "אישור",
+    "delete": "מחיקה",
+    "save": "שמירה",
+    "back": "חזרה"
+  },
+  "notFound": {
+    "title": "הדף לא נמצא",
+    "body": "הדף הזה לא קיים או שהועבר. חזרו לפיד כדי להמשיך לגלוש.",
+    "backToFeed": "חזרה לפיד"
+  },
+  "settings": {
+    "language": {
+      "title": "שפה",
+      "en": "English",
+      "he": "עברית"
+    },
+    "theme": {
+      "title": "עיצוב",
+      "system": "לפי המערכת",
+      "light": "בהיר",
+      "dark": "כהה"
+    }
+  },
+  "alerts": {
+    "unreadCount_one": "התראה אחת שלא נקראה",
+    "unreadCount_two": "שתי התראות שלא נקראו",
+    "unreadCount_other": "{{count}} התראות שלא נקראו"
+  }
+}

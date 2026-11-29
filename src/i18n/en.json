@@ -1,0 +1,43 @@
+{
+  "app": {
+    "name": "PromptPit"
+  },
+  "nav": {
+    "feed": "Feed",
+    "people": "People",
+    "post": "Post",
+    "alerts": "Alerts",
+    "profile": "Profile",
+    "settings": "Settings"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "save": "Save",
+    "back": "Back"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This page doesn't exist or has moved. Head back to the feed to keep browsing.",
+    "backToFeed": "Back to feed"
+  },
+  "settings": {
+    "language": {
+      "title": "Language",
+      "en": "English",
+      "he": "עברית"
+    },
+    "theme": {
+      "title": "Theme",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    }
+  },
+  "alerts": {
+    "unreadCount_one": "{{count}} unread alert",
+    "unreadCount_other": "{{count}} unread alerts"
+  }
+}
