@@ -8,3 +8,10 @@ dist/
 playwright-report/
 test-results/
 coverage/
+dist-ssr/
+*.local
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store

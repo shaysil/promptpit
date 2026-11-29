@@ -1,0 +1,67 @@
+# PromptPit
+
+A private, bilingual (English/Hebrew), Facebook-style PWA where AI-dev course students share prompts and the GitHub projects they built. Phase 1 is a demo: each device keeps its own mock data (Dexie); there is no backend for posts.
+
+Spec: `docs/SPEC.md` (cite §). Plan and task state: `docs/PLAN.md`. Build orchestration: `PROMPT.md`.
+Visual reference: `docs/design/visual-directions.html`, column A (Pit Board).
+
+## Commands
+| Command | What it does |
+|---|---|
+| `npm run dev` | Vite dev server on :5173 (plus the `api/` bridge from M6.1, §8.7) |
+| `npm run dev:e2e` | Vite in `e2e` mode on :5174 (`.env.e2e`: `/api` mocked by MSW) |
+| `npm run typecheck` | `tsc -b` (TypeScript 7) |
+| `npm run lint` | oxlint (`.oxlintrc.json`) |
+| `npm run test` | Vitest: `web` (jsdom, `src/**`) and `server` (node, `api/**`, `shared/**`, `vite/**`) projects |
+| `npm run check` | typecheck + lint + test. Fast, never modifies files. Run constantly. |
+| `npm run e2e` | Playwright, Chromium, `phone` 390×844 and `desktop` 1280×800 projects |
+| `npm run build` | production build |
+| `npm run verify` | check + e2e + build: the milestone gate |
+
+A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec: `npx playwright test tests/e2e/x.spec.ts --project=phone`.
+
+## Architecture rules (Phase 2 and the bilingual UI depend on these)
+- **Data-layer boundary (§8.3):** only `src/data/` may import `dexie`, `dexie-react-hooks` or touch `indexedDB`. The UI uses `useData()` and the hooks in `src/data/hooks.ts`. Domain rules (notifications, friend state machine, counters, cascades, permissions) live in `src/data/`, never in components.
+- **i18n only (§9):** every UI string goes through i18next, with matching keys in `src/i18n/en.json` and `src/i18n/he.json`. Hebrew plurals use `_one` / `_two` / `_other`.
+- **Tokens only (§7.1):** colors and radii come from design tokens. No hex literals in `.tsx` outside `src/design/` and `src/app/dev/`. No drop shadows (one subtle one on dialogs), no gradients, no ALL-CAPS labels, no "→" in buttons.
+- **Logical CSS (§9):** `ms`/`me`, `ps`/`pe`, `start`/`end`, `text-start`. Never `ml`/`mr`/`pl`/`pr`/`left`/`right`/`text-left`. Direction icons flip with `rtl:-scale-x-100`; logos, media controls, code and the prompt board never mirror.
+- **Direction attributes:** user text (captions, comments, bios, outputs) gets `dir="auto"`; prompts, code, file paths, repo names and URLs get `dir="ltr"`.
+- **Server routes (§8.5):** `api/*.ts` export Web-standard `GET(request: Request): Response`, zod-validated query, JSON `{ data }` or `{ error: { code, message } }`. Shared zod schemas live in `shared/`. `GITHUB_TOKEN` is server-only, never `VITE_`-prefixed, never read in `src/`.
+- Imports: `@/*` → `src/*`, `@shared/*` → `shared/*`. React Router 8: import from `react-router` (only `RouterProvider` from `react-router/dom`); never install `react-router-dom`. MSW 3 handlers come from `msw/http`.
+- shadcn (CLI 4, Base UI primitives, `cn` package): add components with `npx shadcn@latest add <name> --yes`, then restyle them with Pit Board tokens.
+
+## Where things live
+```
+api/            Vercel functions (GET Request → Response); api/_lib/ helpers; api/test/ msw/node setup
+shared/         zod schemas + types shared by api/ and src/
+vite/           dev-only Vite plugin that serves api/*.ts during `npm run dev`
+src/app/        router, providers, layouts, overlays, dev gallery (/dev/ui)
+src/design/     tokens.css, fonts, theme
+src/i18n/       i18next setup, en.json, he.json
+src/data/       repository interfaces, Dexie implementation, rules/, seed/
+src/components/ shadcn ui/ (restyled), shared components
+src/features/   one folder per feature (feed, post-card, composer, github, ...)
+src/lib/        URL parsers, formatting, image processing, api client
+src/test/       jsdom setup (fake-indexeddb, jest-dom, browser API stubs)
+tests/e2e/      Playwright specs
+scripts/        cross-platform Node scripts (lint-changed.mjs hook, checks)
+```
+The full file map is in `docs/PLAN.md`.
+
+## How to verify
+- Logic (data rules, parsers, routes): write the failing Vitest test first, then implement.
+- UI: component tests for each state the spec names; e2e for flows, in English and Hebrew.
+- Before reporting a task done: `npm run check` green, plus the e2e specs for the area.
+- Milestone gate: `npm run verify`, then a ui-verifier pass across phone/desktop × light/dark × en/he.
+- Report "working" only with evidence from this session (command + result, or a screenshot path). Never skip, weaken or delete a test to get green.
+- Commits: `feat(M3.2): <summary> (§6.4)`, on branch `phase-1`.
+
+## Machine limits (Windows 11, ~8 GB RAM, often <1.5 GB free)
+- At most 3 subagents at a time, and only one implementer (shared working tree).
+- One dev server, started in the background and shared. One Playwright browser at a time, closed after use.
+- Vitest `maxWorkers: 2`, Playwright `workers: 2` (set in config; don't raise them).
+- Scripts are cross-platform Node (no bash-only commands in npm scripts).
+- The PostToolUse hook runs `scripts/lint-changed.mjs` on each edited `.ts/.tsx/.js/.mjs` file; it exits 2 on lint errors.
+
+## Secrets
+`GITHUB_TOKEN` lives only in `.env.local` (owner-managed, git-ignored). Never ask for it in chat, never print it, never read `.env*` files other than `.env.example` and `.env.e2e`.
