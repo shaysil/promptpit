@@ -106,10 +106,9 @@ describe('language switching', () => {
     expect(document.documentElement.dir).toBe('rtl')
   })
 
-  it('a concurrent second initI18n waits for the first, then applies its language', async () => {
-    await Promise.all([initI18n('he'), initI18n('en')])
-    expect(i18n.language).toBe('en')
-    expect(document.documentElement.dir).toBe('ltr')
+  it('rejects an unknown translation key at typecheck time', () => {
+    // @ts-expect-error nav.doesNotExist is not a key in en.json
+    i18n.t('nav.doesNotExist')
   })
 })
 

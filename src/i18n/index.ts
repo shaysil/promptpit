@@ -29,23 +29,41 @@ function applyDocument(lang: Lang): void {
 
 let initPromise: Promise<unknown> | undefined
 
+const LISTENER_KEY = Symbol.for('promptpit.i18n.languageChanged')
+
+/** Keeps <html lang dir> in sync on any changeLanguage. Registered once per i18n instance (survives HMR reloads of this module). */
+function syncDocumentOnLanguageChange(): void {
+  const holder = i18n as unknown as Record<symbol, ((l: string) => void) | undefined>
+  const previous = holder[LISTENER_KEY]
+  if (previous) i18n.off('languageChanged', previous)
+  const listener = (l: string) => applyDocument(detectLanguage([l]))
+  holder[LISTENER_KEY] = listener
+  i18n.on('languageChanged', listener)
+}
+
 /**
  * Initializes i18next and the <html lang dir> attributes. Does not persist the language.
  * The first call runs init; later calls (even concurrent ones) wait for it, then switch language.
+ * A failed init is not cached, so a later call can retry.
  */
 export async function initI18n(lang: Lang): Promise<void> {
   if (!initPromise) {
-    // Registered once so any changeLanguage keeps <html lang dir> in sync.
-    i18n.on('languageChanged', (l) => applyDocument(detectLanguage([l])))
-    initPromise = i18n.use(initReactI18next).init({
-      resources: { en: { translation: en }, he: { translation: he } },
-      supportedLngs: ['en', 'he'],
-      lng: lang,
-      fallbackLng: 'en',
-      interpolation: { escapeValue: false },
-    })
+    syncDocumentOnLanguageChange()
+    // init(lng) triggers languageChanged, which applies <html lang dir>.
+    initPromise = i18n
+      .use(initReactI18next)
+      .init({
+        resources: { en: { translation: en }, he: { translation: he } },
+        supportedLngs: ['en', 'he'],
+        lng: lang,
+        fallbackLng: 'en',
+        interpolation: { escapeValue: false },
+      })
+      .catch((e: unknown) => {
+        initPromise = undefined
+        throw e
+      })
     await initPromise
-    applyDocument(lang)
     return
   }
   await initPromise
