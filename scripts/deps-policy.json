@@ -12,7 +12,17 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "1.9.0"
     },
-    "@fontsource-variable/geist": {
+    "@fontsource-variable/archivo": {
+      "repo": "github.com/fontsource/font-files",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "5.3.0"
+    },
+    "@fontsource-variable/heebo": {
+      "repo": "github.com/fontsource/font-files",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "5.3.0"
+    },
+    "@fontsource-variable/red-hat-mono": {
       "repo": "github.com/fontsource/font-files",
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "5.3.0"
