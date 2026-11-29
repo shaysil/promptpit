@@ -1033,11 +1033,11 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **Hebrew copy style:** impersonal/infinitive phrasing ("אפשר לחזור לפיד") so the UI never picks a grammatical gender for the reader; noun-form buttons (שמירה, ביטול, מחיקה). Nav "Post" is "פוסט חדש"; the composer submit stays "פרסום" → "פורסם". Theme setting is "ערכת נושא".
   - **Language detection (§9):** the browser's *top* supported language wins (`['en-US','he']` → en). The Interfaces comment "first entry starting 'he'" is read as "first supported entry".
   - **Theme boot:** `public/theme-boot.js` (render-blocking, same-origin; no inline script because of the M9.5 CSP) applies `.dark` before first paint. M9.2 must precache it.
-  - **Tokens added in M1.3:** `--signal-foreground`, `--plate`, `--plate-foreground` (fixed across themes). Tailwind `muted` is the tarmac *text* colour, so muted surfaces use `bg-line/50`, `bg-line` or `bg-panel`, never `bg-muted`.
+  - **Tokens added in M1.3:** `--signal-foreground`, `--plate`, `--plate-foreground` (fixed across themes). Tailwind `muted` is the tarmac *text* colour, so muted surfaces use `bg-line/50`, `bg-line` or `bg-panel`, never `bg-muted` as a surface. `bg-muted` is allowed only as a ≥3:1 foreground indicator (e.g. the Switch thumb).
   - **Sheet** `side` is `start | end | top | bottom` (RTL-aware). **Drawer** swipe directions are physical in Base UI; a start/end drawer (M6.6 file tree on phones) must pick `swipeDirection` from the active language.
   - `src/test/setup.ts` also stubs `Element.getAnimations` (Base UI scroll area). M1.4 must mount `<Toaster>` in providers.
   - **Dev gallery strings:** `src/app/dev/` (dev-only, not in the production bundle) may use literal English labels. This is an orchestrator decision, not a §9 exception: everything rendered by shared components still goes through i18n.
-  - **Active pill text** is `text-panel` (white in light, near-black in dark) rather than literal white, because dark ink is near-white. ScrollArea thumb and Switch track must not use `bg-muted` (fix round in M1.3).
+  - **Active pill text** is `text-panel` (white in light, near-black in dark) rather than literal white, because dark ink is near-white. ScrollArea thumb and Switch track use `bg-line`; the Switch thumb uses `bg-muted` as an indicator.
   - **M1.4 shell choices:**
     - One navigation is mounted per breakpoint (`useBreakpoint` via matchMedia), not CSS-hidden copies.
     - Profile nav goes to `/u/me` until M2 provides the session user. The current-user avatar links to `/settings` on phone/tablet; on desktop it's the name block at the foot of the side nav.
