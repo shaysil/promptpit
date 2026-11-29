@@ -74,3 +74,6 @@ Object.defineProperty(navigator, 'clipboard', {
 if (typeof Element.prototype.getAnimations !== 'function') {
   Element.prototype.getAnimations = () => []
 }
+
+// jsdom logs "Not implemented" for window.scrollTo; React Router's <ScrollRestoration> calls it.
+window.scrollTo = (() => {}) as typeof window.scrollTo

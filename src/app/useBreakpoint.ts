@@ -6,22 +6,42 @@ export type Breakpoint = 'phone' | 'tablet' | 'desktop'
 const TABLET_QUERY = '(min-width: 640px)'
 const DESKTOP_QUERY = '(min-width: 1024px)'
 
-function matches(query: string): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+interface Lists {
+  source: typeof window.matchMedia
+  tablet: MediaQueryList
+  desktop: MediaQueryList
+}
+
+let cached: Lists | null = null
+
+/** The two MediaQueryLists, created once (lazily). Rebuilt only if `window.matchMedia` is replaced, as tests do. */
+function lists(): Lists | null {
+  if (typeof window.matchMedia !== 'function') return null
+  if (!cached || cached.source !== window.matchMedia) {
+    cached = {
+      source: window.matchMedia,
+      tablet: window.matchMedia(TABLET_QUERY),
+      desktop: window.matchMedia(DESKTOP_QUERY),
+    }
+  }
+  return cached
 }
 
 function subscribe(onChange: () => void): () => void {
-  if (typeof window.matchMedia !== 'function') return () => {}
-  const lists = [window.matchMedia(TABLET_QUERY), window.matchMedia(DESKTOP_QUERY)]
-  for (const l of lists) l.addEventListener('change', onChange)
+  const l = lists()
+  if (!l) return () => {}
+  l.tablet.addEventListener('change', onChange)
+  l.desktop.addEventListener('change', onChange)
   return () => {
-    for (const l of lists) l.removeEventListener('change', onChange)
+    l.tablet.removeEventListener('change', onChange)
+    l.desktop.removeEventListener('change', onChange)
   }
 }
 
 function snapshot(): Breakpoint {
-  if (matches(DESKTOP_QUERY)) return 'desktop'
-  if (matches(TABLET_QUERY)) return 'tablet'
+  const l = lists()
+  if (l?.desktop.matches) return 'desktop'
+  if (l?.tablet.matches) return 'tablet'
   return 'phone'
 }
 

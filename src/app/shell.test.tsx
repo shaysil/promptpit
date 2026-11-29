@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createMemoryRouter } from 'react-router'
@@ -34,22 +34,46 @@ afterEach(() => {
   window.matchMedia = original
 })
 
-function renderAt(path: string) {
+/** Renders the app at `path` and waits for the route's lazy chunk, so assertions can be synchronous. */
+async function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(
     <Providers>
       <RouterProvider router={router} />
     </Providers>,
   )
+  await waitFor(() => expect(router.state.initialized).toBe(true), { timeout: 8000 })
+  await screen.findByRole('main', {}, { timeout: 8000 })
   return router
 }
 
 const NAV_ORDER = ['Feed', 'People', 'Post', 'Alerts', 'Profile']
 
+describe('breakpoints', () => {
+  it.each([
+    [639, 'phone'],
+    [640, 'tablet'],
+    [1023, 'tablet'],
+    [1024, 'desktop'],
+  ])('at %i px only the %s navigation is mounted', async (width, kind) => {
+    setWidth(width)
+    await renderAt('/')
+    expect(screen.getAllByRole('navigation')).toHaveLength(1)
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(Boolean(screen.queryByRole('banner'))).toBe(kind === 'phone')
+    expect(Boolean(screen.queryByRole('complementary'))).toBe(kind === 'desktop')
+    // Post is a link on phones (full-screen /compose) and a dialog button on tablet and desktop.
+    expect(Boolean(within(nav).queryByRole('link', { name: 'Post' }))).toBe(kind === 'phone')
+    expect(Boolean(within(nav).queryByRole('button', { name: 'Post' }))).toBe(kind !== 'phone')
+    // The side nav is the only one with the wordmark and visible labels.
+    expect(Boolean(within(nav).queryByRole('link', { name: 'PromptPit' }))).toBe(kind === 'desktop')
+  })
+})
+
 describe('phone layout (< 640 px)', () => {
-  it('shows the top bar and a bottom nav with the five items in order', () => {
+  it('shows the top bar and a bottom nav with the five items in order', async () => {
     setWidth(390)
-    renderAt('/')
+    await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const labels = within(nav)
       .getAllByRole('link')
@@ -59,25 +83,64 @@ describe('phone layout (< 640 px)', () => {
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
   })
 
-  it('Post links to the full-screen /compose', () => {
+  it('Post links to the full-screen /compose', async () => {
     setWidth(390)
-    renderAt('/')
+    await renderAt('/')
     expect(screen.getByRole('link', { name: 'Post' })).toHaveAttribute('href', '/compose')
   })
 
-  it('marks the current item and hides the Alerts badge when nothing is unread', () => {
+  it('marks the current item and hides the Alerts badge when nothing is unread', async () => {
     setWidth(390)
-    renderAt('/people')
+    await renderAt('/people')
     expect(screen.getByRole('link', { name: 'People' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Feed' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('link', { name: 'Alerts' })).toHaveTextContent(/^Alerts$/)
   })
 })
 
+describe('full-screen compose', () => {
+  it('on phones /compose has no top bar and no bottom nav', async () => {
+    setWidth(390)
+    await renderAt('/compose')
+    expect(screen.getByRole('heading', { level: 1, name: 'New post' })).toBeInTheDocument()
+    expect(screen.queryByRole('banner')).toBeNull()
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
+  it('on tablet /compose keeps the rail', async () => {
+    setWidth(800)
+    await renderAt('/compose')
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+  })
+})
+
+describe('focus on route change (SPEC 10.1)', () => {
+  it('moves focus to <main> after navigating, but not on first render or for search-only changes', async () => {
+    setWidth(390)
+    const router = await renderAt('/')
+    expect(screen.getByRole('main')).not.toHaveFocus()
+    await userEvent.click(screen.getByRole('link', { name: 'People' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/people'))
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+    // A search-only change leaves focus alone.
+    ;(screen.getByRole('link', { name: 'Alerts' }) as HTMLElement).focus()
+    await act(() => router.navigate('/people?tab=x'))
+    expect(screen.getByRole('link', { name: 'Alerts' })).toHaveFocus()
+  })
+
+  it('does the same in the auth layout', async () => {
+    setWidth(390)
+    const router = await renderAt('/welcome')
+    expect(screen.getByRole('main')).not.toHaveFocus()
+    await act(() => router.navigate('/invite'))
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+  })
+})
+
 describe('tablet layout (640-1023 px)', () => {
   it('shows an icon rail with five named items and opens the compose overlay for Post', async () => {
     setWidth(800)
-    const router = renderAt('/people?tab=x')
+    const router = await renderAt('/people?tab=x')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     for (const name of ['Feed', 'People', 'Alerts', 'Profile', 'Settings']) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
@@ -90,9 +153,9 @@ describe('tablet layout (640-1023 px)', () => {
 })
 
 describe('desktop layout (>= 1024 px)', () => {
-  it('shows the side nav, the right rail and no bottom bar', () => {
+  it('shows the side nav, the right rail and no bottom bar', async () => {
     setWidth(1280)
-    renderAt('/')
+    await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'PromptPit' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: /Demo user/ })).toHaveAttribute('href', '/settings')
@@ -118,28 +181,28 @@ describe('routes', () => {
     ['/onboarding', 'Set up your profile'],
     ['/nope/nothing', 'Page not found'],
   ]
-  it.each(cases)('%s shows the h1 "%s"', (path, title) => {
+  it.each(cases)('%s shows the h1 "%s"', async (path, title) => {
     setWidth(390)
-    renderAt(path)
+    await renderAt(path)
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
-  it('/welcome* uses the auth layout without navigation', () => {
+  it('/welcome* uses the auth layout without navigation', async () => {
     setWidth(390)
-    renderAt('/welcome')
+    await renderAt('/welcome')
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
-  it('not-found keeps the shell and links back to the feed', () => {
+  it('not-found keeps the shell and links back to the feed', async () => {
     setWidth(390)
-    renderAt('/nope')
+    await renderAt('/nope')
     expect(screen.getByRole('link', { name: 'Back to feed' })).toHaveAttribute('href', '/')
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
   })
 
   it('the skip link focuses <main>', async () => {
     setWidth(390)
-    renderAt('/')
+    await renderAt('/')
     await userEvent.click(screen.getByRole('link', { name: 'Skip to content' }))
     expect(screen.getByRole('main')).toHaveFocus()
     await act(async () => {})

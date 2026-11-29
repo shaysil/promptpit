@@ -43,11 +43,12 @@ export function NavItem({ item, variant, badge = 0, onActivate }: NavItemProps) 
             className="absolute -top-2 start-full -ms-2 h-4.5 min-w-4.5 rounded-full px-1 text-[11px] font-extrabold"
           >
             <span aria-hidden>{badge > 99 ? '99+' : badge}</span>
-            <span className="sr-only">{t('alerts.unreadCount', { count: badge })}</span>
           </Badge>
         ) : null}
       </span>
       {showLabel ? <span>{label}</span> : <span className="sr-only">{label}</span>}
+      {/* After the label, so the name reads "Alerts, 3 unread alerts". */}
+      {badge > 0 ? <span className="sr-only">, {t('alerts.unreadCount', { count: badge })}</span> : null}
     </>
   )
 

@@ -1,3 +1,5 @@
+/// <reference lib="dom" />
+import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
 const NAV_EN = ['Feed', 'People', 'Post', 'Alerts', 'Profile']
@@ -56,6 +58,9 @@ test.describe('app shell (English)', () => {
       await nav.getByRole('link', { name: 'Post' }).click()
       await expect(page).toHaveURL(/\/compose$/)
       await expect(page.getByRole('heading', { level: 1, name: 'New post' })).toBeVisible()
+      // Full screen: no top bar, no bottom nav.
+      await expect(page.getByRole('navigation')).toHaveCount(0)
+      await expect(page.getByRole('banner')).toHaveCount(0)
     } else {
       const post = nav.getByRole('button', { name: 'Post' })
       await post.click()
@@ -123,6 +128,50 @@ test.describe('app shell (English)', () => {
   })
 })
 
+/** Feed is the first nav item, so in RTL it sits at the right (start) edge. */
+async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
+  const nav = page.getByRole('navigation', { name: 'ראשי' })
+  const feed = (await nav.getByRole('link', { name: 'פיד' }).boundingBox())!
+  const profile = (await nav.getByRole('link', { name: 'פרופיל' }).boundingBox())!
+  const viewport = page.viewportSize()!
+  if (testInfo.project.name === 'phone') {
+    // Bottom bar: Feed is the right-most of the five items, flush with the right edge.
+    expect(feed.x).toBeGreaterThan(profile.x)
+    expect(Math.round(feed.x + feed.width)).toBe(viewport.width)
+  } else {
+    // Desktop: the side nav is the right-hand column, so Feed sits right of centre.
+    expect(feed.x).toBeGreaterThan(viewport.width / 2)
+    const rail = (await page.getByRole('complementary').boundingBox())!
+    expect(rail.x).toBeLessThan(feed.x)
+  }
+}
+
+test.describe('language switch at runtime', () => {
+  // No language is seeded: the app starts from the browser's (English).
+  test.use({ lang: 'auto' })
+
+  test('switching to Hebrew then navigating to the feed is RTL with Feed at the right edge', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/dev/ui')
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+    await page.getByRole('group', { name: 'Language' }).getByRole('button', { name: 'עברית' }).click()
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+    // Client-side navigation (no reload), then a reload to prove the choice was saved.
+    await page.evaluate(() => {
+      window.history.pushState(null, '', '/')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await expect(page.getByRole('heading', { level: 1, name: 'פיד' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'he')
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+    await expectFeedAtStartEdge(page, testInfo)
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+    await expectFeedAtStartEdge(page, testInfo)
+  })
+})
+
 test.describe('app shell (Hebrew, RTL)', () => {
   test.use({ lang: 'he' })
 
@@ -133,20 +182,7 @@ test.describe('app shell (Hebrew, RTL)', () => {
     await expect(html).toHaveAttribute('dir', 'rtl')
     await expect(page.getByRole('heading', { level: 1, name: 'פיד' })).toBeVisible()
 
-    const nav = page.getByRole('navigation', { name: 'ראשי' })
-    const feed = (await nav.getByRole('link', { name: 'פיד' }).boundingBox())!
-    const profile = (await nav.getByRole('link', { name: 'פרופיל' }).boundingBox())!
-    const viewport = page.viewportSize()!
-    if (testInfo.project.name === 'phone') {
-      // Bottom bar: Feed is the right-most of the five items, flush with the right edge.
-      expect(feed.x).toBeGreaterThan(profile.x)
-      expect(Math.round(feed.x + feed.width)).toBe(viewport.width)
-    } else {
-      // Desktop: the side nav is the right-hand column, so Feed sits right of centre.
-      expect(feed.x).toBeGreaterThan(viewport.width / 2)
-      const rail = (await page.getByRole('complementary').boundingBox())!
-      expect(rail.x).toBeLessThan(feed.x)
-    }
+    await expectFeedAtStartEdge(page, testInfo)
   })
 
   test('not-found and the compose dialog are translated', async ({ page }, testInfo) => {

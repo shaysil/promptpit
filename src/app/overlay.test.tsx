@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import { act, render, waitFor } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createBrowserRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { initI18n } from '@/i18n'
 import { OverlayHost } from './OverlayHost'
 import { overlayRegistry } from './overlay-registry'
-import { useOverlay, type OverlayState } from './overlay'
+import { parseOverlay, useOverlay, withoutOverlay, type OverlayState } from './overlay'
 
 beforeAll(async () => {
   await initI18n('en')
@@ -41,6 +41,7 @@ async function mount(url: string) {
 }
 
 afterEach(() => {
+  holder.current = null as unknown as OverlayApi
   window.history.replaceState(null, '', '/')
 })
 
@@ -84,6 +85,32 @@ describe('useOverlay', () => {
     expect(router.state.historyAction).toBe('POP') // went back; did not push or replace
   })
 
+  it('close() twice in a row goes back once (double Escape, double click)', async () => {
+    const { router } = await mount('/people')
+    act(() => api.open({ view: 'code', postId: 'p1' }))
+    await waitFor(() => expect(api.overlay).not.toBeNull())
+    const back = vi.spyOn(router, 'navigate')
+    act(() => {
+      api.close()
+      api.close()
+    })
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(back.mock.calls.filter(([to]) => (to as unknown) === -1)).toHaveLength(1)
+    expect(router.state.location.pathname).toBe('/people')
+  })
+
+  it('can close again after Forward returns to the overlay entry', async () => {
+    const { router } = await mount('/')
+    act(() => api.open({ view: 'code', postId: 'p1' }))
+    await waitFor(() => expect(api.overlay).not.toBeNull())
+    act(() => api.close())
+    await waitFor(() => expect(api.overlay).toBeNull())
+    act(() => window.history.forward())
+    await waitFor(() => expect(api.overlay).not.toBeNull())
+    act(() => api.close())
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+  })
+
   it('a direct load with params, then close(), replaces instead of leaving the app', async () => {
     const { router } = await mount('/?view=code&post=p1')
     expect(api.overlay).toEqual({ view: 'code', postId: 'p1' })
@@ -98,6 +125,17 @@ describe('useOverlay', () => {
   it('ignores unknown views', async () => {
     await mount('/?view=nope')
     expect(api.overlay).toBeNull()
+  })
+})
+
+describe('withoutOverlay', () => {
+  it('keeps type, path and the rest when no overlay is open', () => {
+    expect(withoutOverlay('?type=image&path=a.ts').toString()).toBe('type=image&path=a.ts')
+    expect(parseOverlay('?type=image')).toBeNull()
+  })
+
+  it('removes every overlay param when one is open', () => {
+    expect(withoutOverlay('?tab=x&view=lightbox&post=p&type=image&path=a&i=2').toString()).toBe('tab=x')
   })
 })
 

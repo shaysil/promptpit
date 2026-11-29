@@ -1,6 +1,6 @@
 // History-pushing overlays (SPEC §6.1): dialogs and full-screen viewers live in the URL's search
 // params, so the Android back button and browser Back close them instead of leaving the page.
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 export type OverlayView = 'compose' | 'likers' | 'code' | 'live' | 'lightbox'
@@ -14,7 +14,7 @@ export interface OverlayState {
 }
 
 const VIEWS: readonly OverlayView[] = ['compose', 'likers', 'code', 'live', 'lightbox']
-const OVERLAY_PARAMS = ['view', 'post', 'type', 'path', 'i'] as const
+export const OVERLAY_PARAMS = ['view', 'post', 'type', 'path', 'i'] as const
 
 /** Marks a history entry this app pushed for an overlay, so close() knows Back is safe. */
 const PUSHED_KEY = 'ppOverlayPushed'
@@ -39,9 +39,14 @@ export function parseOverlay(search: string): OverlayState | null {
   return overlay
 }
 
-function withoutOverlay(search: string): URLSearchParams {
+/** The search params minus the overlay's. Without an overlay, `type`/`path` etc. belong to the page. */
+export function withoutOverlay(search: string): URLSearchParams {
   const params = new URLSearchParams(search)
-  for (const key of OVERLAY_PARAMS) params.delete(key)
+  if (parseOverlay(search)) {
+    for (const key of OVERLAY_PARAMS) params.delete(key)
+  } else {
+    params.delete('view')
+  }
   return params
 }
 
@@ -53,10 +58,16 @@ function toSearch(params: URLSearchParams): string {
 export function useOverlay(): { overlay: OverlayState | null; open(o: OverlayState): void; close(): void } {
   const location = useLocation()
   const navigate = useNavigate()
-  const { pathname, search, hash } = location
+  const { pathname, search, hash, key } = location
+  const closingKey = useRef<string | null>(null)
   const pushed = (location.state as Record<string, unknown> | null)?.[PUSHED_KEY] === true
 
   const overlay = useMemo(() => parseOverlay(search), [search])
+
+  // A new history entry (including Forward onto this one again) can be closed afresh.
+  useEffect(() => {
+    closingKey.current = null
+  }, [key])
 
   const open = useCallback(
     (o: OverlayState) => {
@@ -66,18 +77,27 @@ export function useOverlay(): { overlay: OverlayState | null; open(o: OverlaySta
       if (o.type !== undefined) params.set('type', o.type)
       if (o.path !== undefined) params.set('path', o.path)
       if (o.index !== undefined) params.set('i', String(o.index))
-      void navigate({ pathname, search: toSearch(params), hash }, { state: { [PUSHED_KEY]: true } })
+      void navigate(
+        { pathname, search: toSearch(params), hash },
+        { state: { [PUSHED_KEY]: true }, preventScrollReset: true },
+      )
     },
     [navigate, pathname, search, hash],
   )
 
   const close = useCallback(() => {
+    // One close per history entry: a double Escape or double click must not go back twice.
+    if (closingKey.current === key) return
+    closingKey.current = key
     if (pushed) {
       void navigate(-1)
     } else {
-      void navigate({ pathname, search: toSearch(withoutOverlay(search)), hash }, { replace: true })
+      void navigate(
+        { pathname, search: toSearch(withoutOverlay(search)), hash },
+        { replace: true, preventScrollReset: true },
+      )
     }
-  }, [navigate, pathname, search, hash, pushed])
+  }, [navigate, key, pathname, search, hash, pushed])
 
   return { overlay, open, close }
 }

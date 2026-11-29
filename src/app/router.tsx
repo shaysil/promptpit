@@ -1,45 +1,49 @@
+import type { ComponentType } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
-import { AlertsPage } from '@/features/alerts/AlertsPage'
-import { CheckEmailPage } from '@/features/auth-ui/CheckEmailPage'
-import { InvitePage } from '@/features/auth-ui/InvitePage'
-import { OnboardingPage } from '@/features/auth-ui/OnboardingPage'
-import { WelcomePage } from '@/features/auth-ui/WelcomePage'
-import { ComposerPage } from '@/features/composer/ComposerPage'
 import { FeedPage } from '@/features/feed/FeedPage'
-import { PeoplePage } from '@/features/people/PeoplePage'
-import { PostDetailPage } from '@/features/post-detail/PostDetailPage'
-import { ProfilePage } from '@/features/profile/ProfilePage'
-import { SettingsPage } from '@/features/settings/SettingsPage'
-import { NotFoundPage } from './NotFoundPage'
 import { RootLayout } from './RootLayout'
-import { AppLayout } from './layouts/AppLayout'
+import { AppLayout, type RouteHandle } from './layouts/AppLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 
-/** SPEC §6.1 route table. `/dev/ui` exists only in development, and is lazy so it never reaches the build. */
+/** Lazy route: the page chunk loads on first visit; named exports are mapped to `Component`. */
+function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T & string): RouteObject['lazy'] {
+  return async () => ({ Component: (await load())[name] as ComponentType })
+}
+
+/**
+ * SPEC §6.1 route table. Feed and the layouts are eager; every other page is its own chunk.
+ * `/dev/ui` exists only in development, and is lazy so it never reaches the build.
+ */
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
+    // Shown while the first route's chunk loads; the shell appears with the page, not before it.
+    HydrateFallback: () => null,
     children: [
       {
         element: <AuthLayout />,
         children: [
-          { path: 'welcome', element: <WelcomePage /> },
-          { path: 'welcome/check-email', element: <CheckEmailPage /> },
-          { path: 'invite', element: <InvitePage /> },
-          { path: 'onboarding', element: <OnboardingPage /> },
+          { path: 'welcome', lazy: page(() => import('@/features/auth-ui/WelcomePage'), 'WelcomePage') },
+          { path: 'welcome/check-email', lazy: page(() => import('@/features/auth-ui/CheckEmailPage'), 'CheckEmailPage') },
+          { path: 'invite', lazy: page(() => import('@/features/auth-ui/InvitePage'), 'InvitePage') },
+          { path: 'onboarding', lazy: page(() => import('@/features/auth-ui/OnboardingPage'), 'OnboardingPage') },
         ],
       },
       {
         element: <AppLayout />,
         children: [
           { index: true, element: <FeedPage /> },
-          { path: 'p/:postId', element: <PostDetailPage /> },
-          { path: 'compose', element: <ComposerPage /> },
-          { path: 'people', element: <PeoplePage /> },
-          { path: 'u/:handle', element: <ProfilePage /> },
-          { path: 'alerts', element: <AlertsPage /> },
-          { path: 'settings', element: <SettingsPage /> },
-          { path: '*', element: <NotFoundPage /> },
+          { path: 'p/:postId', lazy: page(() => import('@/features/post-detail/PostDetailPage'), 'PostDetailPage') },
+          {
+            path: 'compose',
+            handle: { chrome: false } satisfies RouteHandle,
+            lazy: page(() => import('@/features/composer/ComposerPage'), 'ComposerPage'),
+          },
+          { path: 'people', lazy: page(() => import('@/features/people/PeoplePage'), 'PeoplePage') },
+          { path: 'u/:handle', lazy: page(() => import('@/features/profile/ProfilePage'), 'ProfilePage') },
+          { path: 'alerts', lazy: page(() => import('@/features/alerts/AlertsPage'), 'AlertsPage') },
+          { path: 'settings', lazy: page(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },
+          { path: '*', lazy: page(() => import('./NotFoundPage'), 'NotFoundPage') },
         ],
       },
       ...(import.meta.env.DEV
