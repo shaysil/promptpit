@@ -71,6 +71,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ThemePref } from '@/data/ui-prefs'
+import { useOverlay } from '@/app/overlay'
 import { useTheme } from '@/design/theme'
 import { setLanguage, type Lang } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -244,8 +245,12 @@ function Buttons() {
 function Overlays() {
   const [confirmDanger, setConfirmDanger] = useState(false)
   const [confirmDefault, setConfirmDefault] = useState(false)
+  const { open } = useOverlay()
   return (
     <Row>
+      <Button variant="secondary" onClick={() => open({ view: 'compose' })}>
+        History overlay
+      </Button>
       <Dialog>
         <DialogTrigger render={<Button variant="secondary" />}>Dialog</DialogTrigger>
         <DialogContent>

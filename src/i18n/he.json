@@ -1,6 +1,10 @@
 {
   "app": {
-    "name": "PromptPit"
+    "name": "PromptPit",
+    "skipToContent": "דילוג לתוכן",
+    "mainNavigation": "ראשי",
+    "demoUser": "משתמש דמו",
+    "comingSoon": "בקרוב."
   },
   "nav": {
     "feed": "פיד",
@@ -34,11 +38,47 @@
       "system": "לפי המערכת",
       "light": "בהיר",
       "dark": "כהה"
-    }
+    },
+    "title": "הגדרות"
   },
   "alerts": {
     "unreadCount_one": "התראה אחת שלא נקראה",
     "unreadCount_two": "שתי התראות שלא נקראו",
-    "unreadCount_other": "{{count}} התראות שלא נקראו"
+    "unreadCount_other": "{{count}} התראות שלא נקראו",
+    "title": "התראות"
+  },
+  "feed": {
+    "title": "פיד"
+  },
+  "people": {
+    "title": "אנשים"
+  },
+  "profile": {
+    "title": "פרופיל"
+  },
+  "postDetail": {
+    "title": "פוסט"
+  },
+  "composer": {
+    "title": "פוסט חדש"
+  },
+  "auth": {
+    "welcome": {
+      "title": "ברוכים הבאים ל-PromptPit"
+    },
+    "checkEmail": {
+      "title": "בדיקת האימייל"
+    },
+    "invite": {
+      "title": "הזנת קוד המחזור"
+    },
+    "onboarding": {
+      "title": "הגדרת הפרופיל"
+    }
+  },
+  "rightRail": {
+    "label": "סרגל צד",
+    "friendRequests": "בקשות חברות",
+    "cohort": "אנשים מהמחזור"
   }
 }

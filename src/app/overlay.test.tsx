@@ -1,0 +1,143 @@
+import { useEffect } from 'react'
+import { act, render, waitFor } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { createBrowserRouter, Outlet } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { initI18n } from '@/i18n'
+import { OverlayHost } from './OverlayHost'
+import { overlayRegistry } from './overlay-registry'
+import { useOverlay, type OverlayState } from './overlay'
+
+beforeAll(async () => {
+  await initI18n('en')
+})
+
+type OverlayApi = ReturnType<typeof useOverlay>
+const holder: { current: OverlayApi } = { current: null as unknown as OverlayApi }
+/** The latest useOverlay() result, captured by <Probe>. */
+const api = new Proxy({} as OverlayApi, {
+  get: (_t, key) => holder.current[key as keyof OverlayApi],
+})
+
+function Probe() {
+  const value = useOverlay()
+  useEffect(() => {
+    holder.current = value
+  })
+  return (
+    <>
+      <output data-testid="view">{value.overlay?.view ?? 'none'}</output>
+      <Outlet />
+    </>
+  )
+}
+
+async function mount(url: string) {
+  window.history.replaceState(null, '', url)
+  const router = createBrowserRouter([{ path: '*', element: <Probe /> }])
+  const utils = render(<RouterProvider router={router} />)
+  await waitFor(() => expect(holder.current).not.toBeNull())
+  return { router, ...utils }
+}
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/')
+})
+
+describe('useOverlay', () => {
+  it('open() pushes view and post into the search params', async () => {
+    const { router } = await mount('/')
+    const before = window.history.length
+    act(() => api.open({ view: 'code', postId: 'p1' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?view=code&post=p1'))
+    expect(window.history.length).toBe(before + 1)
+    expect(api.overlay).toEqual({ view: 'code', postId: 'p1' })
+  })
+
+  it('serializes type, path and index', async () => {
+    const { router } = await mount('/')
+    act(() => api.open({ view: 'lightbox', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 }))
+    await waitFor(() => expect(router.state.location.search).toContain('view=lightbox'))
+    const params = new URLSearchParams(router.state.location.search)
+    expect(params.get('post')).toBe('p2')
+    expect(params.get('type')).toBe('image')
+    expect(params.get('path')).toBe('src/a b.ts')
+    expect(params.get('i')).toBe('2')
+    expect(api.overlay).toEqual({ view: 'lightbox', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 })
+  })
+
+  it('keeps unrelated search params when opening and closing', async () => {
+    const { router } = await mount('/?tab=friends')
+    act(() => api.open({ view: 'likers', postId: 'p1' }))
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=friends&view=likers&post=p1'))
+    act(() => api.close())
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=friends'))
+  })
+
+  it('close() after open() goes back to no params', async () => {
+    const { router } = await mount('/')
+    act(() => api.open({ view: 'code', postId: 'p1' }))
+    await waitFor(() => expect(api.overlay).not.toBeNull())
+    act(() => api.close())
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(api.overlay).toBeNull()
+    expect(router.state.historyAction).toBe('POP') // went back; did not push or replace
+  })
+
+  it('a direct load with params, then close(), replaces instead of leaving the app', async () => {
+    const { router } = await mount('/?view=code&post=p1')
+    expect(api.overlay).toEqual({ view: 'code', postId: 'p1' })
+    const before = window.history.length
+    act(() => api.close())
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(window.history.length).toBe(before)
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(api.overlay).toBeNull()
+  })
+
+  it('ignores unknown views', async () => {
+    await mount('/?view=nope')
+    expect(api.overlay).toBeNull()
+  })
+})
+
+describe('OverlayHost', () => {
+  it('renders the registered component for the open overlay and closes through onClose', async () => {
+    const Original = overlayRegistry.likers
+    overlayRegistry.likers = ({ overlay, onClose }: { overlay: OverlayState; onClose(): void }) => (
+      <button type="button" onClick={onClose}>
+        likers of {overlay.postId}
+      </button>
+    )
+    try {
+      window.history.replaceState(null, '', '/')
+      const router = createBrowserRouter([
+        {
+          path: '*',
+          element: (
+            <>
+              <Probe />
+              <OverlayHost />
+            </>
+          ),
+        },
+      ])
+      const { findByRole, queryByRole } = render(<RouterProvider router={router} />)
+      await waitFor(() => expect(holder.current).not.toBeNull())
+      act(() => api.open({ view: 'likers', postId: 'p9' }))
+      const button = await findByRole('button', { name: 'likers of p9' })
+      act(() => button.click())
+      await waitFor(() => expect(queryByRole('button', { name: 'likers of p9' })).toBeNull())
+    } finally {
+      if (Original) overlayRegistry.likers = Original
+      else delete overlayRegistry.likers
+    }
+  })
+
+  it('renders the compose placeholder dialog', async () => {
+    window.history.replaceState(null, '', '/?view=compose')
+    const router = createBrowserRouter([{ path: '*', element: <OverlayHost /> }])
+    const { findByRole } = render(<RouterProvider router={router} />)
+    expect(await findByRole('dialog', { name: 'New post' }, { timeout: 8000 })).toBeInTheDocument()
+  })
+})

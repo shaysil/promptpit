@@ -1,8 +1,14 @@
 import { render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import App from '@/App'
+import { initI18n } from '@/i18n'
 
-test('renders the app', () => {
+beforeAll(async () => {
+  await initI18n('en')
+})
+
+test('renders the app shell on the feed route', async () => {
   render(<App />)
-  expect(screen.getByRole('heading', { name: 'PromptPit' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Feed' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'PromptPit' })).toBeInTheDocument()
 })

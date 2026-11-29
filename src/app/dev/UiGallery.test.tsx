@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
@@ -17,9 +18,11 @@ afterEach(async () => {
 
 function renderGallery() {
   return render(
-    <ThemeProvider>
-      <UiGallery />
-    </ThemeProvider>,
+    <MemoryRouter>
+      <ThemeProvider>
+        <UiGallery />
+      </ThemeProvider>
+    </MemoryRouter>,
   )
 }
 

@@ -1,6 +1,10 @@
 {
   "app": {
-    "name": "PromptPit"
+    "name": "PromptPit",
+    "skipToContent": "Skip to content",
+    "mainNavigation": "Main",
+    "demoUser": "Demo user",
+    "comingSoon": "Coming soon."
   },
   "nav": {
     "feed": "Feed",
@@ -34,10 +38,46 @@
       "system": "System",
       "light": "Light",
       "dark": "Dark"
-    }
+    },
+    "title": "Settings"
   },
   "alerts": {
     "unreadCount_one": "{{count}} unread alert",
-    "unreadCount_other": "{{count}} unread alerts"
+    "unreadCount_other": "{{count}} unread alerts",
+    "title": "Alerts"
+  },
+  "feed": {
+    "title": "Feed"
+  },
+  "people": {
+    "title": "People"
+  },
+  "profile": {
+    "title": "Profile"
+  },
+  "postDetail": {
+    "title": "Post"
+  },
+  "composer": {
+    "title": "New post"
+  },
+  "auth": {
+    "welcome": {
+      "title": "Welcome to PromptPit"
+    },
+    "checkEmail": {
+      "title": "Check your email"
+    },
+    "invite": {
+      "title": "Enter your cohort code"
+    },
+    "onboarding": {
+      "title": "Set up your profile"
+    }
+  },
+  "rightRail": {
+    "label": "Sidebar",
+    "friendRequests": "Friend requests",
+    "cohort": "People in your cohort"
   }
 }
