@@ -122,7 +122,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
 ## M1: Design system, app shell, i18n/RTL, themes
 **Done when:** tokens and fonts are in place; phone, tablet and desktop layouts have navigation; language and theme switching work; every route has a placeholder page; `/dev/ui` shows every restyled component in light/dark and LTR/RTL.
 
-- [ ] **M1.1 Tokens, fonts, theme and UI prefs** (§7.1, §7.2, §6.11 theme)
+- [x] **M1.1 Tokens, fonts, theme and UI prefs** (§7.1, §7.2, §6.11 theme)
   - **Files:** `src/design/tokens.css`, `src/design/fonts.ts`, `src/design/theme.tsx`, `src/data/ui-prefs.ts`, `src/index.css`. Tests: `src/design/theme.test.tsx`, `src/data/ui-prefs.test.ts`.
   - **Produces:**
     - CSS variables `--brand --signal --ink --muted --bg --panel --line --like --nav-on --danger --focus`, with light values on `:root` and dark values on `.dark`, exactly as in §7.1.
@@ -150,7 +150,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - `setPref('dark')` adds the `dark` class and persists it.
     - With pref `system`, a `matchMedia` change flips the class.
     - `readUiPrefs()` returns defaults when `pp.ui` holds `"{oops"`.
-- [ ] **M1.2 i18n and direction** (§9)
+- [x] **M1.2 i18n and direction** (§9)
   - **Files:** `src/i18n/index.ts`, `src/i18n/en.json`, `src/i18n/he.json`. Test: `src/i18n/i18n.test.ts`.
   - **Produces:**
     ```ts
@@ -1045,4 +1045,8 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
     - `/compose` loaded directly on ≥640 px renders the page; M3.6 decides whether to redirect it to the overlay.
     - The overlay history marker is `location.state.ppOverlayPushed`.
     - Hebrew for "cohort" is "מחזור".
+- **2026-11-29 M1.1 and M1.2 passed review** (round 3). Skipped nits, recorded for later:
+  - The Hebrew title rule `[data-slot$="-title"]` also matches `popover-title` and any future `*-title` slot (they get weight 800 in Hebrew); list slots explicitly if that becomes unwanted. Being unlayered, no utility can change a Hebrew h1–h4 weight (intended).
+  - `theme-boot.test.ts` copies `systemPrefersDark()` instead of importing it, and has no row for an explicit stored theme with matchMedia missing.
+  - No test counts `languageChanged` listeners after a retry; a retry or HMR re-registers `initReactI18next` (harmless).
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
