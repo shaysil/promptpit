@@ -32,10 +32,13 @@
   h1, h2, h3, h4 {
     line-height: 1.2;
   }
-  /* Hebrew headings use weight instead of width (§7.2). */
-  :lang(he) :is(h1, h2, h3, h4) {
-    font-weight: 800;
-  }
+}
+
+/* Hebrew headings use weight instead of width (§7.2). Deliberately unlayered: it must beat
+   layered utilities such as `font-bold` on DialogTitle / SheetTitle. */
+:lang(he) :is(h1, h2, h3, h4),
+:lang(he) [data-slot$='-title'] {
+  font-weight: 800;
 }
 
 /* Reduced motion (SPEC §7.3, §10.1): overlays fade only; no sliding, zooming or drawer travel. */

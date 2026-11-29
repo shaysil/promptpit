@@ -6,10 +6,10 @@
     var theme = JSON.parse(localStorage.getItem('pp.ui') || '{}').theme
     if (theme === 'dark') dark = true
     else if (theme !== 'light') dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-  } catch {
+  } catch (e) {
     try {
       dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-    } catch {}
+    } catch (e2) {}
   }
   if (dark) document.documentElement.classList.add('dark')
 })()
