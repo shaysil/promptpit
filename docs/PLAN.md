@@ -1036,4 +1036,13 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **Tokens added in M1.3:** `--signal-foreground`, `--plate`, `--plate-foreground` (fixed across themes). Tailwind `muted` is the tarmac *text* colour, so muted surfaces use `bg-line/50`, `bg-line` or `bg-panel`, never `bg-muted`.
   - **Sheet** `side` is `start | end | top | bottom` (RTL-aware). **Drawer** swipe directions are physical in Base UI; a start/end drawer (M6.6 file tree on phones) must pick `swipeDirection` from the active language.
   - `src/test/setup.ts` also stubs `Element.getAnimations` (Base UI scroll area). M1.4 must mount `<Toaster>` in providers.
+  - **Dev gallery strings:** `src/app/dev/` (dev-only, not in the production bundle) may use literal English labels. This is an orchestrator decision, not a §9 exception: everything rendered by shared components still goes through i18n.
+  - **Active pill text** is `text-panel` (white in light, near-black in dark) rather than literal white, because dark ink is near-white. ScrollArea thumb and Switch track must not use `bg-muted` (fix round in M1.3).
+  - **M1.4 shell choices:**
+    - One navigation is mounted per breakpoint (`useBreakpoint` via matchMedia), not CSS-hidden copies.
+    - Profile nav goes to `/u/me` until M2 provides the session user. The current-user avatar links to `/settings` on phone/tablet; on desktop it's the name block at the foot of the side nav.
+    - `/invite` and `/onboarding` also use AuthLayout.
+    - `/compose` loaded directly on ≥640 px renders the page; M3.6 decides whether to redirect it to the overlay.
+    - The overlay history marker is `location.state.ppOverlayPushed`.
+    - Hebrew for "cohort" is "מחזור".
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
