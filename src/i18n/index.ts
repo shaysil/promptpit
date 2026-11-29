@@ -7,11 +7,12 @@ import he from './he.json'
 
 export type { Lang }
 
-/** First browser language starting with "he" (or the legacy "iw") wins; anything else is English. */
+/** The first entry that is a supported language wins (he/iw -> Hebrew, en -> English); otherwise English. */
 export function detectLanguage(langs: readonly string[]): Lang {
   for (const l of langs) {
     const tag = l.trim().toLowerCase()
     if (/^(he|iw)([-_]|$)/.test(tag)) return 'he'
+    if (/^en([-_]|$)/.test(tag)) return 'en'
   }
   return 'en'
 }
@@ -26,25 +27,34 @@ function applyDocument(lang: Lang): void {
   root.dir = dirFor(lang)
 }
 
-/** Initializes i18next and the <html lang dir> attributes. Does not persist the language. */
+let initPromise: Promise<unknown> | undefined
+
+/**
+ * Initializes i18next and the <html lang dir> attributes. Does not persist the language.
+ * The first call runs init; later calls (even concurrent ones) wait for it, then switch language.
+ */
 export async function initI18n(lang: Lang): Promise<void> {
-  if (i18n.isInitialized) {
-    await i18n.changeLanguage(lang)
-  } else {
-    await i18n.use(initReactI18next).init({
+  if (!initPromise) {
+    // Registered once so any changeLanguage keeps <html lang dir> in sync.
+    i18n.on('languageChanged', (l) => applyDocument(detectLanguage([l])))
+    initPromise = i18n.use(initReactI18next).init({
       resources: { en: { translation: en }, he: { translation: he } },
+      supportedLngs: ['en', 'he'],
       lng: lang,
       fallbackLng: 'en',
       interpolation: { escapeValue: false },
     })
+    await initPromise
+    applyDocument(lang)
+    return
   }
-  applyDocument(lang)
+  await initPromise
+  await i18n.changeLanguage(lang)
 }
 
 /** Switches language, updates <html lang dir> and remembers the choice on this device. */
 export async function setLanguage(lang: Lang): Promise<void> {
   await i18n.changeLanguage(lang)
-  applyDocument(lang)
   writeUiPrefs({ language: lang })
 }
 

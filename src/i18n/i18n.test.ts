@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectLanguage, dirFor, i18n, initI18n, initialLanguage, setLanguage } from './index'
 import { readUiPrefs } from '@/data/ui-prefs'
 import en from './en.json'
@@ -6,23 +6,41 @@ import he from './he.json'
 
 type Tree = { [k: string]: string | Tree }
 
-function flatten(tree: Tree, prefix = ''): string[] {
-  return Object.entries(tree).flatMap(([k, v]) =>
-    typeof v === 'string' ? [prefix + k] : flatten(v, `${prefix}${k}.`),
-  )
+function isTree(v: unknown): v is Tree {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+/** Flattens to dotted-key -> string. Throws on anything that is neither a string nor a plain object. */
+function flattenEntries(tree: Tree, prefix = ''): [string, string][] {
+  return Object.entries(tree).flatMap(([k, v]): [string, string][] => {
+    if (typeof v === 'string') return [[prefix + k, v]]
+    if (isTree(v)) return flattenEntries(v, `${prefix}${k}.`)
+    throw new Error(`Unsupported translation value at ${prefix}${k}: ${JSON.stringify(v)}`)
+  })
+}
+
+function flatten(tree: Tree): string[] {
+  return flattenEntries(tree).map(([k]) => k)
 }
 
 function values(tree: Tree): string[] {
-  return Object.values(tree).flatMap((v) => (typeof v === 'string' ? [v] : values(v)))
+  return flattenEntries(tree).map(([, v]) => v)
 }
+
+const vars = (s: string) => [...new Set([...s.matchAll(/\{\{\s*([^}\s]+)\s*\}\}/g)].map((m) => m[1]!))].sort()
 
 const PLURAL = /_(zero|one|two|few|many|other)$/
 
 describe('detectLanguage', () => {
-  it('picks Hebrew when the first Hebrew-like entry starts with he', () => {
+  it('picks Hebrew when the first supported entry is Hebrew', () => {
     expect(detectLanguage(['he-IL', 'en'])).toBe('he')
-    expect(detectLanguage(['en-US', 'he'])).toBe('he')
     expect(detectLanguage(['HE'])).toBe('he')
+    expect(detectLanguage(['iw'])).toBe('he')
+    expect(detectLanguage(['fr', 'he-IL'])).toBe('he')
+  })
+  it('lets the top supported language win', () => {
+    expect(detectLanguage(['en-US', 'he'])).toBe('en')
+    expect(detectLanguage(['he', 'en'])).toBe('he')
   })
   it('falls back to English', () => {
     expect(detectLanguage(['en-US'])).toBe('en')
@@ -66,6 +84,7 @@ describe('language switching', () => {
     expect(i18n.t('alerts.unreadCount', { count: 1 })).toBe(he.alerts.unreadCount_one)
     expect(i18n.t('alerts.unreadCount', { count: 2 })).toBe(he.alerts.unreadCount_two)
     expect(i18n.t('alerts.unreadCount', { count: 5 })).toBe('5 התראות שלא נקראו')
+    expect(i18n.t('alerts.unreadCount', { count: 20 })).toBe('20 התראות שלא נקראו')
   })
 
   it('uses English one/other plurals', () => {
@@ -73,11 +92,49 @@ describe('language switching', () => {
     expect(i18n.t('alerts.unreadCount', { count: 3 })).toBe('3 unread alerts')
   })
 
-  it('initialLanguage prefers the saved choice, then the browser, then English', async () => {
-    await setLanguage('he')
+  it('keeps <html lang dir> in sync on any changeLanguage', async () => {
+    await i18n.changeLanguage('he')
+    expect(document.documentElement.dir).toBe('rtl')
+    expect(document.documentElement.lang).toBe('he')
+    await i18n.changeLanguage('en')
+    expect(document.documentElement.dir).toBe('ltr')
+  })
+
+  it('resolves regional tags like he-IL to Hebrew', async () => {
+    await i18n.changeLanguage('he-IL')
+    expect(i18n.t('nav.feed')).toBe(he.nav.feed)
+    expect(document.documentElement.dir).toBe('rtl')
+  })
+
+  it('a concurrent second initI18n waits for the first, then applies its language', async () => {
+    await Promise.all([initI18n('he'), initI18n('en')])
+    expect(i18n.language).toBe('en')
+    expect(document.documentElement.dir).toBe('ltr')
+  })
+})
+
+describe('initial language and no-persist', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => vi.restoreAllMocks())
+
+  it('uses the browser language when nothing is saved, without persisting it', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['he-IL'])
     expect(initialLanguage()).toBe('he')
-    localStorage.clear()
-    expect(initialLanguage()).toBe(detectLanguage(navigator.languages))
+    await initI18n(initialLanguage())
+    expect(document.documentElement.dir).toBe('rtl')
+    expect(readUiPrefs().language).toBeUndefined()
+    await initI18n('en')
+  })
+
+  it('a saved choice beats the browser language', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['he-IL'])
+    await setLanguage('en')
+    expect(initialLanguage()).toBe('en')
+  })
+
+  it('falls back to English for an unsupported browser language', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr-FR'])
+    expect(initialLanguage()).toBe('en')
   })
 })
 
@@ -101,6 +158,15 @@ describe('key parity', () => {
 
   it('has no Hebrew plural forms where English has none', () => {
     for (const k of heKeys.filter((k) => PLURAL.test(k))) expect(enPluralBases.has(base(k)), k).toBe(true)
+  })
+
+  it('uses the same {{variables}} in both languages for every non-plural key and _other form', () => {
+    const enMap = new Map(flattenEntries(en as Tree))
+    const heMap = new Map(flattenEntries(he as Tree))
+    for (const [k, v] of enMap) {
+      if (PLURAL.test(k) && !k.endsWith('_other')) continue
+      expect(vars(heMap.get(k) ?? ''), k).toEqual(vars(v))
+    }
   })
 
   it('has no empty strings', () => {
