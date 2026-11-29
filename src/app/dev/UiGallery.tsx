@@ -3,6 +3,7 @@
 // dev tools); everything the shared components render themselves still goes through i18n.
 import { useState, type ReactNode } from 'react'
 import { ChevronsUpDownIcon, CheckIcon, PlusIcon, TrashIcon } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AvatarPlate } from '@/components/AvatarPlate'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -73,7 +74,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import type { ThemePref } from '@/data/ui-prefs'
 import { useOverlay } from '@/app/overlay'
 import { useTheme } from '@/design/theme'
-import { setLanguage, type Lang } from '@/i18n'
+import { detectLanguage, setLanguage, type Lang } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -139,6 +140,8 @@ function SamplePost() {
 
 function ThemeAndLanguage() {
   const { pref, setPref } = useTheme()
+  const { i18n } = useTranslation()
+  const language = detectLanguage([i18n.language])
   return (
     <Row className="justify-between rounded-card border border-line bg-panel p-3">
       <ToggleGroup
@@ -154,7 +157,7 @@ function ThemeAndLanguage() {
       </ToggleGroup>
       <ToggleGroup
         aria-label="Language"
-        defaultValue={['en']}
+        value={[language]}
         onValueChange={(v) => v[0] && void setLanguage(v[0] as Lang)}
       >
         <ToggleGroupItem value="en">English</ToggleGroupItem>

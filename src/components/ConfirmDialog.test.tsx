@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -78,5 +79,85 @@ describe('ConfirmDialog', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
     resolve()
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('stays open and shows an inline error when onConfirm rejects, with buttons enabled again', async () => {
+    const onConfirm = vi.fn().mockRejectedValue(new Error('network'))
+    const onOpenChange = vi.fn()
+    setup({ onConfirm, onOpenChange })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Try again.')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete post' })).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-busy')
+  })
+
+  it('treats a synchronous throw like a rejection', async () => {
+    const onConfirm = vi.fn(() => {
+      throw new Error('sync')
+    })
+    const onOpenChange = vi.fn()
+    setup({ onConfirm, onOpenChange })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('lets the person retry after a failure and closes on success', async () => {
+    const onConfirm = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce(undefined)
+    const onOpenChange = vi.fn()
+    setup({ onConfirm, onOpenChange })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('while pending: aria-busy, buttons aria-disabled but still focused, Escape and Cancel ignored', async () => {
+    let resolve!: () => void
+    const onConfirm = vi.fn(() => new Promise<void>((r) => (resolve = r)))
+    const onOpenChange = vi.fn()
+    setup({ onConfirm, onOpenChange })
+    const confirm = screen.getByRole('button', { name: 'Delete post' })
+    await userEvent.click(confirm)
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true')
+    expect(confirm).toHaveAttribute('aria-disabled', 'true')
+    expect(confirm).not.toBeDisabled()
+    expect(confirm).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    resolve()
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('returns focus to the trigger when it closes', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open it</button>
+          <ConfirmDialog
+            open={open}
+            title="Delete this post?"
+            confirmLabel="Delete post"
+            onConfirm={() => {}}
+            onOpenChange={setOpen}
+          />
+        </>
+      )
+    }
+    render(<Harness />)
+    const trigger = screen.getByRole('button', { name: 'Open it' })
+    await userEvent.click(trigger)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus())
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 })

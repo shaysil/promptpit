@@ -1,9 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '@/design/theme'
-import { initI18n } from '@/i18n'
+import { i18n, initI18n } from '@/i18n'
 import UiGallery from './UiGallery'
 
 beforeAll(async () => {
@@ -66,6 +66,14 @@ describe('UiGallery', () => {
     renderGallery()
     await userEvent.click(screen.getByRole('button', { name: 'עברית' }))
     await waitFor(() => expect(document.documentElement.dir).toBe('rtl'))
+  })
+
+  it('the language toggle follows the current language, including external changes', async () => {
+    renderGallery()
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
+    await act(() => i18n.changeLanguage('he'))
+    expect(screen.getByRole('button', { name: 'עברית' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('opens the confirm dialog from the gallery', async () => {

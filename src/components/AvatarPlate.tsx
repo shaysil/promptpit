@@ -18,6 +18,8 @@ const SIZE_CLASS = {
   lg: 'size-24 text-4xl',
 } as const
 
+const SIZE_PX = { sm: 32, md: 38, lg: 96 } as const
+
 const TONE_CLASS = {
   ink: 'bg-plate text-plate-foreground',
   brand: 'bg-brand text-primary-foreground',
@@ -29,10 +31,12 @@ interface AvatarPlateProps {
   size?: 'sm' | 'md' | 'lg'
   tone?: 'ink' | 'brand'
   className?: string
+  /** Use next to a visible name: the image gets `alt=""` and the initials are hidden from assistive tech. */
+  decorative?: boolean
 }
 
 /** Square "car-number plate" avatar (SPEC §7.3): radius 8, initials in Archivo wdth 115 weight 800. */
-export function AvatarPlate({ name, src, size = 'md', tone = 'ink', className }: AvatarPlateProps) {
+export function AvatarPlate({ name, src, size = 'md', tone = 'ink', className, decorative = false }: AvatarPlateProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const showImage = src !== undefined && src !== '' && failedSrc !== src
 
@@ -49,12 +53,19 @@ export function AvatarPlate({ name, src, size = 'md', tone = 'ink', className }:
       {showImage ? (
         <img
           src={src}
-          alt={name}
+          alt={decorative ? '' : name}
+          width={SIZE_PX[size]}
+          height={SIZE_PX[size]}
+          loading="lazy"
+          decoding="async"
           className="size-full object-cover"
           onError={() => setFailedSrc(src)}
         />
       ) : (
-        <span role="img" aria-label={name} dir="auto">
+        <span
+          {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
+          dir="auto"
+        >
           {initialsOf(name)}
         </span>
       )}

@@ -23,7 +23,9 @@ interface ConfirmDialogProps {
 /**
  * Confirm/cancel dialog (SPEC §7.4, §10.1). Focus starts on Cancel so a stray Enter never
  * confirms a destructive action; the dialog traps focus and returns it on close. The dialog
- * closes after `onConfirm` settles; if it throws, the dialog stays open.
+ * closes after `onConfirm` settles; if it throws or rejects, the dialog stays open and shows an
+ * inline error so the person can retry or cancel. While pending the buttons are `aria-disabled`
+ * (not `disabled`) so focus stays put, and Escape / outside clicks are ignored.
  */
 export function ConfirmDialog({
   open,
@@ -37,37 +39,56 @@ export function ConfirmDialog({
   const { t } = useTranslation()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  // Forget a previous failure when the dialog closes (state adjusted during render, not in an effect).
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (!open) setFailed(false)
+  }
 
   async function handleConfirm() {
     if (pending) return
     setPending(true)
+    setFailed(false)
     try {
       await onConfirm()
-      onOpenChange(false)
-    } finally {
+    } catch {
+      setFailed(true)
       setPending(false)
+      return
     }
+    setPending(false)
+    onOpenChange(false)
   }
 
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent showCloseButton={false} initialFocus={cancelRef}>
+      <DialogContent showCloseButton={false} initialFocus={cancelRef} aria-busy={pending || undefined}>
         <DialogHeader>
           <DialogTitle dir="auto">{title}</DialogTitle>
           {body ? <DialogDescription dir="auto">{body}</DialogDescription> : null}
         </DialogHeader>
+        {failed ? (
+          <p role="alert" className="text-sm font-medium text-danger">
+            {t('common.actionFailed')}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button
             ref={cancelRef}
             variant="secondary"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
+            aria-disabled={pending || undefined}
+            className="aria-disabled:opacity-50"
+            onClick={() => !pending && onOpenChange(false)}
           >
             {t('common.cancel')}
           </Button>
           <Button
             variant={tone === 'danger' ? 'danger' : 'primary'}
-            disabled={pending}
+            aria-disabled={pending || undefined}
+            className="aria-disabled:opacity-50"
             onClick={handleConfirm}
           >
             {confirmLabel}

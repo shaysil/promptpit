@@ -12,15 +12,17 @@ import { useTranslation } from "react-i18next"
 import { useTheme } from "@/design/theme"
 
 // Toasts follow our ThemeProvider (the resolved theme) and the UI direction.
-const Toaster = ({ ...props }: ToasterProps) => {
+// No drop shadow (§7.1): sonner's built-in box-shadow is cleared in src/index.css.
+const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   const { resolved } = useTheme()
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   return (
     <Sonner
       theme={resolved}
       dir={i18n.dir()}
       className="toaster group"
+      containerAriaLabel={t("toast.region")}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
@@ -28,6 +30,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: <OctagonXIcon className="size-4" />,
         loading: <Loader2Icon className="size-4" />,
       }}
+      toastOptions={{ closeButtonAriaLabel: t("common.close"), ...toastOptions }}
       style={
         {
           "--normal-bg": "var(--popover)",

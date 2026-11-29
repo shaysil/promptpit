@@ -20,7 +20,11 @@
     "confirm": "Confirm",
     "delete": "Delete",
     "save": "Save",
-    "back": "Back"
+    "back": "Back",
+    "actionFailed": "Something went wrong. Try again."
+  },
+  "toast": {
+    "region": "Notifications"
   },
   "notFound": {
     "title": "Page not found",

@@ -41,6 +41,16 @@
   font-weight: 800;
 }
 
+/* Toasts carry no drop shadow (§7.1); keyboard focus gets a real outline instead of sonner's faint ring. */
+.toaster [data-sonner-toast][data-styled='true'],
+.toaster [data-sonner-toast]:focus-visible {
+  box-shadow: none;
+}
+.toaster [data-sonner-toast]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* Reduced motion (SPEC §7.3, §10.1): overlays fade only; no sliding, zooming or drawer travel. */
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -56,8 +66,14 @@
   [data-slot='sheet-content'] {
     translate: none !important;
   }
+  /* The drawer popup fades briefly instead of travelling. */
+  [data-slot='drawer-popup'] {
+    transition-property: opacity !important;
+    transition-duration: 150ms !important;
+  }
   [data-slot='drawer-popup'][data-starting-style],
   [data-slot='drawer-popup'][data-ending-style] {
     transform: none !important;
+    opacity: 0 !important;
   }
 }

@@ -68,11 +68,12 @@ const inputGroupButtonVariants = cva(
   {
     variants: {
       size: {
-        xs: "h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
+        // ::after grows each hit area to at least 44px (§10.1) without changing the visual size.
+        xs: "h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 after:absolute after:-inset-2.5 after:content-[''] [&>svg:not([class*='size-'])]:size-3.5",
         sm: "",
         "icon-xs":
-          "size-6 rounded-[calc(var(--radius)-3px)] p-0 has-[>svg]:p-0",
-        "icon-sm": "size-8 p-0 has-[>svg]:p-0",
+          "size-6 rounded-[calc(var(--radius)-3px)] p-0 after:absolute after:-inset-2.5 after:content-[''] has-[>svg]:p-0",
+        "icon-sm": "size-8 p-0 after:absolute after:-inset-1.5 after:content-[''] has-[>svg]:p-0",
       },
     },
     defaultVariants: {

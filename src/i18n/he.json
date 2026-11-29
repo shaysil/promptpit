@@ -20,7 +20,11 @@
     "confirm": "אישור",
     "delete": "מחיקה",
     "save": "שמירה",
-    "back": "חזרה"
+    "back": "חזרה",
+    "actionFailed": "משהו השתבש. אפשר לנסות שוב."
+  },
+  "toast": {
+    "region": "הודעות"
   },
   "notFound": {
     "title": "הדף לא נמצא",
