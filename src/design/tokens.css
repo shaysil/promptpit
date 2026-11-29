@@ -12,6 +12,9 @@
   --nav-on: #2340d8;
   --danger: #c8372d;
   --focus: #2340d8;
+  --signal-foreground: #1f232a; /* graphite on signal yellow in both themes (§7.1) */
+  --plate: #1f232a; /* avatar plate fill (§7.3) */
+  --plate-foreground: #ffffff;
 
   /* Type scale (§7.2). Body is 15px on phones, 16px from 1024px. */
   --text-meta: 12.5px;
@@ -58,6 +61,7 @@
   --nav-on: #a4b3ff;
   --danger: #ff7a6e;
   --focus: #a4b3ff;
+  --plate: #3a4254;
 }
 
 @media (min-width: 1024px) {
@@ -78,6 +82,9 @@
   --color-nav-on: var(--nav-on);
   --color-danger: var(--danger);
   --color-focus: var(--focus);
+  --color-signal-foreground: var(--signal-foreground);
+  --color-plate: var(--plate);
+  --color-plate-foreground: var(--plate-foreground);
 
   /* shadcn color names */
   --color-background: var(--background);

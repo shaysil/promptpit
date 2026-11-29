@@ -69,3 +69,8 @@ Object.defineProperty(navigator, 'clipboard', {
     readText: vi.fn(async () => ''),
   },
 })
+
+// Web Animations: jsdom has no getAnimations; Base UI (scroll area, dialogs) calls it.
+if (typeof Element.prototype.getAnimations !== 'function') {
+  Element.prototype.getAnimations = () => []
+}

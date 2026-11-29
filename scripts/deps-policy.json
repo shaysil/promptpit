@@ -87,6 +87,11 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "0.7.1"
     },
+    "cmdk": {
+      "repo": "github.com/pacocoursey/cmdk",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "1.1.1"
+    },
     "cn": {
       "repo": "github.com/shadcn-ui/cn",
       "reviewedAt": "2026-11-29",
