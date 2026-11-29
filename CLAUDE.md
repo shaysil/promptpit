@@ -16,7 +16,8 @@ Visual reference: `docs/design/visual-directions.html`, column A (Pit Board).
 | `npm run check` | typecheck + lint + test. Fast, never modifies files. Run constantly. |
 | `npm run e2e` | Playwright, Chromium, `phone` 390×844 and `desktop` 1280×800 projects |
 | `npm run build` | production build |
-| `npm run verify` | check + e2e + build: the milestone gate |
+| `npm run deps:check` | supply-chain check of every npm package (registry, hashes, signatures, audit, reviewed direct deps) |
+| `npm run verify` | check + deps:check + e2e + build: the milestone gate |
 
 A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec: `npx playwright test tests/e2e/x.spec.ts --project=phone`.
 
@@ -52,6 +53,7 @@ The full file map is in `docs/PLAN.md`.
 - Logic (data rules, parsers, routes): write the failing Vitest test first, then implement.
 - UI: component tests for each state the spec names; e2e for flows, in English and Hebrew.
 - Before reporting a task done: `npm run check` green, plus the e2e specs for the area.
+- **Dependencies:** after any change to dependencies (`npm install/update/uninstall`, `npx shadcn add`, editing package.json), run `npm run deps:check` and follow the `dependency-check` skill (`.claude/skills/dependency-check/SKILL.md`). A new direct dependency must be vetted and added to `scripts/deps-policy.json` before its task is done. Never edit the policy just to make the check pass.
 - Milestone gate: `npm run verify`, then a ui-verifier pass across phone/desktop × light/dark × en/he.
 - Report "working" only with evidence from this session (command + result, or a screenshot path). Never skip, weaken or delete a test to get green.
 - Commits: `feat(M3.2): <summary> (§6.4)`, on branch `phase-1`.

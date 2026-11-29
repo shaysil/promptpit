@@ -1,0 +1,196 @@
+{
+  "$comment": "Supply-chain policy for scripts/check-deps.mjs. Edit only via the dependency-check skill (.claude/skills/dependency-check/SKILL.md). Adding to allowedInstallScripts or allowedNonRegistrySpecs needs the owner's approval.",
+  "registry": "https://registry.npmjs.org/",
+  "auditLevel": "moderate",
+  "allowedInstallScripts": {
+    "fsevents": "macOS-only optional file watcher (pulled in by Vite/Playwright tooling); never installed on Windows. Approved 2026-11-29."
+  },
+  "allowedNonRegistrySpecs": {},
+  "reviewed": {
+    "@base-ui/react": {
+      "repo": "github.com/mui/base-ui",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "1.9.0"
+    },
+    "@fontsource-variable/geist": {
+      "repo": "github.com/fontsource/font-files",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "5.3.0"
+    },
+    "@playwright/test": {
+      "repo": "github.com/microsoft/playwright",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "1.65.1"
+    },
+    "@tailwindcss/vite": {
+      "repo": "github.com/tailwindlabs/tailwindcss",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "4.3.5"
+    },
+    "@tanstack/react-query": {
+      "repo": "github.com/tanstack/query",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "5.108.4"
+    },
+    "@testing-library/dom": {
+      "repo": "github.com/testing-library/dom-testing-library",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "10.4.2"
+    },
+    "@testing-library/jest-dom": {
+      "repo": "github.com/testing-library/jest-dom",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "8.0.0"
+    },
+    "@testing-library/react": {
+      "repo": "github.com/testing-library/react-testing-library",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "16.3.3"
+    },
+    "@testing-library/user-event": {
+      "repo": "github.com/testing-library/user-event",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "14.6.13"
+    },
+    "@types/node": {
+      "repo": "github.com/definitelytyped/definitelytyped",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "26.6.11"
+    },
+    "@types/react": {
+      "repo": "github.com/definitelytyped/definitelytyped",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "19.3.3"
+    },
+    "@types/react-dom": {
+      "repo": "github.com/definitelytyped/definitelytyped",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "19.3.0"
+    },
+    "@vitejs/plugin-react": {
+      "repo": "github.com/vitejs/vite-plugin-react",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "6.3.0"
+    },
+    "class-variance-authority": {
+      "repo": "github.com/joe-bell/cva",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "0.7.1"
+    },
+    "cn": {
+      "repo": "github.com/shadcn-ui/cn",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "0.5.2"
+    },
+    "dexie": {
+      "repo": "github.com/dexie/dexie.js",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "4.4.7"
+    },
+    "dexie-react-hooks": {
+      "repo": "github.com/dexie/dexie.js",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "4.4.0"
+    },
+    "fake-indexeddb": {
+      "repo": "github.com/dumbmatter/fakeindexeddb",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "6.2.8"
+    },
+    "i18next": {
+      "repo": "github.com/i18next/i18next",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "27.2.10"
+    },
+    "jsdom": {
+      "repo": "github.com/jsdom/jsdom",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "29.1.1"
+    },
+    "lucide-react": {
+      "repo": "github.com/lucide-icons/lucide",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "1.84.0"
+    },
+    "msw": {
+      "repo": "github.com/mswjs/msw",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "3.0.8"
+    },
+    "oxlint": {
+      "repo": "github.com/oxc-project/oxc",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "1.95.0"
+    },
+    "react": {
+      "repo": "github.com/react/react",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "19.3.1"
+    },
+    "react-dom": {
+      "repo": "github.com/react/react",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "19.3.1"
+    },
+    "react-i18next": {
+      "repo": "github.com/i18next/react-i18next",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "18.0.3"
+    },
+    "react-router": {
+      "repo": "github.com/remix-run/react-router",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "8.5.3"
+    },
+    "shadcn": {
+      "repo": "github.com/shadcn-ui/ui",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "4.23.1"
+    },
+    "simple-icons": {
+      "repo": "github.com/simple-icons/simple-icons",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "16.39.0"
+    },
+    "sonner": {
+      "repo": "github.com/emilkowalski/sonner",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "2.0.8"
+    },
+    "tailwindcss": {
+      "repo": "github.com/tailwindlabs/tailwindcss",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "4.3.5"
+    },
+    "tw-animate-css": {
+      "repo": "github.com/wombosvideo/tw-animate-css",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "1.4.0"
+    },
+    "typescript": {
+      "repo": "github.com/microsoft/typescript",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "7.0.2"
+    },
+    "ulidx": {
+      "repo": "github.com/perry-mitchell/ulidx",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "2.4.1"
+    },
+    "vite": {
+      "repo": "github.com/vitejs/vite",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "8.4.0"
+    },
+    "vitest": {
+      "repo": "github.com/vitest-dev/vitest",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "5.1.2"
+    },
+    "zod": {
+      "repo": "github.com/colinhacks/zod",
+      "reviewedAt": "2026-11-29",
+      "reviewedVersion": "4.6.7"
+    }
+  }
+}
