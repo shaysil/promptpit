@@ -94,7 +94,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
 ## M0: Repo, tooling, scaffolding (orchestrator, PROMPT.md Step 3)
 **Done when:** git initialized; Vite + React + TS + Tailwind + shadcn run; lint, typecheck, Vitest and Playwright wired; cross-platform scripts; `.env.example` exists.
 
-- [ ] **M0.1 Repository and scaffold** (§8.1, §8.2)
+- [x] **M0.1 Repository and scaffold** (§8.1, §8.2)
   1. git init, `.gitignore` (per PROMPT.md, plus `!.env.e2e`), initial commit, branch `phase-1`.
   2. docs-researcher confirms current setup steps for: Vite 8 react-ts, `@tailwindcss/vite`, shadcn CLI 4 for Vite (TS 7 without `baseUrl`, `@/*` alias, RTL option), React Router 8, Vitest 5, Playwright, MSW 3, Fontsource variable packages (Archivo with the `wdth` axis, Heebo, Red Hat Mono), i18next + react-i18next, ulidx, fake-indexeddb.
   3. Scaffold in `../promptpit-scaffold`, copy into the root, delete the temp folder.
@@ -103,7 +103,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
   6. tsconfig paths: `@/*` → `src/*`, `@shared/*` → `shared/*`. Include `api`, `shared` and `vite` in the node-side config.
   7. `npx shadcn@latest init` (Vite, default primitives, RTL on).
   - Check: `npm run dev` serves a page that says "PromptPit".
-- [ ] **M0.2 Test and quality tooling** (§10.3, §4)
+- [x] **M0.2 Test and quality tooling** (§10.3, §4)
   - `vitest.config.ts`, both projects with `maxWorkers: 2`:
     - `web`: jsdom; `src/**/*.test.{ts,tsx}`. Setup `src/test/setup.ts` imports `fake-indexeddb/auto` and jest-dom, and stubs `matchMedia`, `IntersectionObserver`, `ResizeObserver`, `URL.createObjectURL`/`revokeObjectURL`, `navigator.clipboard`.
     - `server`: node; `api/**/*.test.ts`, `shared/**/*.test.ts`, `vite/**/*.test.ts`. Setup `api/test/setup.ts` with an msw/node `setupServer`.
@@ -1016,3 +1016,14 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
 
 ## Notes and deviations
 _(The orchestrator appends dated entries here: deviations from the spec, skipped review nits, Lighthouse numbers, owner decisions.)_
+
+- **2026-11-29 Plan approval.** The owner said "start the build from PROMPT.md"; taken as approval of this plan.
+- **2026-11-29 M0 versions** (npm, verified by research): vite 8.4.0, @vitejs/plugin-react 6.3.0, typescript 7.0.2, tailwindcss 4.3.5, shadcn 4.23.1, react 19.3.1, react-router 8.5.3, vitest 5.1.2, @playwright/test 1.65.1, msw 3.0.8, i18next 27.2.10, react-i18next 18.0.3, @tanstack/react-query 5.108.4, dexie 4.4.7, zod 4.6.7, lucide-react 1.84.0, simple-icons 16.39.0. jsdom resolved to 29.1.1 (peer range), not 31.
+- **2026-11-29 M0 tooling facts for later tasks:**
+  - Lint is oxlint (template default). typescript-eslint does not support TS 7 (no compiler API until 7.1), so there is no typed ESLint. The §8.3 Dexie boundary is enforced by the M2.2 architecture test.
+  - shadcn CLI 4 now defaults to **Base UI** primitives (§13.3: current default). Init was `-t vite -b base -p nova --rtl`. It installed `@fontsource-variable/geist`, `tw-animate-css` and `cn`, and wrote a neutral theme into `src/index.css`. **M1.1 removes Geist and replaces the theme entirely** (§7.1).
+  - Fontsource 5.3: `@fontsource-variable/archivo/wdth.css` (family "Archivo Variable", stretch 62–125%), `@fontsource-variable/heebo` ("Heebo Variable"), `@fontsource-variable/red-hat-mono` ("Red Hat Mono Variable"). There are no per-subset CSS files. To ship only Latin + Hebrew (§7.2), M1.1 writes its own `@font-face` rules pointing at the `files/*-latin-*` and `files/heebo-hebrew-*` woff2 files inside the packages.
+  - MSW 3: handlers import from `msw/http`; `listen({ onUnhandledFrame: 'error' })` (renamed from onUnhandledRequest).
+  - `tsconfig.node.json` (api, shared, vite, tests, root configs) uses `module: nodenext`, so relative imports there need `.ts` extensions. `shared/` is included in both tsconfigs.
+  - The smoke unit test is `src/app/smoke.test.tsx` and imports `@/App` (a placeholder until M1.4).
+- **2026-11-29 M0.3:** Playwright MCP was already configured at user scope and connected, so the project-scope `claude mcp add` (PROMPT.md Step 3.8b) was skipped. The custom agents loaded without a restart.

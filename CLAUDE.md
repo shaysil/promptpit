@@ -27,7 +27,7 @@ A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec
 - **Logical CSS (§9):** `ms`/`me`, `ps`/`pe`, `start`/`end`, `text-start`. Never `ml`/`mr`/`pl`/`pr`/`left`/`right`/`text-left`. Direction icons flip with `rtl:-scale-x-100`; logos, media controls, code and the prompt board never mirror.
 - **Direction attributes:** user text (captions, comments, bios, outputs) gets `dir="auto"`; prompts, code, file paths, repo names and URLs get `dir="ltr"`.
 - **Server routes (§8.5):** `api/*.ts` export Web-standard `GET(request: Request): Response`, zod-validated query, JSON `{ data }` or `{ error: { code, message } }`. Shared zod schemas live in `shared/`. `GITHUB_TOKEN` is server-only, never `VITE_`-prefixed, never read in `src/`.
-- Imports: `@/*` → `src/*`, `@shared/*` → `shared/*`. React Router 8: import from `react-router` (only `RouterProvider` from `react-router/dom`); never install `react-router-dom`. MSW 3 handlers come from `msw/http`.
+- Imports: `@/*` → `src/*`, `@shared/*` → `shared/*`. `api/`, `shared/`, `vite/`, `tests/` and root configs are type-checked with `module: nodenext` (`tsconfig.node.json`), so their relative imports need explicit extensions (`./http.ts`). `src/` uses bundler resolution. React Router 8: import from `react-router` (only `RouterProvider` from `react-router/dom`); never install `react-router-dom`. MSW 3 handlers come from `msw/http`.
 - shadcn (CLI 4, Base UI primitives, `cn` package): add components with `npx shadcn@latest add <name> --yes`, then restyle them with Pit Board tokens.
 
 ## Where things live
