@@ -164,7 +164,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - `detectLanguage(['he-IL','en']) === 'he'`; `(['en-US']) === 'en'`; `([]) === 'en'`.
     - `setLanguage('he')` → `document.documentElement.dir === 'rtl'` and `lang === 'he'`.
     - Key parity: the same base keys in both files. Where `en` has `x_one`/`x_other`, `he` has `x_one`, `x_two` and `x_other`.
-- [ ] **M1.3 Restyled components, avatar plates, confirm dialog, dev gallery** (§7.3, §7.4)
+- [x] **M1.3 Restyled components, avatar plates, confirm dialog, dev gallery** (§7.3, §7.4)
   - **Files:**
     - `src/components/ui/*`, via shadcn add: button, input, textarea, dialog, sheet, drawer, dropdown-menu, tabs, toggle-group, command, popover, badge, skeleton, switch, select, tooltip, scroll-area, sonner.
     - `src/components/AvatarPlate.tsx`, `src/components/ConfirmDialog.tsx`, `src/app/dev/UiGallery.tsx` (route `/dev/ui`, only when `import.meta.env.DEV`).
@@ -1049,4 +1049,8 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - The Hebrew title rule `[data-slot$="-title"]` also matches `popover-title` and any future `*-title` slot (they get weight 800 in Hebrew); list slots explicitly if that becomes unwanted. Being unlayered, no utility can change a Hebrew h1–h4 weight (intended).
   - `theme-boot.test.ts` copies `systemPrefersDark()` instead of importing it, and has no row for an explicit stored theme with matchMedia missing.
   - No test counts `languageChanged` listeners after a retry; a retry or HMR re-registers `initReactI18next` (harmless).
+- **2026-12-03 M1.3 closed after 3 review rounds with OPEN findings (raise at the M1 checkpoint; recommended fix before M3):**
+  - **Hit areas under 44 px (§10.1).** `::after` insets resolve from the padding box, so borders shrink the area: sonner close 42×42; Button `sm`/`icon-sm` 41; InputGroupButton `xs`/`icon-xs`/`icon-sm` 41; Switch 40 tall; Toggle `outline`+`sm` 42; sonner action button only label+8 px wide. Fix: one shared `@utility` hit area (centred `::after` with `min-width`/`min-height: 44px`), applied to every small control.
+  - **Tests that pass when wrong:** `gallery-a11y.spec.ts` hit-area check uses the border-box height and never checks width (use `clientWidth`/`clientHeight` minus insets, assert both ≥44); `a11y-classes.test.tsx` repeats the wrong arithmetic; the contrast helper drops alpha and silently falls back to black (blend over the background, assert opaque backgrounds, use a sentinel fillStyle); the ConfirmDialog backdrop-while-pending test needs a control case proving a backdrop click dismisses when not pending.
+  - Nits: sonner region-label test should match exactly; Post focus outline also checked against `--panel`; the redundant aria-disabled class test can be merged.
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
