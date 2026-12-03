@@ -1,4 +1,3 @@
-/// <reference lib="dom" />
 // Real-browser accessibility checks that jsdom cannot make (§10.1): contrast of non-text
 // indicators and the visibility of keyboard focus, measured on computed styles in /dev/ui.
 import type { Locator, Page } from '@playwright/test'

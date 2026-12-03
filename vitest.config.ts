@@ -15,8 +15,6 @@ export default mergeConfig(
             environment: 'jsdom',
             include: ['src/**/*.test.{ts,tsx}'],
             setupFiles: ['./src/test/setup.ts'],
-            // Lazy routes and dialogs transform cold on a loaded machine; 5 s was too tight.
-            testTimeout: 15000,
           },
         },
         {

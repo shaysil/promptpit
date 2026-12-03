@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router'
-import { initI18n } from '@/i18n'
+import i18n, { initI18n } from '@/i18n'
 import { NavItem } from './NavItem'
 import { NAV_ITEMS } from './nav-config'
 
@@ -35,7 +35,7 @@ describe('NavItem Alerts badge', () => {
     expect(screen.getByText('99+')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('uses the singular for one alert and shows no badge for zero', () => {
+  it('uses the singular name for one unread alert', () => {
     renderAlerts(1)
     expect(screen.getByRole('link', { name: 'Alerts, 1 unread alert' })).toBeInTheDocument()
   })
@@ -43,5 +43,21 @@ describe('NavItem Alerts badge', () => {
   it('has a plain name and no badge when nothing is unread', () => {
     renderAlerts(0)
     expect(screen.getByRole('link', { name: 'Alerts' })).toHaveTextContent(/^Alerts$/)
+  })
+})
+
+describe('NavItem Alerts badge in Hebrew', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en')
+  })
+
+  it.each([
+    [1, 'התראות, התראה אחת שלא נקראה'],
+    [2, 'התראות, שתי התראות שלא נקראו'],
+    [5, 'התראות, 5 התראות שלא נקראו'],
+  ])('names the item with %i unread through the plural forms', async (count, name) => {
+    await i18n.changeLanguage('he')
+    renderAlerts(count)
+    expect(screen.getByRole('link', { name })).toBeInTheDocument()
   })
 })

@@ -1,4 +1,3 @@
-/// <reference lib="dom" />
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
@@ -69,12 +68,14 @@ test.describe('app shell (English)', () => {
       await page.goBack()
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(page).toHaveURL(/\/people$/)
+      await expect(post).toBeFocused()
       // Escape closes it too, through history.
       await post.click()
       await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(page).toHaveURL(/\/people$/)
+      await expect(post).toBeFocused()
     }
   })
 
@@ -111,11 +112,35 @@ test.describe('app shell (English)', () => {
     await page.goBack()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(/\/dev\/ui$/)
+    await expect(trigger).toBeFocused()
     // Opening again and closing with the dialog's own button also goes back through history.
     await trigger.click()
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(/\/dev\/ui$/)
+    await expect(trigger).toBeFocused()
+  })
+
+  test('opening and closing a history overlay keeps the scroll position', async ({ page }) => {
+    await page.goto('/dev/ui')
+    const trigger = page.getByRole('button', { name: 'History overlay' })
+    await trigger.scrollIntoViewIfNeeded()
+    const y = await page.evaluate(() => window.scrollY)
+    expect(y).toBeGreaterThan(100)
+    await trigger.click()
+    await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
+    expect(await page.evaluate(() => window.scrollY)).toBe(y)
+    await page.goBack()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
+    // The replace-close path (a direct load has no pushed entry behind it).
+    await page.goto('/dev/ui?view=compose')
+    await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
+    await page.evaluate((to) => window.scrollTo(0, to), y)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/dev\/ui$/)
+    expect(await page.evaluate(() => window.scrollY)).toBe(y)
   })
 
   test('a direct load with overlay params opens it, and closing stays in the app', async ({ page }) => {
@@ -147,8 +172,8 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
 }
 
 test.describe('language switch at runtime', () => {
-  // No language is seeded: the app starts from the browser's (English).
-  test.use({ lang: 'auto' })
+  // No language is seeded: the app starts from the browser's, pinned to English so the OS locale is irrelevant.
+  test.use({ lang: 'auto', locale: 'en-US' })
 
   test('switching to Hebrew then navigating to the feed is RTL with Feed at the right edge', async ({
     page,

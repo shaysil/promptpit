@@ -12,7 +12,10 @@
     "post": "פוסט חדש",
     "alerts": "התראות",
     "profile": "פרופיל",
-    "settings": "הגדרות"
+    "settings": "הגדרות",
+    "alertsUnread_one": "{{label}}, התראה אחת שלא נקראה",
+    "alertsUnread_two": "{{label}}, שתי התראות שלא נקראו",
+    "alertsUnread_other": "{{label}}, {{count}} התראות שלא נקראו"
   },
   "common": {
     "close": "סגירה",

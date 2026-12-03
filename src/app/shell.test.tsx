@@ -9,6 +9,22 @@ import { routes } from './router'
 
 beforeAll(async () => {
   await initI18n('en')
+  // Warm every lazy chunk (and the compose dialog) once, so no test pays the cold transform
+  // inside the default 5 s timeout.
+  await Promise.all([
+    import('@/features/auth-ui/WelcomePage'),
+    import('@/features/auth-ui/CheckEmailPage'),
+    import('@/features/auth-ui/InvitePage'),
+    import('@/features/auth-ui/OnboardingPage'),
+    import('@/features/post-detail/PostDetailPage'),
+    import('@/features/composer/ComposerPage'),
+    import('@/features/composer/ComposeOverlay'),
+    import('@/features/people/PeoplePage'),
+    import('@/features/profile/ProfilePage'),
+    import('@/features/alerts/AlertsPage'),
+    import('@/features/settings/SettingsPage'),
+    import('./NotFoundPage'),
+  ])
 })
 
 const original = window.matchMedia
@@ -42,8 +58,8 @@ async function renderAt(path: string) {
       <RouterProvider router={router} />
     </Providers>,
   )
-  await waitFor(() => expect(router.state.initialized).toBe(true), { timeout: 8000 })
-  await screen.findByRole('main', {}, { timeout: 8000 })
+  await waitFor(() => expect(router.state.initialized).toBe(true))
+  await screen.findByRole('main')
   return router
 }
 
@@ -115,6 +131,14 @@ describe('full-screen compose', () => {
 })
 
 describe('focus on route change (SPEC 10.1)', () => {
+  it('moves focus to <main> when navigating from the auth layout into the shell', async () => {
+    setWidth(390)
+    const router = await renderAt('/welcome')
+    await act(() => router.navigate('/'))
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+    expect(screen.getByRole('heading', { level: 1, name: 'Feed' })).toBeInTheDocument()
+  })
+
   it('moves focus to <main> after navigating, but not on first render or for search-only changes', async () => {
     setWidth(390)
     const router = await renderAt('/')
@@ -137,6 +161,37 @@ describe('focus on route change (SPEC 10.1)', () => {
   })
 })
 
+describe('phone /compose Close', () => {
+  it('goes back when the app has history', async () => {
+    setWidth(390)
+    const router = await renderAt('/people')
+    await act(() => router.navigate('/compose'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/people'))
+  })
+
+  it('goes to the feed when /compose was the entry the tab loaded on', async () => {
+    setWidth(390)
+    const router = await renderAt('/compose')
+    expect(router.state.location.key).toBe('default')
+    const close = screen.getByRole('button', { name: 'Close' })
+    await userEvent.click(close)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  })
+
+  it('is a 44 px control', async () => {
+    setWidth(390)
+    await renderAt('/compose')
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('size-11')
+  })
+
+  it('is absent where the rail is', async () => {
+    setWidth(800)
+    await renderAt('/compose')
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+  })
+})
+
 describe('tablet layout (640-1023 px)', () => {
   it('shows an icon rail with five named items and opens the compose overlay for Post', async () => {
     setWidth(800)
@@ -146,7 +201,7 @@ describe('tablet layout (640-1023 px)', () => {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
     await userEvent.click(within(nav).getByRole('button', { name: 'Post' }))
-    expect(await screen.findByRole('dialog', { name: 'New post' }, { timeout: 8000 })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'New post' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/people')
     expect(router.state.location.search).toBe('?tab=x&view=compose')
   })

@@ -32,6 +32,7 @@ export function NavItem({ item, variant, badge = 0, onActivate }: NavItemProps) 
   const label = t(`nav.${item.id}`)
   const Icon = item.icon
   const showLabel = variant !== 'rail'
+  const srLabel = badge > 0 ? t('nav.alertsUnread', { label, count: badge }) : undefined
 
   const content = (
     <>
@@ -46,9 +47,9 @@ export function NavItem({ item, variant, badge = 0, onActivate }: NavItemProps) 
           </Badge>
         ) : null}
       </span>
-      {showLabel ? <span>{label}</span> : <span className="sr-only">{label}</span>}
-      {/* After the label, so the name reads "Alerts, 3 unread alerts". */}
-      {badge > 0 ? <span className="sr-only">, {t('alerts.unreadCount', { count: badge })}</span> : null}
+      {/* With a badge the whole name is one translated string ("Alerts, 3 unread alerts"). */}
+      {showLabel ? <span aria-hidden={srLabel ? true : undefined}>{label}</span> : null}
+      {!showLabel || srLabel ? <span className="sr-only">{srLabel ?? label}</span> : null}
     </>
   )
 

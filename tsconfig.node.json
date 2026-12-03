@@ -30,7 +30,6 @@
     "playwright.config.ts",
     "api",
     "shared",
-    "vite",
-    "tests"
+    "vite"
   ]
 }

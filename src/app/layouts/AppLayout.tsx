@@ -7,7 +7,6 @@ import { IconRail } from './IconRail'
 import { RightRail } from './RightRail'
 import { SideNav } from './SideNav'
 import { MAIN_ID, SkipLink } from './SkipLink'
-import { useFocusMainOnNavigate } from './useFocusMainOnNavigate'
 import { Wordmark } from './Wordmark'
 
 /** Route `handle.chrome === false` hides the phone top bar and bottom nav (full-screen pages). */
@@ -18,7 +17,6 @@ export interface RouteHandle {
 /** The signed-in shell (SPEC §6.1): phone top bar + bottom nav, tablet icon rail, desktop three columns. */
 export function AppLayout() {
   const bp = useBreakpoint()
-  useFocusMainOnNavigate()
   // /compose is full screen on phones: no top bar, no bottom nav.
   const chrome = !useMatches().some((m) => (m.handle as RouteHandle | undefined)?.chrome === false)
   const phoneChrome = bp === 'phone' && chrome

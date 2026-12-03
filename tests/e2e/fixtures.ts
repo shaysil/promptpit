@@ -1,4 +1,3 @@
-/// <reference lib="dom" />
 import { test as base, expect } from '@playwright/test'
 
 /** `auto` writes no language, so the app detects it from the browser (`navigator.languages`). */

@@ -12,7 +12,9 @@
     "post": "Post",
     "alerts": "Alerts",
     "profile": "Profile",
-    "settings": "Settings"
+    "settings": "Settings",
+    "alertsUnread_one": "{{label}}, {{count}} unread alert",
+    "alertsUnread_other": "{{label}}, {{count}} unread alerts"
   },
   "common": {
     "close": "Close",
