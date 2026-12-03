@@ -10,6 +10,8 @@ import { parseOverlay, useOverlay, withoutOverlay, type OverlayState } from './o
 
 beforeAll(async () => {
   await initI18n('en')
+  // Warm the lazy compose chunk so the compose test doesn't pay its cold transform inside the timeout.
+  await import('@/features/composer/ComposeOverlay')
 })
 
 type OverlayApi = ReturnType<typeof useOverlay>
@@ -177,6 +179,6 @@ describe('OverlayHost', () => {
     window.history.replaceState(null, '', '/?view=compose')
     const router = createBrowserRouter([{ path: '*', element: <OverlayHost /> }])
     const { findByRole } = render(<RouterProvider router={router} />)
-    expect(await findByRole('dialog', { name: 'New post' }, { timeout: 8000 })).toBeInTheDocument()
+    expect(await findByRole('dialog', { name: 'New post' })).toBeInTheDocument()
   })
 })

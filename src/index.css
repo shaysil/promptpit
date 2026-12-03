@@ -8,12 +8,11 @@
 
 /* Minimum 44x44 touch target (§10.1) for a control that is visually smaller: an invisible ::after centred
    on the control, at least 44px square. Percentages resolve from the padding box, so a border never
-   shrinks it, and left:50% with translate:-50% is direction-neutral (no RTL flip). The host is made
-   position:relative unless it is already positioned. */
+   shrinks it, and left:50% with translate:-50% is direction-neutral (no RTL flip). The host MUST be
+   positioned (carry `relative`, `absolute`, `fixed` or `sticky`); the utility does not add it, because a
+   guard that detects "already positioned" can only see bare classes and would misjudge variant-prefixed
+   or attribute-driven positioning. The a11y e2e spec asserts every host is not position:static. */
 @utility hit-area {
-  &:where(:not(.relative, .absolute, .fixed, .sticky)) {
-    position: relative;
-  }
   &::after {
     content: '';
     position: absolute;
@@ -77,7 +76,7 @@
   outline-offset: 2px;
   box-shadow: none;
 }
-/* 44px hit areas (§10.1) for sonner's own buttons: the same rule as the `hit-area` utility below. The close
+/* 44px hit areas (§10.1) for sonner's own buttons: the same rule as the `hit-area` utility above. The close
    button is already position:absolute, so only the action button needs a positioning context. The ::after
    is at least 44px square however short the label ("OK") or thick the border. */
 .toaster [data-sonner-toast] [data-button] {

@@ -15,11 +15,17 @@ type Rgb = [number, number, number]
 async function resolveColors(page: Page, colors: string[]): Promise<Rgba[]> {
   return page.evaluate((list) => {
     const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    // The probe sits in a wrapper with a sentinel colour: a value the browser rejects (a typo, an
+    // undefined var(--token)) leaves the probe inheriting it, which we detect and throw on.
+    const wrapper = document.createElement('div')
+    wrapper.style.color = 'rgb(1, 2, 3)'
     const probe = document.createElement('div')
-    document.body.append(probe)
+    wrapper.append(probe)
+    document.body.append(wrapper)
     const out = list.map((css) => {
       probe.style.color = css
       const computedColor = getComputedStyle(probe).color
+      if (computedColor === 'rgb(1, 2, 3)') throw new Error(`Unresolved colour: "${css}" (inherited the sentinel)`)
       ctx.clearRect(0, 0, 1, 1)
       ctx.fillStyle = '#010203'
       ctx.fillStyle = computedColor
@@ -28,7 +34,7 @@ async function resolveColors(page: Page, colors: string[]): Promise<Rgba[]> {
       const [r, g, b, a] = Array.from(ctx.getImageData(0, 0, 1, 1).data)
       return [r, g, b, a / 255] as Rgba
     })
-    probe.remove()
+    wrapper.remove()
     return out
   }, colors)
 }
@@ -55,7 +61,10 @@ function contrast(fg: Rgba, bg: Rgba) {
 }
 
 interface HitArea {
+  /** position of the ::after box. */
   position: string
+  /** position of the host element. */
+  hostPosition: string
   content: string
   /** Used size of the ::after box. */
   width: number
@@ -70,6 +79,7 @@ function hitArea(locator: Locator): Promise<HitArea> {
     const after = getComputedStyle(el, '::after')
     return {
       position: after.position,
+      hostPosition: getComputedStyle(el).position,
       content: after.content,
       width: parseFloat(after.width),
       height: parseFloat(after.height),
@@ -79,17 +89,63 @@ function hitArea(locator: Locator): Promise<HitArea> {
   })
 }
 
-/** The ::after hit area is at least 44x44, whatever the border, and is max(100%, 44px) of the padding box. */
-async function expectHitArea(name: string, locator: Locator) {
+/**
+ * Clicking the centre of the control, and 21 px from the centre along each axis and on each diagonal
+ * (inside the 44x44 hit area), must land on the control: the ::after is centred, unclipped, and not
+ * covered by a neighbour or an ancestor's overflow. `axes: 'vertical'` skips the horizontal and diagonal
+ * points, for controls whose horizontal neighbours deliberately share their hit-area edge.
+ */
+async function expectClickable(name: string, locator: Locator, axes: 'both' | 'vertical' = 'both') {
+  const misses = await locator.evaluate((el, mode) => {
+    el.scrollIntoView({ block: 'center', inline: 'center' })
+    const r = el.getBoundingClientRect()
+    const cx = r.left + r.width / 2
+    const cy = r.top + r.height / 2
+    const offsets = mode === 'both' ? [-21, 0, 21] : [0]
+    const dys = [-21, 0, 21]
+    const out: string[] = []
+    for (const dx of offsets) {
+      for (const dy of dys) {
+        const hit = document.elementFromPoint(cx + dx, cy + dy)
+        if (!hit || !el.contains(hit)) {
+          const tag = hit ? `${hit.tagName.toLowerCase()}${hit.getAttribute('data-slot') ? `[${hit.getAttribute('data-slot')}]` : ''}` : 'nothing'
+          out.push(`(${dx}, ${dy}) hits ${tag}`)
+        }
+      }
+    }
+    return out
+  }, axes)
+  expect(misses, `${name}: points around the centre that do not hit the control`).toEqual([])
+}
+
+/**
+ * The ::after hit area is at least 44x44, whatever the border, and is max(100%, 44px) of the padding box
+ * (within 1 px: Chromium rounds clientWidth/clientHeight). The host must be positioned, and a click within
+ * 21 px of its centre must reach it.
+ */
+async function expectHitArea(
+  name: string,
+  locator: Locator,
+  { hostPosition, axes }: { hostPosition?: string; axes?: 'both' | 'vertical' } = {},
+) {
   await locator.scrollIntoViewIfNeeded()
   const h = await hitArea(locator)
   console.log(`hit-area ${name}: ${h.width}x${h.height} (padding box ${h.clientWidth}x${h.clientHeight})`)
+  if (hostPosition) expect(h.hostPosition, `${name} host position`).toBe(hostPosition)
+  else expect(h.hostPosition, `${name} host is positioned`).not.toBe('static')
   expect(h.position, name).toBe('absolute')
   expect(h.content, name).not.toBe('none')
   expect(h.width, `${name} width`).toBeGreaterThanOrEqual(44)
   expect(h.height, `${name} height`).toBeGreaterThanOrEqual(44)
-  expect(h.width, `${name} width is max(100%, 44px) of the padding box`).toBeCloseTo(Math.max(h.clientWidth, 44), 0)
-  expect(h.height, `${name} height is max(100%, 44px) of the padding box`).toBeCloseTo(Math.max(h.clientHeight, 44), 0)
+  expect(
+    Math.abs(h.width - Math.max(h.clientWidth, 44)),
+    `${name} width ${h.width} is max(100%, 44px) of the padding box ${h.clientWidth}`,
+  ).toBeLessThanOrEqual(1)
+  expect(
+    Math.abs(h.height - Math.max(h.clientHeight, 44)),
+    `${name} height ${h.height} is max(100%, 44px) of the padding box ${h.clientHeight}`,
+  ).toBeLessThanOrEqual(1)
+  await expectClickable(name, locator, axes)
 }
 
 function computed(locator: Locator, props: string[]) {
@@ -191,9 +247,21 @@ for (const theme of ['light', 'dark'] as const) {
       await expectHitArea('Toggle sm outline', page.getByRole('button', { name: 'Outline one', exact: true }))
       await expectHitArea('Toggle default', page.getByRole('button', { name: 'Prompt', exact: true }).first())
       await expectHitArea('Tabs trigger', page.getByRole('tab', { name: 'Friends', exact: true }))
-      await expectHitArea('InputGroupButton xs', page.getByRole('button', { name: 'Go', exact: true }))
-      await expectHitArea('InputGroupButton icon-xs', page.getByRole('button', { name: 'Clear (xs)', exact: true }))
-      await expectHitArea('InputGroupButton icon-sm', page.getByRole('button', { name: 'Add (sm)', exact: true }))
+      // Input-group buttons sit next to each other and the text field, which deliberately paints above their
+      // hit areas (z-[1]); only the vertical click points are probed.
+      const vertical = { axes: 'vertical' } as const
+      await expectHitArea('InputGroupButton xs', page.getByRole('button', { name: 'Go', exact: true }), vertical)
+      await expectHitArea('InputGroupButton icon-xs', page.getByRole('button', { name: 'Clear (xs)', exact: true }), vertical)
+      await expectHitArea('InputGroupButton icon-sm', page.getByRole('button', { name: 'Add (sm)', exact: true }), vertical)
+    })
+
+    test('the dialog close button has a 44x44 hit area and stays position:absolute', async ({ page }) => {
+      await page.getByRole('button', { name: 'Dialog', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Edit caption' })
+      await expect(dialog).toBeVisible()
+      // Wait out the open animation (zoom/fade) so the rects are final.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+      await expectHitArea('dialog close', dialog.locator('[data-slot=dialog-close]'), { hostPosition: 'absolute' })
     })
 
     test('toast close and action buttons have a hit area of at least 44x44, even for a short label', async ({ page }) => {

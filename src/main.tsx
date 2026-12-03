@@ -1,4 +1,4 @@
 import './index.css'
 import { bootstrap } from './bootstrap.tsx'
 
-void bootstrap(document.getElementById('root')!)
+bootstrap(document.getElementById('root')!).catch((e: unknown) => console.error('bootstrap failed', e))

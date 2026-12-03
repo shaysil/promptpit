@@ -53,3 +53,15 @@ export function writeUiPrefs(patch: Partial<UiPrefs>): UiPrefs {
   }
   return next
 }
+
+/**
+ * Calls `onChange` when another tab changes the stored prefs (a `storage` event for this key, or
+ * for `key === null`, which means storage was cleared). Returns the unsubscribe function.
+ */
+export function subscribeUiPrefs(onChange: () => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY || e.key === null) onChange()
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
+}

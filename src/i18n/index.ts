@@ -1,6 +1,6 @@
 // i18next setup (SPEC §9). Resources are bundled statically; there is no HTTP backend.
 import i18n from 'i18next'
-import { initReactI18next } from 'react-i18next'
+import { initReactI18next, setDefaults } from 'react-i18next'
 import { readUiPrefs, writeUiPrefs, type Lang } from '@/data/ui-prefs'
 import en from './en.json'
 import he from './he.json'
@@ -30,6 +30,11 @@ function applyDocument(lang: Lang): void {
 // Register the React binding once per i18n instance, outside the retryable init, so a failed init
 // that is retried (or an HMR reload of this module) never adds it twice.
 if (!i18n.modules.external.includes(initReactI18next)) i18n.use(initReactI18next)
+
+// The app has no top-level <Suspense>. With react-i18next's default (useSuspense: true) a component
+// that calls useTranslation after a failed init throws a promise and the page stays blank. Set it
+// here at module load too, so it holds even if init never completes (init options are not applied then).
+setDefaults({ useSuspense: false })
 
 let initPromise: Promise<unknown> | undefined
 
@@ -61,6 +66,7 @@ export async function initI18n(lang: Lang): Promise<void> {
         lng: lang,
         fallbackLng: 'en',
         interpolation: { escapeValue: false },
+        react: { useSuspense: false },
       })
       .catch((e: unknown) => {
         initPromise = undefined

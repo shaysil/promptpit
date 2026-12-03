@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readUiPrefs, writeUiPrefs } from './ui-prefs'
+import { readUiPrefs, subscribeUiPrefs, writeUiPrefs } from './ui-prefs'
 
 const DEFAULTS = { theme: 'system', visits: 0, iosSheetDismissed: false, installBannerDismissed: false }
 
@@ -48,5 +48,27 @@ describe('ui-prefs', () => {
     })
     expect(readUiPrefs()).toEqual(DEFAULTS)
     expect(writeUiPrefs({ theme: 'light' })).toEqual({ ...DEFAULTS, theme: 'light' })
+  })
+
+  describe('subscribeUiPrefs', () => {
+    const fire = (key: string | null) => window.dispatchEvent(new StorageEvent('storage', { key }))
+
+    it('calls back for the pp.ui key and for a null key (storage cleared), not for other keys', () => {
+      const cb = vi.fn()
+      const off = subscribeUiPrefs(cb)
+      fire('other')
+      expect(cb).not.toHaveBeenCalled()
+      fire('pp.ui')
+      fire(null)
+      expect(cb).toHaveBeenCalledTimes(2)
+      off()
+    })
+
+    it('stops calling back after unsubscribe', () => {
+      const cb = vi.fn()
+      subscribeUiPrefs(cb)()
+      fire('pp.ui')
+      expect(cb).not.toHaveBeenCalled()
+    })
   })
 })

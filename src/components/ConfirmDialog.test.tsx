@@ -157,6 +157,8 @@ describe('ConfirmDialog', () => {
     const backdrop = document.querySelector('[data-slot=dialog-overlay]') as HTMLElement
     expect(backdrop).not.toBeNull()
     await userEvent.click(backdrop)
+    // Let any dismissal Base UI schedules after the click run before the negative assertion.
+    await new Promise((r) => setTimeout(r, 0))
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })

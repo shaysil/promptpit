@@ -1,6 +1,6 @@
 import { createContext, useCallback, useEffect, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { readUiPrefs, writeUiPrefs, type ThemePref } from '@/data/ui-prefs'
+import { readUiPrefs, subscribeUiPrefs, writeUiPrefs, type ThemePref } from '@/data/ui-prefs'
 
 export type ResolvedTheme = 'light' | 'dark'
 
@@ -34,14 +34,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [pref, setPrefState] = useState<ThemePref>(() => readUiPrefs().theme)
   const prefersDark = useSyncExternalStore(subscribeToSystem, systemPrefersDark, () => false)
 
-  // Another tab changed the theme (localStorage 'pp.ui'): follow it. A null key means storage was cleared.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === 'pp.ui' || e.key === null) setPrefState(readUiPrefs().theme)
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  // Another tab changed the theme (or cleared storage): follow it.
+  useEffect(() => subscribeUiPrefs(() => setPrefState(readUiPrefs().theme)), [])
 
   const resolved = resolveTheme(pref, prefersDark)
 

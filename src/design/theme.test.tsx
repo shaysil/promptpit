@@ -122,6 +122,19 @@ describe('ThemeProvider', () => {
     expect(isDark()).toBe(false)
   })
 
+  it('falls back to system when storage is cleared (storage event with a null key)', () => {
+    mockMatchMedia(false)
+    localStorage.setItem('pp.ui', JSON.stringify({ theme: 'dark' }))
+    const { result } = renderHook(() => useTheme(), { wrapper })
+    expect(result.current.pref).toBe('dark')
+    act(() => {
+      localStorage.clear()
+      window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    })
+    expect(result.current).toMatchObject({ pref: 'system', resolved: 'light' })
+    expect(isDark()).toBe(false)
+  })
+
   it('ignores storage events for other keys', () => {
     mockMatchMedia(false)
     const { result } = renderHook(() => useTheme(), { wrapper })

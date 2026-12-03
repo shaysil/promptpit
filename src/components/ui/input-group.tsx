@@ -69,6 +69,9 @@ const inputGroupButtonVariants = cva(
     variants: {
       size: {
         // `hit-area` grows each hit area to at least 44px (§10.1) without changing the visual size.
+        // Adjacent buttons (and the field, which paints above them) share the edge of their hit areas:
+        // a 24px button cannot get 44px on every side inside a 44px group without a ~20px gap. Each
+        // still has 44px vertically and its whole visible box; the gallery spec probes the vertical axis.
         xs: "h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 hit-area [&>svg:not([class*='size-'])]:size-3.5",
         sm: "",
         "icon-xs":
@@ -123,7 +126,9 @@ function InputGroupInput({
     <Input
       data-slot="input-group-control"
       className={cn(
-        "flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent",
+        // relative z-[1]: the input paints above an addon button's 44px ::after hit area (§10.1), so that
+        // invisible area never covers the end of the text field.
+        "relative z-[1] flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent",
         className
       )}
       {...props}

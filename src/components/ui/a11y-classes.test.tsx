@@ -15,8 +15,11 @@ import { Command, CommandInput, CommandItem } from './command'
 // Here we only guard that every small variant carries the shared `hit-area` utility (src/index.css)
 // and none brings back an ad-hoc `after:-inset-*` that would shrink under a border.
 const HIT_AREA = /(^|\s)hit-area(\s|$)/
+// The utility does not position its host: the host must carry a positioning class itself.
+const POSITIONED = /(^|\s)(relative|absolute|fixed|sticky)(\s|$)/
 function expectHitArea(cls: string) {
   expect(cls).toMatch(HIT_AREA)
+  expect(cls).toMatch(POSITIONED)
   expect(cls).not.toContain('after:-inset')
 }
 
