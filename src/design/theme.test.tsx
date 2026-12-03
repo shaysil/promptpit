@@ -104,6 +104,48 @@ describe('ThemeProvider', () => {
     expect(mm.listenerCount()).toBe(0)
   })
 
+  it("applies another tab's theme change from a storage event on pp.ui", () => {
+    mockMatchMedia(false)
+    const { result } = renderHook(() => useTheme(), { wrapper })
+    expect(isDark()).toBe(false)
+    act(() => {
+      localStorage.setItem('pp.ui', JSON.stringify({ theme: 'dark' }))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pp.ui' }))
+    })
+    expect(result.current).toMatchObject({ pref: 'dark', resolved: 'dark' })
+    expect(isDark()).toBe(true)
+    act(() => {
+      localStorage.setItem('pp.ui', JSON.stringify({ theme: 'light' }))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pp.ui' }))
+    })
+    expect(result.current.pref).toBe('light')
+    expect(isDark()).toBe(false)
+  })
+
+  it('ignores storage events for other keys', () => {
+    mockMatchMedia(false)
+    const { result } = renderHook(() => useTheme(), { wrapper })
+    act(() => {
+      localStorage.setItem('pp.ui', JSON.stringify({ theme: 'dark' }))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'other' }))
+    })
+    expect(result.current.pref).toBe('system')
+    expect(isDark()).toBe(false)
+  })
+
+  it('removes the storage listener on unmount', () => {
+    mockMatchMedia(false)
+    const add = vi.spyOn(window, 'addEventListener')
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const { unmount } = renderHook(() => useTheme(), { wrapper })
+    const added = add.mock.calls.filter(([type]) => type === 'storage')
+    expect(added).toHaveLength(1)
+    unmount()
+    expect(remove.mock.calls.filter(([type]) => type === 'storage').map((c) => c[1])).toEqual([added[0][1]])
+    add.mockRestore()
+    remove.mockRestore()
+  })
+
   it('works from a component', async () => {
     mockMatchMedia(false)
     function Toggle() {

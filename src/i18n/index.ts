@@ -27,6 +27,10 @@ function applyDocument(lang: Lang): void {
   root.dir = dirFor(lang)
 }
 
+// Register the React binding once per i18n instance, outside the retryable init, so a failed init
+// that is retried (or an HMR reload of this module) never adds it twice.
+if (!i18n.modules.external.includes(initReactI18next)) i18n.use(initReactI18next)
+
 let initPromise: Promise<unknown> | undefined
 
 const LISTENER_KEY = Symbol.for('promptpit.i18n.languageChanged')
@@ -51,7 +55,6 @@ export async function initI18n(lang: Lang): Promise<void> {
     syncDocumentOnLanguageChange()
     // init(lng) triggers languageChanged, which applies <html lang dir>.
     initPromise = i18n
-      .use(initReactI18next)
       .init({
         resources: { en: { translation: en }, he: { translation: he } },
         supportedLngs: ['en', 'he'],
