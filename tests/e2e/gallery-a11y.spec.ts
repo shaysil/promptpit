@@ -3,9 +3,15 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
-type Rgba = number[]
+/** sRGB red, green, blue (0-255) and alpha (0-1). */
+type Rgba = [number, number, number, number]
+type Rgb = [number, number, number]
 
-/** Resolve any CSS colour (hex, oklch, color-mix, var()) to sRGB through a canvas pixel. */
+/**
+ * Resolve any CSS colour (hex, oklch, color-mix, var(), rgba) to sRGB plus alpha through a canvas pixel.
+ * The fill style is primed with a sentinel, so a colour the canvas cannot parse throws instead of
+ * silently reading as black.
+ */
 async function resolveColors(page: Page, colors: string[]): Promise<Rgba[]> {
   return page.evaluate((list) => {
     const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
@@ -13,18 +19,28 @@ async function resolveColors(page: Page, colors: string[]): Promise<Rgba[]> {
     document.body.append(probe)
     const out = list.map((css) => {
       probe.style.color = css
+      const computedColor = getComputedStyle(probe).color
       ctx.clearRect(0, 0, 1, 1)
-      ctx.fillStyle = '#000'
-      ctx.fillStyle = getComputedStyle(probe).color
+      ctx.fillStyle = '#010203'
+      ctx.fillStyle = computedColor
+      if (ctx.fillStyle === '#010203') throw new Error(`Unparsed colour: "${css}" (computed "${computedColor}")`)
       ctx.fillRect(0, 0, 1, 1)
-      return Array.from(ctx.getImageData(0, 0, 1, 1).data)
+      const [r, g, b, a] = Array.from(ctx.getImageData(0, 0, 1, 1).data)
+      return [r, g, b, a / 255] as Rgba
     })
     probe.remove()
     return out
   }, colors)
 }
 
-function luminance([r, g, b]: Rgba) {
+/** Composite a (possibly translucent) foreground over an opaque background: c = a*fg + (1-a)*bg. */
+function blend(fg: Rgba, bg: Rgba): Rgb {
+  expect(bg[3], `background ${JSON.stringify(bg)} must be opaque`).toBe(1)
+  const a = fg[3]
+  return [0, 1, 2].map((i) => a * fg[i] + (1 - a) * bg[i]) as Rgb
+}
+
+function luminance([r, g, b]: Rgb) {
   const lin = (v: number) => {
     const c = v / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
@@ -32,9 +48,48 @@ function luminance([r, g, b]: Rgba) {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 }
 
-function contrast(a: Rgba, b: Rgba) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+/** WCAG contrast of `fg` as it appears drawn over the opaque `bg`. */
+function contrast(fg: Rgba, bg: Rgba) {
+  const [hi, lo] = [luminance(blend(fg, bg)), luminance(blend(bg, bg))].sort((x, y) => y - x)
   return (hi + 0.05) / (lo + 0.05)
+}
+
+interface HitArea {
+  position: string
+  content: string
+  /** Used size of the ::after box. */
+  width: number
+  height: number
+  /** Padding box of the host (border excluded): what the ::after percentages resolve against. */
+  clientWidth: number
+  clientHeight: number
+}
+
+function hitArea(locator: Locator): Promise<HitArea> {
+  return locator.evaluate((el) => {
+    const after = getComputedStyle(el, '::after')
+    return {
+      position: after.position,
+      content: after.content,
+      width: parseFloat(after.width),
+      height: parseFloat(after.height),
+      clientWidth: el.clientWidth,
+      clientHeight: el.clientHeight,
+    }
+  })
+}
+
+/** The ::after hit area is at least 44x44, whatever the border, and is max(100%, 44px) of the padding box. */
+async function expectHitArea(name: string, locator: Locator) {
+  await locator.scrollIntoViewIfNeeded()
+  const h = await hitArea(locator)
+  console.log(`hit-area ${name}: ${h.width}x${h.height} (padding box ${h.clientWidth}x${h.clientHeight})`)
+  expect(h.position, name).toBe('absolute')
+  expect(h.content, name).not.toBe('none')
+  expect(h.width, `${name} width`).toBeGreaterThanOrEqual(44)
+  expect(h.height, `${name} height`).toBeGreaterThanOrEqual(44)
+  expect(h.width, `${name} width is max(100%, 44px) of the padding box`).toBeCloseTo(Math.max(h.clientWidth, 44), 0)
+  expect(h.height, `${name} height is max(100%, 44px) of the padding box`).toBeCloseTo(Math.max(h.clientHeight, 44), 0)
 }
 
 function computed(locator: Locator, props: string[]) {
@@ -98,12 +153,13 @@ for (const theme of ['light', 'dark'] as const) {
       const s = await computed(button, ['outline-style', 'outline-width', 'outline-color'])
       expect(s['outline-style']).not.toBe('none')
       expect(parseFloat(s['outline-width'])).toBeGreaterThanOrEqual(2)
-      const [outline, bg] = await resolveColors(page, [s['outline-color'], 'var(--bg)'])
+      const [outline, bg, panel] = await resolveColors(page, [s['outline-color'], 'var(--bg)', 'var(--panel)'])
       expect(contrast(outline, bg)).toBeGreaterThanOrEqual(3)
+      expect(contrast(outline, panel)).toBeGreaterThanOrEqual(3)
     })
 
-    test('toast action and close buttons show an outline on keyboard focus and have 44px hit areas', async ({ page }) => {
-      await page.getByRole('button', { name: 'Action toast' }).click()
+    test('toast action and close buttons show an outline on keyboard focus', async ({ page }) => {
+      await page.getByRole('button', { name: 'Action toast', exact: true }).click()
       const toast = page.locator('[data-sonner-toast]', { hasText: 'A new version is ready' })
       await expect(toast).toBeVisible()
       for (const [name, selector] of [
@@ -122,21 +178,38 @@ for (const theme of ['light', 'dark'] as const) {
         expect(s['box-shadow'], name).toBe('none')
         const [outline, popover] = await resolveColors(page, [s['outline-color'], 'var(--popover)'])
         expect(contrast(outline, popover), name).toBeGreaterThanOrEqual(3)
-
-        // The ::after hit area reaches 44px in height and at least that much width.
-        const box = await control.evaluate((el) => {
-          const after = getComputedStyle(el, '::after')
-          const rect = el.getBoundingClientRect()
-          return {
-            position: after.position,
-            top: parseFloat(after.top),
-            bottom: parseFloat(after.bottom),
-            height: rect.height,
-          }
-        })
-        expect(box.position, name).toBe('absolute')
-        expect(box.height - box.top - box.bottom, name).toBeGreaterThanOrEqual(44)
       }
+    })
+
+    test('small controls have a hit area of at least 44x44 measured from the padding box', async ({ page }) => {
+      await expectHitArea('Button sm', page.getByRole('button', { name: 'Small', exact: true }).first())
+      await expectHitArea('Button icon-sm', page.getByRole('button', { name: 'Delete', exact: true }).first())
+      const switches = page.locator('[data-slot=switch]')
+      expect(await switches.count()).toBeGreaterThanOrEqual(3)
+      for (let i = 0; i < (await switches.count()); i++) await expectHitArea(`Switch ${i}`, switches.nth(i))
+      await expectHitArea('Toggle sm', page.getByRole('button', { name: 'Chip one', exact: true }))
+      await expectHitArea('Toggle sm outline', page.getByRole('button', { name: 'Outline one', exact: true }))
+      await expectHitArea('Toggle default', page.getByRole('button', { name: 'Prompt', exact: true }).first())
+      await expectHitArea('Tabs trigger', page.getByRole('tab', { name: 'Friends', exact: true }))
+      await expectHitArea('InputGroupButton xs', page.getByRole('button', { name: 'Go', exact: true }))
+      await expectHitArea('InputGroupButton icon-xs', page.getByRole('button', { name: 'Clear (xs)', exact: true }))
+      await expectHitArea('InputGroupButton icon-sm', page.getByRole('button', { name: 'Add (sm)', exact: true }))
+    })
+
+    test('toast close and action buttons have a hit area of at least 44x44, even for a short label', async ({ page }) => {
+      await page.getByRole('button', { name: 'Action toast', exact: true }).click()
+      const long = page.locator('[data-sonner-toast]', { hasText: 'A new version is ready' })
+      await expect(long).toBeVisible()
+      await expectHitArea('toast action (Reload)', long.locator('[data-button]'))
+      await expectHitArea('toast close', long.locator('[data-close-button]'))
+
+      await page.getByRole('button', { name: 'Short action toast', exact: true }).click()
+      const short = page.locator('[data-sonner-toast]', { hasText: 'Saved' })
+      await expect(short).toBeVisible()
+      const action = short.locator('[data-button]')
+      await expect(action).toHaveText('OK')
+      await expectHitArea('toast action (OK)', action)
+      await expectHitArea('toast close (short)', short.locator('[data-close-button]'))
     })
   })
 }

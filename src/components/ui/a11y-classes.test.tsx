@@ -2,39 +2,62 @@
 // class lists carry the hit areas, indicators and token colours, so a regression shows here.
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { Button } from './button'
 import { InputGroupButton } from './input-group'
 import scrollAreaSource from './scroll-area.tsx?raw'
 import { Switch } from './switch'
+import { Tabs, TabsList, TabsTrigger } from './tabs'
 import { Toggle } from './toggle'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
 import { Command, CommandInput, CommandItem } from './command'
 
-describe('hit areas reach 44px', () => {
-  it('Toggle sm grows with an ::after of 6px per side (32 + 12 = 44), not the default 4px', () => {
-    const { getByRole } = render(<Toggle size="sm">x</Toggle>)
-    const cls = getByRole('button').className
-    expect(cls).toContain('after:-inset-1.5')
-    expect(cls).not.toMatch(/after:-inset-1(\s|$)/)
+// jsdom cannot measure a pseudo-element: the real 44x44 measurement is in tests/e2e/gallery-a11y.spec.ts.
+// Here we only guard that every small variant carries the shared `hit-area` utility (src/index.css)
+// and none brings back an ad-hoc `after:-inset-*` that would shrink under a border.
+const HIT_AREA = /(^|\s)hit-area(\s|$)/
+function expectHitArea(cls: string) {
+  expect(cls).toMatch(HIT_AREA)
+  expect(cls).not.toContain('after:-inset')
+}
+
+describe('hit areas use the shared hit-area utility', () => {
+  it.each(['sm', 'icon-sm'] as const)('Button %s', (size) => {
+    expectHitArea(render(<Button size={size}>x</Button>).getByRole('button').className)
   })
-  it('ToggleGroupItem in a size="sm" group gets the same 6px ::after', () => {
+  it.each(['default', 'lg', 'icon'] as const)('Button %s is already 44px and needs none', (size) => {
+    expect(render(<Button size={size}>x</Button>).getByRole('button').className).not.toMatch(HIT_AREA)
+  })
+  it.each([
+    ['default', 'default'],
+    ['sm', 'default'],
+    ['default', 'outline'],
+    ['sm', 'outline'],
+  ] as const)('Toggle size %s, variant %s', (size, variant) => {
+    expectHitArea(render(<Toggle size={size} variant={variant}>x</Toggle>).getByRole('button').className)
+  })
+  it('ToggleGroupItem in a size="sm" group', () => {
     const { getByRole } = render(
       <ToggleGroup size="sm">
         <ToggleGroupItem value="a">x</ToggleGroupItem>
       </ToggleGroup>,
     )
-    const cls = getByRole('button').className
-    expect(cls).toContain('after:-inset-1.5')
-    expect(cls).not.toMatch(/after:-inset-1(\s|$)/)
+    expectHitArea(getByRole('button').className)
   })
-  it.each([
-    ['xs', 'after:-inset-2.5'],
-    ['icon-xs', 'after:-inset-2.5'],
-    ['icon-sm', 'after:-inset-1.5'],
-  ] as const)('InputGroupButton %s has an ::after hit area', (size, inset) => {
-    const { getByRole } = render(<InputGroupButton size={size}>x</InputGroupButton>)
-    const cls = getByRole('button').className
-    expect(cls).toContain(inset)
-    expect(cls).toContain('after:absolute')
+  it.each(['xs', 'icon-xs', 'icon-sm'] as const)('InputGroupButton %s', (size) => {
+    expectHitArea(render(<InputGroupButton size={size}>x</InputGroupButton>).getByRole('button').className)
+  })
+  it('Switch', () => {
+    expectHitArea(render(<Switch />).container.querySelector('[data-slot=switch]')!.className)
+  })
+  it('Tabs trigger', () => {
+    const { getByRole } = render(
+      <Tabs defaultValue="a">
+        <TabsList>
+          <TabsTrigger value="a">x</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    )
+    expectHitArea(getByRole('tab').className)
   })
 })
 

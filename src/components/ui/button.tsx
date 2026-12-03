@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 // Pit Board buttons (SPEC §7.1, §7.3): radius 4, no shadows, labels at Archivo wdth 108.
-// Every size reaches a 44x44 hit area (§10.1); the small sizes grow it with an invisible ::after.
+// Every size reaches a 44x44 hit area (§10.1); the small sizes use the `hit-area` utility (src/index.css), an invisible centred ::after.
 const buttonVariants = cva(
   "group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-control border-[1.5px] border-transparent text-sm font-semibold wdth-108 whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-danger [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -16,10 +16,10 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-4",
-        sm: "h-9 px-3 after:absolute after:-inset-1 after:content-['']",
+        sm: "h-9 px-3 hit-area",
         lg: "h-12 px-5",
         icon: "size-11",
-        "icon-sm": "size-9 after:absolute after:-inset-1 after:content-['']",
+        "icon-sm": "size-9 hit-area",
       },
     },
     defaultVariants: {

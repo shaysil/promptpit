@@ -128,6 +128,11 @@ describe('ConfirmDialog', () => {
     expect(confirm).toHaveAttribute('aria-disabled', 'true')
     expect(confirm).not.toBeDisabled()
     expect(confirm).toHaveFocus()
+    for (const name of ['Delete post', 'Cancel']) {
+      const cls = screen.getByRole('button', { name }).className
+      expect(cls).toContain('aria-disabled:pointer-events-none')
+      expect(cls).toContain('aria-disabled:opacity-50')
+    }
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onOpenChange).not.toHaveBeenCalled()
@@ -136,15 +141,12 @@ describe('ConfirmDialog', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 
-  it('pending buttons are aria-disabled with pointer events off', async () => {
-    const onConfirm = vi.fn(() => new Promise<void>(() => {}))
-    setup({ onConfirm })
-    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
-    for (const name of ['Delete post', 'Cancel']) {
-      const cls = screen.getByRole('button', { name }).className
-      expect(cls).toContain('aria-disabled:pointer-events-none')
-      expect(cls).toContain('aria-disabled:opacity-50')
-    }
+  it('a backdrop click dismisses the dialog when nothing is pending (control for the pending case)', async () => {
+    const { onOpenChange } = setup()
+    const backdrop = document.querySelector('[data-slot=dialog-overlay]') as HTMLElement
+    expect(backdrop).not.toBeNull()
+    await userEvent.click(backdrop)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 
   it('ignores a backdrop click while pending', async () => {

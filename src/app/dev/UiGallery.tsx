@@ -48,6 +48,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
@@ -401,6 +402,33 @@ function Gallery() {
         </ToggleGroup>
       </Section>
 
+      <Section title="Small hit areas (44px)">
+        <Row>
+          <ToggleGroup aria-label="Small toggles" size="sm" defaultValue={['a']}>
+            <ToggleGroupItem value="a">Chip one</ToggleGroupItem>
+            <ToggleGroupItem value="b">Chip two</ToggleGroupItem>
+          </ToggleGroup>
+          <ToggleGroup aria-label="Small outline toggles" size="sm" variant="outline" defaultValue={['a']}>
+            <ToggleGroupItem value="a">Outline one</ToggleGroupItem>
+            <ToggleGroupItem value="b">Outline two</ToggleGroupItem>
+          </ToggleGroup>
+        </Row>
+        <div className="grid max-w-md gap-3">
+          <InputGroup>
+            <InputGroupInput aria-label="Search with extra small button" placeholder="Search" />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton size="xs">Go</InputGroupButton>
+              <InputGroupButton size="icon-xs" aria-label="Clear (xs)">
+                <TrashIcon />
+              </InputGroupButton>
+              <InputGroupButton size="icon-sm" aria-label="Add (sm)">
+                <PlusIcon />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+        </div>
+      </Section>
+
       <Section title="Badges, switch, tooltip, skeleton">
         <Row>
           <Badge variant="signal">3</Badge>
@@ -465,6 +493,18 @@ function Gallery() {
             }
           >
             Action toast
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              toast('Saved', {
+                closeButton: true,
+                duration: Infinity,
+                action: { label: 'OK', onClick: () => {} },
+              })
+            }
+          >
+            Short action toast
           </Button>
         </Row>
       </Section>

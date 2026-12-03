@@ -27,7 +27,7 @@ describe('Toaster', () => {
   it('labels the region and the close button through i18n (English)', async () => {
     renderToaster()
     act(() => void toast('Saved'))
-    expect(await screen.findByLabelText(/^Notifications/)).toBeInTheDocument()
+    expect(await screen.findByLabelText('Notifications', { exact: true })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Close' })).toBeInTheDocument()
   })
 
@@ -35,7 +35,7 @@ describe('Toaster', () => {
     await act(() => i18n.changeLanguage('he'))
     renderToaster()
     act(() => void toast('נשמר'))
-    expect(await screen.findByLabelText(new RegExp(`^${he.toast.region}`))).toBeInTheDocument()
+    expect(await screen.findByLabelText(he.toast.region, { exact: true })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: he.common.close })).toBeInTheDocument()
   })
 })
