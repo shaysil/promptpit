@@ -212,6 +212,9 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
       - Switching to Hebrew sets `html[dir=rtl]`, and the Feed nav item sits at the right edge.
       - An unknown route shows the not-found page with a link to the feed.
       - Opening a gallery dialog through `useOverlay` and pressing Back closes it.
+- [ ] **M1.5 Shared 44 px hit areas and correct measurement** (§10.1; closes the open M1.3 findings in Notes)
+  - **Files:** `src/index.css` (one `@utility hit-area`: a centred `::after` with `min-width`/`min-height: 44px` that ignores borders), `src/components/ui/{button,input-group,switch,toggle}.tsx`, the sonner rules in `src/index.css`, `tests/e2e/gallery-a11y.spec.ts`, `src/components/ui/a11y-classes.test.tsx`, `src/components/ConfirmDialog.test.tsx`.
+  - **Tests:** e2e measures every small control's hit area from the padding box (`clientWidth`/`clientHeight` minus insets) and asserts ≥44×44. The contrast helper blends alpha, asserts opaque backgrounds and fails on unparsed colours. ConfirmDialog gets a backdrop-dismiss control test.
 - **Owner checkpoint (after M1):** screenshots of `/dev/ui` and the shell (phone and desktop, light/dark, en/he) and how to open it. End the turn and wait.
 
 ## M2: Data layer, seed, demo tools
@@ -1054,5 +1057,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **Tests that pass when wrong:** `gallery-a11y.spec.ts` hit-area check uses the border-box height and never checks width (use `clientWidth`/`clientHeight` minus insets, assert both ≥44); `a11y-classes.test.tsx` repeats the wrong arithmetic; the contrast helper drops alpha and silently falls back to black (blend over the background, assert opaque backgrounds, use a sentinel fillStyle); the ConfirmDialog backdrop-while-pending test needs a control case proving a backdrop click dismisses when not pending.
   - Nits: sonner region-label test should match exactly; Post focus outline also checked against `--panel`; the redundant aria-disabled class test can be merged.
 - **2026-12-03 M1.4 passed review** (round 3). Skipped nits: the replace-path scroll assertion in shell.spec should use `expect.poll`; the RootLayout comment gives the wrong reason for `useFocusMainOnNavigate` living there (the real reason is that its ref survives layout switches); NavItem applies the alerts-unread name to any badge (only Alerts has one); the phone /compose Close has unit tests only (add an e2e in M3.6).
+- **2026-12-03 Owner decision at the M1 checkpoint:** the owner wants to feel the experience with dummy data and chose the real seed path (M2 data layer + seed world, then M3 feed/cards/composer) over a throwaway static preview. This is taken as approval of the M1 look from the gallery and shell screenshots (`.verify/M1/`). The hands-on experience comes at the M3 checkpoint.
+- **2026-12-03 Added task M1.5 (hit-area utility and measurement fix):** it closes the open M1.3 findings before M2/M3 build on these components.
 - **2026-12-03 M1 gate:** `npm run verify` exit 0: typecheck, lint (warnings only: shadcn only-export-components, theme-boot unused catch params), unit 158/158, deps:check 9/9, e2e green, build OK. Initial JS 488.7 kB raw / **156.0 kB gzip** (budget ≈200); ComposeOverlay lazy 17.5 kB gzip.
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
