@@ -184,7 +184,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - AvatarPlate renders an `<img alt={name}>` when `src` is set, initials otherwise.
     - ConfirmDialog calls `onConfirm` once on confirm and not on cancel.
     - The gallery renders without errors.
-- [ ] **M1.4 App shell, routes, overlays, e2e fixture** (§6.1)
+- [x] **M1.4 App shell, routes, overlays, e2e fixture** (§6.1)
   - **Files:**
     - `src/app/router.tsx`, `src/app/providers.tsx` (QueryClient, ThemeProvider, i18n, Toaster).
     - `src/app/layouts/{AppLayout,BottomNav,IconRail,SideNav,RightRail,AuthLayout}.tsx`.
@@ -1053,4 +1053,6 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **Hit areas under 44 px (§10.1).** `::after` insets resolve from the padding box, so borders shrink the area: sonner close 42×42; Button `sm`/`icon-sm` 41; InputGroupButton `xs`/`icon-xs`/`icon-sm` 41; Switch 40 tall; Toggle `outline`+`sm` 42; sonner action button only label+8 px wide. Fix: one shared `@utility` hit area (centred `::after` with `min-width`/`min-height: 44px`), applied to every small control.
   - **Tests that pass when wrong:** `gallery-a11y.spec.ts` hit-area check uses the border-box height and never checks width (use `clientWidth`/`clientHeight` minus insets, assert both ≥44); `a11y-classes.test.tsx` repeats the wrong arithmetic; the contrast helper drops alpha and silently falls back to black (blend over the background, assert opaque backgrounds, use a sentinel fillStyle); the ConfirmDialog backdrop-while-pending test needs a control case proving a backdrop click dismisses when not pending.
   - Nits: sonner region-label test should match exactly; Post focus outline also checked against `--panel`; the redundant aria-disabled class test can be merged.
+- **2026-12-03 M1.4 passed review** (round 3). Skipped nits: the replace-path scroll assertion in shell.spec should use `expect.poll`; the RootLayout comment gives the wrong reason for `useFocusMainOnNavigate` living there (the real reason is that its ref survives layout switches); NavItem applies the alerts-unread name to any badge (only Alerts has one); the phone /compose Close has unit tests only (add an e2e in M3.6).
+- **2026-12-03 M1 gate:** `npm run verify` exit 0: typecheck, lint (warnings only: shadcn only-export-components, theme-boot unused catch params), unit 158/158, deps:check 9/9, e2e green, build OK. Initial JS 488.7 kB raw / **156.0 kB gzip** (budget ≈200); ComposeOverlay lazy 17.5 kB gzip.
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
