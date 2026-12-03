@@ -50,15 +50,16 @@ describe('useOverlay', () => {
     const { router } = await mount('/')
     const before = window.history.length
     act(() => api.open({ view: 'code', postId: 'p1' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?view=code&post=p1'))
+    // router.state updates before React re-renders; wait for the hook's output, not just the router.
+    await waitFor(() => expect(api.overlay).toEqual({ view: 'code', postId: 'p1' }))
+    expect(router.state.location.search).toBe('?view=code&post=p1')
     expect(window.history.length).toBe(before + 1)
-    expect(api.overlay).toEqual({ view: 'code', postId: 'p1' })
   })
 
   it('serializes type, path and index', async () => {
     const { router } = await mount('/')
     act(() => api.open({ view: 'lightbox', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 }))
-    await waitFor(() => expect(router.state.location.search).toContain('view=lightbox'))
+    await waitFor(() => expect(api.overlay?.view).toBe('lightbox'))
     const params = new URLSearchParams(router.state.location.search)
     expect(params.get('post')).toBe('p2')
     expect(params.get('type')).toBe('image')
@@ -80,8 +81,8 @@ describe('useOverlay', () => {
     act(() => api.open({ view: 'code', postId: 'p1' }))
     await waitFor(() => expect(api.overlay).not.toBeNull())
     act(() => api.close())
-    await waitFor(() => expect(router.state.location.search).toBe(''))
-    expect(api.overlay).toBeNull()
+    await waitFor(() => expect(api.overlay).toBeNull())
+    expect(router.state.location.search).toBe('')
     expect(router.state.historyAction).toBe('POP') // went back; did not push or replace
   })
 
@@ -116,10 +117,10 @@ describe('useOverlay', () => {
     expect(api.overlay).toEqual({ view: 'code', postId: 'p1' })
     const before = window.history.length
     act(() => api.close())
-    await waitFor(() => expect(router.state.location.search).toBe(''))
+    await waitFor(() => expect(api.overlay).toBeNull())
+    expect(router.state.location.search).toBe('')
     expect(window.history.length).toBe(before)
     expect(router.state.historyAction).toBe('REPLACE')
-    expect(api.overlay).toBeNull()
   })
 
   it('ignores unknown views', async () => {
