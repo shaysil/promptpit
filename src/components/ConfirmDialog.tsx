@@ -80,7 +80,7 @@ export function ConfirmDialog({
             ref={cancelRef}
             variant="secondary"
             aria-disabled={pending || undefined}
-            className="aria-disabled:opacity-50"
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
             onClick={() => !pending && onOpenChange(false)}
           >
             {t('common.cancel')}
@@ -88,7 +88,7 @@ export function ConfirmDialog({
           <Button
             variant={tone === 'danger' ? 'danger' : 'primary'}
             aria-disabled={pending || undefined}
-            className="aria-disabled:opacity-50"
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
             onClick={handleConfirm}
           >
             {confirmLabel}

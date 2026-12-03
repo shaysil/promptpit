@@ -22,7 +22,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
       theme={resolved}
       dir={i18n.dir()}
       className="toaster group"
-      containerAriaLabel={t("toast.region")}
+      customAriaLabel={t("toast.region")}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

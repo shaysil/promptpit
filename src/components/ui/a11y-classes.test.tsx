@@ -5,12 +5,26 @@ import { describe, expect, it } from 'vitest'
 import { InputGroupButton } from './input-group'
 import scrollAreaSource from './scroll-area.tsx?raw'
 import { Switch } from './switch'
-import { toggleVariants } from './toggle'
+import { Toggle } from './toggle'
+import { ToggleGroup, ToggleGroupItem } from './toggle-group'
 import { Command, CommandInput, CommandItem } from './command'
 
 describe('hit areas reach 44px', () => {
-  it('Toggle sm grows with an ::after of 6px per side (32 + 12 = 44)', () => {
-    expect(toggleVariants({ size: 'sm' })).toContain('after:-inset-1.5')
+  it('Toggle sm grows with an ::after of 6px per side (32 + 12 = 44), not the default 4px', () => {
+    const { getByRole } = render(<Toggle size="sm">x</Toggle>)
+    const cls = getByRole('button').className
+    expect(cls).toContain('after:-inset-1.5')
+    expect(cls).not.toMatch(/after:-inset-1(\s|$)/)
+  })
+  it('ToggleGroupItem in a size="sm" group gets the same 6px ::after', () => {
+    const { getByRole } = render(
+      <ToggleGroup size="sm">
+        <ToggleGroupItem value="a">x</ToggleGroupItem>
+      </ToggleGroup>,
+    )
+    const cls = getByRole('button').className
+    expect(cls).toContain('after:-inset-1.5')
+    expect(cls).not.toMatch(/after:-inset-1(\s|$)/)
   })
   it.each([
     ['xs', 'after:-inset-2.5'],
@@ -24,18 +38,14 @@ describe('hit areas reach 44px', () => {
   })
 })
 
+// Switch contrast and focus are measured in a real browser: tests/e2e/gallery-a11y.spec.ts.
 describe('token colours', () => {
-  it('Switch has no bg-muted and distinguishes unchecked from checked', () => {
+  it('Switch track is never bg-muted (muted is only allowed as a >=3:1 indicator, not a surface)', () => {
     const { container } = render(<Switch />)
-    const cls = container.querySelector('[data-slot=switch]')!.className
-    expect(cls).not.toContain('bg-muted')
-    expect(cls).toContain('data-unchecked:bg-line')
-    expect(cls).toContain('data-unchecked:border-muted')
-    expect(container.querySelector('[data-slot=switch-thumb]')!.className).toContain('data-unchecked:bg-muted')
+    expect(container.querySelector('[data-slot=switch]')!.className).not.toContain('bg-muted')
   })
-  it('ScrollArea thumb uses bg-line', () => {
+  it('ScrollArea never uses bg-muted', () => {
     // The thumb only mounts when content overflows, which jsdom cannot produce: check the source.
-    expect(scrollAreaSource).toContain('rounded-pill bg-line')
     expect(scrollAreaSource).not.toContain('bg-muted')
   })
 })

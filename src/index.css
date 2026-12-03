@@ -50,6 +50,29 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+/* Sonner's action button sets an unlayered outline:0 and shows focus only as a faint dark box-shadow,
+   and its close button adds a drop shadow (§7.1). Selector specificity (0,5,0) beats sonner's (0,4,0). */
+.toaster [data-sonner-toast][data-styled='true'] [data-button]:focus-visible,
+.toaster [data-sonner-toast][data-styled='true'] [data-close-button]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+/* 44px hit areas (§10.1): the close button is 20x20 and the action button 24px tall. The close button is
+   already position:absolute, so only the action button needs a positioning context. */
+.toaster [data-sonner-toast] [data-button] {
+  position: relative;
+}
+.toaster [data-sonner-toast] [data-button]::after {
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
+}
+.toaster [data-sonner-toast] [data-close-button]::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
 
 /* Reduced motion (SPEC §7.3, §10.1): overlays fade only; no sliding, zooming or drawer travel. */
 @media (prefers-reduced-motion: reduce) {

@@ -454,6 +454,18 @@ function Gallery() {
           <Button variant="secondary" onClick={() => toast.error('Could not reach GitHub. Try again in a minute.')}>
             Error toast
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              toast('A new version is ready', {
+                closeButton: true,
+                duration: Infinity,
+                action: { label: 'Reload', onClick: () => {} },
+              })
+            }
+          >
+            Action toast
+          </Button>
         </Row>
       </Section>
 

@@ -136,6 +136,56 @@ describe('ConfirmDialog', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 
+  it('pending buttons are aria-disabled with pointer events off', async () => {
+    const onConfirm = vi.fn(() => new Promise<void>(() => {}))
+    setup({ onConfirm })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    for (const name of ['Delete post', 'Cancel']) {
+      const cls = screen.getByRole('button', { name }).className
+      expect(cls).toContain('aria-disabled:pointer-events-none')
+      expect(cls).toContain('aria-disabled:opacity-50')
+    }
+  })
+
+  it('ignores a backdrop click while pending', async () => {
+    const onConfirm = vi.fn(() => new Promise<void>(() => {}))
+    const onOpenChange = vi.fn()
+    setup({ onConfirm, onOpenChange })
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    const backdrop = document.querySelector('[data-slot=dialog-overlay]') as HTMLElement
+    expect(backdrop).not.toBeNull()
+    await userEvent.click(backdrop)
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('clears the failure alert after close and reopen', async () => {
+    const onConfirm = vi.fn().mockRejectedValue(new Error('x'))
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open it</button>
+          <ConfirmDialog
+            open={open}
+            title="Delete this post?"
+            confirmLabel="Delete post"
+            onConfirm={onConfirm}
+            onOpenChange={setOpen}
+          />
+        </>
+      )
+    }
+    render(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Open it' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('returns focus to the trigger when it closes', async () => {
     function Harness() {
       const [open, setOpen] = useState(false)
