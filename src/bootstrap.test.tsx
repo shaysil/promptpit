@@ -49,32 +49,60 @@ describe('bootstrap', () => {
     await vi.waitFor(() => expect(container).toHaveTextContent('app rendered'))
   })
 
-  it('still renders when the English retry fails too, without an unhandled rejection', async () => {
+  it('shows the static bilingual fallback when the English retry fails too, without an unhandled rejection', async () => {
     initI18n.mockRejectedValue(new Error('boom'))
     await expect(bootstrap(container)).resolves.toBeUndefined()
     expect(consoleError).toHaveBeenCalledTimes(2)
-    await vi.waitFor(() => expect(container).toHaveTextContent('app rendered'))
+    await vi.waitFor(() => expect(container.querySelector('h1')).toBeInTheDocument())
+    expect(container).not.toHaveTextContent('app rendered')
+    const en = container.querySelector('h1 [lang=en]')
+    const he = container.querySelector('h1 [lang=he]')
+    expect(en).toHaveTextContent('Something went wrong loading PromptPit.')
+    expect(en).toHaveAttribute('dir', 'ltr')
+    expect(he).toHaveTextContent('משהו השתבש בטעינת PromptPit.')
+    expect(he).toHaveAttribute('dir', 'rtl')
   })
 
-  it('renders a real component that uses useTranslation even when i18n init failed twice', async () => {
-    // The real i18n module, with init failing after the React binding was attached (so useTranslation
-    // sees an i18n instance that never finished initializing). react-i18next suspends in that state
-    // unless useSuspense is false, and the app has no top-level <Suspense>, so the page would stay blank.
+  it('the fallback Reload button is labelled in both languages and reloads the page', async () => {
+    initI18n.mockRejectedValue(new Error('boom'))
+    const reload = vi.fn()
+    const original = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, reload } })
+    try {
+      await bootstrap(container)
+      const button = await vi.waitFor(() => {
+        const b = container.querySelector('button')
+        expect(b).toBeInTheDocument()
+        return b!
+      })
+      expect(button).toHaveTextContent('Reload')
+      expect(button).toHaveTextContent('טעינה מחדש')
+      expect(button.querySelector('[lang=en]')).toHaveTextContent('Reload')
+      expect(button.querySelector('[lang=he]')).toHaveTextContent('טעינה מחדש')
+      button.click()
+      expect(reload).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original })
+    }
+  })
+
+  it('renders a real component that uses useTranslation when only the first init failed', async () => {
+    // The real i18n module: the first init fails after the React binding was attached, the English retry
+    // succeeds. Components using useTranslation must render (no blank page from a suspended tree).
     const { i18n, initI18n: realInit } = await vi.importActual<typeof import('./i18n')>('./i18n')
-    const init = vi.spyOn(i18n, 'init').mockImplementation((async () => {
+    const realInitMethod = i18n.init.bind(i18n)
+    const init = vi.spyOn(i18n, 'init').mockImplementationOnce((async () => {
       initReactI18next.init(i18n)
       throw new Error('boom')
     }) as unknown as typeof i18n.init)
+    init.mockImplementation(realInitMethod)
     initI18n.mockImplementation((lang) => realInit(lang as 'en' | 'he'))
     real.App = () => <PageHeader title="Hello" />
     try {
       await bootstrap(container)
       expect(init).toHaveBeenCalledTimes(2)
-      expect(consoleError).toHaveBeenCalledTimes(2)
-      // The component rendered (not a blank page). Its t() output is untranslated: an uninitialized
-      // i18n returns an empty string, so only the heading passed in as a prop has text.
+      expect(consoleError).toHaveBeenCalledTimes(1)
       await vi.waitFor(() => expect(container.querySelector('h1')).toHaveTextContent('Hello'))
-      expect(container.querySelector('p')).toBeInTheDocument()
     } finally {
       init.mockRestore()
     }

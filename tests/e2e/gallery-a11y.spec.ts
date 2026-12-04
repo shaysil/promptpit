@@ -23,6 +23,7 @@ async function resolveColors(page: Page, colors: string[]): Promise<Rgba[]> {
     wrapper.append(probe)
     document.body.append(wrapper)
     const out = list.map((css) => {
+      probe.style.color = ''
       probe.style.color = css
       const computedColor = getComputedStyle(probe).color
       if (computedColor === 'rgb(1, 2, 3)') throw new Error(`Unresolved colour: "${css}" (inherited the sentinel)`)
@@ -92,8 +93,9 @@ function hitArea(locator: Locator): Promise<HitArea> {
 /**
  * Clicking the centre of the control, and 21 px from the centre along each axis and on each diagonal
  * (inside the 44x44 hit area), must land on the control: the ::after is centred, unclipped, and not
- * covered by a neighbour or an ancestor's overflow. `axes: 'vertical'` skips the horizontal and diagonal
- * points, for controls whose horizontal neighbours deliberately share their hit-area edge.
+ * covered by a neighbour or an ancestor's overflow. `axes: 'vertical'` replaces the horizontal and diagonal
+ * 21 px points with points 1 px inside the visible left and right edges, for controls whose horizontal
+ * neighbours sit closer than 44 px (their hit areas cannot all extend 21 px sideways).
  */
 async function expectClickable(name: string, locator: Locator, axes: 'both' | 'vertical' = 'both') {
   const misses = await locator.evaluate((el, mode) => {
@@ -101,7 +103,7 @@ async function expectClickable(name: string, locator: Locator, axes: 'both' | 'v
     const r = el.getBoundingClientRect()
     const cx = r.left + r.width / 2
     const cy = r.top + r.height / 2
-    const offsets = mode === 'both' ? [-21, 0, 21] : [0]
+    const offsets = mode === 'both' ? [-21, 0, 21] : [-(r.width / 2 - 1), 0, r.width / 2 - 1]
     const dys = [-21, 0, 21]
     const out: string[] = []
     for (const dx of offsets) {
@@ -247,8 +249,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expectHitArea('Toggle sm outline', page.getByRole('button', { name: 'Outline one', exact: true }))
       await expectHitArea('Toggle default', page.getByRole('button', { name: 'Prompt', exact: true }).first())
       await expectHitArea('Tabs trigger', page.getByRole('tab', { name: 'Friends', exact: true }))
-      // Input-group buttons sit next to each other and the text field, which deliberately paints above their
-      // hit areas (z-[1]); only the vertical click points are probed.
+      // Input-group buttons sit 10px apart (a 34px pitch), next to the text field that paints above their hit
+      // areas (z-[1]): probe the vertical points and 1px inside the visible left and right edges.
       const vertical = { axes: 'vertical' } as const
       await expectHitArea('InputGroupButton xs', page.getByRole('button', { name: 'Go', exact: true }), vertical)
       await expectHitArea('InputGroupButton icon-xs', page.getByRole('button', { name: 'Clear (xs)', exact: true }), vertical)
@@ -260,8 +262,16 @@ for (const theme of ['light', 'dark'] as const) {
       const dialog = page.getByRole('dialog', { name: 'Edit caption' })
       await expect(dialog).toBeVisible()
       // Wait out the open animation (zoom/fade) so the rects are final.
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+      await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
       await expectHitArea('dialog close', dialog.locator('[data-slot=dialog-close]'), { hostPosition: 'absolute' })
+    })
+
+    test('the sheet close button has a 44x44 hit area and stays position:absolute', async ({ page }) => {
+      await page.getByRole('button', { name: 'Sheet', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Filters' })
+      await expect(sheet).toBeVisible()
+      await sheet.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
+      await expectHitArea('sheet close', sheet.locator('[data-slot=sheet-close]'), { hostPosition: 'absolute' })
     })
 
     test('toast close and action buttons have a hit area of at least 44x44, even for a short label', async ({ page }) => {

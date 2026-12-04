@@ -12,7 +12,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="input-group"
       role="group"
       className={cn(
-        "group/input-group relative flex h-11 w-full bg-panel min-w-0 items-center rounded-lg border border-input transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit has-disabled:bg-bg has-disabled:opacity-50 has-[[data-slot=input-group-control]:focus-visible]:outline-2 has-[[data-slot=input-group-control]:focus-visible]:outline-offset-2 has-[[data-slot=input-group-control]:focus-visible]:outline-focus has-[[data-slot][aria-invalid=true]]:border-destructive has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto  has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pe-1.5 has-[>[data-align=inline-start]]:[&>input]:ps-1.5",
+        "group/input-group relative isolate flex h-11 w-full bg-panel min-w-0 items-center rounded-lg border border-input transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit has-disabled:bg-bg has-disabled:opacity-50 has-[[data-slot=input-group-control]:focus-visible]:outline-2 has-[[data-slot=input-group-control]:focus-visible]:outline-offset-2 has-[[data-slot=input-group-control]:focus-visible]:outline-focus has-[[data-slot][aria-invalid=true]]:border-destructive has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto  has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pe-1.5 has-[>[data-align=inline-start]]:[&>input]:ps-1.5",
         className
       )}
       {...props}
@@ -21,7 +21,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 const inputGroupAddonVariants = cva(
-  "flex h-auto cursor-text items-center justify-center gap-2 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4",
+  "flex h-auto cursor-text items-center justify-center gap-2 has-[>button]:gap-2.5 py-1.5 text-sm font-medium text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4",
   {
     variants: {
       align: {
@@ -69,9 +69,11 @@ const inputGroupButtonVariants = cva(
     variants: {
       size: {
         // `hit-area` grows each hit area to at least 44px (§10.1) without changing the visual size.
-        // Adjacent buttons (and the field, which paints above them) share the edge of their hit areas:
-        // a 24px button cannot get 44px on every side inside a 44px group without a ~20px gap. Each
-        // still has 44px vertically and its whole visible box; the gallery spec probes the vertical axis.
+        // A 24px button's 44px ::after reaches 10px past each edge, so the addon spaces buttons 10px apart
+        // (`gap-2.5`): no ::after covers a neighbour's visible box. That is a 34px pitch, short of an exact
+        // 44px, so a tap in the 10px strip between two buttons may land on either. The field paints above the
+        // hit areas. The gallery spec probes the vertical
+        // axis and 1px inside the left and right edges.
         xs: "h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 hit-area [&>svg:not([class*='size-'])]:size-3.5",
         sm: "",
         "icon-xs":
