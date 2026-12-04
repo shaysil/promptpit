@@ -2,25 +2,36 @@
 
 > **For agentic workers:** this plan is executed with superpowers:subagent-driven-development as configured in `PROMPT.md`. Implementers run one task each; the orchestrator ticks a task's box after review and checks pass. Task IDs (`M3.2`) appear in commit messages.
 
-**Goal:** Build PromptPit Phase 1, a bilingual (English/Hebrew), installable demo of the cohort social network that runs on per-device mock data.
+**Goal:** Build PromptPit Phase 1, a bilingual (English/Hebrew), installable cohort social network with real accounts (email + password, invite code) and one shared Postgres database, seeded with a lively demo world (§1, §13.1 2026-12-04).
 
 **Architecture:**
-- Vite + React SPA.
-- All storage sits behind async repository interfaces in `src/data/`, backed by Dexie in Phase 1 and by a real backend in Phase 2.
-- Small Web-standard `Request → Response` Vercel functions in `api/` serve GitHub previews, link previews and embed checks. Their zod schemas are shared via `shared/`.
+- Vite + React SPA. Screens use only the async repository interfaces in `src/data/` (§8.3). Their implementation calls our own `api/` routes over HTTP, cached by TanStack Query with polling for live updates. The browser keeps only UI prefs and composer drafts (`localStorage`).
+- Web-standard `Request → Response` Vercel functions in `api/`:
+  - `api/data/[...path].ts`: one function with a small router for all data routes (server repositories in `api/_data/`, domain rules from `shared/rules/` applied in transactions);
+  - `api/auth/[...all].ts`: Better Auth (email + password, invite-code hook, admin plugin);
+  - the proxy routes for GitHub previews, link previews and embed checks.
+  All of them require a signed-in session except the auth routes. zod schemas, domain types and pure rules are shared via `shared/`.
+- Neon Postgres in production; one local Postgres container (Docker, database only) for development, tests and e2e. Drizzle ORM over `pg`, versioned migrations in `drizzle/`, an idempotent seed marked `is_seed`.
 - The Pit Board design tokens are applied over restyled shadcn/ui components.
 
-**Tech stack:** Vite 8, React 19, TypeScript 7, Tailwind 4, shadcn CLI 4, React Router 8, TanStack Query 5, Dexie 4, zod 4, i18next + react-i18next, lucide-react 1 + simple-icons 16, react-markdown 10, Shiki 4, vite-plugin-pwa 2, open-graph-scraper 6, Vitest 5, Testing Library, Playwright, MSW 3.
+**Tech stack:** Vite 8, React 19, TypeScript 7, Tailwind 4, shadcn CLI 4, React Router 8, TanStack Query 5, zod 4, i18next + react-i18next, lucide-react 1 + simple-icons 16, react-markdown 10, Shiki 4, vite-plugin-pwa 2, open-graph-scraper 6, Neon Postgres (local: Docker `postgres`, same major), Drizzle ORM 0.45 + drizzle-kit 0.31, `pg`, Better Auth 1.7, Vitest 5, Testing Library, Playwright, MSW 3.
 
-**Spec:** `docs/SPEC.md` (cite §). Visual reference: `docs/design/visual-directions.html`, column A. Orchestration: `PROMPT.md`.
+**Spec:** `docs/SPEC.md` (cite §). Design for the 2026-12-04 change: `docs/superpowers/specs/2026-12-04-shared-database-design.md`. Visual reference: `docs/design/visual-directions.html`, column A. Orchestration: `PROMPT.md`.
+
+**Order of delivery:** M0, M1, M2, M3, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
 
 ## Global constraints
 - Node ≥ 22.22 (this machine: 24.14). Package majors as in §8.1. Never install `react-router-dom`; import from `react-router` / `react-router/dom`. No `baseUrl` in tsconfig.
-- Only `src/data/` may import `dexie`, `dexie-react-hooks` or touch `indexedDB`. The UI uses `useData()` and the hooks in `src/data/hooks.ts`.
+- **Data-layer boundary (§8.3):** only `src/data/` may call `fetch` for `/api/data/*` or `/api/auth/*`, touch `localStorage` for drafts or session state, or import the TanStack Query client for app data. The UI uses `useData()` and the hooks in `src/data/hooks.ts`. Dexie is gone after M2.10; nothing may import `dexie`, `dexie-react-hooks` or touch `indexedDB`.
+- **Domain rules run on the server** (§8.3): notifications and grouping, the friend-request state machine, counters, cascades and permissions live in `shared/rules/` (pure) and `api/_data/` (applied in transactions). The browser never decides whether a write is allowed.
+- **The acting user comes only from the session cookie.** Server code never reads an actor id from the URL, query or body. Every route except `/api/auth/*` requires a session (401 `unauthenticated`). Every changing request (POST, PUT, PATCH, DELETE) also needs an `Origin` equal to the app's origin (403 `bad_origin`).
+- **Never touch the shared database from tests or local development.** Tests use per-file databases on the local container and refuse any non-local `DATABASE_URL`. Local `npm run dev` refuses a non-local URL unless `PP_ALLOW_REMOTE_DB=1`. Only the owner runs `db:*` scripts against Neon, with `--remote`.
+- **Secrets are server-only:** `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `INVITE_CODE`, `ADMIN_EMAILS`, `GITHUB_TOKEN`. Never `VITE_`-prefixed, never read in `src/`, never printed, logged or put in an error message. Never read `.env*` files other than `.env.example` and `.env.e2e`. Secrets never pass through chat; the owner sets them.
+- **Docker:** one container, `db` only, memory capped at 512 MB. Start it with `npm run db:up` before a task that needs the database; stop it (`npm run db:down`) and Docker Desktop when not developing.
 - Every UI string goes through i18next, with matching keys in `src/i18n/en.json` and `src/i18n/he.json`. Hebrew plurals add `_two` alongside `_one`/`_other`.
 - `<html lang dir>` follows the active language.
   - User text (captions, comments, bios, outputs) gets `dir="auto"`.
-  - Prompts, code, file paths, repo names and URLs get `dir="ltr"`.
+  - Prompts, code, file paths, repo names, handles, emails and URLs get `dir="ltr"`.
   - Use only logical CSS (`ms`/`me`, `ps`/`pe`, `start`/`end`, `text-start`).
   - Direction-bearing icons (chevrons, back arrows, drawer slide direction) flip in RTL (`rtl:-scale-x-100`).
   - Logos, media controls, code and the prompt board never mirror.
@@ -29,31 +40,34 @@
   - No drop shadows, except one subtle shadow on dialogs. No gradients.
 - Fonts: Archivo (wdth 62–125, wght 100–900) + Heebo for Hebrew + Red Hat Mono, self-hosted, Latin + Hebrew subsets.
 - Copy: sentence case, no ALL-CAPS labels, no "→" in buttons, no middle-dot meta. Action and result echo each other ("Post" → "Posted", "Copy prompt" → "Copied").
-- Limits:
-  - Text: caption 5,000; prompt 20,000; output 20,000; model 60; comment 2,000; bio 160.
-  - Images: 1–4 per post (output screenshots ≤ 4), JPEG/PNG/WebP/GIF ≤ 10 MB each, downscaled to 2048 px on the long edge (GIFs untouched). Avatars 512 px square.
-  - Video: MP4/WebM/MOV ≤ 50 MB.
+- Limits: caption 5,000; prompt 20,000; output 20,000; model 60; comment 2,000; bio 160; display name 60; handle 3–30; password ≥ 8. Text limits count code points with `charCount`. **No uploads:** no image posts, output screenshots, uploaded videos or avatar uploads (§6.4.1).
 - Server routes:
-  - GET only, zod-validated queries.
-  - JSON `{ data }` or `{ error: { code, message } }`, with codes `rate_limited | not_found | upstream_error | blocked_url | invalid_input`.
-  - `GITHUB_TOKEN` is server-only, never `VITE_`-prefixed.
+  - Proxy routes (GitHub, link preview, embed check): GET only, zod-validated queries, session required.
+  - Data routes: GET for reads; POST/PUT/PATCH/DELETE for changes; zod-validated params, query and JSON body; `Cache-Control: no-store`.
+  - JSON `{ data }` or `{ error: { code, message } }`, with `ApiErrorCode` from `shared/http.ts`.
 - Accessibility: WCAG 2.2 AA, touch targets ≥ 44×44 px, `prefers-reduced-motion` respected.
-- Machine limits: Vitest `maxWorkers: 2`, Playwright `workers: 2`, Chromium only.
+- Machine limits: Vitest `maxWorkers: 2`, Playwright `workers: 2`, Chromium only, one Postgres container.
+- Every new dependency goes through the `dependency-check` skill and `scripts/deps-policy.json`. No package may need install scripts (`ignore-scripts=true` stays).
 
 ## Review focus
 These are input classes the spec implies but no feature test would naturally hit. Each one has a pinning test in the owning task.
 1. **Mixed-direction text:** a Hebrew caption containing English words, URLs or emoji above an English prompt. Each block follows its own direction, and the prompt stays LTR. Tests in **M3.2**; Hebrew e2e in **M3.5**.
-2. **Long unbroken content:** a 300-character URL, a 6,000-character prompt, long repo names. These wrap or scroll inside their block with no horizontal page scroll at 390 px. Seed in **M2.7**; test in **M3.5**.
-3. **Device storage failure:** `QuotaExceededError` while saving media. The user sees a clear message pointing to Demo tools, and nothing half-saves. Tests in **M2.4** and **M3.6**.
+2. **Long unbroken content:** a 300-character URL, a 6,000-character prompt, long repo names. These wrap or scroll inside their block with no horizontal page scroll at 390 px. Seed in **M2.5**; test in **M3.5**.
+3. **Session expiry mid-action:** the session expires (or is revoked by a password reset) while someone is writing a post or comment. The request fails with 401, nothing half-saves, the typed text stays in the draft, and the person lands on `/welcome` and comes back to where they were. Tests in **M2.10**, **M2.11** and **M3.6**.
 4. **GitHub degraded:** rate-limited, missing, renamed or empty repos (no README, empty tree). The card and viewers degrade to a clear state with "Open on GitHub". Tests in **M6.3**, **M6.5** and **M6.6**.
-5. **Rapid repeated actions:** a double-tapped Like, double-submitted Post or comment, or a request accepted twice from two places. Results are idempotent and counts stay correct. Tests in **M2.5**, **M2.6** and **M3.6**.
+5. **Rapid repeated actions:** a double-tapped Like, double-submitted Post or comment, or a request accepted twice from two places. Results are idempotent and counts stay correct. Tests in **M2.8**, **M2.9** and **M3.6**.
+6. **Concurrent double-like from two devices:** two signed-in devices of the same person like the same post at the same moment. One like row, `likeCount` 1, one actor in the alert group. Test in **M2.8**.
+7. **Sign-up races:** two people with the same name sign up at once (distinct handles), the same email twice at once (one account), a wrong, empty or just-rotated invite code (no user row). Tests in **M2.7**.
+8. **Cold start:** the first request after Neon has idled can take seconds. Reads keep their loading state, time out at 15 s and retry once; changes are never retried automatically (no double post). Tests in **M2.10**.
+9. **Acting on another person's resource:** editing or deleting someone else's post or comment, patching another profile, accepting or cancelling a request that isn't yours, marking another person's notification read, an admin endpoint called by a member, a dev route called on a deployed server. Each is refused with no change. Tests in **M2.7**, **M2.8**, **M2.9** and **M2.12**.
 
 ## How every task runs
 1. Read the cited § sections and the task's Interfaces block.
-2. Write the listed tests, run them and watch them fail.
-3. Implement.
-4. Run the tests until they pass, then run `npm run check` (typecheck + lint + unit, never modifies files) and the e2e specs for the area.
-5. Commit as `feat(<ID>): <summary> (§x)`.
+2. For tasks that need the database (M2.3 onward, any route or repository test, e2e): `npm run db:up` first.
+3. Write the listed tests, run them and watch them fail.
+4. Implement.
+5. Run the tests until they pass, then run `npm run check` (database check + typecheck + lint + unit, never modifies files) and the e2e specs for the area.
+6. Commit as `feat(<ID>): <summary> (§x)`.
 
 The **Interfaces blocks are binding**. Names and types must match across tasks exactly. If a task truly needs to change one, the implementer says so in its report, and the orchestrator updates this plan before the next task.
 
@@ -61,33 +75,48 @@ Parallelism: one implementer at a time (shared working tree). The spec-reviewer 
 
 ## File map
 ```
-api/                         Vercel functions, GET (Request) → Response
-  _lib/ http.ts cache.ts safe-fetch.ts frame-policy.ts github.ts live-url.ts readme-html.ts og.ts
+docker-compose.yml           local Postgres only (service `db`)
+drizzle.config.ts            drizzle-kit config (schema api/_db/schema.ts, out drizzle/)
+drizzle/                     versioned SQL migrations (+ meta/ journal)
+api/                         Vercel functions, Web Request → Response
+  auth/[...all].ts           Better Auth handler (GET, POST)
+  data/[...path].ts          all data routes through api/_data/router.ts (GET, POST, PUT, PATCH, DELETE)
   github/ repo.ts tree.ts file.ts readme.ts
   embed-check.ts  link-preview.ts
-  test/ setup.ts fixtures/       msw/node server + recorded GitHub JSON
-shared/api.ts                zod schemas + types shared by api/ and src/
-vite/api-dev-plugin.ts       serves api/*.ts during `npm run dev`
+  _lib/ env.ts http.ts cache.ts safe-fetch.ts frame-policy.ts github.ts live-url.ts readme-html.ts og.ts
+  _db/  client.ts schema.ts migrate.ts seed/ (users, posts, social, repos, welcome, index) unseed.ts
+  _auth/ auth.ts session.ts invite.ts admin-emails.ts
+  _data/ router.ts routes/ (me, admin, posts, comments, likes, users, friends, notifications, prefs, dev)
+         repos/ (posts, comments, likes, users, friends, notifications, prefs, demo)
+  test/ setup.ts db.ts global-db.ts factories.ts request.ts fixtures/
+shared/
+  http.ts                    ApiErrorCode, error envelope schema
+  api.ts                     proxy-route schemas (M6.1)
+  data-api.ts                data-route paths, wire schemas (FeedPageWire, SessionInfo, …)
+  domain/ types.ts schemas.ts limits.ts ids.ts errors.ts lang.ts
+  rules/ notifications.ts friends.ts permissions.ts feed.ts handles.ts avatar.ts
+vite/api-dev-plugin.ts       serves api/**/*.ts (all methods, catch-alls) during `npm run dev`
 src/
   app/        router, providers, layouts/ (AppLayout, BottomNav, IconRail, SideNav, RightRail, AuthLayout),
               overlay.ts, overlay-registry.ts, OverlayHost.tsx, NotFoundPage.tsx, dev/UiGallery.tsx
   design/     tokens.css, fonts.ts, theme.tsx
   i18n/       index.ts, en.json, he.json
-  data/       types.ts schemas.ts limits.ts ids.ts errors.ts ui-prefs.ts repos.ts provider.tsx hooks.ts index.ts
-              rules/ (notifications, friends, permissions, feed)
-              dexie/ (db, users, session, prefs, media, drafts, posts, likes, comments, events, friends, notifications, demo)
-              seed/  (users, posts, social, repos, index)
+  data/       types.ts schemas.ts limits.ts ids.ts errors.ts (re-exports of shared/domain), ui-prefs.ts,
+              repos.ts provider.tsx hooks.ts online.ts index.ts
+              http/ (client, keys, layer, session, users, posts, comments, likes, friends, notifications,
+                     prefs, admin, demo, device, drafts)
   components/ ui/ (shadcn, restyled), AvatarPlate.tsx, ConfirmDialog.tsx
-  features/   feed/ post-card/ composer/ engagement/ post-detail/ people/ profile/ github/ link-preview/
-              alerts/ settings/ auth-ui/ pwa/
-  lib/        urls.ts format.ts image.ts api-client.ts
+  features/   auth-ui/ feed/ post-card/ composer/ engagement/ post-detail/ people/ profile/ github/
+              link-preview/ alerts/ settings/ pwa/
+  lib/        urls.ts format.ts api-client.ts
   config/     models.ts
-  mocks/      handlers.ts browser.ts fixtures/
+  mocks/      handlers.ts browser.ts fixtures/   (proxy routes only)
   test/       setup.ts
-public/seed/  generated avatars and images (committed)
-tests/e2e/    Playwright specs + fixtures.ts     tests/e2e-pwa/  specs against the production preview
-scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
+tests/e2e/    Playwright specs + fixtures.ts + global-setup.ts     tests/e2e-pwa/  specs against the production preview
+scripts/      lint-changed.mjs check-deps.mjs deps-hook.mjs db-check.mjs db-migrate.mjs db-seed.mjs db-unseed.mjs
+              db-reset.mjs check-bundle.mjs check-secrets.mjs
 ```
+Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 
 ---
 
@@ -217,8 +246,11 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
   - **Tests:** e2e measures every small control's hit area from the padding box (`clientWidth`/`clientHeight` minus insets) and asserts ≥44×44. The contrast helper blends alpha, asserts opaque backgrounds and fails on unparsed colours. ConfirmDialog gets a backdrop-dismiss control test.
 - **Owner checkpoint (after M1):** screenshots of `/dev/ui` and the shell (phone and desktop, light/dark, en/he) and how to open it. End the turn and wait.
 
-## M2: Data layer, seed, demo tools
-**Done when:** the repositories exist with unit tests for every domain rule; data is seeded on first run; Act as, Simulate activity and Reset demo data work.
+## M2: Shared database, sign-in, data layer, seed, demo tools
+**Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
+**Done when:** a local Postgres runs in Docker with versioned migrations and an idempotent seed (`is_seed` rows, removable with `db:unseed`); create account (invite code, welcome package), sign in, sign out and onboarding work end to end; change password and admin password reset work through the data layer (their Settings UI is M8.2); every §8.3 repository runs over HTTP against session-checked server routes, with tests for every domain rule and every Review focus case owned here; Dexie is gone; no test or local run can touch the shared database; demo tools work in local development only.
+
+**Owner checkpoint (before M2.3):** ask the owner to install and start Docker Desktop, and (recommended on this machine) to cap its VM memory in `%UserProfile%\.wslconfig` with `[wsl2]` / `memory=2GB`, then restart Docker. Tell them to stop Docker when not developing. End the turn and wait for "Docker is running".
 
 - [ ] **M2.1 Domain types, schemas, limits, ids, errors** (§8.4, §6.4.1)
   - **Files:** `src/data/{types,schemas,limits,ids,errors}.ts`. Test: `src/data/schemas.test.ts`.
@@ -253,6 +285,8 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - A model of 61 characters is rejected.
     - A comment of `'   '` is rejected.
     - Two consecutive `newId()` calls are ordered `a < b`.
+  - **Pending: review fix round 3** (the orchestrator dispatches it before ticking M2.1). Reject C0/C1 control characters in URLs; reject repo names `.` and `..`; reject empty seed path segments; pin the lookalike-host tests (e.g. `youtube.com.evil.test`, `evilyoutube.com`); trim profile fields; GitHub logins without leading, trailing or double hyphens; `RepoRef.url` must be `https://github.com/<owner>/<name>`. These rules carry into `shared/domain/schemas.ts` when M2.4 moves the file.
+  - **Superseded parts (2026-12-04):** the upload media types (`MediaRef`, image posts, `outputImages`, uploaded video, `User.avatar`, `ProfilePatch.avatar`, `PostPatch.removeMediaIds`, `Draft.mediaIds`, `ACCEPTED` and the byte, edge and avatar-size limits) are removed by **M2.4**, which owns all schema changes from here on. Don't remove them in the fix round.
 - [ ] **M2.2 Repository interfaces, Dexie schema, provider, architecture test** (§8.3)
   - **Files:** `src/data/repos.ts`, `src/data/dexie/db.ts`, `src/data/provider.tsx`, `src/data/index.ts`. Test: `src/architecture.test.ts`.
   - **Produces:**
@@ -311,149 +345,542 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - No file in `src/` outside `src/data/` contains `from 'dexie'`, `from 'dexie-react-hooks'` or `indexedDB`.
     - No `.tsx` outside `src/design/` and `src/app/dev/` matches `/#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?\b/`.
     - No file imports `react-router-dom`.
-- [ ] **M2.3 Domain rules (pure functions)** (§6.4.4, §6.8, §6.10, §6.12)
-  - **Files:** `src/data/rules/{notifications,friends,permissions,feed}.ts`, each with a `.test.ts`.
+  - **Superseded parts (2026-12-04):** the Dexie schema (`src/data/dexie/`), `MediaRepo`, the localStorage `SessionRepo` and the Dexie-only architecture rule. **M2.10** replaces the interfaces with the revised §8.3 set below, switches the provider to the HTTP layer and deletes `src/data/dexie/`. The provider pattern, `useData()` and the architecture test carry over.
+- [ ] **M2.3 Local Postgres, query layer, migration tooling, test-database harness** (§4, §8.1, §8.6, §8.7)
+  - **Files:** `docker-compose.yml`, `drizzle.config.ts`, `api/_lib/env.ts`, `api/_db/{client,schema,migrate}.ts`, `drizzle/0000_*.sql` (+ `meta/`), `api/test/{db,global-db}.ts`, `scripts/{db-check,db-migrate}.mjs`, `package.json` scripts, `vitest.config.ts` (server project `globalSetup`), `.env.example`, the CLAUDE.md commands table. Tests: `api/_lib/env.test.ts`, `api/_db/migrate.test.ts`, `api/test/db.test.ts`, `scripts/db-check.test.ts` (add `scripts/**/*.test.ts` to the server project's `include`). Deps: `drizzle-orm`, `pg`; dev `drizzle-kit`, `@types/pg`.
+  - **First:** the docs-researcher confirms (1) the Postgres major Neon uses for new projects (the container uses the same, e.g. `postgres:17-alpine`); (2) the drizzle-orm/drizzle-kit versions Better Auth 1.7's Drizzle adapter supports (expected 0.45 / 0.31); (3) whether `pg` with a pooled Neon URL suits Vercel functions (Fluid compute, `attachDatabasePool` from `@vercel/functions`), or whether non-local URLs should use `@neondatabase/serverless` `Pool` via `drizzle-orm/neon-serverless`. Record the answers in Notes.
   - **Produces:**
     ```ts
+    // api/_lib/env.ts
+    export const LOCAL_DB_URL = 'postgres://promptpit:promptpit@127.0.0.1:5432/promptpit'
+    export function isLocalDbUrl(url: string): boolean      // host localhost, 127.0.0.1 or ::1
+    export class ConfigError extends Error {}               // names the variable, never its value
+    export interface ServerEnv {
+      databaseUrl: string; authSecret: string; authUrl: string | undefined; inviteCode: string | undefined
+      adminEmails: string[]; githubToken: string | undefined; onVercel: boolean; devTools: boolean }
+    export function serverEnv(source?: Record<string, string | undefined>): ServerEnv   // default process.env (memoized only then)
+    // On Vercel (VERCEL=1): DATABASE_URL and BETTER_AUTH_SECRET (≥ 32 chars) are required.
+    // Off Vercel: DATABASE_URL defaults to LOCAL_DB_URL; a non-local URL throws unless PP_ALLOW_REMOTE_DB=1;
+    //   BETTER_AUTH_SECRET defaults to a fixed dev-only constant and INVITE_CODE to 'local-invite', both only with a local URL.
+    // adminEmails: ADMIN_EMAILS split on ',', trimmed, lowercased, empties dropped. devTools = !onVercel && isLocalDbUrl(databaseUrl).
+    // api/_db/client.ts
+    export type Db = NodePgDatabase<typeof schema>          // or the neon-serverless equivalent, per the research
+    export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+    export type DbOrTx = Db | Tx
+    export function getDb(): Db                              // one pool per process, from serverEnv().databaseUrl
+    export function createDb(url: string, opts?: { max?: number }): { db: Db; close(): Promise<void> }
+    // api/_db/migrate.ts
+    export function migrateDb(url: string): Promise<void>    // applies drizzle/ in order; idempotent
+    // api/test/db.ts
+    export function createTestDb(): Promise<{ db: Db; url: string; drop(): Promise<void> }>
+    // CREATE DATABASE pp_test_<pid>_<n> TEMPLATE pp_test_template; refuses unless the admin URL is local
+    // api/test/global-db.ts (server-project globalSetup): checks the container, recreates and migrates pp_test_template; teardown drops pp_test_% databases
+    ```
+    - `api/_db/schema.ts` starts with one table, `app_meta (key text primary key, value text not null)`, which M2.5 uses for the seed version.
+    - `docker-compose.yml`: service `db`, the researched image, `127.0.0.1:5432:5432`, user/password/database `promptpit`, `mem_limit: 512m`, `command: postgres -c shared_buffers=64MB -c max_connections=40`, named volume `pgdata`, `pg_isready` healthcheck.
+    - npm scripts: `db:up` (`docker compose up -d db`), `db:down` (`docker compose stop db`), `db:check`, `db:generate` (`drizzle-kit generate`), `db:migrate` (local by default; `--remote` loads `.env.production.local` with `process.loadEnvFile`, uses `DATABASE_URL_UNPOOLED` and prints only the host; it is run only by the owner). `check` becomes `npm run db:check && npm run typecheck && npm run lint && npm run test`.
+    - Scripts are `.mjs` and import the `.ts` modules through Node's built-in type stripping (Node ≥ 22.18; erasable syntax only in `api/_db/` and `api/_lib/env.ts`).
+    - **TypeScript 7 proof:** `npm run db:generate` must produce `drizzle/0000_*.sql` for `app_meta`. If drizzle-kit fails on TS 7, use the fallback: hand-written `drizzle/NNNN_name.sql` files applied by `migrateDb` with its own `_migrations` table, Drizzle table definitions kept only for typed queries, and a test that compares `information_schema.columns` with the Drizzle schema. Record which path in Notes; later tasks follow it.
+  - **Tests:**
+    - `isLocalDbUrl`: `localhost`, `127.0.0.1` and `[::1]` URLs → true; `postgres://u:p@ep-x.neon.tech/db` → false.
+    - `serverEnv({})` → `databaseUrl === LOCAL_DB_URL`, `inviteCode === 'local-invite'`, `devTools === true`.
+    - `serverEnv({ DATABASE_URL: 'postgres://u:secretpw@ep-x.neon.tech/db' })` throws a message that names `PP_ALLOW_REMOTE_DB` and doesn't contain `secretpw`.
+    - `serverEnv({ VERCEL: '1', DATABASE_URL: '…neon…' })` without `BETTER_AUTH_SECRET` throws "BETTER_AUTH_SECRET is not set"; with it, `devTools === false`.
+    - `ADMIN_EMAILS=' Owner@X.io, ,b@y.io'` → `['owner@x.io', 'b@y.io']`.
+    - Two `createTestDb()` calls → two different databases, each with `app_meta`; `drop()` removes one.
+    - `createTestDb()` with the admin URL pointing at a non-local host rejects without connecting.
+    - `migrateDb` twice on the same database → no error, same number of applied migrations.
+    - `db-check.mjs` against a closed port (`PP_DB_CHECK_PORT`) exits 1 with stderr containing `start Docker: docker compose up -d db`, and exits 0 against the running container.
+    - Recorded in the report: `npm run db:generate` after the commit produces no new migration.
+
+- [ ] **M2.4 Shared domain module and pure rules** (§8.3, §8.4, §6.4.1, §6.8, §6.9, §6.10, §6.12)
+  - Moves the M2.1 output to `shared/` so the server can use it, **removes the upload media types** (this task owns all schema changes), and adds the pure rules planned as the old M2.3.
+  - **Files:** `shared/domain/{types,schemas,limits,ids,errors,lang}.ts` (moved from `src/data/`, with `src/data/{types,schemas,limits,ids,errors}.ts` reduced to re-exports so `@/data` imports keep working; `ui-prefs.ts` imports `Lang` from `@shared/domain/lang.ts`), `shared/domain/schemas.test.ts` (moved), `shared/rules/{notifications,friends,permissions,feed,handles,avatar}.ts` with a `.test.ts` each, `src/architecture.test.ts` (one new rule).
+  - **Removed:** `MediaRef`, the `image` post body, the `upload` video branch, `outputImages`, `User.avatar`, `ProfilePatch.avatar`, `PostPatch.removeMediaIds`, `Draft.mediaIds`, `ACCEPTED`, `LIMITS.images/outputImages/imageBytes/videoBytes/imageMaxEdge/avatarSize`, the `invalid_media_src` and `invalid_mime` messages and their tests. Post body objects are strict, so unknown keys (e.g. `outputImages`) are rejected.
+  - **Produces:**
+    ```ts
+    // shared/domain/types.ts: §8.4 as amended, plus (changed or new):
+    export interface FeedQuery { tab: FeedTab; filter: FeedFilter; limit: number; before?: string }   // before = opaque cursor
+    export interface FeedPage { items: Post[]; hasMore: boolean; nextCursor: string | null }
+    export interface PostPatch { caption?: string; prompt?: string; model?: string; output?: string; url?: string }
+    export type ProfilePatch = Partial<Pick<User, 'handle' | 'displayName' | 'bio' | 'githubUsername' | 'website' | 'locale'>>
+    export interface Draft { type: PostType; caption: string; fields: Record<string, string>; savedAt: string }
+    // shared/domain/limits.ts
+    export const LIMITS = { caption: 5000, prompt: 20000, output: 20000, model: 60, comment: 2000, bio: 160,
+      displayName: 60, handleMin: 3, handleMax: 30, passwordMin: 8, feedPageMax: 50 } as const
+    export const RESERVED_HANDLES = ['me', 'admin', 'api', 'settings', 'welcome', 'onboarding'] as const
+    export const charCount: (s: string) => number            // unchanged
+    // shared/domain/schemas.ts (additions)
+    export const handleSchema: z.ZodType<string>    // trimmed, lowercased, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, 3–30, not reserved
+    export const postPatchSchema: z.ZodType<PostPatch>
+    export const feedQuerySchema: z.ZodType<FeedQuery>   // limit 1–50, default 10
+    // profilePatchSchema gains handle: handleSchema
+    // shared/domain/errors.ts
+    export type DataErrorCode = 'not_found' | 'forbidden' | 'invalid' | 'conflict' | 'quota'
+      | 'unauthenticated' | 'rate_limited' | 'offline' | 'server'
+    export type DataErrorReason = 'bad_credentials' | 'bad_invite' | 'email_taken' | 'weak_password' | 'handle_taken' | 'bad_origin' | 'timeout'
+    export class DataError extends Error { code: DataErrorCode; reason?: DataErrorReason
+      constructor(code: DataErrorCode, message?: string, reason?: DataErrorReason) }
+    // shared/rules (signatures from the old M2.3, unchanged)
     export function groupKeyFor(type: NotificationType, postId?: string): string | undefined   // 'like:<postId>' | 'comment:<postId>' | undefined
     export function addActor(n: Notification, actorId: string, now: string): Notification       // dedupe, actor first, updatedAt = now
     export function removeActor(n: Notification, actorId: string): Notification | null          // null when no actors remain
     export function pairOf(a: string, b: string): { userA: string; userB: string }              // sorted
     export function deriveFriendState(viewerId: string, otherId: string, ctx: { friendship?: Friendship; requests: FriendRequest[] }): FriendState
-    export function canEditPost(actor: User, post: Post): boolean      // author only
-    export function canDeletePost(actor: User, post: Post): boolean    // author or admin
-    export function canEditComment(actor: User, c: Comment): boolean   // author only
-    export function canDeleteComment(actor: User, c: Comment): boolean // author or admin
+    export function canEditPost(actor: Pick<User, 'id' | 'role'>, post: Post): boolean      // author only
+    export function canDeletePost(actor: Pick<User, 'id' | 'role'>, post: Post): boolean    // author or admin
+    export function canEditComment(actor: Pick<User, 'id' | 'role'>, c: Comment): boolean   // author only
+    export function canDeleteComment(actor: Pick<User, 'id' | 'role'>, c: Comment): boolean // author or admin
     export function hasRepo(post: Post): boolean
     export function matchesFilter(post: Post, filter: FeedFilter): boolean
+    // shared/rules (new)
+    export function handleFromName(name: string, email: string): string
+    // slug of the name (ASCII-folded, lowercased, runs of other characters → '-', trimmed of '-', cut to 30);
+    // if shorter than 3 or reserved, the slug of the email's local part; if that fails too, 'member'
+    export function nextHandleCandidate(base: string, attempt: number): string   // 1 → base; n → `${base}-${n}`, base cut so the result is ≤ 30
+    export function avatarSrc(user: Pick<User, 'githubUsername'>): string | undefined   // https://github.com/<u>.png?size=192; undefined when unset or ''
+    export function encodeCursor(p: Pick<Post, 'createdAt' | 'id'>): string
+    export function decodeCursor(c: string): { createdAt: string; id: string } | null   // null for anything malformed
     ```
   - **Tests:**
-    - `addActor`: on actors `['a','b']`, adding `'b'` gives `['b','a']` with `updatedAt` changed; adding `'c'` gives `['c','a','b']`.
-    - `removeActor` on the last actor → `null`; on a non-member → actors unchanged.
-    - `deriveFriendState`: same id → `self`; a friendship → `friends`; a pending request from the viewer → `outgoing`; a pending request from the other → `incoming` with `requestId`; only declined/cancelled requests → `none`.
-    - An admin can delete but not edit another member's post. A member can't delete another member's comment.
-    - A prompt post with a repo matches `prompts` and `projects`. A link post with a repo matches `projects` only. A text post matches `all` only.
-- [ ] **M2.4 Users, session, prefs, media, drafts** (§8.3, §6.11, §6.13 quota)
-  - **Files:** `src/data/dexie/{users,session,prefs,media,drafts}.ts`, each with tests.
-  - **Behavior:**
-    - Handles are stored lowercase; `getByHandle` is case-insensitive.
-    - `media.put` stores `{id, blob, ...meta}` and returns `src: 'idb:<id>'`.
-    - `media.url` returns `ref.src` as-is for `/seed/` paths, and a cached object URL for `idb:` refs.
-    - A `QuotaExceededError` from Dexie becomes `DataError('quota')`.
-    - `prefs.getAlerts` defaults every type to `true`.
-  - **Tests:**
-    - `users.update` with a 161-character bio → `DataError` code `invalid`.
-    - `getByHandle('Maya')` finds `maya`.
-    - `session.subscribe` fires on `setCurrentUserId`.
-    - `setAlerts` merges a partial patch.
-    - `media.put` → `url()` starts with `blob:`.
-    - **`media.put` with the table rejecting `QuotaExceededError` → `DataError` code `quota`** (Review focus 3).
-    - Drafts round-trip `save` → `get` → `clear`.
-- [ ] **M2.5 Posts, likes, comments, events** (§6.3, §6.4.4, §6.7, §6.10)
-  - **Files:** `src/data/dexie/{posts,likes,comments,events}.ts`, each with tests.
-  - **Behavior:**
-    - **Feed:** `everyone` returns all posts, newest first. `friends` returns posts whose author is in `friendIds(viewer)` or is the viewer. Both apply `matchesFilter` and return the first `limit` items plus `hasMore`.
-    - **Create:** validates with `newPostInputSchema`, counts start at 0, and a `friend_post` alert goes to each friend whose `alertPrefs.friend_post` is true.
-    - **Update:** requires `canEditPost`. Changes only type-specific text and removes media, sets `editedAt`, validates limits.
-    - **Remove:** requires `canDeletePost`. Cascades to comments, likes, notifications with that `postId`, and the media blobs it uploaded.
-    - `refreshRepoRef` has no permission check and never sets `editedAt`.
-    - `usedModels`: distinct non-empty models, most recent first.
-    - **Like toggle:** one Dexie transaction. A like adds the actor to the unread `like:<postId>` group (or creates the group) when the actor isn't the author and `prefs.like` is on. An unlike removes the actor from the unread group, and an empty group is deleted.
-    - **Comments:** `add` validates, increments `commentCount` and groups the alert the same way as likes. `edit` is author-only and sets `editedAt`. `remove` is allowed for the author or an admin and decrements `commentCount`. `list` returns oldest to newest; `latest: n` returns the last n.
-    - `events.ts`:
-      ```ts
-      export async function notify(db: PromptPitDB, e: { recipientId: string; type: NotificationType; actorId: string; postId?: string; requestId?: string }, now: string): Promise<void>
-      export async function retractLike(db: PromptPitDB, recipientId: string, postId: string, actorId: string): Promise<void>
-      ```
-  - **Tests:**
-    - `feed`: newest first; `hasMore` is true when there are more posts than `limit`.
-    - The `friends` tab includes own posts and excludes non-friends. The `projects` filter returns only posts with a repo.
-    - A post created by A, with friends B and C (C has `friend_post` off) → B gets exactly one `friend_post` alert; C gets none.
-    - Like by B → `likeCount` 1 and A has the group `[B]`. Like by C → one group `[C,B]`. Unlike by C → `[B]`. A liking their own post → no alert.
-    - **`Promise.all([toggle(B,p), toggle(B,p)])` → `likeCount` equals the number of like rows** (Review focus 5).
-    - Comment `add` increments the count and groups alerts. An admin can `remove` and the count drops. A non-author's `edit` → `forbidden`.
-    - `remove` post → its comments, likes and notifications are gone. `update` by a non-author → `forbidden`. `update` sets `editedAt`. A 5,001-character caption → `invalid`.
-- [ ] **M2.6 Friends and notifications** (§6.8, §6.10)
-  - **Files:** `src/data/dexie/{friends,notifications}.ts`, each with tests.
-  - **Behavior:**
-    - **`send`:**
-      - If the other person already has a pending request to the sender → accept that request instead.
-      - If they're already friends or the sender's request is pending → return the existing request.
-      - Otherwise create a pending request plus a `friend_request` alert.
-    - **`cancel`:** status `cancelled`, and its `friend_request` alert is deleted.
-    - **`accept`:**
-      - Only the recipient can accept.
-      - Creates the friendship and sets status `accepted`.
-      - Sends a `friend_accept` alert to the requester.
-      - A repeat accept is a no-op.
-    - **`decline`:** status `declined`, and its alert is deleted.
-    - **`unfriend`:** deletes the friendship.
-    - **`suggestions`:** excludes self, friends and pending requests in either direction; sorted by mutual friends (descending), then `displayName`.
-    - **Notifications:** `list` is sorted by `updatedAt` descending. `unreadCount` counts each group once.
-  - **Tests:**
-    - After `send`, the recipient's `incoming()` lists the request and they have a `friend_request` alert.
-    - **`accept` called twice → one friendship row and one `friend_accept` alert** (Review focus 5).
-    - Crossed requests (A→B pending, then B→A) → friends.
-    - `cancel` removes the alert. `decline` → state `none`.
-    - `suggestions` excludes friends and pending requests.
-    - `markAllRead` → `unreadCount` is 0.
-- [ ] **M2.7 Seed data, demo tools, live hooks** (§8.4 seed, §6.11 demo tools, §6.3 live updates)
-  - **Files:**
-    - `src/data/seed/{users,posts,social,repos,index}.ts`, `public/seed/avatars/*.svg`, `public/seed/images/*.svg` (generated locally).
-    - `src/data/dexie/demo.ts`, `src/data/hooks.ts`.
-    - `src/features/settings/DemoTools.tsx`: a minimal panel on the `/settings` placeholder with Act as, Simulate activity and Reset (with confirm).
-    - Tests: `demo.test.ts`, `hooks.test.tsx`, `seed.test.ts`.
-  - **Seed:**
-    - `SEED_VERSION = 1`.
-    - **People:** 16 users with stable ids (`u-maya`, …), lowercase unique handles and mixed English/Hebrew names. Default user `u-dana` (Dana Levi, member); admin `u-admin` ("PromptPit Admin", role `admin`).
-    - **Posts:** about 40, covering every type in both languages. They include a Hebrew-caption-over-English-prompt post, a post with a 300-character unbroken URL and a 6,000-character prompt (Review focus 2), and prompt and link posts that carry `RepoRef.snapshot`.
-    - **Social graph:**
-      - Dana has 5 friends, 2 incoming pending requests and 1 outgoing request.
-      - About 60 likes and about 50 comments.
-      - 4 unread alerts for Dana.
-    - `ensureSeeded` sets the session to `u-dana` when none exists, so the app works before M9.1.
-  - **Seed repos:**
-    ```ts
-    export const SEED_REPOS: Array<{ owner: string; name: string; expect: 'pages' | 'homepage' | 'none' | 'frame-blocked'; note: string }>
-    ```
-    - Pick real, stable public repos and verify each with an unauthenticated `GET https://api.github.com/repos/{o}/{r}` (at most 10 calls total). Check framing headers for the frame-blocked one.
-    - Required: at least 2 `pages`, 1 `homepage`, 1 `none` and 1 `frame-blocked`.
+    - Rules (from the old M2.3):
+      - `addActor`: on actors `['a','b']`, adding `'b'` gives `['b','a']` with `updatedAt` changed; adding `'c'` gives `['c','a','b']`.
+      - `removeActor` on the last actor → `null`; on a non-member → actors unchanged.
+      - `deriveFriendState`: same id → `self`; a friendship → `friends`; a pending request from the viewer → `outgoing`; a pending request from the other → `incoming` with `requestId`; only declined/cancelled requests → `none`.
+      - An admin can delete but not edit another member's post. A member can't delete another member's comment.
+      - A prompt post with a repo matches `prompts` and `projects`. A link post with a repo matches `projects` only. A text post matches `all` only.
+    - Schemas: an `{ type: 'image', images: [...] }` input, a video with `source: 'upload'` and a prompt with `outputImages` are each rejected. All remaining M2.1 tests still pass.
+    - `handleSchema`: `'Maya'` → `'maya'`; `'ab'`, a 31-character handle, `'-maya'`, `'maya-'`, `'ma--ya'`, `'me'` and `'maya_r'` are rejected; `'maya-rosen-2'` passes.
+    - `handleFromName('Maya Rosen', 'm@x.io') === 'maya-rosen'`; `('יעל כהן', 'yael.k@x.com') === 'yael-k'`; `('José Núñez', 'j@x.io') === 'jose-nunez'`; `('Al', 'al@x.io') === 'member'`; `('Admin', 'admin@x.io') === 'member'`.
+    - `nextHandleCandidate('a'.repeat(30), 2)` has length 30 and ends with `-2`; `nextHandleCandidate('maya', 1) === 'maya'`.
+    - `avatarSrc({ githubUsername: 'octocat' }) === 'https://github.com/octocat.png?size=192'`; `''` and `undefined` → `undefined`.
+    - Cursor round-trip; `decodeCursor('garbage') === null`.
+    - Architecture: no file in `shared/` imports from `src/`, `api/`, `react` or `node:`.
+
+- [ ] **M2.5 Database schema, migrations, seed and unseed** (§8.4, §6.2 welcome package)
+  - **Files:** `api/_db/schema.ts` (all tables), `api/_db/mappers.ts`, `drizzle/0001_*.sql`, `api/_db/seed/{users,posts,social,repos,welcome,index}.ts`, `api/_db/unseed.ts`, `scripts/{db-seed,db-unseed,db-reset}.mjs` (+ npm scripts), `api/test/factories.ts`. Tests: `api/_db/schema.test.ts`, `api/_db/seed.test.ts`, `api/_db/welcome.test.ts`.
+  - **First:** the docs-researcher lists the exact Better Auth 1.7 tables and columns for the Drizzle adapter on Postgres with the `admin()` plugin and database rate-limit storage (`user` with `role`, `banned`, `ban_reason`, `ban_expires`; `session` with `impersonated_by`; `account`; `verification`; `rate_limit`). M2.7 re-checks them with the Better Auth CLI and adds a migration only if they differ.
+  - **Tables** (binding names; ids are text ULIDs, seed ids are fixed strings; timestamps `timestamptz`; every content table has `is_seed boolean not null default false`):
+
+    | Table | Columns and constraints |
+    |---|---|
+    | `user`, `session`, `account`, `verification`, `rate_limit` | Better Auth's own (above) |
+    | `profiles` | `user_id` PK → `user.id` on delete cascade; `handle` unique (stored lowercase); `bio`, `github_username`, `website`, `locale`; `onboarded_at`; `is_seed` |
+    | `posts` | `id` PK; `author_id` → `user` cascade; `type` (`text`/`video`/`link`/`prompt`); `caption`; `body` jsonb (type-specific fields); `has_repo` bool; `like_count`, `comment_count` int ≥ 0; `created_at`, `edited_at`; `is_seed`. Indexes `(created_at desc, id desc)`, `(author_id, created_at desc)`, `(type)` |
+    | `comments` | `id` PK; `post_id` → `posts` cascade; `author_id` → `user` cascade; `body`; `created_at`, `edited_at`; `is_seed`. Index `(post_id, created_at)` |
+    | `likes` | PK `(post_id, user_id)`, both cascade; `created_at`; `is_seed`. Index `(user_id)` |
+    | `friend_requests` | `id` PK; `from_id`, `to_id` → `user` cascade; `status`; `created_at`, `responded_at`; `is_seed`. Unique `(from_id, to_id) where status = 'pending'`; index `(to_id, status)` |
+    | `friendships` | PK `(user_a, user_b)`, both cascade, `check (user_a < user_b)`; `since`; `is_seed` |
+    | `notifications` | `id` PK; `recipient_id` → `user` cascade; `type`; `actor_ids text[]`; `post_id` → `posts` cascade; `request_id` → `friend_requests` cascade; `group_key`; `created_at`, `updated_at`, `read_at`; `is_seed`. Index `(recipient_id, updated_at desc)`; unique `(recipient_id, group_key) where read_at is null and group_key is not null` |
+    | `alert_prefs` | `user_id` PK → `user` cascade; five booleans default true |
+    | `app_meta` | from M2.3 (`seed_version`) |
   - **Produces:**
     ```ts
-    export function seedDatabase(db: PromptPitDB, now: Date): Promise<void>
-    // hooks (useLiveQuery inside src/data only):
-    export function useCurrentUser(): User | undefined
-    export function useFeed(tab: FeedTab, filter: FeedFilter): { posts: Post[]; hasMore: boolean; loadMore(): void; loading: boolean }  // page size 10, growing limit
-    export function usePost(id: string): Post | undefined
-    export function useUser(id: string | undefined): User | undefined
-    export function useUserByHandle(handle: string): User | undefined | null   // null = not found
-    export function useUsers(): User[] | undefined
-    export function useComments(postId: string, latest?: number): Comment[] | undefined
-    export function useHasLiked(postId: string): boolean | undefined
-    export function useLikers(postId: string): User[] | undefined
-    export function useFriendState(otherId: string): FriendState | undefined
-    export function useFriends(userId: string): User[] | undefined
-    export function useIncomingRequests(): Array<{ request: FriendRequest; from: User }> | undefined
-    export function useSuggestions(limit: number): User[] | undefined
-    export function useNotifications(limit: number): Notification[] | undefined
-    export function useUnreadCount(): number
-    export function useAlertPrefs(): AlertPrefs | undefined
-    export function useUsedModels(): string[]
-    export function useMediaUrl(ref?: MediaRef): string | undefined   // revokes object URLs on unmount
+    // api/_db/mappers.ts
+    export function toUser(u: UserRow, p: ProfileRow): User          // role: user.role 'admin' → 'admin', else 'member'; never the email
+    export function toPost(r: PostRow): Post
+    export function toComment(r: CommentRow): Comment
+    export function toFriendRequest(r: FriendRequestRow): FriendRequest
+    export function toNotification(r: NotificationRow): Notification
+    export function postRow(authorId: string, input: NewPostInput, now: Date, id?: string): PostInsert   // body = type-specific fields; has_repo
+    // api/_db/seed
+    export const SEED_VERSION = 2
+    export const SEED_REPOS: Array<{ owner: string; name: string; expect: 'pages' | 'homepage' | 'none' | 'frame-blocked'; note: string }>
+    export function seed(db: Db, now: Date): Promise<{ inserted: number }>   // idempotent: fixed ids, ON CONFLICT DO NOTHING; writes app_meta.seed_version
+    export function unseed(db: Db): Promise<{ deleted: number }>             // deletes is_seed rows and seed users; real rows stay (cascades remove real rows that point at seed content)
+    export const WELCOME_PACKAGE: { friends: readonly string[]; requestFrom: string }   // 4 friends (2 English, 2 Hebrew names) + 1 request; not u-dana
+    export function applyWelcomePackage(db: DbOrTx, userId: string, now: Date): Promise<{ friends: number; requests: number }>
+    // skips seed people that don't exist; idempotent; all rows is_seed; the request also gets its friend_request notification
+    // api/test/factories.ts
+    export function makeUser(db: Db, o?: Partial<User> & { email?: string; isSeed?: boolean; onboarded?: boolean }): Promise<User>
+    export function makePost(db: Db, authorId: string, input?: Partial<NewPostInput>): Promise<Post>
+    export function befriend(db: Db, a: string, b: string): Promise<void>
+    ```
+    - npm scripts: `db:seed` and `db:unseed` (local by default; `--remote` uses `DATABASE_URL_UNPOOLED` and prints only the host), `db:reset` (local only, always refuses a non-local URL: creates the database if missing, drops schema `public`, migrates, seeds; takes an optional database name for e2e).
+  - **Seed world** (deterministic, timestamps spread over the 21 days before `now`):
+    - **People:** 16 with stable ids (`u-maya`, …), lowercase unique handles and mixed English/Hebrew names, including `u-dana` (Dana Levi, member), the local demo student. User rows with emails `<handle>@seed.promptpit.invalid`, profiles `onboarded_at` set, **no `account` rows** (no passwords), **no `github_username`** (initials avatars), no admin.
+    - **Posts:** about 36 across text, video (YouTube and Vimeo links to stable public videos), link and prompt, in both languages. They include a Hebrew-caption-over-English-prompt post, a post with a 300-character unbroken URL and a 6,000-character prompt (Review focus 2), and prompt and link posts with `RepoRef.snapshot`. No image posts.
+    - **Social graph:** friendships among seeded people; Dana has 5 friends, 2 incoming pending requests, 1 outgoing request and 4 unread alerts; about 60 likes and 50 comments, with `like_count` and `comment_count` matching the rows.
+    - **Seed repos:** real, stable public repos, each checked with an unauthenticated `GET https://api.github.com/repos/{o}/{r}` (at most 10 calls total; check framing headers for the frame-blocked one). At least 2 `pages`, 1 `homepage`, 1 `none`, 1 `frame-blocked`.
+  - **Tests:**
+    - `seed` on an empty test database → 16 users and `SEED_POSTS.length` posts; a second run → `inserted: 0` and the same counts.
+    - Every seed post maps through `toPost` and passes `newPostInputSchema`; none has type `image`.
+    - Every seed post's `like_count`/`comment_count` equals its rows.
+    - Every seeded row has `is_seed = true`; no seed user has an `account` row or a `github_username`.
+    - `unseed` after a real user (`makeUser`) wrote their own post, liked a seed post and got a notification about a seed post → the seed rows, that like and that notification are gone; the real user and their own post remain.
+    - `applyWelcomePackage` on a new user → 4 friendships, 1 pending incoming request and 1 `friend_request` notification, all `is_seed`; a second call adds nothing; on an unseeded database → `{ friends: 0, requests: 0 }`.
+    - Constraints: a friendship with `user_a > user_b` fails; a second pending request with the same `(from_id, to_id)` fails; two unread notifications with the same `(recipient_id, group_key)` fail.
+    - `db-reset.mjs` with a non-local `DATABASE_URL` exits 1 without connecting.
+    - `SEED_REPOS` has at least 2 `pages`, 1 `homepage`, 1 `none` and 1 `frame-blocked`.
+
+- [ ] **M2.6 Server route plumbing and the dev bridge** (§8.5, §8.7; moved here from M6.1 because the data and auth routes need them first)
+  - **Files:** `shared/http.ts`, `api/_lib/http.ts`, `api/_data/router.ts`, `api/_data/routes/index.ts`, `api/data/[...path].ts`, `vite/api-dev-plugin.ts` (registered in `vite.config.ts`). Tests: `shared/http.test.ts`, `api/_lib/http.test.ts`, `api/_data/router.test.ts`, `vite/api-dev-plugin.test.ts`.
+  - **First:** the docs-researcher confirms for Vercel Node functions outside Next.js: (1) catch-all filenames (`api/data/[...path].ts`) and per-method named exports; (2) the Hobby limit on functions per deployment. If catch-alls aren't supported, use `api/data/index.ts` and `api/auth/index.ts` plus `vercel.json` rewrites `/api/data/:path*` → `/api/data` (and the same for auth), with the handler reading the original path from `request.url`. Record the answer in Notes.
+  - **Produces:**
+    ```ts
+    // shared/http.ts
+    export type ApiErrorCode = 'rate_limited' | 'not_found' | 'upstream_error' | 'blocked_url' | 'invalid_input'
+      | 'unauthenticated' | 'forbidden' | 'conflict' | 'bad_origin' | 'server_error'
+    export const apiErrorSchema   // { error: { code: ApiErrorCode; message: string; reason?: DataErrorReason } }
+    export function dataErrorToHttp(code: DataErrorCode): { status: number; code: ApiErrorCode }
+    // not_found 404 not_found; forbidden 403 forbidden; invalid 400 invalid_input; conflict 409 conflict;
+    // unauthenticated 401 unauthenticated; rate_limited 429 rate_limited; anything else 500 server_error
+    export function httpToDataError(status: number, body: unknown): DataError   // the inverse, keeping reason; used by src/data
+    // api/_lib/http.ts
+    export function json<T>(data: T, opts?: { status?: number; maxAge?: number; sMaxAge?: number; swr?: number; noStore?: boolean }): Response
+    // maxAge → `private, max-age=N` (session-gated proxy routes); sMaxAge/swr → `public, s-maxage=N, stale-while-revalidate=M`; noStore → `no-store`
+    export function apiError(code: ApiErrorCode, message: string, status: number, reason?: DataErrorReason): Response
+    export class InvalidInputError extends Error {}
+    export function parseQuery<T>(request: Request, schema: z.ZodType<T>): T
+    export function parseBody<T>(request: Request, schema: z.ZodType<T>, maxBytes?: number): Promise<T>   // default 200_000; non-JSON, too large or invalid → InvalidInputError
+    export function handle(fn: (request: Request) => Promise<Response>): (request: Request) => Promise<Response>
+    // InvalidInputError → 400 invalid_input; DataError → dataErrorToHttp (+ reason); anything else → 500 server_error
+    // "Something went wrong", logging only the error's name (messages can hold SQL or values)
+    export function sameOrigin(request: Request, allowed: readonly string[]): boolean   // Origin header equals the request's own origin or one in `allowed`
+    // api/_data/router.ts
+    export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+    export interface RouteCtx { request: Request; url: URL; params: Record<string, string> }
+    export interface Route { method: Method; path: string; handler(ctx: RouteCtx): Promise<Response> }   // path relative to /api/data, e.g. '/posts/:id/comments'
+    export function createRouter(routes: Route[], opts?: { allowedOrigins?: () => string[] }): (request: Request) => Promise<Response>
+    // wraps handle(); a non-GET without a same origin → 403 bad_origin before the handler runs; unknown path → 404 not_found;
+    // known path with another method → 405 with Allow; Cache-Control: no-store unless the handler set one
+    // api/_data/routes/index.ts
+    export const dataRoutes: Route[]          // empty here; M2.7–M2.9 and M2.12 append their routes
+    // api/data/[...path].ts
+    export const GET, POST, PUT, PATCH, DELETE // each = createRouter(dataRoutes, { allowedOrigins: () => [serverEnv().authUrl ?? ''] })
+    // vite/api-dev-plugin.ts
+    export function apiDevPlugin(): import('vite').Plugin
+    // /api/<path> → api/<path>.ts if it exists, else the nearest api/<dir>/[...name].ts; calls the export named after the method (405 if missing);
+    // passes the body through; never serves api/_*/** or api/test/**; loads server env with loadEnv(mode, root, '') into process.env for keys not already set
     ```
   - **Tests:**
-    - `ensureSeeded()` twice → `true`, then `false`, with the same row counts.
-    - Every seed post passes `newPostInputSchema`.
-    - `reset()` after deleting posts restores the seeded count.
-    - `simulateActivity('u-dana')` with a fixed `rng` → returns ≥ 3 and adds ≥ 1 alert for Dana.
-    - `useFeed` re-renders when a post is created (`renderHook` + `act`).
-    - The e2e fixture presets `pp.session` for the default user.
+    - `json(x, { sMaxAge: 600, swr: 86400 })` sets `Cache-Control: public, s-maxage=600, stale-while-revalidate=86400`; `{ maxAge: 600 }` sets `private, max-age=600`; `{ noStore: true }` sets `no-store`.
+    - The `apiError` body is `{ error: { code, message } }`, plus `reason` when given.
+    - `handle` maps `new DataError('forbidden', 'x', 'bad_origin')` to 403 with that reason; an `Error('select * from "user"')` to 500 whose body doesn't contain `select`.
+    - `parseBody`: non-JSON → 400; a 300 KB body → 400; a schema mismatch → 400.
+    - `dataErrorToHttp` and `httpToDataError` round-trip every code.
+    - Router: `/posts/:id` matches `/posts/abc` with `params.id === 'abc'`; `/posts/abc/x` → 404; DELETE on a GET-only path → 405 with `Allow: GET`; a POST without `Origin` → 403 `bad_origin` and the handler isn't called; `Origin: https://evil.test` → 403; a same-origin POST reaches the handler; a GET without `Origin` works.
+    - Dev plugin (temp `api/` folder): a POST JSON body reaches a test handler and its status, headers and body come back; `/api/data/a/b` resolves `api/data/[...path].ts`; DELETE on a file without a `DELETE` export → 405; `/api/_lib/http` → 404; a variable from a temp env file is in `process.env` for the handler.
+
+- [ ] **M2.7 Auth on the server: Better Auth, invite code, admin, welcome package, sessions** (§6.2, §6.12, §8.5, §8.6, §10.4; Review focus 7, 9)
+  - **Files:** `api/_auth/{auth,session,invite,admin-emails}.ts`, `api/auth/[...all].ts`, `api/_data/repos/profile.ts`, `api/_data/routes/{me,admin}.ts`, `shared/data-api.ts` (first part), `api/test/request.ts`, a migration only if the Better Auth CLI schema differs from M2.5's. Tests: `api/_auth/*.test.ts`, `api/_data/routes/{me,admin}.test.ts`. Dep: `better-auth`.
+  - **First:** the docs-researcher confirms for Better Auth 1.7: the Web `Request → Response` handler outside a framework; the Drizzle adapter (pg); a `hooks.before` on `/sign-up/email` that reads a custom body field; `databaseHooks.user.create.before/after` and `session.create.before`; the `admin()` plugin's `setUserPassword` and `revokeUserSessions`; `rateLimit` with `storage: 'database'` and custom rules; `advanced.database.generateId`; client IP headers on Vercel; cookie attributes; `/change-password` with `revokeOtherSessions`.
+  - **Produces:**
+    ```ts
+    // api/_auth/auth.ts
+    export type Auth = ReturnType<typeof betterAuth>   // the configured instance type
+    export function createAuth(opts: { db: Db; env: ServerEnv }): Auth
+    export function getAuth(): Auth                     // memoized createAuth({ db: getDb(), env: serverEnv() })
+    // emailAndPassword { enabled, minPasswordLength: 8, autoSignIn: true, requireEmailVerification: false }; plugins [admin()];
+    // generateId → newId(); baseURL = env.authUrl; trustedOrigins [env.authUrl]; secret = env.authSecret;
+    // rateLimit { enabled: true, storage: 'database', customRules: { '/sign-in/email': { window: 60, max: 5 }, '/sign-up/email': { window: 3600, max: 5 } } };
+    // hooks.before on '/sign-up/email': inviteCodeMatches(body.inviteCode, env.inviteCode), else 403 with reason 'bad_invite' before any row is written;
+    // databaseHooks.user.create.before: role = isAdminEmail(email) ? 'admin' : 'user';
+    // databaseHooks.user.create.after: one transaction inserts profiles (handle from handleFromName, retried with nextHandleCandidate on a unique violation, up to 20 attempts),
+    //   alert_prefs (all true) and applyWelcomePackage;
+    // databaseHooks.session.create.before: re-sync role with ADMIN_EMAILS (promotes and demotes)
+    // api/auth/[...all].ts
+    export const GET, POST          // (request) => getAuth().handler(request)
+    // api/_auth/invite.ts
+    export function inviteCodeMatches(given: unknown, expected: string | undefined): boolean   // trim + lowercase both; constant-time compare; unset or empty expected → false
+    // api/_auth/admin-emails.ts
+    export function isAdminEmail(email: string, adminEmails: readonly string[]): boolean        // trimmed, case-insensitive
+    // api/_auth/session.ts
+    export interface SessionUser { userId: string; email: string; role: 'member' | 'admin' }
+    export function getSessionUser(request: Request, auth?: Auth): Promise<SessionUser | null>
+    export function requireSession(request: Request, auth?: Auth): Promise<SessionUser>     // DataError('unauthenticated')
+    export function requireAdmin(request: Request, auth?: Auth): Promise<SessionUser>       // DataError('forbidden') for members
+    export function withSession(fn: (request: Request, me: SessionUser) => Promise<Response>): (request: Request) => Promise<Response>   // for the M6/M7 proxy routes
+    // api/_data/repos/profile.ts
+    export function updateProfile(db: DbOrTx, userId: string, patch: ProfilePatch): Promise<User>   // validates; handle taken → DataError('conflict', …, 'handle_taken')
+    // shared/data-api.ts
+    export interface SessionInfo { user: User; email: string; onboarded: boolean }
+    export interface AccountSummary { userId: string; displayName: string; handle: string; email: string; createdAt: string }
+    export const DATA_ROUTES   // path builders for every data route; this task adds me, onboarding, adminAccounts, adminPassword
+    ```
+    - Client-facing auth endpoints (Better Auth): `POST /api/auth/sign-up/email` `{ name, email, password, inviteCode }`, `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`, `POST /api/auth/change-password` `{ currentPassword, newPassword, revokeOtherSessions: true }`. If Better Auth rejects the extra `inviteCode` body field, send it as the `x-pp-invite` header instead and record that in Notes.
+    - Data routes added here:
+
+      | Method | Path (under `/api/data`) | Body | Returns |
+      |---|---|---|---|
+      | GET | `/me` | | `SessionInfo` |
+      | POST | `/me/onboarding` | `ProfilePatch` with `handle` required | `SessionInfo` (`onboarded: true`) |
+      | GET | `/admin/accounts` | | `AccountSummary[]` (accounts with a password only, newest first) |
+      | POST | `/admin/accounts/:userId/password` | `{ newPassword }` | 204; also revokes that user's sessions |
+  - **Tests** (test database + `createAuth` with `inviteCode: 'Cohort-7'`, `adminEmails: ['owner@x.io']`, `authUrl: 'http://localhost:5173'`):
+    - Sign-up `{ name: 'Maya Rosen', email: 'maya@x.io', password: 'longenough', inviteCode: ' cohort-7 ' }` → 200; the cookie is `HttpOnly` and `SameSite=Lax` (and `Secure` when `authUrl` is https); profile handle `maya-rosen`, `onboarded: false`; alert prefs all true; the `account.password` value isn't `longenough` and doesn't contain it.
+    - **`inviteCode` `'wrong'`, `''` or missing → 403 `bad_invite` and the `user` table is unchanged; with `env.inviteCode` unset every sign-up gets 403. After rotating to `'cohort-8'`, `'cohort-7'` is rejected** (Review focus 7).
+    - **The same email signed up twice at once (`Promise.all`) → exactly one user row; the other gets `email_taken`** (Review focus 7).
+    - **Two sign-ups named "Maya Rosen" at once → handles `maya-rosen` and `maya-rosen-2`** (Review focus 7).
+    - A 7-character password → 400 `weak_password`.
+    - Welcome package: after `seed()`, a new account has 4 friends and 1 incoming request; on an unseeded database sign-up still succeeds.
+    - `Owner@X.io` signs up → role admin. Recreate auth without that email → the next sign-in gives role `member` on `/me`.
+    - `/me`: no cookie → 401; after sign-up → `SessionInfo` with no password fields; a session whose `expires_at` is in the past → 401.
+    - `/me/onboarding`: handle `'Maya-R'` is stored as `maya-r` and `onboarded` becomes true; a taken handle → 409 `handle_taken`; `'me'` → 400.
+    - **Admin reset: a member calling it → 403** (Review focus 9). The admin resets Maya's password → Maya's existing session gets 401, the old password fails, the new one works. A seed user id → 404. A 7-character password → 400.
+    - `/admin/accounts` lists accounts with passwords only (no seed people), with emails; a member → 403.
+    - The 6th sign-in attempt for one IP within 60 s → 429.
+    - A failed sign-in writes nothing containing the password to `console.*`.
+    - `withSession`: no cookie → a 401 `unauthenticated` response; with a cookie the handler receives the `SessionUser`.
+
+- [ ] **M2.8 Posts, comments and likes: server repositories and routes** (§6.3, §6.4, §6.7, §6.10, §6.12; Review focus 5, 6, 9)
+  - **Files:** `api/_data/repos/{posts,comments,likes,events}.ts`, `api/_data/routes/{posts,comments,likes}.ts`, `shared/data-api.ts` (these rows). Tests: one `.test.ts` per route file, run through the router with real session cookies from `api/test/request.ts`.
+  - **Routes** (binding for M2.10):
+
+    | Method | Path (under `/api/data`) | Input | Returns |
+    |---|---|---|---|
+    | GET | `/feed` | query `tab, filter, limit, before` | `FeedPageWire` |
+    | GET | `/users/:id/posts` | query `limit, before` | `FeedPageWire` |
+    | GET | `/posts/:id` | | `Post` |
+    | POST | `/posts` | `NewPostInput` | `Post` (201) |
+    | PATCH | `/posts/:id` | `PostPatch` | `Post` |
+    | DELETE | `/posts/:id` | | 204 |
+    | PUT | `/posts/:id/repo` | `RepoRef` | 204 |
+    | GET | `/models` | | `string[]` |
+    | GET | `/posts/:id/comments` | query `latest?` | `Comment[]` (oldest first) |
+    | POST | `/posts/:id/comments` | `{ body }` | `Comment` (201) |
+    | PATCH | `/comments/:id` | `{ body }` | `Comment` |
+    | DELETE | `/comments/:id` | | 204 |
+    | GET | `/posts/:id/like` | | `{ liked: boolean }` |
+    | PUT | `/posts/:id/like` | | `{ liked: true; likeCount: number }` |
+    | DELETE | `/posts/:id/like` | | `{ liked: false; likeCount: number }` |
+    | GET | `/posts/:id/likers` | | `User[]` (newest first) |
+  - **Produces:**
+    ```ts
+    // shared/data-api.ts
+    export interface FeedPageWire extends FeedPage { likedIds: string[]; latestComments: Record<string, Comment[]> }   // 2 latest per post, oldest first
+    // api/_data/repos/*.ts (each takes the acting user from the route's requireSession, never from input)
+    export function createPostsServer(db: Db, opts?: { now?: () => Date }): {
+      feed(me: SessionUser, q: FeedQuery): Promise<FeedPageWire>
+      byAuthor(me: SessionUser, authorId: string, q: { limit: number; before?: string }): Promise<FeedPageWire>
+      get(id: string): Promise<Post | undefined>
+      create(me: SessionUser, input: NewPostInput): Promise<Post>
+      update(me: SessionUser, id: string, patch: PostPatch): Promise<Post>
+      remove(me: SessionUser, id: string): Promise<void>
+      refreshRepo(me: SessionUser, id: string, repo: RepoRef): Promise<void>
+      usedModels(): Promise<string[]> }
+    export function createCommentsServer(db: Db, opts?: { now?: () => Date }): {
+      list(postId: string, latest?: number): Promise<Comment[]>; add(me: SessionUser, postId: string, body: string): Promise<Comment>
+      edit(me: SessionUser, id: string, body: string): Promise<Comment>; remove(me: SessionUser, id: string): Promise<void> }
+    export function createLikesServer(db: Db, opts?: { now?: () => Date }): {
+      like(me: SessionUser, postId: string): Promise<number>; unlike(me: SessionUser, postId: string): Promise<number>
+      hasLiked(me: SessionUser, postId: string): Promise<boolean>; likers(postId: string): Promise<User[]> }
+    // api/_data/repos/events.ts
+    export function notify(tx: Tx, e: { recipientId: string; type: NotificationType; actorId: string; postId?: string; requestId?: string }, now: Date): Promise<void>
+    // skips self and types turned off in alert_prefs; like/comment upsert into the unread group (addActor), others insert
+    export function retract(tx: Tx, e: { recipientId: string; type: 'like' | 'comment'; postId: string; actorId: string }): Promise<void>   // removeActor; deletes an empty group
+    export const RATE = { posts: { max: 10, windowMin: 10 }, comments: { max: 30, windowMin: 10 } } as const
+    ```
+  - **Behavior:**
+    - **Feed:** `everyone` = all posts; `friends` = posts by the viewer's friends plus the viewer; both apply `matchesFilter`; ordered `(created_at desc, id desc)`; `before` is a cursor from `encodeCursor`.
+    - **Create:** validates with `newPostInputSchema`; counts start at 0; `has_repo` set; a `friend_post` alert to each friend whose pref is on; more than `RATE.posts` in the window → `rate_limited`.
+    - **Update:** `canEditPost`; only the fields of the post's own type; sets `edited_at`; validates limits.
+    - **Remove:** `canDeletePost`; comments, likes and notifications go by FK cascade.
+    - **Refresh repo:** any signed-in user, only when the post's repo has the same owner and name (else `invalid`); applies `snapshot` only and ignores `liveUrl`/`liveUrlSource` (M6.3 makes the server resolve those); never sets `edited_at`.
+    - **Like/unlike:** one transaction each: insert with `ON CONFLICT DO NOTHING` (or delete), then set `like_count` from a count of the rows, then `notify`/`retract`. Liking is idempotent, so concurrent likes can't double-count.
+    - **Comments:** `add` validates, recounts `comment_count`, notifies; `edit` is author-only and sets `edited_at`; `remove` is author or admin, recounts and retracts the actor from the unread group when they have no other comment on that post; more than `RATE.comments` in the window → `rate_limited`.
+  - **Tests:**
+    - Table-driven over every route: no cookie → 401; every changing route without `Origin` → 403 `bad_origin`.
+    - Feed newest first; 25 posts with `limit` 10 → `hasMore` and a `nextCursor`; the next page has 10 more with no overlap, even when a post is created between the two calls.
+    - The `friends` tab includes own posts and excludes non-friends; `projects` returns only posts with a repo; `prompts` only prompt posts.
+    - `likedIds` contains a post the viewer liked; `latestComments` holds the 2 latest per post.
+    - A post by A, with friends B and C (C has `friend_post` off) → B gets exactly one `friend_post` alert; C none.
+    - Creating a `type: 'image'` post → 400; a 5,001-character caption → 400; the 11th post within 10 minutes → 429.
+    - Like by B → `likeCount` 1 and A has the group `[B]`. Like by C → `[C,B]`. Unlike by C → `[B]`. A liking their own post → no alert.
+    - **Two devices: `Promise.all` of PUT like by B with two different session cookies → one like row, `likeCount` 1, group `[B]`** (Review focus 6).
+    - **`Promise.all([PUT, DELETE, PUT])` by B → `likeCount` equals the number of like rows** (Review focus 5).
+    - Comment add increments the count and groups alerts. An admin deletes another member's comment and the count drops. A 2,001-character comment → 400. The 31st comment within 10 minutes → 429.
+    - **A non-author PATCH of a comment → 403 with the body unchanged; a non-author, non-admin DELETE → 403** (Review focus 9).
+    - **A non-author PATCH of a post → 403, unchanged; an admin PATCH → 403; an admin DELETE → 204** (Review focus 9). `update` sets `editedAt`.
+    - DELETE post → its comments, likes and notifications are gone.
+    - PUT repo on someone else's post with the same owner/name → 204, the snapshot changes, `editedAt` and `liveUrl` don't (even when the body carries another `liveUrl`); a different owner → 400.
+    - `usedModels`: distinct, most recent first.
+    - No response contains an `email` field (search the JSON of a feed page and a likers list).
+
+- [ ] **M2.9 Users, friends, notifications and alert prefs: server repositories and routes** (§6.8, §6.9, §6.10, §6.11; Review focus 5, 9)
+  - **Files:** `api/_data/repos/{users,friends,notifications,prefs}.ts`, `api/_data/routes/{users,friends,notifications,prefs}.ts`, `shared/data-api.ts` (these rows). Tests: one `.test.ts` per route file.
+  - **Routes** (binding for M2.10):
+
+    | Method | Path (under `/api/data`) | Input | Returns |
+    |---|---|---|---|
+    | GET | `/users` | | `User[]` (everyone, by `displayName`) |
+    | GET | `/users/:id` | | `User` |
+    | GET | `/users/by-handle/:handle` | | `User` (case-insensitive) |
+    | PATCH | `/users/:id` | `ProfilePatch` | `User` (only your own id) |
+    | GET | `/users/:id/friends` | | `User[]` |
+    | GET | `/users/:id/friend-ids` | | `string[]` |
+    | GET | `/friends/state/:otherId` | | `FriendState` |
+    | POST | `/friends/requests` | `{ toId }` | `FriendRequest` |
+    | DELETE | `/friends/requests/to/:toId` | | 204 (cancel your own request) |
+    | POST | `/friends/requests/:id/accept` | | 204 |
+    | POST | `/friends/requests/:id/decline` | | 204 |
+    | DELETE | `/friends/:otherId` | | 204 (unfriend) |
+    | GET | `/friends/incoming` | | `Array<{ request: FriendRequest; from: User }>` |
+    | GET | `/friends/suggestions` | query `limit` | `User[]` |
+    | GET | `/notifications` | query `limit` | `Notification[]` |
+    | GET | `/notifications/unread-count` | | `{ count: number }` |
+    | POST | `/notifications/:id/read` | | 204 |
+    | POST | `/notifications/read-all` | | 204 |
+    | GET | `/prefs/alerts` | | `AlertPrefs` |
+    | PATCH | `/prefs/alerts` | `Partial<Omit<AlertPrefs, 'userId'>>` | `AlertPrefs` |
+  - **Produces:** `createUsersServer`, `createFriendsServer`, `createNotificationsServer`, `createPrefsServer`, each `(db: Db, opts?: { now?: () => Date })`, with one method per route above taking `me: SessionUser` first where the route acts for the caller. `PATCH /users/:id` uses `updateProfile` from M2.7.
+  - **Behavior** (the old M2.6 rules, now in transactions):
+    - **`send`:** if the other person already has a pending request to the sender, accept that one instead; if they're already friends or the sender's request is pending, return the existing request; otherwise create a pending request plus a `friend_request` alert. Sending to yourself → `invalid`; to an unknown id → `not_found`.
+    - **`cancel`:** the caller's own pending request to `toId` becomes `cancelled`, and its alert is deleted.
+    - **`accept`:** only the recipient; creates the friendship (`pairOf`), sets `accepted` and `responded_at`, sends `friend_accept` to the requester; a repeat is a no-op (the pending-only update and the friendship PK make concurrent accepts safe).
+    - **`decline`:** only the recipient; `declined`, and its alert is deleted.
+    - **`unfriend`:** deletes the friendship.
+    - **`suggestions`:** excludes self, friends and pending requests in either direction; sorted by mutual friends (descending), then `displayName`.
+    - **Notifications:** only the caller's; `list` sorted by `updated_at` descending; `unreadCount` counts each group once; `markRead` of someone else's notification → `not_found`.
+    - **Prefs:** a missing row reads as all true; PATCH merges.
+  - **Tests:**
+    - `GET /users/by-handle/Maya` finds `maya`. PATCH own bio of 161 characters → 400. A taken handle → 409 `handle_taken`. `githubUsername: ''` clears it.
+    - **PATCH `/users/<someone else>` → 403 and unchanged** (Review focus 9).
+    - After `send`, the recipient's `incoming` lists the request and they have a `friend_request` alert. Sending again returns the same request (one row). Send to self → 400.
+    - Crossed requests (A→B pending, then B→A) → friends.
+    - **`accept` twice at once (`Promise.all`) → one friendship row and one `friend_accept` alert** (Review focus 5).
+    - **Accepting or declining a request addressed to someone else → 403, status unchanged** (Review focus 9).
+    - `cancel` removes the alert. `decline` → state `none` and the alert is gone. `unfriend` → `none`.
+    - After accept, the recipient's `friend_request` notification links to a request whose status is `accepted` (for the "now friends" text, §6.10).
+    - `suggestions` excludes friends and pending requests and orders by mutual friends, then name.
+    - `notifications` lists only the caller's, newest first; `unread-count` counts a group once.
+    - **POST `/notifications/<someone else's id>/read` → 404 and it stays unread** (Review focus 9). `read-all` → count 0.
+    - Prefs default all true; PATCH `{ like: false }` keeps the others; a later like creates no alert.
+    - No response contains an `email` field.
+
+- [ ] **M2.10 HTTP client data layer, hooks, polling, offline, drafts; Dexie removed** (§8.3, §6.3, §6.13; Review focus 3, 8)
+  - **Files:** `src/data/repos.ts` (revised), `src/data/http/{client,keys,layer,session,users,posts,comments,likes,friends,notifications,prefs,admin,demo,device,drafts}.ts`, `src/data/hooks.ts`, `src/data/online.ts`, `src/data/provider.tsx`, `src/data/index.ts`, `src/architecture.test.ts`, `src/test/setup.ts` (drop `fake-indexeddb`), CLAUDE.md (data-boundary rule, "Where things live", Secrets). **Delete** `src/data/dexie/`; uninstall `dexie`, `dexie-react-hooks`, `fake-indexeddb` (update `scripts/deps-policy.json`). Tests: `src/data/http/*.test.ts`, `src/data/hooks.test.tsx` (MSW `msw/node` handlers per route).
+  - **Produces** (the revised §8.3 interfaces, binding for M3–M9):
+    ```ts
+    export interface SignUpInput { name: string; email: string; password: string; inviteCode: string }
+    export interface SessionRepo {
+      current(): Promise<SessionInfo | null>                         // cached; null when signed out
+      signIn(email: string, password: string): Promise<SessionInfo>  // unauthenticated/bad_credentials, rate_limited
+      signUp(input: SignUpInput): Promise<SessionInfo>                // forbidden/bad_invite, conflict/email_taken, invalid/weak_password
+      signOut(): Promise<void>                                        // clears every cached query
+      changePassword(currentPassword: string, newPassword: string): Promise<void>   // signs out other devices
+      completeOnboarding(patch: ProfilePatch & { handle: string }): Promise<SessionInfo>
+      subscribe(fn: () => void): () => void }                         // fires on sign-in, sign-out and any 401
+    // UsersRepo, CommentsRepo, LikesRepo, FriendsRepo, NotificationsRepo, DraftsRepo, PrefsRepo: signatures as in M2.2
+    export interface PostsRepo { feed(viewerId: string, q: FeedQuery): Promise<FeedPage>
+      byAuthor(authorId: string, limit: number, before?: string): Promise<FeedPage>; get(id: string): Promise<Post | undefined>
+      create(authorId: string, input: NewPostInput): Promise<Post>; update(actorId: string, id: string, patch: PostPatch): Promise<Post>
+      remove(actorId: string, id: string): Promise<void>; refreshRepoRef(postId: string, repo: RepoRef): Promise<void>; usedModels(): Promise<string[]> }
+    export interface AdminRepo { accounts(): Promise<AccountSummary[]>; setPassword(userId: string, newPassword: string): Promise<void> }
+    export interface DemoRepo { readonly enabled: boolean                                  // import.meta.env.DEV
+      actAs(userId: string): Promise<void>; simulateActivity(targetUserId: string): Promise<number>; reset(): Promise<void> }   // M2.12 wires them; disabled → DataError('not_found') with no request
+    export interface DeviceRepo { storageEstimate(): Promise<{ usage: number; quota: number } | null> }
+    export interface DataLayer { session: SessionRepo; users: UsersRepo; posts: PostsRepo; comments: CommentsRepo; likes: LikesRepo
+      friends: FriendsRepo; notifications: NotificationsRepo; drafts: DraftsRepo; prefs: PrefsRepo; admin: AdminRepo; demo: DemoRepo; device: DeviceRepo }
+    export function createHttpDataLayer(opts: { queryClient: QueryClient; fetch?: typeof fetch; demoEnabled?: boolean }): DataLayer
+    export function DataProvider(p: { layer?: DataLayer; children: React.ReactNode }): JSX.Element   // inside QueryClientProvider; creates the HTTP layer once
+    export function useData(): DataLayer
+    // src/data/http/client.ts
+    export function request<T>(method: Method, path: string, opts: { schema: z.ZodType<T>; body?: unknown;
+      query?: Record<string, string | number | undefined>; signal?: AbortSignal }): Promise<T>
+    // same origin, credentials 'same-origin', JSON; 15 s timeout → DataError('server', …, 'timeout');
+    // while offline (navigator.onLine false) or on a fetch TypeError → DataError('offline'), and changing requests aren't sent;
+    // error envelopes → httpToDataError; any 401 also notifies session subscribers; a body failing `schema` → DataError('server')
+    // src/data/hooks.ts (replaces the old M2.7 list)
+    export interface DataState<T> { data: T | undefined; status: 'loading' | 'ready' | 'offline' | 'error'; error?: DataError; refetch(): void }
+    export function useSession(): DataState<SessionInfo | null>
+    export function useCurrentUser(): User | undefined
+    export function useFeed(tab: FeedTab, filter: FeedFilter): DataState<Post[]> & { hasMore: boolean; loadMore(): void; loadingMore: boolean }   // pages of 10
+    export function useUserPosts(userId: string): DataState<Post[]> & { hasMore: boolean; loadMore(): void; loadingMore: boolean }
+    export function usePost(id: string): DataState<Post>
+    export function useUser(id: string | undefined): DataState<User>
+    export function useUserByHandle(handle: string): DataState<User | null>    // null = not found
+    export function useUsers(): DataState<User[]>
+    export function useComments(postId: string, latest?: number): DataState<Comment[]>
+    export function useHasLiked(postId: string): boolean | undefined
+    export function useLikers(postId: string): DataState<User[]>
+    export function useFriendState(otherId: string): DataState<FriendState>
+    export function useFriends(userId: string): DataState<User[]>
+    export function useIncomingRequests(): DataState<Array<{ request: FriendRequest; from: User }>>
+    export function useSuggestions(limit: number): DataState<User[]>
+    export function useNotifications(limit: number): DataState<Notification[]>
+    export function useUnreadCount(): number                      // 0 while unknown
+    export function useAlertPrefs(): DataState<AlertPrefs>
+    export function useUsedModels(): string[]
+    export function useAccounts(): DataState<AccountSummary[]>    // admin only
+    export function useOnline(): boolean                           // TanStack onlineManager
+    ```
+  - **Behavior:**
+    - A method whose `actorId`/`viewerId`/`userId` stands for the current user rejects with `forbidden` **without a request** when it differs from the session user; requests never carry an actor id.
+    - `likes.toggle` reads the cached `hasLiked` (fetching it if unknown) and sends PUT or DELETE; it updates `hasLiked` and the post's `likeCount` optimistically and rolls back on error.
+    - Feed pages prime `hasLiked` from `likedIds` and `useComments(postId, 2)` from `latestComments`.
+    - Mutations invalidate what they change: posts → feed, user posts, post, models; likes → post, hasLiked, likers; comments → comments of the post, post; friends → friend state, friends, incoming, suggestions, the friends feed; notifications → list, unread count; `users.update` and onboarding → users, user, session.
+    - **Polling** (`refetchIntervalInBackground: false`): first feed page, `useUnreadCount`, `useIncomingRequests` and `useNotifications` every 30 s while the tab is visible. `staleTime` 30 s; refetch on window focus.
+    - **Retry:** reads retry once on `server` errors (including timeouts), never on 4xx; changes never retry.
+    - **Offline:** every hook returns `status: 'offline'` with `data: undefined` (no stale data, §6.13); changes reject with `offline`.
+    - **Drafts:** `localStorage` key `pp.draft.<userId>`; a `QuotaExceededError` → `DataError('quota')`.
+    - **Device:** `navigator.storage.estimate()`, `null` when unavailable.
+  - **Tests:**
+    - Table-driven: each repository method sends the expected method, path and body, e.g. `posts.remove(me, 'p1')` → `DELETE /api/data/posts/p1`; `friends.cancel(me, 'u2')` → `DELETE /api/data/friends/requests/to/u2`; `likes.toggle` → PUT when not liked, DELETE when liked; `session.signUp` → `POST /api/auth/sign-up/email` with `inviteCode`.
+    - An `actorId` that isn't the session user → `forbidden`, and MSW saw no request.
+    - **A 401 on `posts.create` → `DataError('unauthenticated')`, `useSession` becomes `null`, subscribers fire** (Review focus 3).
+    - Like: `useHasLiked` flips before the PUT resolves; a 500 rolls it back.
+    - After `posts.create`, `useFeed` shows the new post without a manual refetch.
+    - `useUnreadCount` refetches at 30 s while visible and not while `document.visibilityState` is `'hidden'` (fake timers).
+    - Offline (`onlineManager.setOnline(false)`): `useFeed` → `status: 'offline'`, `data: undefined`; `posts.create` rejects `offline` and MSW saw no request.
+    - **Cold start: `GET /feed` answers 503 once, then 200 → `useFeed` ends `ready`. `POST /posts` answering 503 → rejected after exactly one request. A GET that never answers → `timeout` at 15 s, retried once** (Review focus 8).
+    - A response that fails its schema → `DataError('server')`.
+    - `403 { reason: 'bad_invite' }` on sign-up → `DataError` code `forbidden`, reason `bad_invite`.
+    - Drafts round-trip `save` → `get` → `clear`; `setItem` throwing `QuotaExceededError` → `quota`.
+    - Architecture: nothing imports `dexie`/`dexie-react-hooks` or mentions `indexedDB`; outside `src/data/`, no file contains `/api/data`, `/api/auth` or a `fetch(` call (except `src/lib/api-client.ts` from M6.1 and `src/mocks/`); no file in `src/` mentions `process.env`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `INVITE_CODE` or `ADMIN_EMAILS`.
+
+- [ ] **M2.11 Auth screens, route guard, sign out, e2e harness** (§6.1, §6.2, §9; Review focus 3)
+  - **Files:** `src/features/auth-ui/{WelcomePage,CreateAccountPage,OnboardingPage,RequireSession,ForgotPasswordNote}.tsx`, `src/features/auth-ui/safe-next.ts`, `src/features/settings/SignOutButton.tsx` (on the `/settings` placeholder until M8.2), router changes (remove `/welcome/check-email` and `/invite`, add `/welcome/create`, wrap app routes in `RequireSession`), i18n keys, tests. e2e: `tests/e2e/global-setup.ts`, `tests/e2e/fixtures.ts` (new `account` option), `playwright.config.ts` (`globalSetup`), `.env.e2e`, `tests/e2e/auth.spec.ts`; existing specs run signed in.
+  - **Produces:**
+    ```ts
+    export function safeNext(next: string | null): string   // a same-origin path starting with exactly one '/', else '/'
+    export function RequireSession(p: { children: React.ReactNode }): JSX.Element
+    // loading → the shell skeleton; no session → <Navigate replace to={`/welcome?next=${encodeURIComponent(path + search)}`}>;
+    // signed in but not onboarded → /onboarding (except on /onboarding); reacts when the session turns null mid-use
+    ```
+    - e2e fixture options: `account: 'member' | 'admin' | 'none'` (default `'member'`), plus `lang` and `theme` from M1.4.
+    - `.env.e2e` (committed, no real secrets): `VITE_MOCK_API=1`, `DATABASE_URL=postgres://promptpit:promptpit@127.0.0.1:5432/promptpit_e2e`, `INVITE_CODE=e2e-invite`, `ADMIN_EMAILS=admin@e2e.test`, `BETTER_AUTH_URL=http://localhost:5174`, `BETTER_AUTH_SECRET=` a fixed e2e-only value (the env check allows it only with a local URL).
+    - `global-setup.ts`: `db:reset promptpit_e2e` (refuses a non-local URL), then creates `member@e2e.test` (handle `e2e-member`, onboarded) and `admin@e2e.test` through the real sign-up route, and saves their storage states under `test-results/.auth/`. Specs create their own content and never assume global counts beyond the seed.
+  - **Behavior:**
+    - `/welcome`: Sign in (email, password), a link to Create account, Forgot password?, language toggle. Signed-in visitors go to `/`.
+    - `/welcome/create`: name, email, password, invite code; then `/onboarding` with the suggested handle prefilled.
+    - `/onboarding`: handle, bio, GitHub username, language → `completeOnboarding` → `safeNext(next)`.
+    - Error messages by reason: `bad_credentials` "That email and password don't match."; `bad_invite` "That invite code doesn't match. Ask your course admin for the current one."; `email_taken` "There's already an account with this email. Sign in instead."; `weak_password` "Use at least 8 characters."; `handle_taken` "That handle is taken. Try another."; `rate_limited` "Too many attempts. Wait a minute and try again."
+    - Submit buttons are disabled while submitting.
+  - **Tests:**
+    - `safeNext('/people?x=1') === '/people?x=1'`; `'//evil.com'`, `'https://evil.com'`, `'/\\evil.com'` and `null` → `'/'`.
+    - Signed out, `/people?x=1` → `/welcome?next=%2Fpeople%3Fx%3D1`; after signing in it lands on `/people?x=1`.
+    - Not onboarded on `/` → `/onboarding`; onboarded on `/onboarding` → `/`.
+    - **The session turns null while on `/alerts` → `/welcome?next=%2Falerts`** (Review focus 3).
+    - Each error reason shows its message; double-clicking Create account calls `signUp` once.
+    - Forgot password? shows the admin-reset explanation.
+    - e2e (phone + desktop × en + he): create an account with the invite code → onboarding → the feed placeholder; sign out → `/welcome`; sign in again → feed; a wrong password shows the message; a signed-out deep link returns after sign-in.
+
+- [ ] **M2.12 Dev-only demo tools** (§6.11; Review focus 9)
+  - **Files:** `api/_data/repos/demo.ts`, `api/_data/routes/dev.ts`, `src/data/http/demo.ts` (filled in), `src/features/settings/DemoTools.tsx` (a minimal panel on the `/settings` placeholder, rendered only when `useData().demo.enabled`), tests. e2e: `tests/e2e/demo.spec.ts`.
+  - **Routes:** `POST /api/data/dev/act-as` `{ userId }` (sets the session cookie for that person), `POST /api/data/dev/simulate` `{ targetUserId? }` (default: the caller) → `{ actions: number }`, `POST /api/data/dev/reset` → `{ inserted: number }`. All answer **404 unless `serverEnv().devTools`**, checked before the session.
+  - **Produces:**
+    ```ts
+    export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number; now?: () => Date }): {
+      actAs(userId: string): Promise<Headers>    // Set-Cookie for a fresh session of userId (Better Auth internal adapter or admin impersonation; record which in Notes)
+      simulate(targetUserId: string): Promise<number>   // seeded people like, comment and send a request through the M2.8/M2.9 server repos, so every rule and alert applies
+      reset(): Promise<number> }                 // unseed + seed; local accounts and their own posts stay
+    ```
+  - **Tests:**
+    - **`devTools` false (`VERCEL=1`, or a non-local URL with `PP_ALLOW_REMOTE_DB=1`) → all three routes 404, even for an admin session** (Review focus 9).
+    - `act-as` `u-omar` → `GET /me` returns Omar; an unknown id → 404.
+    - `simulate('u-dana')` with a fixed `rng` → returns ≥ 3 and adds ≥ 1 unread alert for Dana; every actor is a seed person.
+    - `reset` after deleting seed posts restores the seed post count; a local account and its post remain.
+    - Client: with `demo.enabled` false, `DemoTools` renders nothing and the methods reject without a request.
+    - In the report: `npm run build` output has no `/api/data/dev/` string in `dist/assets` (M9.5 adds this to `check-secrets`).
+    - e2e (desktop, en): Act as Omar → the header shows Omar; Act as back to the e2e member.
 
 ## M3: Feed, post cards, composer
-**Done when:** all five post types can be composed (with validation and drafts) and render correctly; tabs, filters and infinite scroll work; edit and delete work.
+**Done when:** all four post types (text, video link, link, prompt) can be composed (with validation and drafts) and render correctly, stored in the database through the M2 data layer; tabs, filters, infinite scroll and the polled "New posts" pill work; edit and delete work.
+**Changed 2026-12-04:** no image posts, output screenshots, uploaded videos, lightbox or media tools (§6.4.1). The `lightbox` member of `OverlayView` (M1.4) is unused; M3.2 removes it from the union and the registry. Components read data through the M2.10 hooks (`DataState<T>`: render skeletons for `loading`, the shared offline state for `offline`, an error row with Retry for `error`).
 
-- [ ] **M3.1 URL, format and image utilities** (§6.4.1, §6.5.1, §6.4.3, §9)
-  - **Files:** `src/lib/{urls,format,image}.ts`, each with tests.
+- [ ] **M3.1 URL and format utilities** (§6.4.1, §6.5.1, §6.4.3, §9)
+  - **Files:** `src/lib/{urls,format}.ts`, each with tests.
   - **Produces:**
     ```ts
     export function isHttpUrl(s: string): boolean
@@ -464,9 +891,6 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     export function linkify(text: string): Array<{ type: 'text' | 'link'; value: string }>
     export function formatRelative(iso: string, now: Date, lang: Lang): string   // Intl.RelativeTimeFormat(lang, { numeric: 'auto' })
     export function formatCount(n: number, lang: Lang): string
-    export function downscaleImage(file: Blob, maxEdge?: number): Promise<{ blob: Blob; width: number; height: number }>  // default 2048; GIF unchanged
-    export function squareCrop(file: Blob, size?: number): Promise<Blob>                                                 // default 512, center crop
-    export function readVideoMeta(file: Blob): Promise<{ durationSec: number; width: number; height: number }>
     ```
   - **Tests:**
     - `parseGitHubRepoUrl`:
@@ -479,7 +903,6 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - `youtubeEmbedUrl('abc') === 'https://www.youtube-nocookie.com/embed/abc'`; `vimeoEmbedUrl('1','h') === 'https://player.vimeo.com/video/1?dnt=1&h=h'`.
     - `linkify('see https://a.com/x, ok')` → `[text 'see ', link 'https://a.com/x', text ', ok']`.
     - `formatRelative` for 2 hours ago: `en` gives `'2 hours ago'`; `he` equals `new Intl.RelativeTimeFormat('he',{numeric:'auto'}).format(-2,'hour')`.
-    - `downscaleImage` on a 4000×3000 input → 2048×1536 (canvas mocked); a GIF is returned unchanged.
 - [ ] **M3.2 Post card shell and text posts** (§6.4.3, §9; Review focus 1)
   - **Files:** `src/features/post-card/{PostCard,PostHeader,PostMenu,Caption}.tsx`, `src/features/post-card/bodies/index.ts`. Test: `PostCard.test.tsx`.
   - **Produces:**
@@ -487,8 +910,10 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     export function PostCard(p: { post: Post; variant?: 'feed' | 'detail' }): JSX.Element
     export const postBodies: Record<PostType, React.ComponentType<{ post: Post }>>   // text now; others added in M3.3–M3.4
     ```
-    - Kind labels (i18n): `post.kind.text` "Shared a post", `prompt` "Shared a prompt", `image_one`/`image_other` "Shared a photo"/"Shared photos", `video` "Shared a video", `link` "Shared a link".
+    - Kind labels (i18n): `post.kind.text` "Shared a post", `prompt` "Shared a prompt", `video` "Shared a video", `link` "Shared a link".
     - Meta is laid out with spacing; no middle dots.
+    - The header avatar is `AvatarPlate` with `src={avatarSrc(author)}` (§6.9; the initials fallback on load error comes in M5.2).
+    - Removes `'lightbox'` from `OverlayView` and its registry entry.
   - **Tests:**
     - The author name links to `/u/<handle>`.
     - The time label is the `formatRelative` output.
@@ -512,10 +937,10 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - The board has `dir="ltr"` while `<html dir="rtl">`.
     - OutputMarkdown drops `<script>` and `javascript:` hrefs.
     - RepoCard shows the full name, stars and language. "Open live app" renders only when `liveUrl` is set.
-- [ ] **M3.4 Image, video and link bodies + lightbox** (§6.4.3, §6.4.1, §6.6)
+- [ ] **M3.4 Video and link bodies** (§6.4.3, §6.4.1, §6.6)
   - **Files:**
-    - `bodies/{ImageBody,VideoBody,LinkBody}.tsx`.
-    - `src/features/post-card/{Lightbox,VideoEmbed}.tsx` (registers the overlay `lightbox`).
+    - `bodies/{VideoBody,LinkBody}.tsx`.
+    - `src/features/post-card/VideoEmbed.tsx`.
     - `src/features/link-preview/LinkCard.tsx`.
     - Tests for each.
   - **Produces:**
@@ -524,14 +949,11 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     // iframe with referrerPolicy="strict-origin-when-cross-origin", allow="autoplay; fullscreen; picture-in-picture"
     export function LinkCard(p: { preview: LinkPreview }): JSX.Element
     ```
-    - **Images:** 1 image is full width; 2–4 form a grid. Tapping one opens `{view:'lightbox', postId, index}`.
-    - **Lightbox:** swipe and arrow keys, with arrows mirrored in RTL.
-    - **Uploaded videos:** `<video controls playsInline preload="metadata">`.
+    - **VideoBody:** YouTube and Vimeo embeds only (there are no uploaded videos).
     - **LinkBody** order: repo → RepoCard; video URL → VideoEmbed; stored preview → LinkCard; otherwise a plain link row showing the domain.
+    - LinkCard shows the preview image from its own https URL with `loading="lazy"` and explicit dimensions; nothing is copied.
   - **Tests:**
-    - 3 images render a grid of 3 with their alt texts.
-    - Clicking image 2 opens the overlay with `index=1`.
-    - The YouTube iframe `src` is the nocookie URL.
+    - The YouTube iframe `src` is the nocookie URL; the Vimeo one has `dnt=1`.
     - A GitHub link post renders RepoCard, not LinkCard.
     - A link without a preview shows its domain.
 - [ ] **M3.5 Feed page** (§6.3; Review focus 1, 2)
@@ -539,41 +961,48 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
   - **Behavior:**
     - URL state `?tab=everyone|friends&filter=all|prompts|projects` (defaults `everyone` / `all`).
     - An IntersectionObserver sentinel calls `loadMore`. Skeletons show while loading.
-    - **NewPostsPill:** posts by others created after the page's anchor time stay hidden behind "New posts (n)". Clicking the pill reveals them and scrolls to the top. The viewer's own new posts appear immediately.
+    - **NewPostsPill:** `useFeed` polls the first page every 30 s while the tab is visible (M2.10). Posts by others created after the page's anchor time stay hidden behind "New posts (n)". Clicking the pill reveals them and scrolls to the top. The viewer's own new posts appear immediately.
     - Empty states: the Friends tab with no friends links to `/people`; a filter with no results offers "Clear filter".
+    - Offline: the shared "You're offline" state instead of posts (§6.13).
   - **Tests:**
     - Switching tabs updates the URL.
     - The `prompts` filter renders only prompt posts (fake DataLayer).
     - An empty Friends tab shows the People link.
+    - A polled page that brings a post by someone else shows the pill and doesn't shift the list; the viewer's own new post shows at once.
+    - `status: 'offline'` shows the offline state and no cards.
     - e2e (phone + desktop × en + he):
-      - 10 posts, then more after scrolling.
-      - The Friends tab shows only friends' and own posts.
+      - 10 posts, then more after scrolling (the e2e database holds the seed).
+      - The Friends tab shows only friends' and own posts (the e2e member's friends come from the welcome package).
       - The Projects filter works.
       - **On the phone, `document.documentElement.scrollWidth <= window.innerWidth` with the long-URL and long-prompt seeds loaded** (Review focus 2).
       - In Hebrew, the mixed-direction seed's prompt board computes `direction: ltr`.
-- [ ] **M3.6 Composer: shell, text, image, video, link** (§6.4.1, §6.4.2, §10.1 alt text; Review focus 3, 5)
+- [ ] **M3.6 Composer: shell, text, video, link** (§6.4.1, §6.4.2; Review focus 3, 5)
   - **Files:**
     - `src/features/composer/{Composer,ComposerPage,ComposerDialog,TypeSwitcher}.tsx` (ComposerDialog registers the overlay `compose`).
-    - `fields/{CaptionField,ImagePicker,VideoPicker,LinkField}.tsx`, `useComposer.ts`.
+    - `fields/{CaptionField,VideoField,LinkField}.tsx`, `useComposer.ts`.
     - Tests. e2e: `tests/e2e/compose.spec.ts`.
   - **Produces:**
     ```ts
     export function useComposer(initialType?: PostType): {
-      state: { type: PostType; caption: string; fields: Record<string, string>; media: MediaRef[] };
+      state: { type: PostType; caption: string; fields: Record<string, string> };
       setType(t: PostType): void; setField(name: string, value: string): void;
-      addMedia(files: File[], slot: 'images' | 'video' | 'outputImages'): Promise<void>; removeMedia(id: string): void; setAlt(id: string, alt: string): void;
       errors: Record<string, string>; canSubmit: boolean; submitting: boolean; submit(): Promise<Post | null> }
     ```
-    - Media is processed with `downscaleImage` and stored with `media.put` as soon as it's picked. Each image gets an optional alt-text field.
-    - **Post** is disabled while invalid or submitting.
+    - TypeSwitcher: Text, Video, Link, Prompt (Prompt fields arrive in M3.7).
+    - **VideoField:** one URL; `parseVideoUrl` must recognize it, else "Paste a YouTube or Vimeo link". It previews the embed.
+    - **Post** is disabled while invalid or submitting. Character counters use `charCount`.
     - On success: the toast "Posted", the composer closes, and the feed scrolls to the top via the window event `pp:posted`.
+    - Errors from `posts.create`: `offline` → "You're offline. Your draft is saved."; `rate_limited` → "You're posting fast. Wait a few minutes and try again."; `unauthenticated` → the M2.11 guard takes over (the draft stays).
+    - **`/compose` hand-off (Notes, 2026-12-03 M1 code review):** on ≥ 640 px, loading `/compose` redirects to the current page with the `compose` overlay open, and the Post nav item doesn't call `open()` again when the overlay is already open. Add the phone `/compose` Close e2e that M1.4 left to unit tests.
   - **Tests:**
     - Switching type keeps the caption.
-    - An 11 MB image → "Images must be 10 MB or smaller". A 5th image is rejected. A 60 MB video is rejected.
+    - A Vimeo URL with a hash is accepted; `https://example.com/v.mp4` shows the video-link message.
     - **Post** stays disabled until the post is valid.
     - **Double-clicking Post creates exactly one post** (Review focus 5).
-    - **`media.put` rejecting with `DataError('quota')` → "Your device storage is full. Free up space or reset the demo data in Settings."** (Review focus 3).
-    - e2e (phone + desktop × en + he): create a text, an image (fixture PNG), a YouTube video and a link post. Each appears first in the feed with the toast "Posted".
+    - **`posts.create` rejecting with `unauthenticated` → nothing is posted, the typed caption is still in the draft after signing back in** (Review focus 3).
+    - `offline` and `rate_limited` show their messages and keep the composer open.
+    - On desktop, `/compose` opens the overlay over the feed; Post on the nav while it's open doesn't push a second entry.
+    - e2e (phone + desktop × en + he): create a text, a YouTube video and a link post. Each appears first in the feed with the toast "Posted", and still shows after a reload (it's in the database).
 - [ ] **M3.7 Composer: prompt posts, repo field, drafts** (§6.4.1, §6.4.2)
   - **Files:** `fields/{PromptFields,ModelCombobox,RepoField}.tsx`, `src/config/models.ts`, draft wiring in `useComposer.ts`, tests. Extend `compose.spec.ts`.
   - **Produces:**
@@ -582,23 +1011,26 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     ```
     - **ModelCombobox:** suggestions merged with `useUsedModels()`; stores free text up to 60 characters.
     - **RepoField:** debounced 400 ms. `parseGitHubRepoUrl` produces `RepoRef { owner, name, url: 'https://github.com/<owner>/<name>' }`. Until M6.5 it always shows the optional "No live site found. Add a link to it?" field.
-    - **Drafts:** saved to `drafts.save` 500 ms after the last change and restored when the composer reopens. **Discard** goes through ConfirmDialog, then clears the draft and removes the draft's media.
+    - **Drafts:** saved to `drafts.save` (device `localStorage`, M2.10) 500 ms after the last change and restored when the composer reopens. **Discard** goes through ConfirmDialog, then clears the draft. A `quota` error shows "Your device storage is full, so this draft isn't saved. You can still post it." and posting still works.
   - **Tests:**
     - A prompt post requires the prompt text.
     - After posting with model "Custom X", the combobox suggests it.
     - `https://github.com/a/b/tree/main` → `{owner:'a', name:'b', url:'https://github.com/a/b'}`.
     - The draft is restored after unmount and remount. Discard removes the draft.
+    - `drafts.save` rejecting with `quota` → the message, and Post still creates the post.
     - e2e: a prompt post with model, output and repo URL renders the board, the model and the repo card.
 - [ ] **M3.8 Edit and delete posts** (§6.4.4)
   - **Files:** `src/features/post-card/EditPostDialog.tsx`, wiring in `PostMenu.tsx`, tests.
   - **Behavior:**
-    - Editable: the caption, the type-specific text fields, and media removal. The post type can't change.
+    - Editable: the caption and the type-specific text fields. The post type can't change.
     - Delete goes through ConfirmDialog (danger tone).
+    - A `forbidden` from the server (e.g. the post changed hands in a race) shows "You can't change this post." and refetches.
   - **Tests:**
     - The author edits the caption → new text plus "edited".
     - An admin sees Delete but no Edit.
     - Confirming delete removes the post from the feed; cancel keeps it.
-- **Owner checkpoint (after M3):** the core loop is ready to try. Give the owner run steps, then end the turn and wait.
+    - `posts.update` rejecting with `forbidden` → the message, and the card shows the server's version.
+- **Owner checkpoint (after M3):** the core loop is ready to try locally. Give the owner run steps (`npm run db:up`, `npm run db:reset`, `npm run dev`, create an account with the invite code `local-invite`, or their own `INVITE_CODE` in `.env.local`). Then **M10.1–M10.2 run next** (see M10): list the deploy steps in the same message, end the turn and wait.
 
 ## M4: Likes, comments, likers list, post detail
 **Done when:** the §6.4.3 footer, §6.7 and `/p/:postId` are complete.
@@ -615,15 +1047,18 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
       - `likes.one` "{{a}} likes this"
       - `likes.two` "{{a}} and {{b}} like this"
       - `likes.many_one`/`_two`/`_other` "{{a}}, {{b}} and {{count}} others like this" (count = total − 2)
+    - LikeButton calls `likes.toggle`, which sends an idempotent PUT or DELETE (M2.10); it ignores taps while its own request is in flight. Server-side concurrency is covered in M2.8.
   - **Tests:**
     - Clicking Like flips `aria-pressed` before the repo promise resolves, and the count changes by 1.
+    - `likes.toggle` rejecting (e.g. `offline`) rolls the button back and shows the offline toast.
     - LikersLine for 1, 2 and 24 likers in `en` and `he`; Hebrew with 4 likers uses the `_two` form.
     - FriendButton renders each of the 5 states with the right actions (fake layer).
     - e2e (en + he): like and unlike update the count; the likers dialog opens from the line and closes with Back.
 - [ ] **M4.2 Comments and post detail** (§6.4.3, §6.12)
   - **Files:** `src/features/engagement/{CommentList,CommentItem,CommentComposer}.tsx`, `src/features/post-detail/PostDetailPage.tsx`, tests. Extend `engagement.spec.ts`.
   - **Behavior:**
-    - In the feed: the 2 latest comments, plus "View all N comments" linking to `/p/:postId` (hidden when N ≤ 2).
+    - In the feed: the 2 latest comments (primed from the feed page, M2.10), plus "View all N comments" linking to `/p/:postId` (hidden when N ≤ 2).
+    - A failed send (`offline`, `rate_limited`, `unauthenticated`) keeps the typed text in the field.
     - **Inline composer:** disabled while sending. Enter sends on desktop; the phone uses a Send button. A counter appears from 1,800 characters.
     - **Detail page:** the post plus all comments, oldest first, plus the composer.
     - CommentItem: inline Edit for the author; Delete for the author or an admin, via ConfirmDialog. The body has `dir="auto"`.
@@ -632,6 +1067,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - "View all 5 comments" links to `/p/<id>`.
     - An author's edit shows "edited". An admin deletes another member's comment.
     - 2,001 characters is blocked.
+    - `comments.add` rejecting with `rate_limited` → "You're commenting fast. Wait a few minutes and try again." and the text stays.
     - e2e: add, edit and delete a comment; the detail page lists all of them.
 
 ## M5: People, friends, profiles
@@ -646,20 +1082,22 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
   - **Tests:**
     - A name query and a GitHub-username query both match.
     - Pending incoming requests are listed. Accept changes that person to `friends`.
-    - e2e (en + he): Dana sends Omar a request → Act as Omar (Demo tools) → accept on People → Act as Dana → the Friends tab shows Omar's posts.
+    - e2e (en + he; Act as is a dev-only tool, available in the e2e dev server, M2.12): the e2e member sends Omar a request → Act as Omar → accept on People → Act as the e2e member → the Friends tab shows Omar's posts. The welcome-package request is listed at the top of People.
 - [ ] **M5.2 Profile page and profile editing** (§6.9, §6.12)
   - **Files:** `src/features/profile/{ProfilePage,ProfileHeader,ProfileEditForm}.tsx`, tests.
   - **Behavior:**
     - **Header:** a large AvatarPlate, the name, `@handle` (LTR), the bio (`dir="auto"`), GitHub (`https://github.com/<username>`) and website links, and the friend count.
+    - **Avatars (§6.9):** `AvatarPlate` gets `src={avatarSrc(user)}` everywhere (post header, people, likers, nav, right rail); it falls back to initials when the image fails to load (`onError`). Nothing is uploaded.
     - Admins get an "Admin" label.
     - Your own profile shows **Edit profile** (to `/settings#profile`); other profiles show FriendButton.
-    - **Tabs:** Posts (`byAuthor`, with a load-more button) and Friends (a grid of PersonCard).
-    - **ProfileEditForm** (reused by Settings): name, avatar (`squareCrop` 512), bio with a counter, GitHub username and website.
+    - **Tabs:** Posts (`useUserPosts`, with a load-more button) and Friends (a grid of PersonCard).
+    - **ProfileEditForm** (reused by Settings; `/onboarding` from M2.11 switches to it in place of its own fields): name, handle, bio with a counter, GitHub username (with a hint that it sets the avatar) and website. A taken handle shows "That handle is taken. Try another."
   - **Tests:**
     - An unknown handle shows "This profile doesn't exist" with a link to People.
     - Your own profile shows Edit profile, and an admin profile shows the label.
-    - The form rejects a 161-character bio and `ftp://x` as a website.
-    - Saving updates the header.
+    - The form rejects a 161-character bio, `ftp://x` as a website and `ab` as a handle.
+    - Saving updates the header; `users.update` rejecting with `handle_taken` shows the message.
+    - AvatarPlate: with `githubUsername` set, the `<img>` src is `https://github.com/<u>.png?size=192`; firing `error` on it shows the initials.
 - [ ] **M5.3 Desktop right rail** (§6.1, §6.8)
   - **Files:** `src/app/layouts/RightRail.tsx`, test.
   - **Behavior:**
@@ -668,11 +1106,12 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
   - **Tests:** shows requests and suggestions; accepting removes the person from the list.
 
 ## M6: GitHub routes, repo card, code viewer, live viewer
-**Owner checkpoint (before M6):** ask the owner to save `GITHUB_TOKEN=` in `.env.local` themselves (§8.6). Build against MSW fixtures until they confirm.
-**Done when:** §6.5 and the §8.5 GitHub routes are complete, with real repos (token) and MSW fixtures; the embed check and fallbacks work.
+**Owner checkpoint (before M6):** ask the owner to save `GITHUB_TOKEN=` in `.env.local` themselves (§8.6), and to add it to the Vercel project for Production. Build against MSW fixtures until they confirm.
+**Done when:** §6.5 and the §8.5 GitHub routes are complete, with real repos (token) and MSW fixtures; the embed check and fallbacks work; every proxy route refuses a request without a session.
+**Changed 2026-12-04:** `api/_lib/http.ts`, `shared/http.ts` (`ApiErrorCode`) and the dev bridge were built in M2.6; every proxy route here is wrapped in `withSession` from M2.7 (§8.5, §13.2).
 
-- [ ] **M6.1 API plumbing and the dev bridge** (§8.5, §8.7)
-  - **Files:** `shared/api.ts`, `api/_lib/{http,cache}.ts`, `vite/api-dev-plugin.ts` (registered in `vite.config.ts`), `src/lib/api-client.ts`, tests (`api/_lib/*.test.ts`, `vite/api-dev-plugin.test.ts`).
+- [ ] **M6.1 Proxy-route schemas, cache and the client fetch helper** (§8.5)
+  - **Files:** `shared/api.ts`, `api/_lib/cache.ts`, `src/lib/api-client.ts`, tests (`api/_lib/cache.test.ts`, `src/lib/api-client.test.ts`).
   - **Produces:**
     ```ts
     // shared/api.ts (zod + inferred types)
@@ -683,26 +1122,17 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     export const ReadmeSchema     // { html: string | null; path?: string }
     export const EmbedCheckSchema // { embeddable: boolean; reason?: 'x-frame-options'|'csp-frame-ancestors'|'unreachable'; finalUrl?: string }
     export const LinkPreviewSchema// mirrors LinkPreview (§8.4)
-    export type ApiErrorCode = 'rate_limited' | 'not_found' | 'upstream_error' | 'blocked_url' | 'invalid_input'
-    // api/_lib/http.ts
-    export function json<T>(data: T, opts?: { status?: number; sMaxAge?: number; swr?: number }): Response  // Cache-Control: public, s-maxage=N, stale-while-revalidate=M
-    export function apiError(code: ApiErrorCode, message: string, status: number): Response
-    export function parseQuery<T>(request: Request, schema: z.ZodType<T>): T   // throws InvalidInputError → 400 invalid_input
-    export function handle(fn: (request: Request) => Promise<Response>): (request: Request) => Promise<Response>  // maps known errors to apiError
+    // ApiErrorCode now comes from shared/http.ts (M2.6)
     // api/_lib/cache.ts
     export function createLru<V>(max: number, ttlMs: number): { get(k: string): V | undefined; set(k: string, v: V): void }
-    // vite/api-dev-plugin.ts
-    export function apiDevPlugin(): import('vite').Plugin   // /api/<path> → api/<path>.ts GET via server.ssrLoadModule
-    // src/lib/api-client.ts
+    // src/lib/api-client.ts (proxy routes only; app data goes through src/data)
     export class ApiClientError extends Error { code: ApiErrorCode | 'network' }
-    export function getJson<T>(path: string, schema: z.ZodType<T>): Promise<T>
+    export function getJson<T>(path: string, schema: z.ZodType<T>): Promise<T>   // same-origin credentials; 401 → ApiClientError('unauthenticated')
     ```
+    - Every proxy handler is exported as `GET = handle(withSession(…))`. Because they need a session, proxy responses use `json(x, { maxAge })` (`private, max-age`) with the TTL given wherever a task below says `sMaxAge`, so the CDN never serves a session-gated response to someone without one. The in-memory LRU keeps upstream calls low.
   - **Tests:**
-    - `json(x, {sMaxAge:600, swr:86400})` sets `Cache-Control: public, s-maxage=600, stale-while-revalidate=86400`.
-    - The `apiError` body is `{error:{code,message}}`.
-    - An invalid query returns 400 `invalid_input`.
     - The LRU evicts the oldest entry past `max` and expires entries after `ttlMs` (fake timers).
-    - The dev plugin passes the status, headers and body of a test handler through.
+    - `getJson` maps a `{ error: { code: 'rate_limited' } }` 429 to `ApiClientError` code `rate_limited`, and a fetch TypeError to `network`.
 - [ ] **M6.2 Safe fetch, frame policy, /api/embed-check** (§8.5, §6.5.5)
   - **Files:** `api/_lib/{safe-fetch,frame-policy}.ts`, `api/embed-check.ts`, tests.
   - **Produces:**
@@ -729,6 +1159,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
       - `frame-ancestors *` together with XFO `DENY` → `true` (CSP wins).
       - A Report-Only CSP is ignored.
       - No headers → `true`.
+    - `/api/embed-check` without a session → 401 `unauthenticated` and no outbound request; with one, `Cache-Control: private, max-age=3600`.
 - [ ] **M6.3 GitHub client and /api/github/repo** (§6.5.2, §8.5, §8.6; Review focus 4)
   - **Files:** `api/_lib/{github,live-url}.ts`, `api/github/repo.ts`, `api/test/fixtures/github/*.json`, tests.
   - **Produces:**
@@ -759,6 +1190,8 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - **404 → `not_found`.**
     - `Authorization` is sent only when `GITHUB_TOKEN` is set.
     - Owner `../x` → 400.
+    - No session → 401 and GitHub isn't called (§13.2).
+    - **Server-resolved live URL (M2.8 hand-off):** `PUT /api/data/posts/:id/repo` now resolves `liveUrl`/`liveUrlSource` itself with `resolveLiveUrl` (keeping an existing `author` URL when nothing is found) instead of ignoring them; a test shows a client-sent `liveUrl` is still ignored.
 - [ ] **M6.4 Tree, file, README routes** (§6.5.4, §8.5)
   - **Files:** `api/github/{tree,file,readme}.ts`, `api/_lib/readme-html.ts`, tests. Deps: unified, rehype-parse, rehype-sanitize, rehype-stringify, unist-util-visit.
   - **Behavior:**
@@ -780,6 +1213,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - The README `src="media/logo.svg"` → the absolute raw URL.
     - `<script>` and `onerror=` are stripped.
     - A missing README → `{ html: null }`.
+    - Each route without a session → 401.
 - [ ] **M6.5 Client hooks, MSW fixtures, live repo card, composer detection** (§6.5.2, §6.5.3, §6.4.2; Review focus 4)
   - **Files:** `src/features/github/api.ts`, `src/mocks/{handlers,browser}.ts`, `src/mocks/fixtures/github/*.json`, MSW start in `src/main.tsx` (when `import.meta.env.VITE_MOCK_API === '1'`), `public/mockServiceWorker.js` (`npx msw init public`), live mode in `RepoCard.tsx`, detection in `RepoField.tsx`, tests.
   - **Produces:**
@@ -791,6 +1225,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     export function useEmbedCheck(url: string | undefined): UseQueryResult<EmbedCheck, ApiClientError>
     ```
     - **Fixtures:** one per `SEED_REPOS` entry, plus `fixture/rate-limited` (429), `fixture/missing` (404) and `fixture/empty` (no README, empty tree).
+    - **MSW mocks only the proxy routes** (`/api/github/*`, `/api/link-preview`, `/api/embed-check`). `/api/data/*` and `/api/auth/*` pass through to the real local server (`onUnhandledRequest` bypasses them), so e2e uses the local e2e database (M2.11).
     - **RepoCard live mode:**
       - Shows a skeleton while loading.
       - Errors show "Preview unavailable" with **Open on GitHub**.
@@ -801,6 +1236,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - Skeleton, then data.
     - **Rate-limited → the busy message plus an Open on GitHub link. Missing → "Preview unavailable".**
     - Detection with a `pages` fixture hides the author-URL field; with a `none` fixture it shows it.
+    - With MSW running, a `GET /api/data/feed` still reaches the server (no handler matched it).
 - [ ] **M6.6 Code viewer** (§6.5.4; Review focus 4)
   - **Files:** `src/features/github/{CodeViewer,FileTree,FileView,ReadmeView,highlight}.tsx|ts` (CodeViewer registers the overlay `code`; RepoCard **View code** opens `{view:'code', postId}`), tests. e2e: `tests/e2e/github.spec.ts`. Deps: shiki, dompurify.
   - **Produces:**
@@ -850,6 +1286,7 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     - The og tags are parsed. A relative `og:image` is made absolute.
     - `http://192.168.0.1/` → `blocked_url`.
     - A `text/plain` response → a minimal preview.
+    - No session → 401 and no outbound request (§13.2); with one, `Cache-Control: private, max-age=86400`.
 - [ ] **M7.2 Link previews in the composer and feed** (§6.6, §6.4.2)
   - **Files:** `src/features/link-preview/api.ts`, composer `LinkField` integration, final `LinkCard` styling, MSW fixtures for 2 sample sites, tests. e2e: `tests/e2e/links.spec.ts`.
   - **Produces:**
@@ -895,68 +1332,56 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
   - **Tests:**
     - A like with 3 actors → `count: 2` ("Omar and 2 others liked your post"), and Hebrew uses `_two`.
     - An accepted request shows the "now friends" text.
-    - The seeded Dana sees badge 4, then 0 after Mark all as read.
-    - e2e (en + he): Simulate activity → the badge rises → open Alerts → an item's text is there → tapping it opens the post → the badge drops.
+    - With a fake layer holding 4 unread alerts (Dana's seed state), the badge shows 4, then 0 after Mark all as read.
+    - The badge follows `useUnreadCount()`, which polls every 30 s while visible (M2.10); a polled increase shows without a reload.
+    - e2e (en + he; Simulate activity is dev-only and works on the e2e dev server): the e2e member sees the welcome-package request alert → Simulate activity → the badge rises → open Alerts → an item's text is there → tapping it opens the post → the badge drops.
 - [ ] **M8.2 Settings page** (§6.11, §6.9)
-  - **Files:** `src/features/settings/SettingsPage.tsx`, `sections/{ProfileSection,LanguageSection,ThemeSection,AlertsSection,InstallSection}.tsx`, the completed `DemoTools.tsx`, tests. e2e: `tests/e2e/settings.spec.ts`.
+  - **Files:** `src/features/settings/SettingsPage.tsx`, `sections/{ProfileSection,LanguageSection,ThemeSection,AlertsSection,InstallSection,AccountSection,AdminAccountsSection}.tsx`, the completed `DemoTools.tsx` (replacing the M2.11 SignOutButton and the M2.12 minimal panel), tests. e2e: `tests/e2e/settings.spec.ts`.
   - **Behavior:**
-    - Anchors: `#profile #language #theme #alerts #install #demo`.
+    - Anchors: `#profile #language #theme #alerts #install #account #accounts #demo`.
     - Language uses `setLanguage`; theme uses `useTheme`; the alert toggles use `prefs.setAlerts`.
-    - **Demo tools:**
-      - Act as (any seeded person).
-      - Simulate activity.
-      - Replay sign-in flow: `setWelcomeDone(false)`, then navigate to `/welcome`.
-      - Reset demo data, through ConfirmDialog.
-      - Storage used: MB from `storageEstimate()`, hidden when it's `null`.
-    - InstallSection is a placeholder until M9.3.
+    - **Install the app:** a placeholder until M9.3, plus **Storage used** (MB from `device.storageEstimate()`, hidden when it's `null`).
+    - **Account:** **Change password** (current, new with the 8-character rule; `session.changePassword`; result "Password changed. Other devices are signed out."; a wrong current password shows "That password doesn't match.") and **Sign out** (`session.signOut()`, then `/welcome`).
+    - **Accounts (admin only, `useCurrentUser()?.role === 'admin'`):** `useAccounts()` lists name, `@handle` and email (LTR); **Reset password** opens a dialog with a new password (≥ 8) and ConfirmDialog; on success "Password reset. Pass it on to {{name}} yourself." Members never see the section, and the server refuses them anyway (M2.7).
+    - **Demo tools (only when `demo.enabled`, i.e. local development):** Act as (any person), Simulate activity, Reset demo data through ConfirmDialog. There is no Replay sign-in flow (signing out replaces it).
   - **Tests:**
-    - With `like` alerts off, a new like creates no alert.
-    - Act as changes the header avatar.
-    - Reset restores the seeded post count.
+    - With `like` alerts off, a new like creates no alert (fake layer; the server rule is tested in M2.9).
+    - Change password: success message; `unauthenticated`/`bad_credentials` shows the mismatch message; a 7-character new password is blocked.
+    - Sign out calls `signOut` and lands on `/welcome`.
+    - The Accounts section is absent for a member and present for an admin; Reset password calls `admin.setPassword(userId, pw)` once.
+    - With `demo.enabled` false, no Demo tools section and no `#demo` anchor. With it true: Act as changes the header avatar; Reset calls `demo.reset`.
     - Storage used is hidden when the estimate is `null`.
-    - e2e (en + he): Hebrew persists across a reload (`dir=rtl`); dark theme persists.
+    - e2e (en + he): Hebrew persists across a reload (`dir=rtl`); dark theme persists; the admin account resets the member's password and the member signs in with the new one.
 
-## M9: PWA, install, offline, sign-in screens, polish
-**Done when:** §6.13 is complete, the §10 accessibility and performance targets are met, and the §6.2 UI is done.
+## M9: PWA, install, offline, polish
+**Done when:** §6.13 is complete (including the 2026-12-04 offline behaviour) and the §10 accessibility and performance targets are met. (The §6.2 screens moved to M2.11.)
 
-- [ ] **M9.1 Sign-in, invite, onboarding** (§6.2)
-  - **Files:** `src/features/auth-ui/{WelcomePage,CheckEmailPage,InvitePage,OnboardingPage,RequireSession}.tsx`, tests. e2e: `tests/e2e/auth-ui.spec.ts`. The e2e fixture presets `welcomeDone: true` for every other spec.
-  - **Behavior:**
-    - **RequireSession:** while `isWelcomeDone()` is false, redirect to `/welcome`, keeping the target.
-    - **Continue with Google:** session `u-dana`, then `/invite`.
-    - **Email:** "Email me a sign-in link" goes to `/welcome/check-email`; **Open the demo** then goes to `/invite`.
-    - **Invite:** any trimmed, non-empty code is accepted; empty shows "Enter the cohort code your course shared".
-    - **Onboarding:** name, avatar, bio, GitHub username and language, saved with `users.update`. Then `setWelcomeDone(true)` and go to `/`.
-    - The welcome page has a language toggle.
-  - **Tests:**
-    - A first visit to `/` redirects to `/welcome`.
-    - The Google path ends on the feed with `welcomeDone`.
-    - An empty invite code shows the message.
-    - Onboarding saves the name.
-    - e2e (en + he): the full first run, then a second visit opens the feed directly.
+- **M9.1 (removed 2026-12-04):** sign-in, create account and onboarding are real now and built in **M2.11**. The ID stays unused.
 - [ ] **M9.2 PWA manifest, icons, service worker, update toast, offline** (§6.13)
   - **Files:**
     - `vite.config.ts` (VitePWA), `public/pwa-icon.svg` (a pit-blue plate with a white heavy "P" and a yellow corner tab), `pwa-assets.config.ts`.
-    - `src/features/pwa/{UpdateToast.tsx,online.ts}`, offline states in RepoCard, LinkCard and the viewers.
+    - `src/features/pwa/UpdateToast.tsx`, `src/components/OfflineState.tsx` (one shared "You're offline" state used by every data screen), offline states in RepoCard, LinkCard and the viewers.
+    - `vite/api-dev-plugin.ts` (also serves `api/` under `vite preview` via `configurePreviewServer`, for e2e-pwa).
     - `playwright.pwa.config.ts`, `tests/e2e-pwa/pwa.spec.ts`, tests.
     - Deps: vite-plugin-pwa, workbox-window, @vite-pwa/assets-generator.
   - **Behavior:**
     - Manifest exactly per the §6.13 table. `registerType: 'prompt'`.
-    - Precache: the shell, fonts and `/seed/**`, excluding `mockServiceWorker.js`.
-    - `/api/github/*`: StaleWhileRevalidate, 10 minutes.
+    - Precache: the shell, fonts and `theme-boot.js`, excluding `mockServiceWorker.js`.
+    - `/api/github/*`: StaleWhileRevalidate, 10 minutes. **`/api/data/*` and `/api/auth/*`: NetworkOnly** (never cached, §6.13).
     - **UpdateToast:** "A new version is ready" with **Reload**.
-    - `useOnline(): boolean`. While offline, previews show "You're offline", plus the stored snapshot when there is one.
+    - **Offline (§6.13, 2026-12-04):** `useOnline()` comes from `src/data/online.ts` (M2.10). The shell opens; data screens render `OfflineState` instead of stale data; actions that change data show the "You're offline" toast; drafts stay. Previews show "You're offline", plus the stored snapshot when there is one.
     - **Scripts:**
-      - `preview:e2e`: `vite build && vite preview --port 4174 --strictPort`, without MSW.
-      - `e2e:pwa`: the PWA Playwright config.
+      - `preview:e2e`: `vite build && vite preview --mode e2e --port 4174 --strictPort`, without MSW, with the api bridge against the local e2e database.
+      - `e2e:pwa`: the PWA Playwright config (reuses the M2.11 global setup).
       - `verify` now also runs `e2e:pwa`.
   - **Tests:**
     - e2e-pwa:
       - The manifest has `name` "PromptPit", `display` "standalone" and `theme_color` "#2340D8".
       - The service worker registers.
-      - After the first load, going offline (`context.setOffline(true)`) and reloading still renders the feed from local data, and RepoCard shows the offline state.
-    - Unit: Reload calls `updateServiceWorker(true)`.
-- [ ] **M9.3 Install UX and storage persistence** (§6.13)
+      - After the first load, going offline (`context.setOffline(true)`) and reloading still renders the shell and nav, the feed shows the offline state (no posts), and Post shows the offline toast.
+      - No `/api/data/` or `/api/auth/` response is in Cache Storage.
+    - Unit: Reload calls `updateServiceWorker(true)`; `OfflineState` renders in en and he.
+- [ ] **M9.3 Install UX** (§6.13)
   - **Files:** `src/features/pwa/{platform.ts,useInstallPrompt.ts,InstallBanner.tsx,IosInstallSheet.tsx}`, the completed `InstallSection.tsx`, tests.
   - **Produces:**
     ```ts
@@ -966,8 +1391,8 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
     ```
     - **InstallBanner:** shown when `canPrompt`, visits ≥ 2 and not dismissed. `visits` increments once per app start.
     - **IosInstallSheet:** shown once, on iOS when not standalone and not dismissed.
-    - **InstallSection:** per-platform steps, plus an Install button when `canPrompt`.
-    - `demo.requestPersist()` runs once, after the first successful post or on `appinstalled`.
+    - **InstallSection:** per-platform steps, plus an Install button when `canPrompt` (Storage used from M8.2 stays).
+    - No persistent-storage request: the device keeps only prefs and drafts (§6.13, 2026-12-04).
   - **Tests:**
     - `detectPlatform`: an iPhone Safari UA → `ios`; an iPad desktop-class UA with 5 touch points → `ios`; Android Chrome → `android`.
     - The banner is hidden on the first visit, shown on the second, and never shown after dismissal.
@@ -975,45 +1400,55 @@ scripts/      lint-changed.mjs check-bundle.mjs check-secrets.mjs
 - [ ] **M9.4 Accessibility, performance, bundle budget** (§10.1, §10.2)
   - **Files:** `tests/e2e/a11y.spec.ts` (dep @axe-core/playwright), `scripts/check-bundle.mjs` (`npm run size`, added to `verify`), lazy route and overlay imports, explicit image dimensions, and audit fixes.
   - **Behavior:**
-    - Lazy-loaded: CodeViewer + Shiki, LiveViewer, Lightbox, and the composer media tools.
+    - Lazy-loaded: CodeViewer + Shiki, LiveViewer, and the auth screens (signed-in users never load them).
     - **Size budget:** the JS the feed route loads must be ≤ 200 KB gzip, or `size` fails.
     - **Lighthouse:** one mobile run against `preview:e2e`, recorded in the Notes. Targets: Performance ≥ 90, Accessibility ≥ 95, Best Practices ≥ 95, installable. Check free RAM first; if it's under 1.5 GB, skip the run and tell the owner.
   - **Tests:**
-    - axe finds no serious or critical violations on: feed, post detail, People, profile, Alerts, Settings, the composer and the code viewer, each in `en` and `he`, light and dark.
+    - axe finds no serious or critical violations on: welcome, create account, onboarding, feed, post detail, People, profile, Alerts, Settings, the composer and the code viewer, each in `en` and `he`, light and dark.
     - On the phone, the nav items and post actions measure at least 44×44 px.
     - `npm run size` passes.
 - [ ] **M9.5 Security headers and secret check** (§8.5, §10.4)
-  - **Files:** `vercel.json`, `scripts/check-secrets.mjs` (added to `verify` after `build`), test.
+  - **Files:** `vercel.json` (adds headers to the M10.1 file), `scripts/check-secrets.mjs` (added to `verify` after `build`), test.
   - **Produces:**
-    - Rewrite: `{ "source": "/((?!api/).*)", "destination": "/index.html" }`.
+    - Rewrite (already there from M10.1): `{ "source": "/((?!api/).*)", "destination": "/index.html" }`.
     - Headers on `/(.*)`:
       - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; frame-src https:; connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
       - `Referrer-Policy: strict-origin-when-cross-origin`
       - `X-Content-Type-Options: nosniff`
       - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
-    - `check-secrets.mjs` fails if `dist/` contains `GITHUB_TOKEN`, the value of `process.env.GITHUB_TOKEN`, or `ghp_` / `github_pat_` patterns.
-  - **Tests:** `check-secrets` fails on a temp dir containing `github_pat_abc` and passes on a clean one.
+    - `check-secrets.mjs` fails if `dist/` contains any of the names `GITHUB_TOKEN`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `INVITE_CODE`, `ADMIN_EMAILS`; the value of any of those set in `process.env` (non-empty); `ghp_` / `github_pat_` patterns; a `postgres://` or `postgresql://` URL; or the string `/api/data/dev/` (M2.12).
+  - **Tests:** `check-secrets` fails on temp dirs containing `github_pat_abc`, `postgres://u:p@h/db` or `/api/data/dev/act-as`, and passes on a clean one.
 
 ## M10: Deploy
-**Owner checkpoint (before M10):** list the Vercel steps from PROMPT.md, then deploy only after the owner says go.
-**Done when:** the Vercel production deploy runs with `GITHUB_TOKEN`; it has been smoke-tested installed on a real Android phone and iPhone; the README for classmates exists.
+**Ordering (changed 2026-12-04, §11):** M10.1 and M10.2 run **right after M3** (before M4), because a shared app is only useful online. After each later milestone the orchestrator redeploys with the owner's go. M10.3 runs last, after M9.
+**Owner checkpoint (before M10.2):** list the steps and deploy only after the owner says go. Secrets never pass through chat; the owner sets every variable themselves.
+  1. `! npm i -g vercel`, then `! vercel login`, then link the project (`! vercel link`).
+  2. In the Vercel dashboard, add **Neon** from the Marketplace (Storage) and connect it to the project **for Production only**. It injects `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED`.
+  3. Set for **Production only**: `BETTER_AUTH_SECRET` (e.g. from `openssl rand -base64 32`), `BETTER_AUTH_URL` (the production URL), `INVITE_CODE`, `ADMIN_EMAILS` (the owner's own email), and `GITHUB_TOKEN` once it exists (M6).
+  4. **Preview deployments have no database credentials**, so their data screens don't work; only the production URL is for classmates.
+  5. Run the first migration and seed against Neon from the owner's terminal: `! vercel env pull .env.production.local --environment=production`, then `! npm run db:migrate -- --remote` and `! npm run db:seed -- --remote` (each prints only the host). Re-run `db:migrate -- --remote` after any later schema change, before that deploy.
+**Done when:** the Vercel production deploy runs against Neon with the §8.6 variables; an account can be created with the invite code and its content is visible from a second device; after M9 it has been smoke-tested installed on a real Android phone and iPhone; the README for classmates exists.
 
-- [ ] **M10.1 Deployment config and README** (§8.8)
-  - **Files:** `package.json` (`"engines": { "node": "22.x" }`), `vercel.json` (finalized), `README.md`.
+- [ ] **M10.1 Deployment config and README** (§8.8; runs after M3)
+  - **Files:** `package.json` (`"engines": { "node": "22.x" }`), `vercel.json` (SPA rewrite `{ "source": "/((?!api/).*)", "destination": "/index.html" }`, plus the M2.6 catch-all rewrites if the research required them; M9.5 adds headers), `.env.example` (every §8.6 variable, no values), `README.md`.
   - **README contents:**
-    - what PromptPit is
-    - that Phase 1 is a demo whose data lives on each device
+    - what PromptPit is: a shared app for the cohort, with seeded demo people and posts alongside real ones
+    - how to join: the production URL plus the invite code from the course admin; forgotten passwords go to the admin
     - installing on Android and iPhone
-    - the demo tools
-    - what Phase 2 adds
-    - local development (`GITHUB_TOKEN` optional)
-  - **Check:** `npm run verify` green.
-- [ ] **M10.2 Deploy and smoke test** (§8.8)
-  1. The owner installs the Vercel CLI and logs in, then links the project and sets `GITHUB_TOKEN` for Production.
+    - what Phase 2 adds (§12)
+    - local development: Docker Desktop, `npm run db:up`, `npm run db:reset`, `npm run dev`, the local invite code `local-invite`, demo tools in local development only, `GITHUB_TOKEN` optional; never point local development at the shared database
+  - **Check:** `npm run verify` green; `npm run build` output contains no secret names or `postgres://` (until M9.5 automates it, a grep recorded in the report).
+- [ ] **M10.2 First deploy and smoke test** (§8.8; runs after M10.1)
+  1. The owner completes the checkpoint steps above.
   2. `vercel deploy --prod` after the owner says go.
-  3. ui-verifier on the production URL: feed, compose, code viewer, live viewer, Hebrew, and the CSP headers present.
-  4. The owner installs on Android and iPhone and reports back.
-  5. Record the results in the Notes and send the final report (PROMPT.md "Phase 1 is done when").
+  3. ui-verifier on the production URL: create an account with the invite code (a throwaway email the owner chooses), onboarding, the feed with seed posts, compose each post type, sign out and in, Hebrew. Check that a request without a session to `/api/data/feed` gets 401 and that `/api/data/dev/reset` gets 404.
+  4. The owner opens the URL on a second device, signs in to the same account and sees the post.
+  5. Record the results in Notes, then continue with M4.
+- [ ] **M10.3 Final redeploy and device test** (§8.8; runs after M9)
+  1. Run `db:migrate -- --remote` if the schema changed, then `vercel deploy --prod` after the owner says go.
+  2. ui-verifier on the production URL: feed, compose, code viewer, live viewer, Hebrew, and the CSP headers present.
+  3. The owner installs on Android and iPhone and reports back.
+  4. Record the results in the Notes and send the final report (PROMPT.md "Phase 1 is done when").
 
 ---
 
@@ -1073,3 +1508,8 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - Skipped nits: the adapted bootstrap real-component test could also assert a translated `t()` string; a comment in input-group.tsx has a broken line.
 - **2026-12-03 M1 gate:** `npm run verify` exit 0: typecheck, lint (warnings only: shadcn only-export-components, theme-boot unused catch params), unit 158/158, deps:check 9/9, e2e green, build OK. Initial JS 488.7 kB raw / **156.0 kB gzip** (budget ≈200); ComposeOverlay lazy 17.5 kB gzip.
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
+- **2026-12-04 Plan revised for the shared database** (owner-approved design `docs/superpowers/specs/2026-12-04-shared-database-design.md`; SPEC amended in §1–§4, §6, §8, §10–§13).
+  - **M2 rewritten** as M2.3–M2.12 (Docker Postgres and test harness; shared domain and rules; schema, seed, unseed; route plumbing and dev bridge; auth server; posts/comments/likes routes; users/friends/notifications/prefs routes; HTTP client layer; auth screens and e2e harness; dev-only demo tools). M2.1 and M2.2 stay unticked pending review; their superseded parts are noted under each task.
+  - **Moved:** the dev bridge and `api/_lib/http.ts` from M6.1 to M2.6 (data and auth routes need them first); the §6.2 screens from M9.1 to M2.11; the first deploy (M10.1–M10.2) to right after M3, with M10.3 as the final redeploy and device test.
+  - **M1.4 fixture note superseded:** the e2e fixture no longer presets `pp.session`; M2.11 adds the `account` option and storage states from real sign-ups.
+  - **Planning calls made without the owner (correct them at review if wanted):** `pg` (node-postgres) as the driver everywhere, with Neon's serverless driver as the researched fallback; one catch-all function for all data routes (keeps the Vercel function count low); likes as idempotent PUT/DELETE; `refreshRepoRef` applies only the snapshot until M6.3 resolves live URLs on the server; proxy routes cached `private, max-age` instead of CDN `s-maxage`, because they're session-gated; invite code trimmed and not case-sensitive; local default invite code `local-invite`; `BETTER_AUTH_URL` added to the variables; no seeded admin, and seeded people have no GitHub usernames (initials avatars); handle rules (3–30 lowercase letters, digits and single hyphens, reserved words) and onboarding editing the handle; rate limits (sign-in 5/min per IP, sign-up 5/hour, posts 10 and comments 30 per 10 minutes); polling every 30 s while visible; 15 s request timeout with one retry for reads; no `navigator.storage.persist()` request; Replay sign-in flow dropped from demo tools.

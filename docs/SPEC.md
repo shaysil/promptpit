@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner, 2026-11-28 |
-| Scope | Phase 1 (build now) is a **demo**: a complete front end on mock data. Real cohort use starts with Phase 2 (§12), which is outlined but not built yet. |
+| Status | Approved by the owner, 2026-11-28. Amended 2026-12-04: shared database and basic sign-in (§13.1, design in `docs/superpowers/specs/2026-12-04-shared-database-design.md`) |
+| Scope | Phase 1 (build now) is a **shared app for the cohort**: real accounts (email + password, invite code) and one shared Postgres database, seeded with demo people and posts. Phase 2 (§12) adds richer sign-in, media uploads, push and a clean production database. |
 | Owner | Course student (project owner, also the platform admin) |
 | Visual reference | `docs/design/visual-directions.html`, direction **A. Pit Board** (the chosen one) |
 
@@ -13,20 +13,21 @@ Section numbers (§) are stable. Plans, tasks and code comments should cite them
 
 ## 1. Intent
 
-PromptPit is a small, private, Facebook-style social network for the students of the 10x AI-assisted development course. It is the owner's course project, and **the cohort will really use it once Phase 2 adds accounts and a shared database**.
+PromptPit is a small, private, Facebook-style social network for the students of the 10x AI-assisted development course. It is the owner's course project, and **the cohort uses it from Phase 1**.
 
-**Phase 1 is a demo:** a complete, installable front end running on mock data that each device keeps for itself. It is for showing the product, testing it and gathering feedback. It still has to be dependable, cheap to run and pleasant on a phone, because it is how classmates first meet the product.
+**Phase 1 is a shared app:** classmates sign up with the cohort invite code and use one shared database, so everyone sees each other's posts, likes, comments and friend requests on any device. Seeded demo people and posts make it feel alive on day one. Sign-in is deliberately basic (email + password). It has to be dependable, cheap to run and pleasant on a phone, because it is how classmates first meet the product.
 
 What makes it different from a generic social network: students show **what they built with AI and the prompts that built it**. The signature content is the *prompt post* (prompt + model + output + the GitHub project it produced), and any GitHub link turns into a live preview of the code and the running app.
 
 ### 1.1 Success looks like
-**Phase 1 (the demo):**
-- The owner can demo every feature confidently in English and Hebrew, on Android, on iPhone (installed) and on desktop.
+**Phase 1:**
+- A classmate opens the deployed URL, signs up with the cohort invite code, and sees a lively feed of seeded classmates and posts. Their own posts, likes, comments and friend requests are visible to everyone else, on any device.
+- The owner can show every feature confidently in English and Hebrew, on Android, on iPhone (installed) and on desktop.
 - A classmate can go from a post to reading the repo's code and trying the live app in two taps, without leaving PromptPit.
-- Classmates who try the demo understand it, and nothing feels half-built.
-- Phase 2 (real accounts, database, push) can be added **without rewriting the screens** (see §8.3).
+- Nothing feels half-built.
+- Phase 2 (richer sign-in, uploads, push) can be added **without rewriting the screens** (see §8.3).
 
-**After Phase 2 (real use):**
+**Over time:**
 - Students open it daily on their phones as an installed app, post their prompts and projects, and react to each other's work.
 
 ## 2. Users and context
@@ -34,34 +35,41 @@ What makes it different from a generic social network: students show **what they
 | Who | Notes |
 |---|---|
 | Cohort students | Dozens of people, not thousands. Adults, developers-in-training. Mostly on phones, some on laptops. Write in English and Hebrew, often mixed. |
-| Admin | The owner. Can delete any post or comment (§6.12). Later (Phase 2) manages the invite code. |
+| Admin | The owner. Can delete any post or comment and reset a member's password (§6.12). Rotates the invite code by changing an environment variable (an admin screen for it is Phase 2). |
 
-Joining is gated by **one cohort invite code** shared by the admin (rotatable). In Phase 1 the gate is UI only (§6.2).
+Joining is gated by **one cohort invite code** shared by the admin (rotatable). The server checks it at sign-up (§6.2).
 
 ## 3. Goals, non-goals, anti-goals
 
 ### 3.1 Goals (Phase 1)
-1. A complete, clickable front end of every feature in §6 running on **mock data** that persists on the device.
-2. Real GitHub previews (repo card, code viewer, live-app viewer) and real link previews through small server routes.
-3. Installable PWA on Android and iPhone, works offline for the app shell and local data.
-4. Bilingual UI (English and Hebrew, full RTL), light and dark themes.
-5. A data layer whose interfaces are the contract Phase 2 implements against a real backend.
+1. Every feature in §6 that doesn't depend on uploads, **shared across users and devices** through one Postgres database (Neon), seeded with a lively demo world.
+2. Real accounts: email + password sign-in, gated by the cohort invite code (§6.2).
+3. Real GitHub previews (repo card, code viewer, live-app viewer) and real link previews through small server routes.
+4. Installable PWA on Android and iPhone. The app shell opens offline (§6.13).
+5. Bilingual UI (English and Hebrew, full RTL), light and dark themes.
+6. A data layer whose interfaces (§8.3) keep the screens independent of storage, so Phase 2 can change the backend without rewriting them.
+7. Near-zero cost: free tiers only.
 
 ### 3.2 Non-goals (Phase 1)
-Real sign-in, database, cross-device sync, OS push notifications, cloud media storage, private repos, chat or messaging, groups, stories, reactions other than like, comment replies, likes on comments, hashtags, @mentions, post search, sharing links to posts, reporting or flagging, analytics, app-store builds.
+Google, GitHub or magic-link sign-in, email of any kind (verification, password reset), media uploads of any kind (images, videos, avatars), OS push notifications, realtime sockets, a separate clean production database, disabling or deleting accounts, data export, private repos, chat or messaging, groups, stories, reactions other than like, comment replies, likes on comments, hashtags, @mentions, post search, sharing links to posts, reporting or flagging, analytics, app-store builds.
 
 ### 3.3 Anti-goals (would make this a failure even if it works)
 - **Looks like a generic AI-generated app**: purple/blue gradients, glassmorphism, default shadcn zinc theme, Inter everywhere, rows of identical soft-shadow cards, ALL-CAPS eyebrow labels, "→" in button text.
-- **The UI talks to storage directly** (imports Dexie or IndexedDB outside `src/data/`). That would block Phase 2.
+- **The UI talks to storage or the API directly** (outside `src/data/`). That would tie the screens to one backend.
 - Half-working features. Fewer features fully done beats many features 80% done.
-- Leaking secrets (the GitHub token) to the browser, or proxying arbitrary URLs unsafely (SSRF).
+- Leaking secrets (the GitHub token, database credentials, the auth secret, the invite code) to the browser, or proxying arbitrary URLs unsafely (SSRF).
+- Authorization done only in the browser. Every write is checked on the server.
+- Tests or local development writing to the shared database.
+- Passwords stored or logged in plain text.
+- Seeded data that can't be told apart from real data (it must stay removable).
 - Third-party trackers or ads.
 
 ## 4. Constraints
 
-- **Hosting:** Vercel (free tier is fine for a course project). Static SPA plus Node functions in `api/`.
-- **Cost:** near zero. No paid services in Phase 1. One free GitHub token (§8.6).
+- **Hosting:** Vercel (free tier is fine for a course project). Static SPA plus Node functions in `api/`. **Database:** Neon Postgres (free tier, created through Vercel): 1 GB storage, 100 CU-hours a month, scales to zero after 5 minutes idle, so the first request after a pause is slower.
+- **Cost:** near zero. Free tiers only (Vercel Hobby, Neon free). One free GitHub token (§8.6).
 - **Dev machine:** Windows 11, about 8 GB RAM, often low on free memory. Scripts must be cross-platform (Node scripts, not bash). Keep concurrent heavy processes low (one dev server, one browser for verification at a time).
+- **Local database:** Docker runs **only the database** for local development and tests: one Postgres container (`docker compose`), on Neon's Postgres major version, with capped memory and a named volume. Node, Vite and Playwright stay on the host. Docker Desktop's VM costs 1.5–2.5 GB, so stop Docker when not developing. Local development and tests never touch the shared database.
 - **Runtime:** Node 22.22 or newer locally and on Vercel (several current packages dropped Node 20).
 - **Not a git repo yet.** Initialize one in the first milestone.
 
@@ -95,26 +103,34 @@ Copy in this spec is illustrative English. Every UI string must come from the i1
 
 | Route | Screen |
 |---|---|
-| `/welcome` | Sign-in (UI only, §6.2) |
-| `/welcome/check-email` | "Check your email" (magic-link sent, UI only) |
-| `/invite` | Invite code entry (UI only) |
+| `/welcome` | Sign in (§6.2) |
+| `/welcome/create` | Create account (§6.2) |
 | `/onboarding` | First-run profile setup |
 | `/` | Feed (§6.3). Query: `?tab=everyone\|friends&filter=all\|prompts\|projects` |
 | `/p/:postId` | Post detail with all comments |
-| `/compose` | Composer, full screen on phones. On tablet and desktop the composer opens as a dialog over the current page. `?type=text\|image\|video\|link\|prompt` preselects a type. |
+| `/compose` | Composer, full screen on phones. On tablet and desktop the composer opens as a dialog over the current page. `?type=text\|video\|link\|prompt` preselects a type. |
 | `/people` | Cohort directory + friend requests (§6.8) |
 | `/u/:handle` | Profile, `?tab=posts\|friends` (§6.9) |
 | `/alerts` | Notifications (§6.10) |
-| `/settings` | Settings (§6.11), including profile editing and demo tools |
+| `/settings` | Settings (§6.11), including profile editing and the account section |
 | `*` | Not-found page that offers a way back to the feed |
 
-Dialogs and full-screen viewers (composer dialog, likers list, code viewer, live-app viewer, image lightbox) **push a history entry**, so the Android back button and browser Back close them instead of leaving the page.
+Signed-out visitors to any route other than `/welcome` and `/welcome/create` go to `/welcome`, then back to where they were after signing in. A signed-in account that hasn't finished onboarding goes to `/onboarding`.
 
-### 6.2 Sign-in, invite and onboarding (UI only in Phase 1)
+Dialogs and full-screen viewers (composer dialog, likers list, code viewer, live-app viewer) **push a history entry**, so the Android back button and browser Back close them instead of leaving the page.
 
-- `/welcome`: wordmark, one-line description, **Continue with Google**, an email field with **Email me a sign-in link** (magic link, no passwords), language toggle.
-- New accounts then see `/invite` (one field, "Enter the cohort code your course shared"), then `/onboarding` (name, avatar, short bio, GitHub username, language).
-- **Phase 1 behavior:** nothing is verified. Continue with Google signs you in as the seeded demo user. The email path shows `/welcome/check-email`, then a "Open the demo" button. Any invite code is accepted. Onboarding saves to the mock profile. A first-run visitor goes through `/welcome` once; after that the app opens on the feed. Settings → Demo tools can replay the flow.
+### 6.2 Sign-in, create account and onboarding
+
+Sign-in is real and deliberately basic: **email + password**, no email verification. Google, GitHub and email links may come later (§12).
+
+- `/welcome`: wordmark, one-line description, **Sign in** (email, password), a link to **Create account**, a **Forgot password?** link and the language toggle.
+- `/welcome/create` (Create account): name, email, password (at least 8 characters) and the **invite code** ("Enter the cohort code your course shared"). The server checks the code (trimmed, not case-sensitive) against the `INVITE_CODE` setting; a found URL alone isn't enough to join. Errors say what to fix: wrong invite code, an email that already has an account, a password that's too short.
+- Then `/onboarding`: handle (suggested from the name or email; 3–30 lowercase letters, digits or hyphens), short bio, GitHub username and language. Finishing it opens the feed. Until onboarding is finished, the app sends the account back to `/onboarding`.
+- **Forgot password?** explains that there is no email reset yet: ask the course admin, who sets a new password and passes it on (§6.12).
+- **Sessions:** a same-origin, `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Signing out (Settings) ends the session on that device. A session that expires mid-action sends the person to `/welcome` and back afterwards; typed drafts stay on the device.
+- **Rate limits:** sign-in and sign-up attempts are rate-limited on the server.
+- **Welcome package:** at sign-up, a few seeded people (a mix of English and Hebrew names) become the new account's friends and one more sends a pending friend request, so the Friends tab and Alerts are alive from the first minute. These rows are marked as seed content. Seeded people never act on their own after that.
+- **Admin:** an account whose email is listed in the `ADMIN_EMAILS` setting gets the admin role at sign-up and sign-in. Seeded people have no passwords and never sign in.
 
 ### 6.3 Feed
 
@@ -122,7 +138,7 @@ Dialogs and full-screen viewers (composer dialog, likers list, code viewer, live
 - Filter chips: **All**, **Prompts** (prompt posts), **Projects** (any post with a GitHub repo attached).
 - Newest first. Loads 10 posts at a time and keeps loading on scroll. Skeleton placeholders while loading.
 - On phones, a compact composer row at the top ("Share a prompt, a project or a thought") opens `/compose`. On desktop it opens the composer dialog.
-- Live updates: when the local data changes (e.g. via the "Act as" demo tool, §6.11), the feed updates without reload. New posts by others appear behind a "New posts" pill rather than shifting the list under the reader's thumb.
+- Live updates: the feed polls the server while the tab is visible (no realtime sockets), and your own changes show immediately. New posts by others appear behind a "New posts" pill rather than shifting the list under the reader's thumb.
 - Empty states: Friends tab with no friends says so and links to People. Filters with no results offer to clear the filter.
 
 ### 6.4 Posts and the composer
@@ -134,18 +150,19 @@ Every post has an optional **caption** (plain text, max 5,000 characters, URLs a
 | Type | Required | Optional | Limits |
 |---|---|---|---|
 | Text | caption | none | caption required here |
-| Image | 1–4 images | alt text per image | JPEG, PNG, WebP, GIF; up to 10 MB each before processing; downscaled on device to max 2048 px on the long edge before storing |
-| Video | one video: **an upload** or **a YouTube/Vimeo link** | none | upload: MP4, WebM or MOV, up to 50 MB |
+| Video | one **YouTube or Vimeo link** | none | links only; nothing is uploaded |
 | Link | one URL | none | http/https only. A GitHub repo URL shows the repo card (§6.5) instead of a link card (§6.6). YouTube/Vimeo URLs become embedded players. |
-| Prompt | prompt text | model, output, up to 4 output screenshots, a GitHub repo link | prompt up to 20,000 characters, output up to 20,000 (Markdown), model up to 60 |
+| Prompt | prompt text | model, output, a GitHub repo link | prompt up to 20,000 characters, output up to 20,000 (Markdown), model up to 60 |
 
-**Model field:** a combobox with suggestions that stores free text. Suggestions come from one editable list in code (seeded with Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 5.5 and Claude Fable 5.2), plus models already used in posts on this device. Anything can be typed.
+**No uploads in Phase 1 (owner decision, §13.1):** there are no image posts, no output screenshots and no uploaded videos. Nothing a person picks from their device is stored.
+
+**Model field:** a combobox with suggestions that stores free text. Suggestions come from one editable list in code (seeded with Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 5.5 and Claude Fable 5.2), plus models already used in posts. Anything can be typed.
 
 #### 6.4.2 Composer behavior
 
-- A type switcher (Text, Image, Video, Link, Prompt) changes the fields shown. Switching type keeps the caption.
+- A type switcher (Text, Video, Link, Prompt) changes the fields shown. Switching type keeps the caption.
 - **GitHub detection:** when a repo URL is entered in a Link or Prompt post (debounced about 400 ms), the composer shows the repo card preview with the live site it found (§6.5.2). If none was found, it shows an optional field: "No live site found. Add a link to it?" The author-entered URL is used only when nothing was detected.
-- **Validation:** **Post** stays disabled until the post is valid. Errors appear next to the field and say how to fix them (e.g. "Images must be 10 MB or smaller").
+- **Validation:** **Post** stays disabled until the post is valid. Errors appear next to the field and say how to fix them (e.g. "Paste a YouTube or Vimeo link"). The server validates again.
 - **Draft autosave:** unsent drafts are saved on the device and restored when the composer reopens. **Discard** asks for confirmation in an in-app dialog.
 - On success: toast **Posted**, composer closes, feed scrolls to the top, and the new post is visible.
 
@@ -157,16 +174,15 @@ Every post has an optional **caption** (plain text, max 5,000 characters, URLs a
   - The prompt on a **pit-blue board** in Red Hat Mono, clamped to 8 lines with **Show full prompt**, always LTR.
   - **Copy prompt** as the signal-yellow tab, which changes to **Copied** for 2 s.
   - Output rendered as sanitized Markdown, clamped to 6 lines with **Show more**.
-  - Output screenshots as a grid.
   - The repo card, if a repo is attached.
-- Image posts: 1 image full width; 2–4 in a grid; tap opens a swipeable lightbox.
-- Video posts: uploads use a native `<video controls playsinline preload="metadata">`. YouTube embeds use `youtube-nocookie.com/embed/ID`; Vimeo embeds use `player.vimeo.com/video/ID?dnt=1`. Embeds use `referrerpolicy="strict-origin-when-cross-origin"`.
+- Video posts: YouTube embeds use `youtube-nocookie.com/embed/ID`; Vimeo embeds use `player.vimeo.com/video/ID?dnt=1`. Embeds use `referrerpolicy="strict-origin-when-cross-origin"`.
 - Footer: likers line ("Omar Haddad, Tal Mizrahi and 22 others like this", tappable, §6.7). Then the **Like** and **Comment** buttons with counts. Then the 2 most recent comments, **View all N comments** (to `/p/:postId`) and an inline comment field.
 
 #### 6.4.4 Editing and deleting
 
-- Authors can edit the caption and the type-specific text fields (prompt, model, output, URL), but cannot change the post type. Media can be removed but not replaced. Edited posts show "edited".
+- Authors can edit the caption and the type-specific text fields (prompt, model, output, URL), but cannot change the post type. Edited posts show "edited".
 - Delete asks for confirmation in an in-app dialog (never `window.confirm`). Deleting a post deletes its comments, likes and the notifications that point to it.
+- The server enforces who may edit or delete (§8.3) and a simple per-person limit on how fast posts and comments can be created.
 
 ### 6.5 GitHub repo card, code viewer and live-app viewer
 
@@ -207,7 +223,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 ### 6.6 Link preview card
 - For non-GitHub, non-video links: a card with image, title, description, site name and favicon, fetched by `/api/link-preview` (§8.5).
 - Fallback: a plain link row showing the domain.
-- The preview is fetched when composing and stored on the post. Viewers don't refetch on every render.
+- The preview is fetched when composing and stored on the post as text and URLs. Viewers don't refetch on every render. The preview image and favicon load from their own URLs; nothing is copied or uploaded.
 
 ### 6.7 Likes and the likers list
 - **Like** toggles instantly (optimistic) and shows the count. `aria-pressed` reflects the state. A short "pop" animation plays on like.
@@ -230,11 +246,12 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 ### 6.9 Profile
 - Shows a square avatar plate, name, handle, bio (max 160 characters), GitHub username (links to github.com), website and friend count. Your own profile has **Edit profile**; other people's profiles show the friend button.
 - Tabs: **Posts** (same cards as the feed) and **Friends** (grid of friends).
-- Profile editing lives in Settings → Profile. Avatars are center-cropped to a square and downscaled to 512 px on the device. No cover photo.
+- Profile editing lives in Settings → Profile. No cover photo.
+- **Avatars:** the square initials plate, or the GitHub avatar (`https://github.com/<username>.png`) when a GitHub username is set, falling back to initials if it doesn't load. Nothing is uploaded or stored. Seeded people use initials.
 
 ### 6.10 Alerts (in-app notifications)
 
-**Types and when they are created** (by the data layer, §8.3):
+**Types and when they are created** (on the server, §8.3):
 
 | Type | Created when |
 |---|---|
@@ -261,23 +278,24 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 
 | Section | Contents |
 |---|---|
-| Profile | Edit name, avatar, bio, GitHub username, website |
+| Profile | Edit name, handle, bio, GitHub username (also used for the avatar, §6.9), website |
 | Language | English / עברית. Defaults to the browser language, falling back to English. |
 | Theme | System / Light / Dark |
 | Alerts | A toggle per alert type (§6.10) |
-| Install the app | Platform-specific instructions and an install button where supported (§6.13) |
-| Demo tools | Visible in Phase 1, including on the deployed demo (see below) |
+| Install the app | Platform-specific instructions and an install button where supported (§6.13), plus storage used on this device (`navigator.storage.estimate()`) |
+| Account | **Change password** (current + new; signs out other devices) and **Sign out** |
+| Accounts (admin only) | The list of real accounts (name, handle, email) with **Reset password**: the admin sets a new password and passes it on by hand (§6.12) |
+| Demo tools | **Local development only** (see below). Never shown on the deployed app. |
 
-**Demo tools:**
-- **Act as:** switch the current user to any seeded person, to test friend requests, likes and alerts end to end.
+**Demo tools** (local development against a local database only; they would let anyone tamper with real people's data, so the server refuses them anywhere else):
+- **Act as:** switch the session to any person, to test friend requests, likes and alerts end to end.
 - **Simulate activity:** seeded people like, comment on and send requests to the current user, so Alerts come alive.
-- **Replay sign-in flow.**
-- **Reset demo data:** wipe and reseed, with confirmation.
-- **Storage used:** via `navigator.storage.estimate()`.
+- **Reset demo data:** remove and re-insert the seed content, with confirmation. Local accounts and their own posts stay.
 
 ### 6.12 Admin
-- The seeded admin account (role `admin`) sees **Delete** on every post and comment, with confirmation. A small "Admin" label appears on its profile.
-- Nothing else admin-related ships in Phase 1. Invite-code management is Phase 2.
+- The admin (an account listed in `ADMIN_EMAILS`, §6.2) sees **Delete** on every post and comment, with confirmation. A small "Admin" label appears on its profile.
+- The admin can **reset a member's password** from Settings → Accounts, since there is no email reset yet.
+- If someone misbehaves, the admin deletes their posts and comments, resets their password and rotates the invite code. Disabling or deleting accounts is Phase 2, as is an invite-code admin screen.
 
 ### 6.13 PWA and installation
 - **Manifest:**
@@ -294,13 +312,13 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 
   The icon is a pit-blue square plate with a heavy white "P" and a small signal-yellow corner tab (the builder may refine it within §7).
 - **Service worker** (vite-plugin-pwa, prompt mode):
-  - Precaches the app shell, fonts and seed assets.
-  - Runtime caching: GitHub API responses stale-while-revalidate, short TTL.
+  - Precaches the app shell and fonts.
+  - Runtime caching: GitHub API responses stale-while-revalidate, short TTL. Data and auth routes (`/api/data/*`, `/api/auth/*`) are never cached.
   - When a new version is waiting: toast "A new version is ready", with **Reload**.
-- **Offline:** the app opens and all local data works. GitHub and link previews show an offline state with the stored snapshot if one exists.
+- **Offline:** the app shell opens. Data screens show a clear "You're offline" state instead of stale data, and actions that would change data are refused with the same message. There are no offline writes. Composer drafts stay on the device. GitHub and link previews show an offline state with the stored snapshot if one exists.
 - **Android/desktop Chrome:** capture `beforeinstallprompt`. Show an **Install app** button in Settings and a one-time dismissible banner after the second visit.
 - **iPhone/iPad:** when Safari is not running as an installed app, show a one-time dismissible sheet: "Install PromptPit: tap Share, then Add to Home Screen" with a small illustration. The same instructions appear in Settings. (iOS has no install-prompt API, and push only works once installed, which matters for Phase 2.)
-- Ask for persistent storage (`navigator.storage.persist()`) after the first post or on install, and handle `QuotaExceededError` with a clear message and a link to Demo tools.
+- Device storage holds only UI preferences and composer drafts. A `QuotaExceededError` while saving a draft shows a clear message and the post itself can still be sent.
 
 ---
 
@@ -363,7 +381,7 @@ Button, Input, Textarea, Dialog, Sheet/Drawer, DropdownMenu, Tabs, ToggleGroup (
 ## 8. Technical architecture
 
 ### 8.1 Stack
-Versions were checked on 2026-11-28. **Verify the current major versions at install time**, and prefer each tool's official setup docs over memory.
+Versions were checked on 2026-11-28 (database and auth rows on 2026-12-04). **Verify the current major versions at install time**, and prefer each tool's official setup docs over memory.
 
 | Area | Choice | Notes |
 |---|---|---|
@@ -373,83 +391,92 @@ Versions were checked on 2026-11-28. **Verify the current major versions at inst
 | Styling | Tailwind CSS 4 via `@tailwindcss/vite` | No config file. Tokens in CSS (`@theme`). Use logical utilities (`ms-*`, `pe-*`, `start-*`) for RTL. |
 | Components | shadcn CLI 4 (`npx shadcn@latest init -t vite`, consider the RTL option) | Uses the `cn` package. Remove `baseUrl` from the tsconfig snippets in its docs. |
 | Routing | React Router 8, data mode | Import from `react-router` / `react-router/dom`. **Do not install `react-router-dom`.** |
-| Async/server state | TanStack Query 5 | For `/api/*` calls |
-| Mock storage | Dexie 4 + `dexie-react-hooks` (`useLiveQuery`) | Only inside `src/data/` |
+| Async/server state | TanStack Query 5 | Caches all `/api/*` data, polls for live updates, optimistic likes. Used inside `src/data/` for app data. |
+| Database | Neon Postgres (free tier, through the Vercel integration); locally `postgres` in Docker, same major version | One shared database in Phase 1 (§13.1) |
+| Query layer | Drizzle ORM 0.45 + drizzle-kit 0.31, over `pg` (node-postgres) | Versioned migrations in `drizzle/`. drizzle-kit on TypeScript 7 is proven in the first database task; the fallback is plain SQL migrations. If `pg` doesn't suit Vercel functions, use Neon's serverless driver for non-local URLs. |
+| Auth | Better Auth 1.7: email + password, `admin()` plugin, database rate-limit storage | Mounted in our own `api/auth/`, Drizzle adapter, same database |
+| Device storage | `localStorage` only (UI prefs, composer drafts) | Only inside `src/data/` |
 | Validation | zod 4 | Forms, API inputs and outputs, seed data |
 | i18n | i18next + react-i18next (verify versions) | ICU plurals (Hebrew has one/two/other forms) |
 | Markdown | react-markdown 10 + remark-gfm + rehype-sanitize | Sanitize after any raw-HTML plugin |
 | Code highlighting | Shiki 4, fine-grained (`shiki/core`, JS regex engine), lazy-loaded | Code viewer only |
 | Icons | lucide-react 1, simple-icons 16 | |
 | PWA | vite-plugin-pwa 2 (Workbox 7) + `@vite-pwa/assets-generator` | |
-| Server routes | Vercel Node functions in `api/`, Web-standard `Request → Response` handlers | `export function GET(request: Request)` |
+| Server routes | Vercel Node functions in `api/`, Web-standard `Request → Response` handlers | `export function GET(request: Request)`, plus `POST`/`PUT`/`PATCH`/`DELETE` on data and auth routes |
+| Local tooling | Docker Desktop with `docker compose` (database only) | Node, Vite and Playwright run on the host |
 | Link previews | open-graph-scraper 6 (has SSRF guards) + our own limits (§8.5) | |
-| Tests | Vitest 5 + Testing Library + jsdom; Playwright 1.6x; MSW 3 for `/api/*` mocks | |
+| Tests | Vitest 5 + Testing Library + jsdom; Playwright 1.6x; MSW 3 for `/api/*` mocks; a local test database for route and repository tests | |
 | Lint/format | oxlint (ships with the Vite template) + Prettier, or the template's defaults | |
 
 ### 8.2 Folder structure (proposal; the builder may adjust)
 ```
 api/                      Vercel functions (Request → Response)
+  auth/[...all].ts        Better Auth handler (§6.2)
+  data/[...path].ts       one function for all data routes, with a small router (§8.5)
   github/repo.ts          metadata + live-site resolution (§6.5.2)
   github/tree.ts
   github/file.ts
   github/readme.ts        sanitized HTML, rewritten URLs
   link-preview.ts
   embed-check.ts
-  _lib/                   github client, cache, safe-fetch (SSRF), live-url resolver, frame-policy parser
+  _lib/                   http helpers, env, github client, cache, safe-fetch (SSRF), live-url resolver, frame-policy parser
+  _db/                    database client, Drizzle schema, migrate, seed and unseed
+  _auth/                  auth config, session helpers, invite-code and admin checks
+  _data/                  server repositories (domain rules) and data route handlers
+shared/                   zod schemas, domain types and pure domain rules (rules/) used by api/ and src/
+drizzle/                  versioned SQL migrations
+docker-compose.yml        local Postgres only
 src/
   app/                    router, providers, layouts (phone / tablet / desktop)
   features/               feed, post-card, composer, comments, likes, people, profile,
                           alerts, settings, auth-ui, github (card, code viewer, live viewer), link-preview
-  data/                   repository interfaces, Dexie implementation, seed, domain events
+  data/                   repository interfaces, HTTP implementation, hooks, drafts and UI prefs
   design/                 tokens.css, fonts, theme switching
   i18n/                   en.json, he.json, setup
   components/ui/          shadcn components (restyled)
-  lib/                    url parsers (GitHub, YouTube, Vimeo), formatting, image processing
-public/seed/              seed avatars and images (generated locally or CC0, committed)
+  lib/                    url parsers (GitHub, YouTube, Vimeo), formatting
 tests/e2e/                Playwright specs
-scripts/                  cross-platform Node scripts (hooks, checks)
+scripts/                  cross-platform Node scripts (hooks, checks, database)
 ```
 
-### 8.3 The data layer (the Phase 2 contract)
+### 8.3 The data layer (the screens' contract)
 - `src/data/` exports **async repository interfaces**, and the UI uses only these:
-  - `SessionRepo`: current user, "act as"
+  - `SessionRepo`: backed by the auth session: current user, sign in, create account, sign out, change password, finish onboarding
   - `UsersRepo`
   - `PostsRepo`: feed pagination with cursor, by author, CRUD
   - `CommentsRepo`
   - `LikesRepo`
   - `FriendsRepo`: requests, friendships
   - `NotificationsRepo`
-  - `MediaRepo`: put/get Blobs → object URLs
-  - `DraftsRepo`
-  - `PrefsRepo`
-- All methods return Promises, plus subscription hooks for live updates. Phase 1 builds them on `useLiveQuery`; Phase 2 swaps in polling or realtime.
-- The Phase 1 implementation is Dexie (database name `promptpit-mock`). A single provider chooses the implementation, so Phase 2 changes **only** `src/data/` and the provider.
-- **Domain rules live in the data layer, not in components:**
+  - `DraftsRepo` (device-local)
+  - `PrefsRepo` (UI prefs device-local, alert prefs on the server)
+  - `AdminRepo`: account list and password reset (admin only)
+  - `DemoRepo`: **local development only** (§6.11)
+  - `DeviceRepo`: storage estimate
+  - There is no `MediaRepo`: nothing is uploaded (§6.4.1).
+- All methods return Promises, plus hooks for reading data. The Phase 1 implementation calls our `api/data/*` and `api/auth/*` routes over HTTP; TanStack Query caches the results, polls while the tab is visible and updates likes optimistically. A single provider chooses the implementation, so a later backend change touches **only** `src/data/` and the provider.
+- **Domain rules run on the server, never only in the browser:**
   - notification creation and grouping (§6.10)
   - friend-request state machine (§6.8)
   - like/comment counters
   - cascade deletes (§6.4.4)
   - permission checks (author or admin)
 
-  In Phase 2 these rules move server-side behind the same interfaces.
-- The UI never imports `dexie`, and an ESLint/oxlint rule or a simple test enforces this.
+  The pure rule functions live in `shared/rules/` with unit tests; the server repositories apply them inside database transactions. The browser may use the same functions to decide what to show, but the server decides what happens.
+- The server takes the acting user only from the session cookie, never from the request body or URL.
+- The UI never calls `fetch` for app data or touches storage outside `src/data/`, and a test enforces this.
 
 ### 8.4 Data model (TypeScript sketch; zod schemas mirror it)
 ```ts
 type ID = string                       // ULID
 type Lang = 'en' | 'he'
 
-interface User {
+interface User {                       // public profile: never includes the email
   id: ID; handle: string; displayName: string; role: 'member' | 'admin'
-  avatar?: MediaRef; bio?: string; githubUsername?: string; website?: string
+  bio?: string; githubUsername?: string; website?: string   // avatar derives from githubUsername (§6.9)
   locale: Lang; createdAt: string
 }
-interface MediaRef {
-  id: ID; kind: 'image' | 'video'; mime: string
-  width?: number; height?: number; durationSec?: number; alt?: string
-  src: string                          // '/seed/…' for seed assets, 'idb:<id>' for device uploads
-}
-interface RepoRef {
+interface RepoRef {                    // url is always https://github.com/<owner>/<name>
   owner: string; name: string; url: string
   liveUrl?: string; liveUrlSource?: 'pages' | 'homepage' | 'author'
   snapshot?: { description?: string; language?: string; stars: number; pushedAt: string; defaultBranch: string; fetchedAt: string }
@@ -458,15 +485,14 @@ interface LinkPreview { url: string; title?: string; description?: string; image
 
 type PostBody =
   | { type: 'text' }
-  | { type: 'image'; images: MediaRef[] }                                        // 1–4
-  | { type: 'video'; video: { source: 'upload'; media: MediaRef } | { source: 'youtube' | 'vimeo'; id: string; url: string } }
+  | { type: 'video'; video: { source: 'youtube' | 'vimeo'; id: string; url: string } }
   | { type: 'link'; url: string; preview?: LinkPreview; repo?: RepoRef }
-  | { type: 'prompt'; prompt: string; model?: string; output?: string; outputImages?: MediaRef[]; repo?: RepoRef }
+  | { type: 'prompt'; prompt: string; model?: string; output?: string; repo?: RepoRef }
 
 type Post = PostBody & {
   id: ID; authorId: ID; caption?: string
   createdAt: string; editedAt?: string
-  likeCount: number; commentCount: number    // maintained by the data layer
+  likeCount: number; commentCount: number    // maintained by the server
 }
 interface Comment { id: ID; postId: ID; authorId: ID; body: string; createdAt: string; editedAt?: string }   // body ≤ 2,000
 interface Like { postId: ID; userId: ID; createdAt: string }                                               // unique per (postId, userId)
@@ -481,10 +507,17 @@ interface Notification {
 interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_request: boolean; friend_accept: boolean; friend_post: boolean }
 ```
 
-**Seed data** (deterministic, from `src/data/seed.ts`):
-- About 16 people with a mix of English and Hebrew names. They include the default demo user (a regular student) and one admin.
-- About 40 posts covering every type, in both languages, some mixed (a Hebrew caption over an English prompt).
-- Likes, comments, friendships, two pending incoming requests, one outgoing request, and a few unread alerts.
+**Database tables** follow these types, plus:
+- the auth library's own tables (users, sessions, accounts with hashed passwords, rate limits) and a 1:1 profile table for the `User` fields above;
+- an `is_seed` flag on every table that holds seed content (people, posts, comments, likes, friendships, requests, notifications), so the seed can be removed later (`npm run db:unseed`) without touching real data;
+- indexes for the feed (`created_at`, author, type) and notifications (recipient, `updated_at`);
+- transactions for multi-row changes (like + counter + notification; delete cascades).
+
+**Seed data** (deterministic, in `api/_db/seed/`; inserted by an idempotent `npm run db:seed`, all rows marked `is_seed`):
+- About 16 people with a mix of English and Hebrew names, including one regular student used for local demos. Seeded people have no passwords, never sign in, and use initials avatars. There is no seeded admin.
+- About 36 posts covering every type (text, video links, links, prompts), in both languages, some mixed (a Hebrew caption over an English prompt). No image posts.
+- Likes, comments and friendships among seeded people, and for the local demo student two pending incoming requests, one outgoing request and a few unread alerts.
+- The **welcome package** (§6.2): which seeded people befriend a new account and which one sends it a request.
 
 **Seed repos:**
 - Use real, stable public GitHub repos chosen to exercise every path:
@@ -494,12 +527,15 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
   - a site that refuses framing (1)
 - Record each repo's expected behavior in the seed comments. Mirror their API responses as MSW fixtures, so tests and offline dev don't need the network.
 
-**Seed media:**
-- Generate locally (simple SVG/PNG "screenshots" and abstract avatars), or use CC0 assets committed to `public/seed/`. No hotlinking.
-- Video posts may use YouTube/Vimeo embeds. If no small (≤ 2 MB) CC0 clip is available, skip uploaded-video seeds.
+**Seed media:** none. Video posts use YouTube/Vimeo links; avatars are initials.
 
 ### 8.5 Server routes (`api/`)
-- All routes are GET with zod-validated query params. Responses are JSON: `{ data }` or `{ error: { code, message } }`. Error codes include `rate_limited`, `not_found`, `upstream_error`, `blocked_url` and `invalid_input`.
+- Responses are JSON: `{ data }` or `{ error: { code, message } }`. Inputs and outputs are zod-validated with schemas from `shared/`. Error codes include `rate_limited`, `not_found`, `upstream_error`, `blocked_url`, `invalid_input`, `unauthenticated`, `forbidden`, `conflict`, `bad_origin` and `server_error`. Error messages never include stack traces, SQL or secrets.
+- **Every route requires a signed-in session** except the auth routes themselves. Without one they return 401 `unauthenticated`. This keeps strangers from spending `GITHUB_TOKEN` or using the server to fetch arbitrary URLs. Because of that, the cache times in the table below apply as `Cache-Control: private, max-age` plus the in-memory LRU, never as shared CDN caching, so the CDN can't hand a gated response to someone without a session.
+- **Proxy routes** (the table below) are GET with zod-validated query params.
+- **Data routes** (`/api/data/*`, one function with a small router) serve the §8.3 repositories. Reads use GET; changes use POST, PUT, PATCH or DELETE. Every changing request must also carry an `Origin` header equal to the app's own origin, or it gets 403 `bad_origin`. Data responses are `Cache-Control: no-store`. Liking is idempotent (`PUT` to like, `DELETE` to unlike), so two devices liking at once still give one like.
+- **Auth routes** (`/api/auth/*`) are the auth library's handler: sign up (with the invite-code check), sign in, sign out, session and change password. Sign-in and sign-up are rate-limited.
+- **Dev routes** (`/api/data/dev/*`, the demo tools of §6.11) answer 404 unless the server runs locally against a local database.
 
 | Route | Returns | Cache |
 |---|---|---|
@@ -524,19 +560,32 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
 **Our own response headers:** a CSP for the app shell that allows `frame-src https:`, `img-src https: data: blob:`, `media-src https: blob:`, YouTube/Vimeo, and `connect-src 'self'`. Never set `Referrer-Policy: no-referrer` globally, because YouTube embeds break.
 
 ### 8.6 Configuration and secrets
-- `GITHUB_TOKEN`: server-only (never `VITE_`-prefixed). A fine-grained personal access token with **public repositories read-only** access is enough. It is optional locally and **required for the deployed app**. The owner creates it on GitHub and adds it to `.env.local` and to the Vercel project's environment variables.
-- `.env*` files are git-ignored. Provide a `.env.example`.
+All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, never printed or logged. Secrets never pass through chat; the owner sets them.
+
+| Variable | What it is | Where |
+|---|---|---|
+| `DATABASE_URL` | Neon pooled connection string (the Vercel integration injects it) | Vercel **Production only**. Locally it defaults to the Docker database; pointing local development at the shared database is an explicit opt-in (`PP_ALLOW_REMOTE_DB=1`). |
+| `DATABASE_URL_UNPOOLED` | Neon direct connection, used for migrations and seeding | Injected by the integration; used only by `db:*` scripts run by the owner |
+| `BETTER_AUTH_SECRET` | Signs session cookies | Production; a fixed non-secret value is used for local and e2e databases only |
+| `BETTER_AUTH_URL` | The app's public origin | Production |
+| `INVITE_CODE` | The cohort invite code (§6.2). Rotate by changing it. When unset, sign-up is closed. | Production and `.env.local` |
+| `ADMIN_EMAILS` | Comma-separated admin emails (§6.12) | Production and `.env.local` |
+| `GITHUB_TOKEN` | Fine-grained personal access token with **public repositories read-only** access (5,000 requests/hour). Optional locally, **required for the deployed app**. | `.env.local` and Production |
+
+- `.env*` files are git-ignored except `.env.example` (lists every variable, no values) and `.env.e2e` (non-secret test values for the local e2e database).
 
 ### 8.7 Local development
-- `npm run dev` runs everything: Vite plus `api/` routes through a small dev-only Vite plugin that loads `api/*.ts` handlers (`server.ssrLoadModule`) and adapts them to Node. `vercel dev --local` is an acceptable alternative, but `npm run dev` must not need the Vercel CLI.
-- Because handlers are Web-standard `Request → Response`, unit tests call them directly.
-- MSW can mock `/api/*` (a `?mock` flag or an env var) for offline work and for e2e determinism.
+- **Database:** `docker compose up -d db` starts one local Postgres (same major version as Neon, capped memory, named volume). `npm run db:migrate` and `npm run db:seed` target it by default.
+- `npm run dev` runs everything: Vite plus `api/` routes (proxy, data and auth) through a small dev-only Vite plugin that loads the `api/` handlers (`server.ssrLoadModule`), supports every HTTP method and catch-all routes, and adapts them to Node. It uses the local database unless the owner opts in to the shared one. `npm run dev` must not need the Vercel CLI.
+- Because handlers are Web-standard `Request → Response`, tests call them directly. Route and repository tests run against the local container in a separate test database created per test file, so they never see development data. Pure-rule tests need no database. `npm run check` fails with a clear "start Docker: docker compose up -d db" message when the database isn't running.
+- e2e runs the app against its own local seeded database. MSW mocks only the proxy routes (GitHub, link preview, embed check) for determinism; data and auth routes are real.
 
 ### 8.8 Deployment
 - A Vercel project with SPA fallback: rewrite `/((?!api/).*)` to `/index.html` (in `vercel.json`, or `vercel.ts` via `@vercel/config`; pick one).
-- Node 22.x runtime. `GITHUB_TOKEN` set for Production.
-- **Share the production URL with the cohort.** Protected preview URLs require a Vercel login, so classmates can't open them.
-- **Remind testers that Phase 1 data lives on each device.** Everyone sees their own copy of the demo world; nobody sees each other's posts until Phase 2.
+- Node 22.x runtime. The Neon database is created through the Vercel integration. **Database credentials and the auth secret are set for Production only**, so preview deployments can't reach the shared database and their data screens don't work. The owner sets every variable in §8.6 themselves.
+- The owner runs `npm run db:migrate` and `npm run db:seed` against Neon with the unpooled URL, explicitly, after each schema change. Builds never migrate.
+- **Share the production URL with the cohort**, with the invite code. Protected preview URLs require a Vercel login, so classmates can't open them.
+- The deploy happens right after the core loop works (after M3, §11), and again after later milestones.
 
 ---
 
@@ -558,13 +607,13 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
 - Visible focus rings. Full keyboard navigation on desktop.
 - Dialogs trap focus and return it on close, and they have labels.
 - Live regions announce the result of actions such as "Copied" and "Posted".
-- The composer offers alt text for images.
 - Touch targets are at least 44×44 px.
 - Reduced motion is respected.
 
 ### 10.2 Performance
 - About 200 KB gzip or less of JS for the initial feed route.
-- The code viewer, Shiki, the lightbox and the composer media tools are lazy-loaded.
+- The code viewer, Shiki and the live-app viewer are lazy-loaded.
+- The first request after the database has been idle can take a few seconds (§4): loading states stay up, reads retry once, and nothing is submitted twice.
 - Images use `loading="lazy"` and explicit dimensions.
 - LCP under 2.5 s on a mid-range phone over 4G for the production build.
 - Lighthouse (mobile): Performance ≥ 90, Accessibility ≥ 95, Best Practices ≥ 95. The PWA is installable.
@@ -573,15 +622,19 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
 
 | Layer | What it covers |
 |---|---|
-| Unit (Vitest) | Data-layer rules: notifications and grouping, friend state machine, counters, cascades, permissions. URL parsers: GitHub, YouTube, Vimeo. Live-site resolver. Frame-policy parser. Safe-fetch IP filtering. i18n key parity. |
-| Component (Testing Library) | Every post-card variant. Composer validation per type. Friend button states. Likers list. |
-| End to end (Playwright) | Phone (about 390×844) and desktop (1280×800) viewports, English and Hebrew. Covers: compose each post type; like, unlike and the likers list; comment, edit and delete; friend request via Act as → accept → Friends tab and alert; open the code viewer and the live viewer (MSW fixtures); install banner logic; offline shell. |
+| Unit (Vitest) | Pure domain rules in `shared/rules/`: notifications and grouping, friend state machine, permissions, feed filters, handles. URL parsers: GitHub, YouTube, Vimeo. Live-site resolver. Frame-policy parser. Safe-fetch IP filtering. i18n key parity. |
+| Route and repository (Vitest, local test database) | Every data route: the rules applied in transactions (counters, cascades, notifications), permissions (acting on another person's post, comment, profile, request or notification is refused), concurrency (double like from two devices, accept twice, simultaneous sign-ups), no session → 401, no `Origin` → 403. Auth: invite code, admin emails, welcome package, admin password reset, rate limits. Seed and unseed. Dev routes refuse outside local development. |
+| Client data layer (Vitest + MSW) | Each repository method calls the right route; 401 signs out; offline refuses writes and shows no stale data; reads retry once after a cold start; polling pauses when the tab is hidden. |
+| Component (Testing Library) | Every post-card variant. Composer validation per type. Friend button states. Likers list. Sign-in, create-account and onboarding forms. |
+| End to end (Playwright) | Phone (about 390×844) and desktop (1280×800) viewports, English and Hebrew, against a local seeded e2e database. Covers: create account with the invite code, onboarding, sign out and in; compose each post type; like, unlike and the likers list; comment, edit and delete; friend request via Act as (local only) → accept → Friends tab and alert; open the code viewer and the live viewer (MSW fixtures); install banner logic; offline shell. |
 | Gates before any milestone is done | Typecheck, lint, unit, e2e and production build all pass. Plus a visual check of the touched screens in light and dark, LTR and RTL. |
 
 ### 10.4 Security
 - Sanitize all rendered HTML/Markdown.
 - Sandbox iframes. SSRF-safe fetch.
-- No secrets in the client bundle (check the build output for `GITHUB_TOKEN`).
+- No secrets in the client bundle (check the build output for `GITHUB_TOKEN`, database URLs, `BETTER_AUTH_SECRET` and `INVITE_CODE`).
+- Passwords are hashed by the auth library and never logged. Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax`.
+- Every write is authorized on the server from the session; changing requests also check `Origin` (§8.5).
 - Dependencies come from official packages only.
 
 ## 11. Phase 1 milestones (order of delivery)
@@ -591,38 +644,40 @@ Each milestone leaves the app runnable and demoable. Detailed tasks belong in th
 |---|---|---|
 | M0 | Repo, tooling, scaffolding | git initialized. Vite + React + TS + Tailwind + shadcn run. Lint, typecheck, Vitest and Playwright wired up. Cross-platform scripts. `.env.example` exists. |
 | M1 | Design system, app shell, i18n/RTL, themes | Tokens and fonts in place. Phone, tablet and desktop layouts with navigation. Language and theme switching. Empty pages per route. A component gallery route (`/dev/ui`, dev only) shows every restyled component in light/dark and LTR/RTL. |
-| M2 | Data layer + seed + demo tools | Repositories with unit tests for every domain rule. Seeded on first run. Act as, Simulate activity and Reset demo data work. |
-| M3 | Feed + post cards + composer | All five post types can be composed (with validation and drafts) and rendered. Tabs, filters and infinite scroll work. Edit and delete work. |
+| M2 | Shared database, sign-in, data layer, seed, demo tools | Local Postgres in Docker with migrations and an idempotent seed. Create account (invite code, welcome package), sign in, sign out and onboarding work. Every §8.3 repository runs over HTTP against server routes, with tests for every domain rule. No test or local run touches the shared database. Demo tools work in local development only. |
+| M3 | Feed + post cards + composer | All four post types can be composed (with validation and drafts) and rendered. Tabs, filters and infinite scroll work. Edit and delete work. |
 | M4 | Likes, comments, likers list, post detail | §6.4.3 footer, §6.7 and `/p/:postId` complete. |
 | M5 | People, friends, profiles | §6.8 and §6.9 complete. Friends tab and right rail wired. |
 | M6 | GitHub: API routes, repo card, code viewer, live viewer | §6.5 and the §8.5 GitHub routes complete with real repos (token) and MSW fixtures. Embed check and fallbacks work. |
 | M7 | Link previews and video embeds | §6.6 and the video parts of §6.4 complete. SSRF tests pass. |
 | M8 | Alerts and settings | §6.10 and §6.11 complete, including preferences and grouping. |
-| M9 | PWA, install UX, offline, polish | §6.13 complete. Accessibility and performance targets (§10) met. Sign-in/invite/onboarding UI (§6.2) done. |
-| M10 | Deploy | Vercel production deploy with `GITHUB_TOKEN`. Smoke-tested on a real Android phone and iPhone (installed). Short README for classmates. |
+| M9 | PWA, install UX, offline, polish | §6.13 complete. Accessibility and performance targets (§10) met. (The §6.2 screens moved to M2.) |
+| M10 | Deploy | **Runs right after M3** (decided 2026-12-04), then redeploys after later milestones. Vercel production deploy with Neon, the §8.6 variables set by the owner, migrations and seed run. Smoke-tested on a real Android phone and iPhone (installed) once M9 is in. Short README for classmates. |
 
-- **Showing progress early:** there is no deadline today. If the owner wants a link to share sooner, the M10 deploy steps can run any time after M3. Use the production URL, because protected preview URLs need a Vercel login.
+- **Order of delivery:** M0, M1, M2, M3, **M10**, M4, M5, M6, M7, M8, M9, then the final M10 redeploy and device test. A shared app is only useful online, so the deploy comes as soon as the core loop works. Use the production URL, because protected preview URLs need a Vercel login (and have no database, §8.8).
 - **If scope ever has to shrink**, cut in this order:
-  1. Simulate activity
+  1. Simulate activity (local development only anyway)
   2. Link-preview cards (plain links remain)
   3. Draft autosave
-  4. Uploaded videos (YouTube/Vimeo links remain)
-  5. Alert grouping
-  6. The desktop right rail
+  4. Alert grouping
+  5. The desktop right rail
 
   Never cut prompt posts, GitHub previews, the feed, likes and comments, friends, profiles, Hebrew/RTL or installability.
 
 ## 12. Phase 2 outline (not built now)
-- **Database:** Postgres from the Vercel Marketplace (e.g. Neon) or Supabase, chosen at Phase 2 start. Implement the §8.3 interfaces over HTTP or RPC. Move the domain rules server-side.
-- **Auth:** Google + email magic link (an auth library or provider chosen at Phase 2 start). Invite-code check at first sign-in, with admin rotation of the code.
-- **Media:** cloud storage (e.g. Vercel Blob) with direct client uploads (function bodies are limited to 4.5 MB). Server-side image processing optional.
+The shared database, email + password accounts, the invite code and server-side domain rules moved into Phase 1 on 2026-12-04 (§13.1). What stays for Phase 2:
+- **Sign-in:** Google and/or GitHub OAuth, email magic links, through the same auth library.
+- **Email:** an email service for verification and self-service password reset (replacing the admin reset).
+- **Admin:** an invite-code screen (rotation without editing environment variables), disabling or deleting accounts with session invalidation and cascades, other moderation tools.
+- **A clean production database**, separate from the seeded one, with the seed removed (`db:unseed`) or never inserted.
+- **Media:** cloud storage (e.g. Vercel Blob) with direct client uploads (function bodies are limited to 4.5 MB) for image posts, output screenshots, uploaded videos and avatars. Server-side image processing optional.
 - **Push:**
   - Web Push with VAPID keys, a subscriptions table, and per-type preferences from §6.11.
   - On iOS 16.4+ push works only for installed apps.
   - Declarative Web Push payloads (iOS 18.4+) improve reliability.
   - The permission is requested from a user tap, never on load.
-- **Realtime:** polling first, WebSockets if needed. Rate limiting. Admin moderation tools.
-- **Data migration:** none needed. Phase 1 data is demo-only and per device.
+- **Realtime:** WebSockets if polling ever isn't enough.
+- **Data migration:** real accounts and their content carry over; seed rows are removable by their `is_seed` flag.
 
 ## 13. Decisions log
 
@@ -631,27 +686,47 @@ Each milestone leaves the app runnable and demoable. Detailed tasks belong in th
 - **Prompt posts:** prompt, model, output, Copy button, optional GitHub project.
 - **GitHub:** a code pop-up, plus a live app via GitHub Pages first, then the `homepage` field, then an author-entered URL.
 - **Friendship:** a Friends feed tab plus friend-post alerts. Posts are visible to the whole cohort.
-- **Phase 1:** mock data only, no database, no auth. Real GitHub previews.
+- **Phase 1:** mock data only, no database, no auth. Real GitHub previews. *(Superseded 2026-12-04, see below.)*
 - **Stack:** Vite + React SPA with `api/` functions on Vercel (approach B).
 - **Visual direction:** A. Pit Board.
 - **Languages:** English and Hebrew.
 - **Scope:** all proposals in §6 accepted ("add the things that you offered").
-- **Phase 1 is a demo** (per-device mock data). Real cohort use starts in Phase 2.
+- **Phase 1 is a demo** (per-device mock data). Real cohort use starts in Phase 2. *(Superseded 2026-12-04, see below.)*
 - **Dates:** no fixed dates or course requirements for now.
+- **2026-12-04: shared database and basic sign-in** (design: `docs/superpowers/specs/2026-12-04-shared-database-design.md`). The owner decided:
+  1. **A real shared database in Phase 1.** This overrides "mock data only, no database" above.
+  2. **Neon Postgres**, with sign-in handled by a library running inside our own `api/` functions. Not Supabase.
+  3. **Sign-in is email + password, for now.** Google, GitHub or email links may come later.
+  4. **No stored images or videos.** No uploads of any kind.
+  5. **One environment for now:** a single database seeded with dummy people and posts; real users add their own content alongside it. A separate clean production database may come later.
+  6. **Docker runs the database only** for local development and tests: one Postgres container (`docker compose`), matching Neon's Postgres major version. Node, Vite and Playwright stay on the host. Production stays Vercel + Neon.
+  7. **New users get a welcome package:** at sign-up, a few seeded people become their friends and one sends them a pending friend request. These rows are marked as seed content. Seeded people never act on their own after that.
 
 ### 13.2 Decided by the spec author (owner may override)
-- Email sign-in will be a **magic link** (no passwords).
+- Email sign-in will be a **magic link** (no passwords). *(Superseded 2026-12-04: email + password, §13.1.)*
 - The Friends tab includes your own posts.
 - Fonts are self-hosted, with Heebo as the Hebrew companion to Archivo.
 - The model field is free text with suggestions.
-- Limits: caption 5,000, prompt/output 20,000, comment 2,000, bio 160, images 4 × 10 MB, video 50 MB.
-- Images are downscaled on the device (2048 px; avatars 512 px).
+- Limits: caption 5,000, prompt/output 20,000, comment 2,000, bio 160. *(The image and video limits are gone with uploads, 2026-12-04.)*
+- Images are downscaled on the device (2048 px; avatars 512 px). *(Superseded 2026-12-04: no uploads.)*
 - Two latest comments show in the feed.
-- Demo tools (Act as, Simulate activity, Reset) are visible in the deployed Phase 1 demo.
+- Demo tools (Act as, Simulate activity, Reset) are visible in the deployed Phase 1 demo. *(Superseded 2026-12-04: local development only.)*
 - `GITHUB_TOKEN` is required for the deployed app.
 - Seed composition (§8.4).
 - No OS notifications in Phase 1 (push is Phase 2, as agreed).
-- The cut order and the "show progress early" option in §11. Neither is needed today.
+- The cut order and the "show progress early" option in §11. Neither is needed today. *(The deploy now runs after M3, 2026-12-04.)*
+- **2026-12-04: proposed with the shared-database design and approved by the owner:**
+  1. **Invite code at sign-up**, checked on the server (`INVITE_CODE`), so a found URL isn't enough to join. Rotated by changing the variable; an admin screen for it stays Phase 2.
+  2. **Forgotten passwords:** no email service, so the admin resets a password from an admin-only screen and passes it on by hand. Self-service reset comes with an email service later.
+  3. **Domain rules run on the server** (notifications and grouping, friend-request state machine, counters, cascades, permissions), behind the §8.3 interfaces. The pure rule functions live in `shared/rules/` so the server uses them and they stay unit-tested.
+  4. **The browser keeps only local conveniences:** UI prefs and composer drafts. Dexie is dropped.
+  5. **Demo tools** (Act as, Simulate activity, Reset demo data) are **local development only**, never against the shared database. Storage used and install help stay in Settings.
+  6. **Offline:** the app shell opens offline; data screens show a clear "You're offline" state instead of stale data. No offline writes.
+  7. **Deploy earlier:** the Vercel deploy moves to right after the core loop works (end of M3), with the owner's Vercel and Neon accounts.
+  8. **Admin:** the owner's own account becomes admin via `ADMIN_EMAILS`, checked at sign-up and sign-in. Seeded people never sign in (no passwords).
+  9. **Account removal is out for now.** If someone misbehaves, the admin deletes their posts and comments, resets their password and rotates the invite code.
+  10. **The §8.5 proxy routes** (GitHub, link preview, embed check) **require a signed-in session**.
+  11. **Database credentials are set for Production only** on Vercel. Preview deployments can't reach the shared database; the deploy checkpoint says so.
 
 ### 13.3 Left to the builder
 - Exact folder layout.
@@ -662,3 +737,4 @@ Each milestone leaves the app runnable and demoable. Detailed tasks belong in th
 - Lint/format tooling details.
 - Exact cache TTLs within the ranges above.
 - Which real repos to seed (within the criteria in §8.4).
+- Added 2026-12-04: the query layer (Drizzle, Kysely or plain SQL, subject to TypeScript 7), exact route shapes and pagination cursors, polling intervals and when to pause them, which seeded people form the welcome package and how many, password rules within the auth library's defaults (at least 8 characters), cache TTLs and rate-limit numbers.
