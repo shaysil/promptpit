@@ -1,0 +1,25 @@
+# Local Postgres only (SPEC §8.7). One container, capped memory; stop it when not developing.
+# Major version 18 matches Neon's default for new projects (checked 2026-12-04).
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:5432:5432'
+    environment:
+      POSTGRES_USER: promptpit
+      POSTGRES_PASSWORD: promptpit
+      POSTGRES_DB: promptpit
+    mem_limit: 512m
+    command: postgres -c shared_buffers=64MB -c max_connections=40
+    volumes:
+      # Postgres 18 images keep a versioned data directory below /var/lib/postgresql.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U promptpit -d promptpit']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

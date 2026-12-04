@@ -67,6 +67,11 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "26.6.11"
     },
+    "@types/pg": {
+      "repo": "github.com/definitelytyped/definitelytyped",
+      "reviewedAt": "2026-12-04",
+      "reviewedVersion": "8.23.1"
+    },
     "@types/react": {
       "repo": "github.com/definitelytyped/definitelytyped",
       "reviewedAt": "2026-11-29",
@@ -107,6 +112,11 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "4.4.0"
     },
+    "drizzle-orm": {
+      "repo": "github.com/drizzle-team/drizzle-orm",
+      "reviewedAt": "2026-12-04",
+      "reviewedVersion": "0.45.4"
+    },
     "fake-indexeddb": {
       "repo": "github.com/dumbmatter/fakeindexeddb",
       "reviewedAt": "2026-11-29",
@@ -136,6 +146,11 @@
       "repo": "github.com/oxc-project/oxc",
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "1.95.0"
+    },
+    "pg": {
+      "repo": "github.com/brianc/node-postgres",
+      "reviewedAt": "2026-12-04",
+      "reviewedVersion": "8.23.1"
     },
     "react": {
       "repo": "github.com/react/react",

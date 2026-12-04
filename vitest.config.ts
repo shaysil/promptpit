@@ -22,7 +22,16 @@ export default mergeConfig(
           test: {
             name: 'server',
             environment: 'node',
-            include: ['api/**/*.test.ts', 'shared/**/*.test.ts', 'vite/**/*.test.ts'],
+            include: [
+              'api/**/*.test.ts',
+              'shared/**/*.test.ts',
+              'vite/**/*.test.ts',
+              'scripts/**/*.test.ts',
+            ],
+            globalSetup: ['./api/test/global-db.ts'],
+            // Database tests clone a database per test; this machine is slow under memory pressure.
+            testTimeout: 15_000,
+            hookTimeout: 30_000,
             setupFiles: ['./api/test/setup.ts'],
           },
         },

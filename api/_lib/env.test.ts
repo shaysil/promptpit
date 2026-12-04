@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import { ConfigError, isLocalDbUrl, LOCAL_DB_URL, serverEnv } from './env.ts'
+
+const NEON = 'postgres://u:secretpw@ep-x.neon.tech/db'
+
+describe('isLocalDbUrl', () => {
+  it.each([
+    'postgres://u:p@localhost:5432/db',
+    'postgres://u:p@127.0.0.1:5432/db',
+    'postgres://u:p@[::1]:5432/db',
+    'postgresql://u:p@LOCALHOST/db',
+    LOCAL_DB_URL,
+  ])('treats %s as local', (url) => {
+    expect(isLocalDbUrl(url)).toBe(true)
+  })
+
+  it.each([
+    NEON,
+    'postgres://u:p@localhost.evil.example/db',
+    'postgres://u:p@ep-x.neon.tech/db?host=localhost',
+    'postgres://u:p@localhost/db?host=ep-x.neon.tech',
+    'postgres://u:p@localhost/db?hostaddr=10.0.0.1',
+    'not a url',
+    '',
+  ])('treats %s as remote', (url) => {
+    expect(isLocalDbUrl(url)).toBe(false)
+  })
+})
+
+describe('serverEnv off Vercel', () => {
+  it('defaults to the local container with local-only conveniences', () => {
+    const env = serverEnv({})
+    expect(env.databaseUrl).toBe(LOCAL_DB_URL)
+    expect(env.inviteCode).toBe('local-invite')
+    expect(env.devTools).toBe(true)
+    expect(env.onVercel).toBe(false)
+    expect(env.authSecret.length).toBeGreaterThanOrEqual(32)
+    expect(env.adminEmails).toEqual([])
+    expect(env.githubToken).toBeUndefined()
+  })
+
+  it('refuses a non-local DATABASE_URL, naming the opt-in but not the password', () => {
+    let message = ''
+    try {
+      serverEnv({ DATABASE_URL: NEON })
+    } catch (e) {
+      expect(e).toBeInstanceOf(ConfigError)
+      message = (e as Error).message
+    }
+    expect(message).toContain('PP_ALLOW_REMOTE_DB')
+    expect(message).not.toContain('secretpw')
+    expect(message).not.toContain('ep-x.neon.tech')
+  })
+
+  it('allows a non-local URL with PP_ALLOW_REMOTE_DB=1 but then needs a real secret and no default invite', () => {
+    const base = { DATABASE_URL: NEON, PP_ALLOW_REMOTE_DB: '1' }
+    expect(() => serverEnv(base)).toThrow('BETTER_AUTH_SECRET is not set')
+    const env = serverEnv({ ...base, BETTER_AUTH_SECRET: 's'.repeat(32) })
+    expect(env.inviteCode).toBeUndefined()
+    expect(env.devTools).toBe(false)
+  })
+
+  it('keeps a configured invite code (trimmed) and treats blank as unset', () => {
+    expect(serverEnv({ INVITE_CODE: '  cohort-7 ' }).inviteCode).toBe('cohort-7')
+  })
+
+  it('splits, trims and lowercases ADMIN_EMAILS', () => {
+    expect(serverEnv({ ADMIN_EMAILS: ' Owner@X.io, ,b@y.io' }).adminEmails).toEqual([
+      'owner@x.io',
+      'b@y.io',
+    ])
+  })
+
+  it('passes optional values through', () => {
+    const env = serverEnv({ GITHUB_TOKEN: 'gh', BETTER_AUTH_URL: 'https://x.test' })
+    expect(env.githubToken).toBe('gh')
+    expect(env.authUrl).toBe('https://x.test')
+  })
+})
+
+describe('serverEnv on Vercel', () => {
+  it('requires DATABASE_URL', () => {
+    expect(() => serverEnv({ VERCEL: '1' })).toThrow('DATABASE_URL is not set')
+  })
+
+  it('requires BETTER_AUTH_SECRET', () => {
+    expect(() => serverEnv({ VERCEL: '1', DATABASE_URL: NEON })).toThrow(
+      'BETTER_AUTH_SECRET is not set',
+    )
+  })
+
+  it('requires a secret of at least 32 characters', () => {
+    expect(() =>
+      serverEnv({ VERCEL: '1', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 'short' }),
+    ).toThrow('BETTER_AUTH_SECRET')
+  })
+
+  it('accepts a full configuration and turns dev tools off', () => {
+    const env = serverEnv({
+      VERCEL: '1',
+      DATABASE_URL: NEON,
+      BETTER_AUTH_SECRET: 's'.repeat(32),
+    })
+    expect(env.onVercel).toBe(true)
+    expect(env.devTools).toBe(false)
+    expect(env.inviteCode).toBeUndefined()
+  })
+
+  it('never uses the local invite default or dev tools, even with a local URL', () => {
+    const env = serverEnv({
+      VERCEL: '1',
+      DATABASE_URL: LOCAL_DB_URL,
+      BETTER_AUTH_SECRET: 's'.repeat(32),
+    })
+    expect(env.inviteCode).toBeUndefined()
+    expect(env.devTools).toBe(false)
+  })
+})

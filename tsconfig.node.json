@@ -29,6 +29,7 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "api",
+    "scripts",
     "shared",
     "vite"
   ]

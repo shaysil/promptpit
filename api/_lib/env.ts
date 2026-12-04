@@ -1,0 +1,91 @@
+// Server configuration (SPEC §8.6). Server-only: never import this from src/.
+// Error messages name a variable and never include its value.
+
+export const LOCAL_DB_URL = 'postgres://promptpit:promptpit@127.0.0.1:5432/promptpit'
+
+// Fixed, non-secret values used only for local and e2e databases (SPEC §8.6).
+const DEV_AUTH_SECRET = 'promptpit-local-dev-secret-not-for-production-0123456789'
+const DEV_INVITE_CODE = 'local-invite'
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** True only when the URL's host is this machine. Lookalike hosts and `?host=` overrides are remote. */
+export function isLocalDbUrl(url: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  // node-postgres lets `?host=` / `?hostaddr=` override the authority, so a local-looking URL could still dial out.
+  if (parsed.searchParams.has('host') || parsed.searchParams.has('hostaddr')) return false
+  return LOCAL_HOSTS.has(parsed.hostname.toLowerCase())
+}
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ConfigError'
+  }
+}
+
+export interface ServerEnv {
+  databaseUrl: string
+  authSecret: string
+  authUrl: string | undefined
+  inviteCode: string | undefined
+  adminEmails: string[]
+  githubToken: string | undefined
+  onVercel: boolean
+  devTools: boolean
+}
+
+type Source = Record<string, string | undefined>
+
+function read(source: Source, name: string): string | undefined {
+  const value = source[name]?.trim()
+  return value ? value : undefined
+}
+
+function parse(source: Source): ServerEnv {
+  const onVercel = read(source, 'VERCEL') === '1'
+  const configuredUrl = read(source, 'DATABASE_URL')
+  if (onVercel && !configuredUrl) throw new ConfigError('DATABASE_URL is not set')
+  const databaseUrl = configuredUrl ?? LOCAL_DB_URL
+  const local = isLocalDbUrl(databaseUrl)
+  if (!onVercel && !local && read(source, 'PP_ALLOW_REMOTE_DB') !== '1') {
+    throw new ConfigError(
+      'DATABASE_URL points at a non-local database. Local development and tests never use the shared database; set PP_ALLOW_REMOTE_DB=1 to opt in explicitly.',
+    )
+  }
+
+  // Dev-only defaults apply off Vercel and only with a local database.
+  const devDefaults = !onVercel && local
+  const secret = read(source, 'BETTER_AUTH_SECRET') ?? (devDefaults ? DEV_AUTH_SECRET : undefined)
+  if (secret === undefined) throw new ConfigError('BETTER_AUTH_SECRET is not set')
+  if (onVercel && secret.length < 32) {
+    throw new ConfigError('BETTER_AUTH_SECRET must be at least 32 characters')
+  }
+
+  return {
+    databaseUrl,
+    authSecret: secret,
+    authUrl: read(source, 'BETTER_AUTH_URL'),
+    inviteCode: read(source, 'INVITE_CODE') ?? (devDefaults ? DEV_INVITE_CODE : undefined),
+    adminEmails: (source.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+    githubToken: read(source, 'GITHUB_TOKEN'),
+    onVercel,
+    devTools: !onVercel && local,
+  }
+}
+
+let memo: ServerEnv | undefined
+
+/** Reads `process.env` (memoized) or an explicit source (never memoized, for tests). */
+export function serverEnv(source?: Source): ServerEnv {
+  if (source) return parse(source)
+  memo ??= parse(process.env)
+  return memo
+}
