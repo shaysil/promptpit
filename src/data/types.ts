@@ -126,6 +126,7 @@ export interface Notification {
   createdAt: string
   updatedAt: string
   readAt?: string
+  groupKey?: string // 'like:<postId>' | 'comment:<postId>'; indexed (PLAN M2.2)
 }
 
 export interface AlertPrefs {
