@@ -3,7 +3,8 @@
   "registry": "https://registry.npmjs.org/",
   "auditLevel": "moderate",
   "allowedInstallScripts": {
-    "fsevents": "macOS-only optional file watcher (pulled in by Vite/Playwright tooling); never installed on Windows. Approved 2026-11-29."
+    "fsevents": "macOS-only optional file watcher (pulled in by Vite/Playwright tooling); never installed on Windows. Approved 2026-11-29.",
+    "esbuild": "Owner-approved 2026-12-04 for drizzle-kit (dev-only migration generator). Never runs: .npmrc ignore-scripts=true; esbuild works via its prebuilt platform binaries."
   },
   "allowedNonRegistrySpecs": {},
   "reviewed": {
@@ -111,6 +112,11 @@
       "repo": "github.com/dexie/dexie.js",
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "4.4.0"
+    },
+    "drizzle-kit": {
+      "repo": "github.com/drizzle-team/drizzle-orm",
+      "reviewedAt": "2026-12-04",
+      "reviewedVersion": "0.31.11"
     },
     "drizzle-orm": {
       "repo": "github.com/drizzle-team/drizzle-orm",

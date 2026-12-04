@@ -27,6 +27,7 @@
   "include": [
     "vite.config.ts",
     "vitest.config.ts",
+    "drizzle.config.ts",
     "playwright.config.ts",
     "api",
     "scripts",

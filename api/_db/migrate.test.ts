@@ -41,7 +41,7 @@ describe('migrateDb', () => {
   })
 })
 
-// The fallback path keeps the SQL files authoritative, so the typed Drizzle schema must describe them exactly.
+// The SQL files are what gets applied, so the typed Drizzle schema must describe the migrated database exactly.
 describe('Drizzle schema matches the migrated database', () => {
   const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[]
 

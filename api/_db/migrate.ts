@@ -1,5 +1,6 @@
-// Plain-SQL migrations (PLAN M2.3 fallback: drizzle-kit needs install-script packages, see PLAN Notes).
-// Files `drizzle/NNNN_name.sql` are applied in name order, each in a transaction, and recorded in `_migrations`.
+// Applies the SQL that `drizzle-kit generate` writes (`npm run db:generate`). drizzle-kit only generates; this applies.
+// Files `drizzle/NNNN_name.sql` run in filename order (drizzle/meta/ is ignored here; generate.test.ts keeps its
+// journal in step), all in one transaction, and are recorded in `_migrations` with a hash.
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { Pool } from 'pg'

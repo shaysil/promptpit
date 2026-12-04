@@ -28,7 +28,7 @@ It is also part of `npm run verify`. Exit 0 means every check passed. Never repo
 | NEW direct dependency, not reviewed | A direct dependency isn't in `scripts/deps-policy.json` | Vet it (section 3), then add it to `reviewed`. |
 | source repo is now X, reviewed as Y | The package's repository changed since review | Possible takeover or fork. Re-vet as if new; don't just copy the new URL. |
 | Registry signatures verify | A tarball's registry signature is invalid or missing | Stop. Don't use the package. Tell the owner. |
-| No known vulnerabilities… | `npm audit` found moderate+ issues | `npm audit` for details. Upgrade within the range, or to a fixed major if the task allows. Never lower `auditLevel` to pass. |
+| No known vulnerabilities… | `npm audit` found moderate+ issues | `npm audit` for details. Upgrade within the range, or to a fixed major if the task allows. If the vulnerable package is a transitive dev dependency whose parent pins an old range, a `package.json` `overrides` entry that moves it to a fixed version is acceptable (e.g. `@esbuild-kit/core-utils` -> esbuild `~0.25.12`, 2026-12-04); say so in the report. Never lower `auditLevel` to pass. |
 | No unchecked package managers | A Python manifest appeared | Run `pip-audit` on it (ask the owner before installing it globally), pin hashes (`--require-hashes`), and confirm every package is from pypi.org. Extend this skill and script before relying on them. |
 
 ## 3. Vet a new direct dependency

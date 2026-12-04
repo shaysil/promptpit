@@ -18,6 +18,7 @@
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose stop db",
     "db:check": "node scripts/db-check.mjs",
+    "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/db-migrate.mjs"
   },
   "dependencies": {
@@ -58,6 +59,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "drizzle-kit": "^0.31.11",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^29.1.1",
     "msw": "^3.0.8",
@@ -69,5 +71,10 @@
   },
   "engines": {
     "node": ">=22.22"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "~0.25.12"
+    }
   }
 }
