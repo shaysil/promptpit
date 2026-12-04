@@ -16,6 +16,13 @@ export const LIMITS = {
   avatarSize: 512,
 } as const
 
+/**
+ * Length of a user-visible text, counted in Unicode code points (SPEC §6.4.1, §13.2), not UTF-16
+ * units: one emoji is 1, not 2. Every max-length check in schemas.ts uses this, and the composer's
+ * character counters MUST use it too, so the counter and validation never disagree.
+ */
+export const charCount = (s: string): number => Array.from(s).length
+
 export const ACCEPTED = {
   image: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
   video: ['video/mp4', 'video/webm', 'video/quicktime'],

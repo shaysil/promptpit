@@ -7,46 +7,70 @@
 //   'caption_required'  a text post whose caption is empty or only whitespace
 //   'prompt_required'   a prompt post whose prompt is empty or only whitespace
 //   'invalid_url'       a URL that does not parse or is not http/https
-//   'invalid_media_src' a MediaRef.src that is neither '/seed/…' nor 'idb:<id>'
+//   'invalid_media_src' a MediaRef.src that is not a clean '/seed/…' path or 'idb:<id>'
+//   'invalid_mime'      a MediaRef.mime that does not match its kind, or (for an 'idb:' source) is
+//                       not in ACCEPTED[kind]. SVG is allowed only for bundled '/seed/' images.
+//
+// Max-length limits count code points via charCount (limits.ts), and report zod's 'too_big' code.
 
 import { z } from 'zod'
-import { LIMITS } from './limits'
+import { ACCEPTED, LIMITS, charCount } from './limits'
 import type { NewPostInput, ProfilePatch } from './types'
+
+/** A max-length check in code points (see charCount), reporting zod's own `too_big` issue. */
+const maxChars =
+  (max: number) =>
+  (value: string, ctx: z.core.$RefinementCtx<string>): void => {
+    if (charCount(value) > max) {
+      ctx.addIssue({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: value })
+    }
+  }
 
 const isHttpUrl = (value: string): boolean => {
   try {
-    const { protocol } = new URL(value)
-    return protocol === 'http:' || protocol === 'https:'
+    const { protocol, username, password } = new URL(value)
+    // Credentials in a URL (https://github.com@evil.example) are a spoofing trick, never legitimate here.
+    return (protocol === 'http:' || protocol === 'https:') && username === '' && password === ''
   } catch {
     return false
   }
 }
 
-const httpUrl = z.string().refine(isHttpUrl, { message: 'invalid_url' })
+// Trimmed first, so the stored value is the trimmed one.
+const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
 
-const mediaSrc = z
-  .string()
-  .refine((s) => (s.startsWith('/seed/') && s.length > 6) || (s.startsWith('idb:') && s.length > 4), {
-    message: 'invalid_media_src',
-  })
+// The no-dot-segment lookahead runs over the whole string, so it also sees the segment right after /seed/.
+const SEED_SRC = /^(?!.*\/\.\.?(?:\/|$))\/seed\/[A-Za-z0-9._/-]+$/
+const IDB_SRC = /^idb:[A-Za-z0-9_-]+$/
 
-const mediaRef = z.object({
-  id: z.string().min(1),
-  kind: z.enum(['image', 'video']),
-  mime: z.string().min(1),
-  width: z.number().positive().optional(),
-  height: z.number().positive().optional(),
-  durationSec: z.number().nonnegative().optional(),
-  alt: z.string().optional(),
-  src: mediaSrc,
+const mediaSrc = z.string().refine((s) => SEED_SRC.test(s) || IDB_SRC.test(s), {
+  message: 'invalid_media_src',
 })
 
-const imageRef = mediaRef.extend({ kind: z.literal('image') })
-const videoRef = mediaRef.extend({ kind: z.literal('video') })
+const mediaRefFor = <K extends 'image' | 'video'>(kind: K) =>
+  z
+    .object({
+      id: z.string().min(1),
+      kind: z.literal(kind),
+      mime: z.string().min(1),
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
+      durationSec: z.number().nonnegative().optional(),
+      alt: z.string().optional(),
+      src: mediaSrc,
+    })
+    .superRefine((m, ctx) => {
+      const accepted: readonly string[] = ACCEPTED[kind]
+      const valid = m.mime.startsWith(`${kind}/`) && (!m.src.startsWith('idb:') || accepted.includes(m.mime))
+      if (!valid) ctx.addIssue({ code: 'custom', path: ['mime'], message: 'invalid_mime' })
+    })
 
-const repoRef =z.object({
-  owner: z.string().min(1),
-  name: z.string().min(1),
+const imageRef = mediaRefFor('image')
+const videoRef = mediaRefFor('video')
+
+const repoRef = z.object({
+  owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/),
+  name: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/),
   url: httpUrl,
   liveUrl: httpUrl.optional(),
   liveUrlSource: z.enum(['pages', 'homepage', 'author']).optional(),
@@ -66,13 +90,42 @@ const linkPreview = z.object({
   url: httpUrl,
   title: z.string().optional(),
   description: z.string().optional(),
-  image: z.string().optional(),
+  image: httpUrl.optional(),
   siteName: z.string().optional(),
-  favicon: z.string().optional(),
+  favicon: httpUrl.optional(),
   fetchedAt: z.string(),
 })
 
-const caption = z.string().max(LIMITS.caption).optional()
+// Embed ids are interpolated into player URLs, so they are validated strictly, and the pasted url
+// must belong to the provider.
+const embedBranch = (
+  source: 'youtube' | 'vimeo',
+  idPattern: RegExp,
+  hosts: readonly string[],
+) =>
+  z
+    .object({ source: z.literal(source), id: z.string().regex(idPattern), url: httpUrl })
+    .superRefine((v, ctx) => {
+      let host = ''
+      try {
+        host = new URL(v.url).hostname
+      } catch {
+        return // httpUrl already reported it
+      }
+      if (!hosts.includes(host)) ctx.addIssue({ code: 'custom', path: ['url'], message: 'invalid_url' })
+    })
+
+const youtubeEmbed = embedBranch('youtube', /^[A-Za-z0-9_-]{11}$/, [
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+])
+const vimeoEmbed = embedBranch('vimeo', /^\d+$/, ['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'])
+
+const caption = z.string().superRefine(maxChars(LIMITS.caption)).optional()
 
 const textPost = z
   .object({ type: z.literal('text'), caption })
@@ -92,11 +145,8 @@ const videoPost = z.object({
   caption,
   video: z.discriminatedUnion('source', [
     z.object({ source: z.literal('upload'), media: videoRef }),
-    z.object({
-      source: z.enum(['youtube', 'vimeo']),
-      id: z.string().min(1),
-      url: httpUrl,
-    }),
+    youtubeEmbed,
+    vimeoEmbed,
   ]),
 })
 
@@ -112,9 +162,9 @@ const promptPost = z
   .object({
     type: z.literal('prompt'),
     caption,
-    prompt: z.string().min(1).max(LIMITS.prompt),
-    model: z.string().max(LIMITS.model).optional(),
-    output: z.string().max(LIMITS.output).optional(),
+    prompt: z.string().min(1).superRefine(maxChars(LIMITS.prompt)),
+    model: z.string().superRefine(maxChars(LIMITS.model)).optional(),
+    output: z.string().superRefine(maxChars(LIMITS.output)).optional(),
     outputImages: z.array(imageRef).max(LIMITS.outputImages).optional(),
     repo: repoRef.optional(),
   })
@@ -128,13 +178,14 @@ export const newPostInputSchema: z.ZodType<NewPostInput> = z.discriminatedUnion(
   promptPost,
 ])
 
-export const commentBodySchema = z.string().trim().min(1).max(LIMITS.comment)
+export const commentBodySchema = z.string().trim().min(1).superRefine(maxChars(LIMITS.comment))
 
 export const profilePatchSchema: z.ZodType<ProfilePatch> = z.object({
-  displayName: z.string().trim().min(1).max(60).optional(), // 60: a sane cap, not in the spec
-  bio: z.string().max(LIMITS.bio).optional(),
-  githubUsername: z.string().regex(/^[A-Za-z0-9-]{1,39}$/).optional(),
+  displayName: z.string().trim().min(1).superRefine(maxChars(60)).optional(), // 60: a sane cap, not in the spec
+  bio: z.string().superRefine(maxChars(LIMITS.bio)).optional(),
+  // '' means "remove it" (Settings, SPEC §6.9), the same as website.
+  githubUsername: z.union([z.literal(''), z.string().regex(/^[A-Za-z0-9-]{1,39}$/)]).optional(),
   website: z.union([z.literal(''), httpUrl]).optional(),
-  avatar: mediaRef.optional(),
+  avatar: imageRef.optional(),
   locale: z.enum(['en', 'he']).optional(),
 })

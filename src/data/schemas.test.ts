@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DataError } from './errors'
 import { newId } from './ids'
-import { ACCEPTED, LIMITS } from './limits'
+import { ACCEPTED, LIMITS, charCount } from './limits'
 import { commentBodySchema, newPostInputSchema, profilePatchSchema } from './schemas'
 import type { Lang, MediaRef, NewPostInput, ProfilePatch } from './types'
 import type { Lang as PrefsLang } from './ui-prefs'
@@ -19,6 +19,10 @@ const video: MediaRef = { id: 'v1', kind: 'video', mime: 'video/mp4', durationSe
 
 const ok = (input: unknown) => newPostInputSchema.safeParse(input).success
 const x = (n: number) => 'x'.repeat(n)
+const he = (n: number) => 'א'.repeat(n)
+const emoji = (n: number) => '😀'.repeat(n) // one code point, two UTF-16 units
+const yt = (id: string, url = 'https://youtu.be/dQw4w9WgXcQ') => ({ type: 'video', video: { source: 'youtube', id, url } })
+const vm = (id: string, url = 'https://vimeo.com/76979871') => ({ type: 'video', video: { source: 'vimeo', id, url } })
 
 describe('newPostInputSchema: a valid example of each type', () => {
   it('text', () => {
@@ -120,6 +124,61 @@ describe('caption', () => {
   })
 })
 
+describe('character counting (code points)', () => {
+  it('charCount counts code points', () => {
+    expect(charCount('😀')).toBe(1)
+    expect(charCount('😀'.length === 2 ? 'a😀א' : '')).toBe(3)
+    expect(charCount('')).toBe(0)
+  })
+  it('caption: 5,000 Hebrew accepted, 5,001 rejected', () => {
+    expect(ok({ type: 'text', caption: he(LIMITS.caption) })).toBe(true)
+    expect(ok({ type: 'text', caption: he(LIMITS.caption + 1) })).toBe(false)
+  })
+  it('caption: 5,000 emoji accepted, 5,001 rejected', () => {
+    expect(ok({ type: 'text', caption: emoji(LIMITS.caption) })).toBe(true)
+    expect(ok({ type: 'text', caption: emoji(LIMITS.caption + 1) })).toBe(false)
+  })
+  it('the over-limit failure keeps zod too_big and its path', () => {
+    const r = newPostInputSchema.safeParse({ type: 'text', caption: emoji(LIMITS.caption + 1) })
+    expect(r.success).toBe(false)
+    if (!r.success) expect(r.error.issues[0]).toMatchObject({ code: 'too_big', path: ['caption'] })
+  })
+  it('prompt, output and model use code points', () => {
+    expect(ok({ type: 'prompt', prompt: emoji(LIMITS.prompt) })).toBe(true)
+    expect(ok({ type: 'prompt', prompt: emoji(LIMITS.prompt + 1) })).toBe(false)
+    expect(ok({ type: 'prompt', prompt: 'p', output: emoji(LIMITS.output) })).toBe(true)
+    expect(ok({ type: 'prompt', prompt: 'p', output: emoji(LIMITS.output + 1) })).toBe(false)
+    expect(ok({ type: 'prompt', prompt: 'p', model: emoji(LIMITS.model) })).toBe(true)
+    expect(ok({ type: 'prompt', prompt: 'p', model: emoji(LIMITS.model + 1) })).toBe(false)
+  })
+  it('comment: 2,000 emoji accepted, 2,001 rejected', () => {
+    expect(commentBodySchema.safeParse(emoji(LIMITS.comment)).success).toBe(true)
+    expect(commentBodySchema.safeParse(emoji(LIMITS.comment + 1)).success).toBe(false)
+  })
+  it('bio and displayName use code points', () => {
+    const okp = (p: unknown) => profilePatchSchema.safeParse(p).success
+    expect(okp({ bio: emoji(LIMITS.bio) })).toBe(true)
+    expect(okp({ bio: emoji(LIMITS.bio + 1) })).toBe(false)
+    expect(okp({ displayName: emoji(60) })).toBe(true)
+    expect(okp({ displayName: emoji(61) })).toBe(false)
+  })
+})
+
+describe('caption max on every post type', () => {
+  it('image, video and prompt posts', () => {
+    const over = x(LIMITS.caption + 1)
+    const at = x(LIMITS.caption)
+    expect(ok({ type: 'image', images: images(1), caption: at })).toBe(true)
+    expect(ok({ type: 'image', images: images(1), caption: over })).toBe(false)
+    expect(ok({ ...yt('dQw4w9WgXcQ'), caption: at })).toBe(true)
+    expect(ok({ ...yt('dQw4w9WgXcQ'), caption: over })).toBe(false)
+    expect(ok({ type: 'video', video: { source: 'upload', media: video }, caption: at })).toBe(true)
+    expect(ok({ type: 'video', video: { source: 'upload', media: video }, caption: over })).toBe(false)
+    expect(ok({ type: 'prompt', prompt: 'p', caption: at })).toBe(true)
+    expect(ok({ type: 'prompt', prompt: 'p', caption: over })).toBe(false)
+  })
+})
+
 describe('image posts', () => {
   it('needs 1 to 4 images', () => {
     expect(ok({ type: 'image', images: [] })).toBe(false)
@@ -143,6 +202,60 @@ describe('media refs', () => {
   })
 })
 
+describe('media src hardening', () => {
+  const srcOk = (src: string) => ok({ type: 'image', images: [{ ...image(), src }] })
+  it('rejects traversal and encoded segments under /seed/', () => {
+    for (const src of ['/seed/../x', '/seed/..\\x', '/seed/%2e%2e/x', '/seed/./x', '/seed/a/../b', '/seed/a/..', '/seed/a b']) {
+      expect(srcOk(src), src).toBe(false)
+    }
+  })
+  it('accepts nested seed paths and dots in names', () => {
+    expect(srcOk('/seed/a/b/c.v2.png')).toBe(true)
+    expect(srcOk('/seed/..a/b')).toBe(true)
+  })
+  it('rejects odd idb ids', () => {
+    for (const src of ['idb:../x', 'idb:', 'idb:a/b', 'idb:a b', 'idb:a%20b']) {
+      expect(srcOk(src), src).toBe(false)
+    }
+    expect(srcOk('idb:01ABC_x-y')).toBe(true)
+  })
+  it('the failure carries invalid_media_src', () => {
+    const r = newPostInputSchema.safeParse({ type: 'image', images: [{ ...image(), src: 'idb:' }] })
+    expect(r.success).toBe(false)
+    if (!r.success) expect(r.error.issues[0]).toMatchObject({ message: 'invalid_media_src' })
+  })
+})
+
+describe('media mime', () => {
+  it('is tied to the kind', () => {
+    expect(ok({ type: 'image', images: [{ ...image(), kind: 'image', mime: 'video/mp4' }] })).toBe(false)
+    expect(ok({ type: 'video', video: { source: 'upload', media: { ...video, mime: 'image/png' } } })).toBe(false)
+    expect(ok({ type: 'image', images: [{ ...image(), mime: 'text/html' }] })).toBe(false)
+  })
+  it('an idb: source must use an accepted mime', () => {
+    for (const mime of ACCEPTED.image) expect(ok({ type: 'image', images: [{ ...image(), mime }] }), mime).toBe(true)
+    expect(ok({ type: 'image', images: [{ ...image(), mime: 'image/tiff' }] })).toBe(false)
+    const idbVideo = { ...video, src: 'idb:v1' }
+    for (const mime of ACCEPTED.video) {
+      expect(ok({ type: 'video', video: { source: 'upload', media: { ...idbVideo, mime } } }), mime).toBe(true)
+    }
+    expect(ok({ type: 'video', video: { source: 'upload', media: { ...idbVideo, mime: 'video/x-msvideo' } } })).toBe(false)
+  })
+  it('SVG is allowed only for /seed/ sources', () => {
+    const svg = { ...image(), mime: 'image/svg+xml' }
+    expect(ok({ type: 'image', images: [{ ...svg, src: 'idb:svg1' }] })).toBe(false)
+    expect(ok({ type: 'image', images: [{ ...svg, src: '/seed/logo.svg' }] })).toBe(true)
+  })
+  it('the failure carries invalid_mime on the mime path', () => {
+    const r = newPostInputSchema.safeParse({ type: 'image', images: [{ ...image(), mime: 'video/mp4' }] })
+    expect(r.success).toBe(false)
+    if (!r.success) expect(r.error.issues[0]).toMatchObject({ message: 'invalid_mime', path: ['images', 0, 'mime'] })
+  })
+  it('output images reject a video ref', () => {
+    expect(ok({ type: 'prompt', prompt: 'p', outputImages: [video] })).toBe(false)
+  })
+})
+
 describe('video posts', () => {
   it('an upload needs a video MediaRef', () => {
     expect(ok({ type: 'video', video: { source: 'upload', media: image() } })).toBe(false)
@@ -153,6 +266,39 @@ describe('video posts', () => {
     expect(ok({ type: 'video', video: { source: 'youtube', id: 'x' } })).toBe(false)
     expect(ok({ type: 'video', video: { source: 'vimeo', id: '1', url: 'ftp://vimeo.com/1' } })).toBe(false)
     expect(ok({ type: 'video', video: { source: 'twitch', id: '1', url: 'https://twitch.tv/1' } })).toBe(false)
+  })
+})
+
+describe('embed ids and hosts', () => {
+  it('youtube id is exactly 11 of [A-Za-z0-9_-]', () => {
+    expect(ok(yt('dQw4w9WgXcQ'))).toBe(true)
+    expect(ok(yt('a_b-c1D2e3F'))).toBe(true)
+    for (const id of ['x/../../foo?autoplay=1', 'dQw4w9WgXc', 'dQw4w9WgXcQQ', 'dQw4w9Wg?cQ', '']) {
+      expect(ok(yt(id)), id).toBe(false)
+    }
+  })
+  it('vimeo id is digits only', () => {
+    expect(ok(vm('76979871'))).toBe(true)
+    for (const id of ['1#x', '12a', 'x/../../foo?autoplay=1', '']) expect(ok(vm(id)), id).toBe(false)
+  })
+  it('the url host must belong to the provider', () => {
+    for (const url of [
+      'https://youtu.be/dQw4w9WgXcQ',
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      'https://m.youtube.com/watch?v=dQw4w9WgXcQ',
+      'https://youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    ]) {
+      expect(ok(yt('dQw4w9WgXcQ', url)), url).toBe(true)
+    }
+    for (const url of ['https://evil.example/dQw4w9WgXcQ', 'https://vimeo.com/76979871', 'https://youtube.com.evil.example/x']) {
+      expect(ok(yt('dQw4w9WgXcQ', url)), url).toBe(false)
+    }
+    for (const url of ['https://vimeo.com/76979871', 'https://www.vimeo.com/1', 'https://player.vimeo.com/video/76979871']) {
+      expect(ok(vm('76979871', url)), url).toBe(true)
+    }
+    for (const url of ['https://evil.example/76979871', 'https://youtu.be/dQw4w9WgXcQ', 'https://vimeo.com.evil.example/1']) {
+      expect(ok(vm('76979871', url)), url).toBe(false)
+    }
   })
 })
 
@@ -172,6 +318,37 @@ describe('link posts', () => {
     const r = newPostInputSchema.safeParse({ type: 'link', url: 'ftp://x' })
     expect(r.success).toBe(false)
     if (!r.success) expect(r.error.issues[0]).toMatchObject({ path: ['url'], message: 'invalid_url' })
+  })
+  it('accepts an uppercase scheme and host', () => {
+    expect(ok({ type: 'link', url: 'HTTP://X.CO' })).toBe(true)
+  })
+  it('rejects credentials in the url', () => {
+    for (const url of ['https://user:pass@x.co', 'https://github.com@evil.example', 'http://user@x.co']) {
+      expect(ok({ type: 'link', url }), url).toBe(false)
+    }
+  })
+  it('trims the url and stores the trimmed value', () => {
+    const r = newPostInputSchema.parse({ type: 'link', url: '  https://x.co/a  ' })
+    expect(r.type === 'link' && r.url).toBe('https://x.co/a')
+  })
+  it('preview image and favicon are http(s) only', () => {
+    const preview = (extra: object) => ({ url: 'https://a.co', fetchedAt: '2026-01-01T00:00:00Z', ...extra })
+    const link = (extra: object) => ok({ type: 'link', url: 'https://a.co', preview: preview(extra) })
+    expect(link({ image: 'https://a.co/i.png', favicon: 'http://a.co/f.ico' })).toBe(true)
+    for (const bad of ['javascript:alert(1)', 'data:image/png;base64,AAA', '/relative.png']) {
+      expect(link({ image: bad }), bad).toBe(false)
+      expect(link({ favicon: bad }), bad).toBe(false)
+    }
+  })
+  it('repo owner and name are restricted', () => {
+    const link = (owner: string, name: string) =>
+      ok({ type: 'link', url: 'https://github.com/o/r', repo: { owner, name, url: 'https://github.com/o/r' } })
+    expect(link('octo-cat', 'my.repo_name-2')).toBe(true)
+    expect(link(x(39), x(100))).toBe(true)
+    expect(link(x(40), 'r')).toBe(false)
+    expect(link('o', x(101))).toBe(false)
+    for (const owner of ['', 'a/b', 'a b', 'a_b', '../x']) expect(link(owner, 'r'), owner).toBe(false)
+    for (const name of ['', 'a/b', 'a b', 'a?b', 'r#x']) expect(link('o', name), name).toBe(false)
   })
   it('a repo with a non-http live url is rejected', () => {
     const repo = { owner: 'o', name: 'r', url: 'https://github.com/o/r', liveUrl: 'javascript:1' }
@@ -247,10 +424,15 @@ describe('profilePatchSchema', () => {
     expect(okp({ githubUsername: 'a' })).toBe(true)
     expect(okp({ githubUsername: x(39) })).toBe(true)
     expect(okp({ githubUsername: x(40) })).toBe(false)
-    expect(okp({ githubUsername: '' })).toBe(false)
+    expect(okp({ githubUsername: '' })).toBe(true) // '' clears it
     expect(okp({ githubUsername: 'has space' })).toBe(false)
     expect(okp({ githubUsername: 'under_score' })).toBe(false)
     expect(okp({ githubUsername: 'a/b' })).toBe(false)
+  })
+  it('avatar must be an image', () => {
+    expect(okp({ avatar: { ...video, src: 'idb:avatar' } })).toBe(false)
+    expect(okp({ avatar: { ...image(), mime: 'video/mp4' } })).toBe(false)
+    expect(okp({ avatar: { ...image(), mime: 'image/svg+xml', src: 'idb:avatar' } })).toBe(false)
   })
   it('displayName: non-blank, up to 60', () => {
     expect(okp({ displayName: '' })).toBe(false)
