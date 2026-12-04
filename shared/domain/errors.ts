@@ -1,0 +1,35 @@
+export type DataErrorCode =
+  | 'not_found'
+  | 'forbidden'
+  | 'invalid'
+  | 'conflict'
+  | 'quota'
+  | 'unauthenticated'
+  | 'rate_limited'
+  | 'offline'
+  | 'server'
+
+/** A finer cause the UI can show a specific message for, on top of the coarse `code`. */
+export type DataErrorReason =
+  | 'bad_credentials'
+  | 'bad_invite'
+  | 'email_taken'
+  | 'weak_password'
+  | 'handle_taken'
+  | 'bad_origin'
+  | 'timeout'
+
+/** The one error type the data layer throws. The UI maps `code` (and `reason`) to an i18n message. */
+export class DataError extends Error {
+  code: DataErrorCode
+  reason?: DataErrorReason
+
+  constructor(code: DataErrorCode, message?: string, reason?: DataErrorReason) {
+    super(message ?? code)
+    // Keep `instanceof DataError` working when transpiled to older targets.
+    Object.setPrototypeOf(this, new.target.prototype)
+    this.name = 'DataError'
+    this.code = code
+    if (reason !== undefined) this.reason = reason
+  }
+}

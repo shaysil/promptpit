@@ -37,7 +37,6 @@ describe('PromptPitDB', () => {
       friendRequests: { primKey: 'id', indexes: ['[fromId+toId]', 'fromId', 'status', 'toId'].sort() },
       friendships: { primKey: '[userA+userB]', indexes: ['userA', 'userB'] },
       notifications: { primKey: 'id', indexes: ['[recipientId+updatedAt]', 'groupKey', 'recipientId'].sort() },
-      media: { primKey: 'id', indexes: [] },
       drafts: { primKey: 'userId', indexes: [] },
       alertPrefs: { primKey: 'userId', indexes: [] },
       meta: { primKey: 'key', indexes: [] },

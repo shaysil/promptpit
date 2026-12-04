@@ -8,7 +8,6 @@ import type {
   FeedQuery,
   FriendRequest,
   FriendState,
-  MediaRef,
   NewPostInput,
   Notification,
   Post,
@@ -79,12 +78,6 @@ export interface NotificationsRepo {
   markAllRead(recipientId: string): Promise<void>
 }
 
-export interface MediaRepo {
-  put(blob: Blob, meta: Omit<MediaRef, 'id' | 'src'>): Promise<MediaRef>
-  url(ref: MediaRef): Promise<string>
-  remove(id: string): Promise<void>
-}
-
 export interface DraftsRepo {
   get(userId: string): Promise<Draft | undefined>
   save(userId: string, d: Draft): Promise<void>
@@ -114,7 +107,6 @@ export interface DataLayer {
   likes: LikesRepo
   friends: FriendsRepo
   notifications: NotificationsRepo
-  media: MediaRepo
   drafts: DraftsRepo
   prefs: PrefsRepo
   demo: DemoRepo

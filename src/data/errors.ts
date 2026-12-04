@@ -1,14 +1,2 @@
-export type DataErrorCode = 'not_found' | 'forbidden' | 'invalid' | 'quota' | 'conflict'
-
-/** The one error type the data layer throws. The UI maps `code` to an i18n message. */
-export class DataError extends Error {
-  code: DataErrorCode
-
-  constructor(code: DataErrorCode, message?: string) {
-    super(message ?? code)
-    // Keep `instanceof DataError` working when transpiled to older targets.
-    Object.setPrototypeOf(this, new.target.prototype)
-    this.name = 'DataError'
-    this.code = code
-  }
-}
+// Re-exports of the shared error type (shared/domain/errors.ts), so `@/data` imports keep working.
+export { DataError, type DataErrorCode, type DataErrorReason } from '@shared/domain/errors.ts'

@@ -66,7 +66,6 @@ function createRepos(ctx: DataContext): DataLayer {
       markRead: true,
       markAllRead: true,
     }),
-    media: stubRepo<DataLayer['media']>('media', { put: true, url: true, remove: true }),
     drafts: stubRepo<DataLayer['drafts']>('drafts', { get: true, save: true, clear: true }),
     prefs: {
       // Device-local and synchronous: delegate to ui-prefs.ts. The alert prefs are M2.7.

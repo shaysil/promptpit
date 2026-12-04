@@ -30,7 +30,7 @@ describe('useData', () => {
     rerender()
     expect(result.current).toBe(first)
     expect(Object.keys(first).sort()).toEqual(
-      ['comments', 'demo', 'drafts', 'friends', 'likes', 'media', 'notifications', 'posts', 'prefs', 'session', 'users'],
+      ['comments', 'demo', 'drafts', 'friends', 'likes', 'notifications', 'posts', 'prefs', 'session', 'users'],
     )
   })
 })

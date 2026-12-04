@@ -1,8 +1,2 @@
-import { monotonicFactory } from 'ulidx'
-
-const ulid = monotonicFactory()
-
-/** A new ULID. Monotonic: ids created in order sort in order, even within the same millisecond. */
-export function newId(): string {
-  return ulid()
-}
+// Re-export of the shared id helper (shared/domain/ids.ts), so `@/data` imports keep working.
+export { newId } from '@shared/domain/ids.ts'

@@ -8,19 +8,10 @@ import type {
   Friendship,
   ID,
   Like,
-  MediaRef,
   Notification,
   Post,
   User,
 } from '../types'
-
-/** A stored media blob. `ref` is what posts and avatars point at (`src: 'idb:<id>'` for uploads). */
-export interface MediaRow {
-  id: ID
-  blob: Blob
-  meta: Omit<MediaRef, 'id' | 'src'>
-  createdAt: string
-}
 
 /** A user's single composer draft, keyed by user. */
 export type DraftRow = Draft & { userId: ID }
@@ -42,7 +33,6 @@ export const SCHEMA_V1 = {
   friendRequests: 'id, fromId, toId, status, [fromId+toId]',
   friendships: '[userA+userB], userA, userB',
   notifications: 'id, recipientId, [recipientId+updatedAt], groupKey',
-  media: 'id',
   drafts: 'userId',
   alertPrefs: 'userId',
   meta: 'key',
@@ -56,7 +46,6 @@ export class PromptPitDB extends Dexie {
   friendRequests!: EntityTable<FriendRequest, 'id'>
   friendships!: Table<Friendship, [ID, ID]> // key [userA, userB]
   notifications!: EntityTable<Notification, 'id'>
-  media!: EntityTable<MediaRow, 'id'>
   drafts!: EntityTable<DraftRow, 'userId'>
   alertPrefs!: EntityTable<AlertPrefs, 'userId'>
   meta!: EntityTable<MetaRow, 'key'>

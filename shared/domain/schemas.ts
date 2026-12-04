@@ -1,0 +1,234 @@
+// zod schemas for user input (SPEC §8.4, §6.4.1, §6.9). The server validates with these and answers
+// 'invalid'; the UI reuses them for field-level validation. Shared by api/ and src/.
+//
+// Messages are NOT UI strings. They are stable codes the UI maps to i18n keys. Besides zod's own
+// issue codes (too_big, too_small, invalid_value, invalid_type, invalid_union, unrecognized_keys)
+// and the issue `path`, these custom messages are emitted and must stay stable:
+//   'caption_required'  a text post whose caption is empty or only whitespace
+//   'prompt_required'   a prompt post (or a prompt patch) whose prompt is empty or only whitespace
+//   'invalid_url'       a URL that does not parse, has control, bidi or zero-width characters or
+//                       credentials, is not http/https, or (RepoRef.url) is not exactly
+//                       https://github.com/<owner>/<name>, or (an embed url) is not on a provider host
+//   'invalid_github_username'  a githubUsername that is not a valid GitHub login
+//   'invalid_handle'    a handle that is not lowercase letters, digits and single hyphens
+//   'reserved_handle'   a handle in RESERVED_HANDLES
+//
+// Max-length limits count code points via charCount (limits.ts), and report zod's 'too_big' code.
+// Objects are strict: an unknown key (for example the removed `outputImages` or `avatar`) is an error.
+
+import { z } from 'zod'
+import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
+import type { FeedQuery, NewPostInput, PostPatch, ProfilePatch } from './types.ts'
+
+/** A max-length check in code points (see charCount), reporting zod's own `too_big` issue. */
+const maxChars =
+  (max: number) =>
+  (value: string, ctx: z.core.$RefinementCtx<string>): void => {
+    if (charCount(value) > max) {
+      ctx.addIssue({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: value })
+    }
+  }
+
+// C0, DEL and C1 control characters. The WHATWG URL parser silently strips tab and newline, so
+// 'https://you\ttube.com' would parse; reject them before parsing.
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/
+
+// Zero-width and bidi-control characters (ZWSP..RLM, embeddings and overrides, word joiner and
+// invisible operators, isolates, BOM). They survive in the stored string, so a displayed URL could
+// look like another one or render reversed.
+const INVISIBLE_CHARS = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]/
+
+const isHttpUrl = (value: string): boolean => {
+  if (CONTROL_CHARS.test(value) || INVISIBLE_CHARS.test(value)) return false
+  try {
+    const { protocol, username, password } = new URL(value)
+    // Credentials in a URL (https://github.com@evil.example) are a spoofing trick, never legitimate here.
+    return (protocol === 'http:' || protocol === 'https:') && username === '' && password === ''
+  } catch {
+    return false
+  }
+}
+
+// Trimmed first, so the stored value is the trimmed one.
+const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
+
+const GITHUB_HOSTS: readonly string[] = ['github.com', 'www.github.com']
+const isGithubUrl = (value: string): boolean => {
+  try {
+    const u = new URL(value)
+    return u.protocol === 'https:' && GITHUB_HOSTS.includes(u.hostname)
+  } catch {
+    return false
+  }
+}
+
+/** True when `value` is https://github.com/<owner>/<name>: no port, query or hash, optional trailing slash. */
+const isRepoUrlFor = (value: string, owner: string, name: string): boolean => {
+  if (/[?#]/.test(value)) return false // also catches an empty '?' or '#', which the URL parser drops
+  try {
+    const u = new URL(value)
+    if (u.port !== '' || u.search !== '' || u.hash !== '') return false
+    return u.pathname.replace(/\/$/, '').toLowerCase() === `/${owner}/${name}`.toLowerCase()
+  } catch {
+    return false
+  }
+}
+
+// `owner` deliberately does not reuse GITHUB_LOGIN: it comes from GitHub's own responses and URLs, and
+// older accounts and organizations can predate today's login rules (double or trailing hyphens). We only
+// need it to be path-safe. Profile githubUsername is typed by the person, so it does use GITHUB_LOGIN.
+const repoRef = z
+  .object({
+    owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/),
+    name: z.string().regex(/^(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/),
+    url: httpUrl.refine(isGithubUrl, { message: 'invalid_url' }),
+    liveUrl: httpUrl.optional(),
+    liveUrlSource: z.enum(['pages', 'homepage', 'author']).optional(),
+    snapshot: z
+      .object({
+        description: z.string().optional(),
+        language: z.string().optional(),
+        stars: z.number().int().nonnegative(),
+        pushedAt: z.string(),
+        defaultBranch: z.string(),
+        fetchedAt: z.string(),
+      })
+      .optional(),
+  })
+  .superRefine((repo, ctx) => {
+    if (!isRepoUrlFor(repo.url, repo.owner, repo.name)) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'invalid_url' })
+    }
+  })
+
+const linkPreview = z.object({
+  url: httpUrl,
+  title: z.string().optional(),
+  description: z.string().optional(),
+  image: httpUrl.optional(),
+  siteName: z.string().optional(),
+  favicon: httpUrl.optional(),
+  fetchedAt: z.string(),
+})
+
+// Embed ids are interpolated into player URLs, so they are validated strictly, and the pasted url
+// must belong to the provider (a listed host, no port).
+const embedBranch = (source: 'youtube' | 'vimeo', idPattern: RegExp, hosts: readonly string[]) =>
+  z
+    .strictObject({ source: z.literal(source), id: z.string().regex(idPattern), url: httpUrl })
+    .superRefine((v, ctx) => {
+      let u: URL
+      try {
+        u = new URL(v.url)
+      } catch {
+        return // httpUrl already reported it
+      }
+      if (!hosts.includes(u.hostname) || u.port !== '') {
+        ctx.addIssue({ code: 'custom', path: ['url'], message: 'invalid_url' })
+      }
+    })
+
+const youtubeEmbed = embedBranch('youtube', /^[A-Za-z0-9_-]{11}$/, [
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+])
+const vimeoEmbed = embedBranch('vimeo', /^\d+$/, ['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'])
+
+const caption = z.string().superRefine(maxChars(LIMITS.caption)).optional()
+const promptText = z
+  .string()
+  .superRefine(maxChars(LIMITS.prompt))
+  .refine((p) => p.trim().length > 0, { message: 'prompt_required' })
+const modelText = z.string().superRefine(maxChars(LIMITS.model))
+const outputText = z.string().superRefine(maxChars(LIMITS.output))
+
+const textPost = z
+  .strictObject({ type: z.literal('text'), caption })
+  .refine((p) => (p.caption ?? '').trim().length > 0, {
+    path: ['caption'],
+    message: 'caption_required',
+  })
+
+const videoPost = z.strictObject({
+  type: z.literal('video'),
+  caption,
+  video: z.discriminatedUnion('source', [youtubeEmbed, vimeoEmbed]),
+})
+
+const linkPost = z.strictObject({
+  type: z.literal('link'),
+  caption,
+  url: httpUrl,
+  preview: linkPreview.optional(),
+  repo: repoRef.optional(),
+})
+
+const promptPost = z.strictObject({
+  type: z.literal('prompt'),
+  caption,
+  prompt: promptText,
+  model: modelText.optional(),
+  output: outputText.optional(),
+  repo: repoRef.optional(),
+})
+
+export const newPostInputSchema: z.ZodType<NewPostInput> = z.discriminatedUnion('type', [
+  textPost,
+  videoPost,
+  linkPost,
+  promptPost,
+])
+
+/** Editable post fields. The caller (the server) checks the field belongs to the post's type. */
+export const postPatchSchema: z.ZodType<PostPatch> = z.strictObject({
+  caption,
+  prompt: promptText.optional(),
+  model: modelText.optional(),
+  output: outputText.optional(),
+  url: httpUrl.optional(),
+})
+
+export const commentBodySchema = z.string().trim().min(1).superRefine(maxChars(LIMITS.comment))
+
+/** Trimmed and lowercased, so 'Maya' becomes 'maya'. Pass the result to the database, never the input. */
+export const handleSchema: z.ZodType<string> = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(LIMITS.handleMin)
+  .max(LIMITS.handleMax)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { message: 'invalid_handle' })
+  .refine((h) => !(RESERVED_HANDLES as readonly string[]).includes(h), { message: 'reserved_handle' })
+
+export const profilePatchSchema: z.ZodType<ProfilePatch> = z.strictObject({
+  handle: handleSchema.optional(),
+  displayName: z.string().trim().min(1).superRefine(maxChars(LIMITS.displayName)).optional(),
+  // Trimmed first, so a whitespace-only bio becomes '' (clear).
+  bio: z.string().trim().superRefine(maxChars(LIMITS.bio)).optional(),
+  // '' means "remove it" (Settings, SPEC §6.9), the same as website.
+  githubUsername: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || GITHUB_LOGIN.test(v), { message: 'invalid_github_username' })
+    .optional(),
+  // Trimmed first, so a whitespace-only value becomes '' (clear).
+  website: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || isHttpUrl(v), { message: 'invalid_url' })
+    .optional(),
+  locale: z.enum(['en', 'he']).optional(),
+})
+
+/** Feed query. `limit` is a number (routes convert query strings first); `before` is an opaque cursor. */
+export const feedQuerySchema: z.ZodType<FeedQuery> = z.strictObject({
+  tab: z.enum(['everyone', 'friends']),
+  filter: z.enum(['all', 'prompts', 'projects']),
+  limit: z.number().int().min(1).max(LIMITS.feedPageMax).default(10),
+  before: z.string().min(1).max(300).optional(),
+})

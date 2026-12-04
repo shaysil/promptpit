@@ -2,7 +2,9 @@
 // Lives in src/data/ because it touches storage. Every access is wrapped: storage can be
 // blocked (private mode, quota) and the app must still run.
 
-export type Lang = 'en' | 'he'
+import type { Lang } from '@shared/domain/lang.ts'
+
+export type { Lang }
 export type ThemePref = 'system' | 'light' | 'dark'
 
 export interface UiPrefs {

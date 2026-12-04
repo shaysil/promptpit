@@ -52,15 +52,6 @@ if (!('ResizeObserver' in window)) {
   vi.stubGlobal('ResizeObserver', MockResizeObserver)
 }
 
-// Object URLs for Blobs (MediaRepo, §8.3).
-if (!URL.createObjectURL) {
-  let n = 0
-  URL.createObjectURL = () => `blob:mock/${++n}`
-}
-if (!URL.revokeObjectURL) {
-  URL.revokeObjectURL = () => {}
-}
-
 // Clipboard (Copy prompt, §6.4.3).
 Object.defineProperty(navigator, 'clipboard', {
   configurable: true,

@@ -1,0 +1,29 @@
+// Content limits (SPEC §6.4.1, §6.9, §13.2). One source of truth for the schemas, the server and the
+// composer. There are no uploads (§6.4.1), so there are no byte, edge or image-count limits.
+
+export const LIMITS = {
+  caption: 5000,
+  prompt: 20000,
+  output: 20000,
+  model: 60,
+  comment: 2000,
+  bio: 160,
+  displayName: 60,
+  handleMin: 3,
+  handleMax: 30,
+  passwordMin: 8,
+  feedPageMax: 50,
+} as const
+
+/** Handles that would shadow a route (`/u/me`, `/settings`, ...) or look official. */
+export const RESERVED_HANDLES = ['me', 'admin', 'api', 'settings', 'welcome', 'onboarding'] as const
+
+/** GitHub logins: letters, digits and single hyphens, never at either end, 1 to 39 characters. */
+export const GITHUB_LOGIN = /^(?!-)(?!.*--)[A-Za-z0-9-]{1,39}(?<!-)$/
+
+/**
+ * Length of a user-visible text, counted in Unicode code points (SPEC §6.4.1, §13.2), not UTF-16
+ * units: one emoji is 1, not 2. Every max-length check in schemas.ts uses this, and the composer's
+ * character counters MUST use it too, so the counter and validation never disagree.
+ */
+export const charCount = (s: string): number => Array.from(s).length

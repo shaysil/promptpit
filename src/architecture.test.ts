@@ -1,8 +1,9 @@
 // Architecture rules (CLAUDE.md, SPEC §8.3, §7.1): a failing rule lists every offending file.
 import { describe, expect, it } from 'vitest'
 
-// Every source file as text (Vite glob), keyed 'data/repos.ts' (relative to src/). Needs no Node types.
-const raw = import.meta.glob<string>('/src/**/*.{ts,tsx,js,jsx,mjs,css}', {
+// Every source file as text (Vite glob), keyed by its path from the repo root: 'src/data/repos.ts',
+// 'shared/rules/feed.ts'. Needs no Node types.
+const raw = import.meta.glob<string>(['/src/**/*.{ts,tsx,js,jsx,mjs,css}', '/shared/**/*.{ts,tsx,js,jsx,mjs}'], {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -10,27 +11,29 @@ const raw = import.meta.glob<string>('/src/**/*.{ts,tsx,js,jsx,mjs,css}', {
 
 interface Rule {
   name: string
-  /** Applies to files for which this returns true. */
+  /** Applies to files (root-relative paths) for which this returns true. */
   applies: (file: string) => boolean
   pattern: RegExp
 }
 
-const THIS_FILE = 'architecture.test.ts'
+const THIS_FILE = 'src/architecture.test.ts'
 
 const RULES: Rule[] = [
   {
     // §8.3: only src/data/ may import Dexie or touch IndexedDB. src/test/setup.ts is not exempt: it only
-    // imports 'fake-indexeddb/auto', which contains neither `from 'dexie'` nor the identifier `indexedDB`.
-    // This file is exempt because it spells the forbidden strings out.
+    // imports 'fake-indexeddb/auto', which contains neither a quoted 'dexie' nor the identifier `indexedDB`.
+    // This file is exempt because it spells the forbidden strings out. Any quoted specifier counts
+    // (import, import(), require, vi.mock), bare or with a subpath such as 'dexie/addons'.
     name: "only src/data/ may import 'dexie', 'dexie-react-hooks' or use indexedDB",
-    applies: (file) => !file.startsWith('data/') && file !== THIS_FILE,
-    pattern: /from\s+['"]dexie(?:-react-hooks)?['"]|import\(\s*['"]dexie(?:-react-hooks)?['"]\s*\)|\bindexedDB\b/,
+    applies: (file) => !file.startsWith('src/data/') && file !== THIS_FILE,
+    pattern: /['"]dexie(?:-react-hooks)?(?:\/[^'"]*)?['"]|\bindexedDB\b/,
   },
   {
-    // §7.1: colors come from tokens.
+    // §7.1: colors come from tokens. 3, 4, 6 and 8 digit hex; an anchor `href="#add"` is not a color.
     name: 'no hex color literals in .tsx outside src/design/ and src/app/dev/',
-    applies: (file) => file.endsWith('.tsx') && !file.startsWith('design/') && !file.startsWith('app/dev/'),
-    pattern: /#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?\b/,
+    applies: (file) =>
+      file.endsWith('.tsx') && !file.startsWith('src/design/') && !file.startsWith('src/app/dev/'),
+    pattern: /(?<!href=["'])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/,
   },
   {
     // CLAUDE.md: React Router 8 is imported from 'react-router'; react-router-dom is never installed.
@@ -43,18 +46,69 @@ const RULES: Rule[] = [
 function findViolations(rule: Rule, files: Record<string, string>): string[] {
   return Object.entries(files)
     .filter(([file, text]) => rule.applies(file) && rule.pattern.test(text))
-    .map(([file]) => `src/${file}`)
+    .map(([file]) => file)
     .sort()
 }
 
+// shared/ is imported by the server (node) and the browser, so it may depend on neither's world: no src/,
+// api/, vite/, react, react-dom, Node built-ins or `node:` modules. Relative imports must stay inside shared/.
+const NODE_BUILTINS = new Set([
+  'assert', 'buffer', 'child_process', 'cluster', 'crypto', 'dns', 'events', 'fs', 'http', 'http2', 'https', 'module',
+  'net', 'os', 'path', 'perf_hooks', 'process', 'querystring', 'readline', 'stream', 'timers', 'tls', 'url', 'util',
+  'v8', 'vm', 'worker_threads', 'zlib',
+]) // prettier-ignore
+
+// Every module specifier written as `from '…'`, `import '…'`, `import('…')`, `require('…')` or `….mock('…')`.
+const SPECIFIER = /(?:\bfrom|\bimport|\brequire|\bmock|\bdoMock)\s*\(?\s*['"]([^'"\n]+)['"]/g
+
+function forbiddenSpecifier(file: string, specifier: string): boolean {
+  if (specifier.startsWith('.')) {
+    // Resolve against the file's folder; leaving shared/ is forbidden.
+    const parts = file.split('/').slice(0, -1)
+    for (const part of specifier.split('/')) {
+      if (part === '..') parts.pop()
+      else if (part !== '.' && part !== '') parts.push(part)
+    }
+    return parts[0] !== 'shared'
+  }
+  if (specifier.startsWith('node:')) return true
+  if (specifier.startsWith('@/') || specifier.startsWith('src/')) return true
+  if (specifier.startsWith('api/') || specifier.startsWith('vite/') || specifier === 'vite') return true
+  const pkg = specifier.split('/')[0] ?? ''
+  return pkg === 'react' || pkg === 'react-dom' || NODE_BUILTINS.has(pkg)
+}
+
+/** `file: 'specifier'` for every forbidden import in the shared/ files of `files`. */
+function findSharedViolations(files: Record<string, string>): string[] {
+  const out: string[] = []
+  for (const [file, text] of Object.entries(files)) {
+    if (!file.startsWith('shared/')) continue
+    for (const match of text.matchAll(SPECIFIER)) {
+      const specifier = match[1] ?? ''
+      if (forbiddenSpecifier(file, specifier)) out.push(`${file}: '${specifier}'`)
+    }
+  }
+  return out.sort()
+}
+
 const sources: Record<string, string> = Object.fromEntries(
-  Object.entries(raw).map(([path, text]) => [path.replace(/^\/src\//, ''), text]),
+  Object.entries(raw).map(([path, text]) => [path.replace(/^\//, ''), text]),
 )
 
 describe('architecture', () => {
   it('scans the source tree', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(20)
-    expect(sources).toHaveProperty(['data/repos.ts'])
+    for (const file of ['src/data/repos.ts', 'src/app/providers.tsx']) {
+      expect(sources, file).toHaveProperty([file])
+    }
+  })
+
+  it('scans the shared tree', () => {
+    const shared = Object.keys(sources).filter((f) => f.startsWith('shared/'))
+    expect(shared.length).toBeGreaterThan(10)
+    for (const file of ['shared/domain/schemas.ts', 'shared/domain/types.ts', 'shared/rules/feed.ts', 'shared/rules/permissions.ts']) {
+      expect(sources, file).toHaveProperty([file])
+    }
   })
 
   for (const rule of RULES) {
@@ -64,39 +118,106 @@ describe('architecture', () => {
     })
   }
 
+  it('shared/ imports nothing from src/, api/, react or node', () => {
+    const violations = findSharedViolations(sources)
+    expect(
+      violations,
+      `Rule broken: shared/ is environment-free (no src/, api/, vite/, react, node:)\nOffending imports:\n  ${violations.join('\n  ')}`,
+    ).toEqual([])
+  })
+
   describe('the rules do catch violations', () => {
     const [dexie, hex, router] = RULES as [Rule, Rule, Rule]
     it.each([
-      ['ui/A.tsx', `import Dexie from 'dexie'`],
-      ['ui/B.ts', `import { useLiveQuery } from "dexie-react-hooks"`],
-      ['ui/C.ts', `const open = window.indexedDB.open('x')`],
-      ['ui/D.ts', `const d = await import('dexie')`],
+      ['src/ui/A.tsx', `import Dexie from 'dexie'`],
+      ['src/ui/B.ts', `import { useLiveQuery } from "dexie-react-hooks"`],
+      ['src/ui/C.ts', `const open = window.indexedDB.open('x')`],
+      ['src/ui/D.ts', `const d = await import('dexie')`],
+      ['src/ui/E.ts', `import Dexie from 'dexie'\nimport 'dexie/dist/dexie.js'`],
+      ['src/ui/F.ts', `import 'dexie/addons'`],
+      ['src/ui/G.ts', `import { x } from "dexie-react-hooks/something"`],
+      ['src/ui/H.test.ts', `vi.mock('dexie')`],
+      ['src/ui/I.test.ts', `vi.mock("dexie-react-hooks", () => ({}))`],
+      ['src/ui/J.ts', `const D = require('dexie')`],
+      ['shared/K.ts', `import Dexie from 'dexie'`],
     ])('dexie rule flags %s', (file, text) => {
-      expect(findViolations(dexie, { [file]: text })).toEqual([`src/${file}`])
+      expect(findViolations(dexie, { [file]: text })).toEqual([file])
     })
     it('dexie rule allows src/data/ and unrelated text', () => {
-      expect(findViolations(dexie, { 'data/dexie/db.ts': `import Dexie from 'dexie'`, 'ui/E.ts': `import 'fake-indexeddb/auto'` })).toEqual([])
+      expect(
+        findViolations(dexie, {
+          'src/data/dexie/db.ts': `import Dexie from 'dexie'`,
+          'src/ui/E.ts': `import 'fake-indexeddb/auto'`,
+          'src/ui/F.ts': `import { x } from './dexie-like'; const dexieCount = 1`,
+          'src/ui/G.ts': `import { y } from 'not-dexie'`,
+        }),
+      ).toEqual([])
     })
-    it('hex rule flags #fff and #a1b2c3 in .tsx, not in design/, app/dev/ or .ts', () => {
+    it('hex rule flags #fff, #FFFF, #a1b2c3 and #a1b2c3d4 in .tsx, not in design/, app/dev/ or .ts', () => {
       expect(
         findViolations(hex, {
-          'features/A.tsx': `<div style={{ color: '#fff' }} />`,
-          'features/B.tsx': `const c = "#A1B2C3"`,
-          'design/C.tsx': `const c = '#fff'`,
-          'app/dev/D.tsx': `const c = '#fff'`,
-          'features/E.ts': `const c = '#fff'`,
-          'features/F.tsx': `<a href="#main-content" />`,
+          'src/features/A.tsx': `<div style={{ color: '#fff' }} />`,
+          'src/features/B.tsx': `const c = "#A1B2C3"`,
+          'src/features/B2.tsx': `const c = '#ffff'`,
+          'src/features/B3.tsx': `const c = '#a1b2c3d4'`,
+          'src/design/C.tsx': `const c = '#fff'`,
+          'src/app/dev/D.tsx': `const c = '#fff'`,
+          'src/features/E.ts': `const c = '#fff'`,
+          'src/features/F.tsx': `<a href="#main-content" />`,
         }),
-      ).toEqual(['src/features/A.tsx', 'src/features/B.tsx'])
+      ).toEqual(['src/features/A.tsx', 'src/features/B.tsx', 'src/features/B2.tsx', 'src/features/B3.tsx'])
+    })
+    it('hex rule does not flag anchor hrefs that look like hex (#add, #cafe) or longer ids', () => {
+      expect(
+        findViolations(hex, {
+          'src/features/A.tsx': `<a href="#add">Add</a>`,
+          'src/features/B.tsx': `<a href='#cafe'>Cafe</a>`,
+          'src/features/C.tsx': `const id = '#a1b2c3d4e5'`,
+        }),
+      ).toEqual([])
     })
     it('router rule flags react-router-dom, not react-router', () => {
       expect(
         findViolations(router, {
-          'a.tsx': `import { Link } from 'react-router-dom'`,
-          'b.tsx': `import { Link } from 'react-router'`,
-          'c.tsx': `import { RouterProvider } from "react-router/dom"`,
+          'src/a.tsx': `import { Link } from 'react-router-dom'`,
+          'src/b.tsx': `import { Link } from 'react-router'`,
+          'src/c.tsx': `import { RouterProvider } from "react-router/dom"`,
         }),
       ).toEqual(['src/a.tsx'])
+    })
+
+    describe('shared rule', () => {
+      it.each([
+        ['shared/a.ts', `import { x } from '@/data'`],
+        ['shared/a.ts', `import { x } from 'src/data/types'`],
+        ['shared/a.ts', `import { x } from '../../api/_lib/env.ts'`],
+        ['shared/domain/a.ts', `import { x } from '../../src/data/types.ts'`],
+        ['shared/domain/a.ts', `import { x } from 'api/_db/schema'`],
+        ['shared/a.ts', `import { useState } from 'react'`],
+        ['shared/a.ts', `import { createRoot } from "react-dom/client"`],
+        ['shared/a.ts', `import { jsx } from 'react/jsx-runtime'`],
+        ['shared/a.ts', `import { readFileSync } from 'node:fs'`],
+        ['shared/a.ts', `import { join } from 'path'`],
+        ['shared/a.ts', `import { createHash } from 'crypto'`],
+        ['shared/a.ts', `const x = await import('node:crypto')`],
+        ['shared/a.ts', `const x = require('fs')`],
+        ['shared/a.test.ts', `vi.mock('react')`],
+        ['shared/a.ts', `export * from '../src/x.ts'`],
+        ['shared/a.ts', `import {\n  a,\n  b,\n} from '@/x'`],
+      ])('flags %s: %s', (file, text) => {
+        expect(findSharedViolations({ [file]: text })).toHaveLength(1)
+      })
+      it('allows relative imports inside shared/, packages, and the same text outside shared/', () => {
+        expect(
+          findSharedViolations({
+            'shared/domain/a.ts': `import { z } from 'zod'\nimport { b } from './b.ts'\nimport { c } from '../rules/c.ts'\nimport { monotonicFactory } from 'ulidx'`,
+            'shared/rules/b.ts': `import type { T } from '../domain/types.ts'`,
+            'shared/x.ts': `import { y } from './domain/y.ts'\nimport { reactive } from 'reactive-lib'\nimport { p } from 'pathe'`,
+            'src/ui/A.tsx': `import { useState } from 'react'`,
+            'api/a.ts': `import { readFileSync } from 'node:fs'`,
+          }),
+        ).toEqual([])
+      })
     })
   })
 })

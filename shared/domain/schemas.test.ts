@@ -1,21 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { DataError } from './errors'
-import { newId } from './ids'
-import { ACCEPTED, LIMITS, charCount } from './limits'
-import { commentBodySchema, newPostInputSchema, profilePatchSchema } from './schemas'
-import type { Lang, MediaRef, NewPostInput, ProfilePatch } from './types'
-import type { Lang as PrefsLang } from './ui-prefs'
-
-const image = (n = 1): MediaRef => ({
-  id: `img${n}`,
-  kind: 'image',
-  mime: 'image/png',
-  width: 800,
-  height: 600,
-  src: `idb:img${n}`,
-})
-const images = (n: number) => Array.from({ length: n }, (_, i) => image(i))
-const video: MediaRef = { id: 'v1', kind: 'video', mime: 'video/mp4', durationSec: 12, src: '/seed/clip.mp4' }
+import { DataError } from './errors.ts'
+import { newId } from './ids.ts'
+import { LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
+import {
+  commentBodySchema,
+  feedQuerySchema,
+  handleSchema,
+  newPostInputSchema,
+  postPatchSchema,
+  profilePatchSchema,
+} from './schemas.ts'
+import type { Lang } from './lang.ts'
+import type { FeedQuery, NewPostInput, PostPatch, ProfilePatch } from './types.ts'
 
 const ok = (input: unknown) => newPostInputSchema.safeParse(input).success
 const x = (n: number) => 'x'.repeat(n)
@@ -28,11 +24,7 @@ describe('newPostInputSchema: a valid example of each type', () => {
   it('text', () => {
     expect(ok({ type: 'text', caption: 'Hello, pit' })).toBe(true)
   })
-  it('image', () => {
-    expect(ok({ type: 'image', images: [{ ...image(), alt: 'A chart' }] })).toBe(true)
-  })
-  it('video (upload, youtube, vimeo)', () => {
-    expect(ok({ type: 'video', video: { source: 'upload', media: video } })).toBe(true)
+  it('video (youtube, vimeo)', () => {
     expect(ok({ type: 'video', video: { source: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } })).toBe(true)
     expect(ok({ type: 'video', video: { source: 'vimeo', id: '76979871', url: 'https://vimeo.com/76979871' } })).toBe(true)
   })
@@ -63,7 +55,6 @@ describe('newPostInputSchema: a valid example of each type', () => {
         prompt: 'Write a haiku',
         model: 'Claude Sonnet 5.5',
         output: '# Haiku\n\nsoft rain',
-        outputImages: images(2),
         repo: { owner: 'o', name: 'r', url: 'https://github.com/o/r' },
       }),
     ).toBe(true)
@@ -82,10 +73,9 @@ describe('newPostInputSchema: type-level', () => {
     const body = newPostInputSchema.parse({ type: 'prompt', prompt: 'p' })
     if (body.type === 'prompt') expect(body.prompt).toBe('p')
   })
-  it('Lang is re-exported from ui-prefs', () => {
+  it('Lang lives in shared/domain/lang.ts', () => {
     const a: Lang = 'he'
-    const b: PrefsLang = a
-    expect(b).toBe('he')
+    expect(a).toBe('he')
   })
 })
 
@@ -118,7 +108,7 @@ describe('caption', () => {
     expect(ok({ type: 'link', url: 'https://a.co', caption: x(LIMITS.caption + 1) })).toBe(false)
   })
   it('is optional on every other type, including empty', () => {
-    expect(ok({ type: 'image', images: images(1), caption: '' })).toBe(true)
+    expect(ok({ ...yt('dQw4w9WgXcQ'), caption: '' })).toBe(true)
     expect(ok({ type: 'prompt', prompt: 'p' })).toBe(true)
     expect(ok({ type: 'link', url: 'https://a.co', caption: '   ' })).toBe(true)
   })
@@ -165,108 +155,41 @@ describe('character counting (code points)', () => {
 })
 
 describe('caption max on every post type', () => {
-  it('image, video and prompt posts', () => {
+  it('video and prompt posts', () => {
     const over = x(LIMITS.caption + 1)
     const at = x(LIMITS.caption)
-    expect(ok({ type: 'image', images: images(1), caption: at })).toBe(true)
-    expect(ok({ type: 'image', images: images(1), caption: over })).toBe(false)
     expect(ok({ ...yt('dQw4w9WgXcQ'), caption: at })).toBe(true)
     expect(ok({ ...yt('dQw4w9WgXcQ'), caption: over })).toBe(false)
-    expect(ok({ type: 'video', video: { source: 'upload', media: video }, caption: at })).toBe(true)
-    expect(ok({ type: 'video', video: { source: 'upload', media: video }, caption: over })).toBe(false)
     expect(ok({ type: 'prompt', prompt: 'p', caption: at })).toBe(true)
     expect(ok({ type: 'prompt', prompt: 'p', caption: over })).toBe(false)
   })
 })
 
-describe('image posts', () => {
-  it('needs 1 to 4 images', () => {
+describe('removed upload media', () => {
+  it('rejects an image post', () => {
+    const img = { id: 'i1', kind: 'image', mime: 'image/png', src: '/seed/a.png' }
+    expect(ok({ type: 'image', images: [img] })).toBe(false)
     expect(ok({ type: 'image', images: [] })).toBe(false)
-    expect(ok({ type: 'image' })).toBe(false)
-    expect(ok({ type: 'image', images: images(1) })).toBe(true)
-    expect(ok({ type: 'image', images: images(LIMITS.images) })).toBe(true)
-    expect(ok({ type: 'image', images: images(LIMITS.images + 1) })).toBe(false)
   })
-  it('rejects a non-image media kind', () => {
-    expect(ok({ type: 'image', images: [video] })).toBe(false)
+  it('rejects an uploaded video', () => {
+    const media = { id: 'v1', kind: 'video', mime: 'video/mp4', src: '/seed/clip.mp4' }
+    expect(ok({ type: 'video', video: { source: 'upload', media } })).toBe(false)
   })
-})
-
-describe('media refs', () => {
-  it('accepts /seed/ and idb: sources only', () => {
-    expect(ok({ type: 'image', images: [{ ...image(), src: '/seed/a.png' }] })).toBe(true)
-    expect(ok({ type: 'image', images: [{ ...image(), src: 'idb:01ABC' }] })).toBe(true)
-    for (const src of ['https://evil.example/a.png', 'data:image/png;base64,AAA', 'blob:x', '/seed/', 'idb:', '']) {
-      expect(ok({ type: 'image', images: [{ ...image(), src }] }), src).toBe(false)
-    }
+  it('rejects outputImages on a prompt, and any other unknown key, on every type', () => {
+    const img = { id: 'i1', kind: 'image', mime: 'image/png', src: '/seed/a.png' }
+    expect(ok({ type: 'prompt', prompt: 'p', outputImages: [img] })).toBe(false)
+    expect(ok({ type: 'prompt', prompt: 'p', extra: 1 })).toBe(false)
+    expect(ok({ type: 'text', caption: 'a', images: [] })).toBe(false)
+    expect(ok({ type: 'link', url: 'https://a.co', extra: 1 })).toBe(false)
+    expect(ok({ ...yt('dQw4w9WgXcQ'), extra: 1 })).toBe(false)
   })
-})
-
-describe('media src hardening', () => {
-  const srcOk = (src: string) => ok({ type: 'image', images: [{ ...image(), src }] })
-  it('rejects traversal and encoded segments under /seed/', () => {
-    for (const src of ['/seed/../x', '/seed/..\\x', '/seed/%2e%2e/x', '/seed/./x', '/seed/a/../b', '/seed/a/..', '/seed/a b']) {
-      expect(srcOk(src), src).toBe(false)
-    }
-  })
-  it('rejects empty segments and a trailing dot segment', () => {
-    for (const src of ['/seed/', '/seed//x', '/seed/a/', '/seed/x/.', '/seed', '/seed/a//b']) {
-      expect(srcOk(src), src).toBe(false)
-    }
-    expect(srcOk('/seed/a/b.svg')).toBe(true)
-  })
-  it('accepts nested seed paths and dots in names', () => {
-    expect(srcOk('/seed/a/b/c.v2.png')).toBe(true)
-    expect(srcOk('/seed/..a/b')).toBe(true)
-  })
-  it('rejects odd idb ids', () => {
-    for (const src of ['idb:../x', 'idb:', 'idb:a/b', 'idb:a b', 'idb:a%20b']) {
-      expect(srcOk(src), src).toBe(false)
-    }
-    expect(srcOk('idb:01ABC_x-y')).toBe(true)
-  })
-  it('the failure carries invalid_media_src', () => {
-    const r = newPostInputSchema.safeParse({ type: 'image', images: [{ ...image(), src: 'idb:' }] })
-    expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]).toMatchObject({ message: 'invalid_media_src' })
-  })
-})
-
-describe('media mime', () => {
-  it('is tied to the kind', () => {
-    expect(ok({ type: 'image', images: [{ ...image(), kind: 'image', mime: 'video/mp4' }] })).toBe(false)
-    expect(ok({ type: 'video', video: { source: 'upload', media: { ...video, mime: 'image/png' } } })).toBe(false)
-    expect(ok({ type: 'image', images: [{ ...image(), mime: 'text/html' }] })).toBe(false)
-  })
-  it('an idb: source must use an accepted mime', () => {
-    for (const mime of ACCEPTED.image) expect(ok({ type: 'image', images: [{ ...image(), mime }] }), mime).toBe(true)
-    expect(ok({ type: 'image', images: [{ ...image(), mime: 'image/tiff' }] })).toBe(false)
-    const idbVideo = { ...video, src: 'idb:v1' }
-    for (const mime of ACCEPTED.video) {
-      expect(ok({ type: 'video', video: { source: 'upload', media: { ...idbVideo, mime } } }), mime).toBe(true)
-    }
-    expect(ok({ type: 'video', video: { source: 'upload', media: { ...idbVideo, mime: 'video/x-msvideo' } } })).toBe(false)
-  })
-  it('SVG is allowed only for /seed/ sources', () => {
-    const svg = { ...image(), mime: 'image/svg+xml' }
-    expect(ok({ type: 'image', images: [{ ...svg, src: 'idb:svg1' }] })).toBe(false)
-    expect(ok({ type: 'image', images: [{ ...svg, src: '/seed/logo.svg' }] })).toBe(true)
-  })
-  it('the failure carries invalid_mime on the mime path', () => {
-    const r = newPostInputSchema.safeParse({ type: 'image', images: [{ ...image(), mime: 'video/mp4' }] })
-    expect(r.success).toBe(false)
-    if (!r.success) expect(r.error.issues[0]).toMatchObject({ message: 'invalid_mime', path: ['images', 0, 'mime'] })
-  })
-  it('output images reject a video ref', () => {
-    expect(ok({ type: 'prompt', prompt: 'p', outputImages: [video] })).toBe(false)
+  it('profile and post patches reject avatar and removeMediaIds', () => {
+    expect(profilePatchSchema.safeParse({ avatar: { id: 'a' } }).success).toBe(false)
+    expect(postPatchSchema.safeParse({ removeMediaIds: ['a'] }).success).toBe(false)
   })
 })
 
 describe('video posts', () => {
-  it('an upload needs a video MediaRef', () => {
-    expect(ok({ type: 'video', video: { source: 'upload', media: image() } })).toBe(false)
-    expect(ok({ type: 'video', video: { source: 'upload' } })).toBe(false)
-  })
   it('youtube and vimeo need an id and an http(s) url', () => {
     expect(ok({ type: 'video', video: { source: 'youtube', id: '', url: 'https://youtu.be/x' } })).toBe(false)
     expect(ok({ type: 'video', video: { source: 'youtube', id: 'x' } })).toBe(false)
@@ -306,6 +229,11 @@ describe('embed ids and hosts', () => {
     ]) {
       expect(ok(yt('dQw4w9WgXcQ', url)), url).toBe(false)
     }
+    for (const url of ['https://youtu.be:8080/dQw4w9WgXcQ', 'https://www.youtube.com:444/watch?v=dQw4w9WgXcQ']) {
+      expect(ok(yt('dQw4w9WgXcQ', url)), url).toBe(false)
+    }
+    expect(ok(vm('76979871', 'https://vimeo.com:8080/76979871'))).toBe(false)
+    expect(ok(yt('dQw4w9WgXcQ', 'https://youtu.be:443/dQw4w9WgXcQ'))).toBe(true) // the default port is dropped by the parser
     for (const url of ['https://vimeo.com/76979871', 'https://www.vimeo.com/1', 'https://player.vimeo.com/video/76979871']) {
       expect(ok(vm('76979871', url)), url).toBe(true)
     }
@@ -346,6 +274,13 @@ describe('link posts', () => {
     }
     expect(ok({ type: 'link', url: '\thttps://x.co\n' })).toBe(true) // outer whitespace is trimmed
   })
+  it('rejects zero-width and bidi-control characters in the url', () => {
+    for (const ch of ['\u200B', '\u200E', '\u202E', '\u2066', '\u2060', '\uFEFF']) {
+      expect(ok({ type: 'link', url: `https://x.co/a${ch}b` }), JSON.stringify(ch)).toBe(false)
+      expect(ok({ type: 'link', url: `https://x${ch}.co` }), JSON.stringify(ch)).toBe(false)
+    }
+    expect(profilePatchSchema.safeParse({ website: 'https://x.co/\u202Eevil' }).success).toBe(false)
+  })
   it('trims the url and stores the trimmed value', () => {
     const r = newPostInputSchema.parse({ type: 'link', url: '  https://x.co/a  ' })
     expect(r.type === 'link' && r.url).toBe('https://x.co/a')
@@ -361,7 +296,7 @@ describe('link posts', () => {
   })
   it('repo owner and name are restricted', () => {
     const link = (owner: string, name: string) =>
-      ok({ type: 'link', url: 'https://github.com/o/r', repo: { owner, name, url: 'https://github.com/o/r' } })
+      ok({ type: 'link', url: 'https://github.com/o/r', repo: { owner, name, url: `https://github.com/${owner}/${name}` } })
     expect(link('octo-cat', 'my.repo_name-2')).toBe(true)
     expect(link(x(39), x(100))).toBe(true)
     expect(link(x(40), 'r')).toBe(false)
@@ -378,6 +313,42 @@ describe('link posts', () => {
     for (const url of ['https://gitlab.com/o/r', 'https://github.com.evil.example/o/r', 'http://github.com/o/r', 'https://evilgithub.com/o/r']) {
       expect(link(url), url).toBe(false)
     }
+  })
+  describe('repo url must equal https://github.com/<owner>/<name>', () => {
+    const repoOk = (repo: object) => ok({ type: 'link', url: 'https://github.com/o/r', repo })
+    const withUrl = (url: string, owner = 'o', name = 'r') => repoOk({ owner, name, url })
+    it('a different owner or name is rejected', () => {
+      expect(withUrl('https://github.com/other/r')).toBe(false)
+      expect(withUrl('https://github.com/o/other')).toBe(false)
+      expect(withUrl('https://github.com/o/r/extra')).toBe(false)
+      expect(withUrl('https://github.com/o')).toBe(false)
+      expect(withUrl('https://github.com/')).toBe(false)
+      expect(withUrl('https://github.com/o/r.git')).toBe(false)
+    })
+    it('a port, query or hash is rejected, even an empty one', () => {
+      for (const url of ['https://github.com:8443/o/r', 'https://github.com/o/r?tab=readme', 'https://github.com/o/r#readme', 'https://github.com/o/r?', 'https://github.com/o/r#']) {
+        expect(withUrl(url), url).toBe(false)
+      }
+    })
+    it('a different letter case and a trailing slash are accepted', () => {
+      expect(withUrl('https://github.com/O/R')).toBe(true)
+      expect(withUrl('https://GitHub.com/o/r/')).toBe(true)
+      expect(withUrl('https://github.com/Octo-Cat/My.Repo', 'octo-cat', 'my.repo')).toBe(true)
+    })
+    it('the failure is invalid_url on [repo, url]', () => {
+      const r = newPostInputSchema.safeParse({
+        type: 'link',
+        url: 'https://github.com/o/r',
+        repo: { owner: 'o', name: 'r', url: 'https://github.com/x/y' },
+      })
+      expect(r.success).toBe(false)
+      if (!r.success) expect(r.error.issues).toEqual([expect.objectContaining({ path: ['repo', 'url'], message: 'invalid_url' })])
+    })
+    it('the same rule applies to a prompt post repo', () => {
+      const prompt = (url: string) => ok({ type: 'prompt', prompt: 'p', repo: { owner: 'o', name: 'r', url } })
+      expect(prompt('https://github.com/o/r')).toBe(true)
+      expect(prompt('https://github.com/x/y')).toBe(false)
+    })
   })
   it('a repo with a non-http live url is rejected', () => {
     const repo = { owner: 'o', name: 'r', url: 'https://github.com/o/r', liveUrl: 'javascript:1' }
@@ -402,10 +373,12 @@ describe('prompt posts', () => {
     expect(ok({ type: 'prompt', prompt: 'p', output: x(LIMITS.output) })).toBe(true)
     expect(ok({ type: 'prompt', prompt: 'p', output: x(LIMITS.output + 1) })).toBe(false)
   })
-  it('output screenshots: up to 4', () => {
-    expect(ok({ type: 'prompt', prompt: 'p', outputImages: [] })).toBe(true)
-    expect(ok({ type: 'prompt', prompt: 'p', outputImages: images(LIMITS.outputImages) })).toBe(true)
-    expect(ok({ type: 'prompt', prompt: 'p', outputImages: images(LIMITS.outputImages + 1) })).toBe(false)
+  it('a blank prompt has the stable prompt_required code on the prompt path', () => {
+    for (const prompt of ['', '   \n \t']) {
+      const r = newPostInputSchema.safeParse({ type: 'prompt', prompt })
+      expect(r.success).toBe(false)
+      if (!r.success) expect(r.error.issues[0]).toMatchObject({ path: ['prompt'], message: 'prompt_required' })
+    }
   })
 })
 
@@ -433,7 +406,6 @@ describe('profilePatchSchema', () => {
       bio: 'Builds things',
       githubUsername: 'maya-dev',
       website: 'https://maya.dev',
-      avatar: { ...image(), src: 'idb:avatar' },
       locale: 'he',
     }
     expect(okp(patch)).toBe(true)
@@ -442,6 +414,11 @@ describe('profilePatchSchema', () => {
     expect(okp({ bio: x(LIMITS.bio) })).toBe(true)
     expect(okp({ bio: x(LIMITS.bio + 1) })).toBe(false)
     expect(okp({ bio: '' })).toBe(true)
+  })
+  it('bio is trimmed: whitespace-only clears it', () => {
+    expect(profilePatchSchema.parse({ bio: '  ' })).toEqual({ bio: '' })
+    expect(profilePatchSchema.parse({ bio: ' hi ' })).toEqual({ bio: 'hi' })
+    expect(okp({ bio: ` ${x(LIMITS.bio)} ` })).toBe(true) // the limit applies after trimming
   })
   it('website: http(s) or empty', () => {
     expect(okp({ website: '' })).toBe(true)
@@ -460,6 +437,14 @@ describe('profilePatchSchema', () => {
     for (const u of ['-a', 'a-', 'a--b', '-', '--']) expect(okp({ githubUsername: u }), u).toBe(false)
     expect(okp({ githubUsername: 'a-b-c' })).toBe(true)
   })
+  it('a bad githubUsername and a bad website carry stable codes on their paths', () => {
+    const gh = profilePatchSchema.safeParse({ githubUsername: 'a--b' })
+    expect(gh.success).toBe(false)
+    if (!gh.success) expect(gh.error.issues[0]).toMatchObject({ path: ['githubUsername'], message: 'invalid_github_username' })
+    const site = profilePatchSchema.safeParse({ website: 'ftp://a.co' })
+    expect(site.success).toBe(false)
+    if (!site.success) expect(site.error.issues[0]).toMatchObject({ path: ['website'], message: 'invalid_url' })
+  })
   it('githubUsername: 1 to 39 of letters, digits, hyphen', () => {
     expect(okp({ githubUsername: 'a' })).toBe(true)
     expect(okp({ githubUsername: x(39) })).toBe(true)
@@ -469,16 +454,19 @@ describe('profilePatchSchema', () => {
     expect(okp({ githubUsername: 'under_score' })).toBe(false)
     expect(okp({ githubUsername: 'a/b' })).toBe(false)
   })
-  it('avatar must be an image', () => {
-    expect(okp({ avatar: { ...video, src: 'idb:avatar' } })).toBe(false)
-    expect(okp({ avatar: { ...image(), mime: 'video/mp4' } })).toBe(false)
-    expect(okp({ avatar: { ...image(), mime: 'image/svg+xml', src: 'idb:avatar' } })).toBe(false)
-  })
   it('displayName: non-blank, up to 60', () => {
     expect(okp({ displayName: '' })).toBe(false)
     expect(okp({ displayName: '   ' })).toBe(false)
     expect(okp({ displayName: x(60) })).toBe(true)
     expect(okp({ displayName: x(61) })).toBe(false)
+  })
+  it('handle: normalized and validated by handleSchema', () => {
+    expect(profilePatchSchema.parse({ handle: ' Maya ' })).toEqual({ handle: 'maya' })
+    expect(okp({ handle: 'me' })).toBe(false)
+    expect(okp({ handle: 'ab' })).toBe(false)
+  })
+  it('rejects unknown keys such as avatar', () => {
+    expect(okp({ avatar: 'x', displayName: 'Maya' })).toBe(false)
   })
   it('locale is en or he', () => {
     expect(okp({ locale: 'en' })).toBe(true)
@@ -486,8 +474,8 @@ describe('profilePatchSchema', () => {
   })
 })
 
-describe('LIMITS and ACCEPTED', () => {
-  it('match the spec values', () => {
+describe('LIMITS', () => {
+  it('match the spec values, with no upload limits left', () => {
     expect(LIMITS).toEqual({
       caption: 5000,
       prompt: 20000,
@@ -495,15 +483,13 @@ describe('LIMITS and ACCEPTED', () => {
       model: 60,
       comment: 2000,
       bio: 160,
-      images: 4,
-      outputImages: 4,
-      imageBytes: 10 * 1024 * 1024,
-      videoBytes: 50 * 1024 * 1024,
-      imageMaxEdge: 2048,
-      avatarSize: 512,
+      displayName: 60,
+      handleMin: 3,
+      handleMax: 30,
+      passwordMin: 8,
+      feedPageMax: 50,
     })
-    expect(ACCEPTED.image).toEqual(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
-    expect(ACCEPTED.video).toEqual(['video/mp4', 'video/webm', 'video/quicktime'])
+    expect(RESERVED_HANDLES).toEqual(['me', 'admin', 'api', 'settings', 'welcome', 'onboarding'])
   })
 })
 
@@ -520,9 +506,16 @@ describe('DataError', () => {
     expect(new DataError('not_found').message).toBe('not_found')
   })
   it('carries each code', () => {
-    for (const code of ['not_found', 'forbidden', 'invalid', 'quota', 'conflict'] as const) {
+    for (const code of ['not_found', 'forbidden', 'invalid', 'conflict', 'quota', 'unauthenticated', 'rate_limited', 'offline', 'server'] as const) {
       expect(new DataError(code).code).toBe(code)
     }
+  })
+  it('carries an optional reason', () => {
+    const e = new DataError('conflict', 'taken', 'handle_taken')
+    expect(e.reason).toBe('handle_taken')
+    expect(e.message).toBe('taken')
+    expect(new DataError('invalid').reason).toBeUndefined()
+    expect(new DataError('server', undefined, 'timeout').message).toBe('server')
   })
 })
 
@@ -539,5 +532,99 @@ describe('newId', () => {
   })
   it('is a 26-character ULID', () => {
     expect(newId()).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+  })
+})
+
+describe('handleSchema', () => {
+  const okh = (h: unknown) => handleSchema.safeParse(h).success
+  it('trims and lowercases', () => {
+    expect(handleSchema.parse('Maya')).toBe('maya')
+    expect(handleSchema.parse('  MAYA-Rosen-2 ')).toBe('maya-rosen-2')
+  })
+  it('accepts 3 to 30 lowercase letters, digits and single hyphens', () => {
+    expect(okh('maya-rosen-2')).toBe(true)
+    expect(okh('abc')).toBe(true)
+    expect(okh('a'.repeat(30))).toBe(true)
+  })
+  it('rejects too short and too long', () => {
+    expect(okh('ab')).toBe(false)
+    expect(okh('a'.repeat(31))).toBe(false)
+    expect(okh('')).toBe(false)
+  })
+  it('rejects leading, trailing and double hyphens and other characters', () => {
+    for (const h of ['-maya', 'maya-', 'ma--ya', 'maya_r', 'ma ya', 'maya.r', 'מאיה', 'maya/x', 'mayа']) {
+      expect(okh(h), h).toBe(false)
+    }
+  })
+  it('rejects every reserved handle, in any case', () => {
+    for (const h of RESERVED_HANDLES) {
+      expect(okh(h), h).toBe(false)
+      expect(okh(h.toUpperCase()), h.toUpperCase()).toBe(false)
+    }
+    expect(okh('me')).toBe(false)
+    expect(okh('mee')).toBe(true)
+  })
+  it('failures carry stable codes', () => {
+    const bad = handleSchema.safeParse('ma--ya')
+    expect(bad.success).toBe(false)
+    if (!bad.success) expect(bad.error.issues[0]).toMatchObject({ message: 'invalid_handle' })
+    const reserved = handleSchema.safeParse('admin')
+    expect(reserved.success).toBe(false)
+    if (!reserved.success) expect(reserved.error.issues[0]).toMatchObject({ message: 'reserved_handle' })
+  })
+})
+
+describe('postPatchSchema', () => {
+  const okp = (p: unknown) => postPatchSchema.safeParse(p).success
+  it('accepts an empty patch and each editable field', () => {
+    const patch: PostPatch = { caption: 'c', prompt: 'p', model: 'm', output: 'o', url: 'https://a.co' }
+    expect(okp({})).toBe(true)
+    expect(okp(patch)).toBe(true)
+    expect(okp({ caption: '' })).toBe(true)
+  })
+  it('applies the post limits in code points', () => {
+    expect(okp({ caption: emoji(LIMITS.caption) })).toBe(true)
+    expect(okp({ caption: emoji(LIMITS.caption + 1) })).toBe(false)
+    expect(okp({ prompt: x(LIMITS.prompt) })).toBe(true)
+    expect(okp({ prompt: x(LIMITS.prompt + 1) })).toBe(false)
+    expect(okp({ model: emoji(LIMITS.model + 1) })).toBe(false)
+    expect(okp({ output: x(LIMITS.output + 1) })).toBe(false)
+  })
+  it('a blank prompt is rejected with prompt_required', () => {
+    const r = postPatchSchema.safeParse({ prompt: '  ' })
+    expect(r.success).toBe(false)
+    if (!r.success) expect(r.error.issues[0]).toMatchObject({ path: ['prompt'], message: 'prompt_required' })
+  })
+  it('url is a clean http(s) url, trimmed', () => {
+    expect(postPatchSchema.parse({ url: '  https://a.co/x ' })).toEqual({ url: 'https://a.co/x' })
+    for (const url of ['ftp://a.co', 'javascript:1', 'a.co', 'https://a.co/\u0001', '']) expect(okp({ url }), url).toBe(false)
+  })
+  it('rejects unknown keys', () => {
+    expect(okp({ type: 'text' })).toBe(false)
+    expect(okp({ removeMediaIds: [] })).toBe(false)
+  })
+})
+
+describe('feedQuerySchema', () => {
+  const base = { tab: 'everyone', filter: 'all' } as const
+  it('defaults limit to 10 and keeps a cursor', () => {
+    const q: FeedQuery = feedQuerySchema.parse(base)
+    expect(q).toEqual({ tab: 'everyone', filter: 'all', limit: 10 })
+    expect(feedQuerySchema.parse({ ...base, limit: 25, before: 'abc' })).toEqual({ ...base, limit: 25, before: 'abc' })
+  })
+  it('limit is an integer from 1 to 50', () => {
+    for (const limit of [1, 50]) expect(feedQuerySchema.safeParse({ ...base, limit }).success, String(limit)).toBe(true)
+    for (const limit of [0, 51, -1, 1.5, '10', NaN]) expect(feedQuerySchema.safeParse({ ...base, limit }).success, String(limit)).toBe(false)
+  })
+  it('tab and filter are enums', () => {
+    expect(feedQuerySchema.safeParse({ tab: 'friends', filter: 'projects' }).success).toBe(true)
+    expect(feedQuerySchema.safeParse({ tab: 'all', filter: 'all' }).success).toBe(false)
+    expect(feedQuerySchema.safeParse({ tab: 'everyone', filter: 'videos' }).success).toBe(false)
+    expect(feedQuerySchema.safeParse({}).success).toBe(false)
+  })
+  it('before is a non-empty string, and unknown keys are rejected', () => {
+    expect(feedQuerySchema.safeParse({ ...base, before: '' }).success).toBe(false)
+    expect(feedQuerySchema.safeParse({ ...base, before: 'a'.repeat(301) }).success).toBe(false)
+    expect(feedQuerySchema.safeParse({ ...base, page: 2 }).success).toBe(false)
   })
 })
