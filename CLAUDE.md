@@ -12,7 +12,7 @@ Visual reference: `docs/design/visual-directions.html`, column A (Pit Board).
 | `npm run dev:e2e` | Vite in `e2e` mode on :5174 (`.env.e2e`: `/api` mocked by MSW) |
 | `npm run typecheck` | `tsc -b` (TypeScript 7) |
 | `npm run lint` | oxlint (`.oxlintrc.json`) |
-| `npm run test` | Vitest (needs the container): `web` (jsdom, `src/**`) and `server` (node, `api/**`, `shared/**`, `vite/**`, `scripts/**`) projects |
+| `npm run test` | Vitest, three projects: `web` (jsdom, `src/**`), `server` (node, no Docker: `api/**`, `shared/**`, `vite/**`, `scripts/**`) and `db` (needs the container: `api/**/*.db.test.ts`, `scripts/db-*.test.ts`). `npx vitest run --project server` runs without Docker |
 | `npm run db:up` / `db:down` | start / stop the local Postgres container (`docker compose`, service `db`) |
 | `npm run db:check` | fails with "start Docker: docker compose up -d db" when the container is down |
 | `npm run db:generate` | drizzle-kit: write the next `drizzle/NNNN_*.sql` (+ `meta/`) from `api/_db/schema.ts` |
@@ -39,6 +39,7 @@ A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec
 ```
 api/            Vercel functions (Request → Response); api/_lib/ helpers (env.ts); api/_db/ Drizzle client, schema, migrate; api/test/ msw/node setup and test-database harness
 drizzle/        drizzle-kit migrations `NNNN_name.sql` + `meta/` (applied by `migrateDb` in filename order, tracked in `_migrations`)
+.gitattributes  `drizzle/** text eol=lf` (migration hashes also ignore CRLF)
 docker-compose.yml  local Postgres 18 (service `db`, 512 MB cap)
 shared/         zod schemas + types shared by api/ and src/
 vite/           dev-only Vite plugin that serves api/*.ts during `npm run dev`
@@ -73,8 +74,8 @@ The full file map is in `docs/PLAN.md`.
 
 ## Local database (Docker)
 - One container, `db` (postgres:18-alpine, same major as Neon), memory capped at 512 MB. `npm run db:up` before database work or `npm run check`; `npm run db:down` and quit Docker Desktop when not developing.
-- Tests never touch the shared database. `api/test/global-db.ts` (Vitest globalSetup) migrates `pp_test_template`; `createTestDb()` clones it into a fresh `pp_test_*` database per call and `drop()` removes it. Both refuse a non-local admin URL.
-- Migrations: edit `api/_db/schema.ts`, run `npm run db:generate` (add `--name short_snake_name`), review the SQL, then `npm run db:migrate`. Never edit an applied migration or hand-edit `drizzle/meta/`; `migrateDb` (not drizzle-kit) applies the `drizzle/*.sql` files by name and refuses an edited one. `api/_db/generate.test.ts` fails `check` when the schema has no matching migration. drizzle-kit is dev-only and only ever sees the local database; its esbuild install scripts stay off (owner-approved 2026-12-04, `.npmrc` `ignore-scripts=true`).
+- Tests never touch the shared database. Any test that needs Postgres is named `*.db.test.ts` (it joins the `db` project; `scripts/db-*.test.ts` too). The `db` project's globalSetup (`api/test/global-db.ts`) gives the run an id, sweeps old unused `pp_test_*` leftovers of crashed runs (no FORCE, skips databases in use) and migrates `pp_test_tpl_<id>`; `createTestDb()` clones it into `pp_test_<id>_*` per call (`{ migrated: false }` clones an empty `template0`) and `drop()` removes it. Teardown drops only this run's databases, so concurrent runs are safe. Both refuse a non-local admin URL, and the test process refuses a non-local `DATABASE_URL` whatever the opt-ins say (`VERCEL` and `PP_ALLOW_REMOTE_DB` are removed from its env, `api/test/guard.ts`).
+- Migrations: edit `api/_db/schema.ts`, run `npm run db:generate` (add `--name short_snake_name`), review the SQL, then `npm run db:migrate`. Never edit an applied migration or hand-edit `drizzle/meta/`; `migrateDb` (not drizzle-kit) applies the `drizzle/*.sql` files by name and refuses an edited one. `api/_db/generate.test.ts` fails `check` when the schema has no matching migration. **Runner limits** (header of `api/_db/migrate.ts`): one transaction per run, so no `BEGIN`/`COMMIT` in a file (use `SET LOCAL`); `CREATE INDEX CONCURRENTLY`, `VACUUM` and `ALTER TYPE ... ADD VALUE` plus a use of the value are not supported yet; a `*.sql` that is not `NNNN_snake_case.sql`, an applied migration with no file, and a new file sorting before an applied one are errors. drizzle-kit is dev-only and only ever sees the local database; its esbuild install scripts stay off (owner-approved 2026-12-04, `.npmrc` `ignore-scripts=true`).
 - Local `npm run dev` refuses a non-local `DATABASE_URL` unless `PP_ALLOW_REMOTE_DB=1`. Only the owner runs `db:*` with `--remote`. Under Neon's pooler (PgBouncer, transaction mode) avoid `SET`, `LISTEN`/`NOTIFY`, SQL-level `PREPARE` and session advisory locks in app code.
 
 ## Secrets

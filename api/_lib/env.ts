@@ -8,7 +8,10 @@ const DEV_AUTH_SECRET = 'promptpit-local-dev-secret-not-for-production-012345678
 const DEV_INVITE_CODE = 'local-invite'
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-/** True only when the URL's host is this machine. Lookalike hosts and `?host=` overrides are remote. */
+/**
+ * True only for a `postgres:` / `postgresql:` URL whose host is this machine. Other schemes, lookalike hosts,
+ * socket paths, a missing host and `?host=` overrides all count as remote.
+ */
 export function isLocalDbUrl(url: string): boolean {
   let parsed: URL
   try {
@@ -16,6 +19,7 @@ export function isLocalDbUrl(url: string): boolean {
   } catch {
     return false
   }
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') return false
   // node-postgres lets `?host=` / `?hostaddr=` override the authority, so a local-looking URL could still dial out.
   if (parsed.searchParams.has('host') || parsed.searchParams.has('hostaddr')) return false
   return LOCAL_HOSTS.has(parsed.hostname.toLowerCase())
@@ -60,9 +64,11 @@ function parse(source: Source): ServerEnv {
 
   // Dev-only defaults apply off Vercel and only with a local database.
   const devDefaults = !onVercel && local
-  const secret = read(source, 'BETTER_AUTH_SECRET') ?? (devDefaults ? DEV_AUTH_SECRET : undefined)
+  const configuredSecret = read(source, 'BETTER_AUTH_SECRET')
+  const secret = configuredSecret ?? (devDefaults ? DEV_AUTH_SECRET : undefined)
   if (secret === undefined) throw new ConfigError('BETTER_AUTH_SECRET is not set')
-  if (onVercel && secret.length < 32) {
+  // Any secret you set must be strong, on Vercel or not; only the built-in dev default is exempt.
+  if (configuredSecret !== undefined && configuredSecret.length < 32) {
     throw new ConfigError('BETTER_AUTH_SECRET must be at least 32 characters')
   }
 

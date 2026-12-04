@@ -20,6 +20,12 @@ describe('isLocalDbUrl', () => {
     'postgres://u:p@ep-x.neon.tech/db?host=localhost',
     'postgres://u:p@localhost/db?host=ep-x.neon.tech',
     'postgres://u:p@localhost/db?hostaddr=10.0.0.1',
+    'postgres://u:p@127.0.0.1.nip.io/db',
+    'postgres://u:p@localhost:5432@evil.example/db',
+    'postgres://u:p@%2Fvar%2Frun/db',
+    'postgres:///db',
+    'socket://localhost/x',
+    'http://localhost/db',
     'not a url',
     '',
   ])('treats %s as remote', (url) => {
@@ -58,6 +64,13 @@ describe('serverEnv off Vercel', () => {
     const env = serverEnv({ ...base, BETTER_AUTH_SECRET: 's'.repeat(32) })
     expect(env.inviteCode).toBeUndefined()
     expect(env.devTools).toBe(false)
+  })
+
+  it('rejects a configured secret under 32 characters even with a local database', () => {
+    expect(() => serverEnv({ BETTER_AUTH_SECRET: 'short' })).toThrow(
+      'BETTER_AUTH_SECRET must be at least 32 characters',
+    )
+    expect(serverEnv({ BETTER_AUTH_SECRET: 's'.repeat(32) }).authSecret).toBe('s'.repeat(32))
   })
 
   it('keeps a configured invite code (trimmed) and treats blank as unset', () => {

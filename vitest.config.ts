@@ -1,7 +1,14 @@
-import { defineConfig, mergeConfig } from 'vitest/config'
+import { configDefaults, defineConfig, mergeConfig } from 'vitest/config'
 import viteConfig from './vite.config.ts'
 
-// Two projects (PLAN M0.2). maxWorkers is capped at 2 for this low-memory machine.
+// Three projects. maxWorkers is capped at 2 for this low-memory machine.
+// - web: jsdom, src/**.
+// - server: node tests that need no Docker (api/_lib, shared/, vite/, non-database scripts and api tests).
+// - db: tests that need the Postgres container. Selected by name, so a new database test can't land in `server` by
+//   accident: `api/**/*.db.test.ts` and `scripts/db-*.test.ts`. Only this project runs the globalSetup that builds the
+//   per-run template database, and only it gets the raised timeouts.
+const DB_TESTS = ['api/**/*.db.test.ts', 'scripts/db-*.test.ts']
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -22,17 +29,22 @@ export default mergeConfig(
           test: {
             name: 'server',
             environment: 'node',
-            include: [
-              'api/**/*.test.ts',
-              'shared/**/*.test.ts',
-              'vite/**/*.test.ts',
-              'scripts/**/*.test.ts',
-            ],
+            include: ['api/**/*.test.ts', 'shared/**/*.test.ts', 'vite/**/*.test.ts', 'scripts/**/*.test.ts'],
+            exclude: [...configDefaults.exclude, ...DB_TESTS],
+            setupFiles: ['./api/test/setup.ts'],
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: 'db',
+            environment: 'node',
+            include: DB_TESTS,
             globalSetup: ['./api/test/global-db.ts'],
             // Database tests clone a database per test; this machine is slow under memory pressure.
             testTimeout: 15_000,
             hookTimeout: 30_000,
-            setupFiles: ['./api/test/setup.ts'],
+            setupFiles: ['./api/test/setup.ts', './api/test/db-setup.ts'],
           },
         },
       ],
