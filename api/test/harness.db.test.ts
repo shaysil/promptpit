@@ -7,8 +7,12 @@ import {
   databasePrefix,
   dropRunDatabases,
   dropStaleTestDatabases,
+  holdRunMarker,
   isConnectionError,
+  markerName,
   newRunId,
+  resetTestDb,
+  runIdOf,
   STALE_AFTER_MS,
   templateName,
   withAdmin,
@@ -56,6 +60,27 @@ describe('createTestDb', () => {
     expect(await b.db.select().from(appMeta)).toHaveLength(0)
   })
 
+  it('resetTestDb empties the app tables but keeps the migration history', async () => {
+    const handle = await track()
+    const migrations = async () => (await handle.db.execute(sql`SELECT count(*)::int AS n FROM _migrations`)).rows[0].n
+    const before = await migrations()
+    expect(before).toBeGreaterThan(0)
+    await handle.db.insert(appMeta).values({ key: 'seed_version', value: 'x' })
+
+    await resetTestDb(handle)
+
+    expect(await handle.db.select().from(appMeta)).toHaveLength(0)
+    expect(await migrations()).toBe(before)
+    await handle.db.insert(appMeta).values({ key: 'seed_version', value: 'y' }) // still usable afterwards
+    expect(await handle.db.select().from(appMeta)).toHaveLength(1)
+  })
+
+  it('resetTestDb is a no-op on a database with no tables', async () => {
+    const empty = await createTestDb({ migrated: false })
+    open.push(empty)
+    await expect(resetTestDb(empty)).resolves.toBeUndefined()
+  })
+
   it('can return an empty database that has no tables at all', async () => {
     const empty = await createTestDb({ migrated: false })
     open.push(empty)
@@ -101,7 +126,7 @@ describe('createTestDb', () => {
 })
 
 describe('concurrent runs do not destroy each other', () => {
-  const hour = STALE_AFTER_MS
+  const staleAge = 3 * STALE_AFTER_MS
 
   it('the run id carries its creation time, and names from it can be dated', () => {
     const born = Date.UTC(2026, 11, 4, 10, 0, 0)
@@ -110,6 +135,15 @@ describe('concurrent runs do not destroy each other', () => {
     expect(createdAt(`${databasePrefix(id)}123_1_abcdef`)).toBe(born)
     expect(createdAt('pp_test_template')).toBeUndefined()
     expect(createdAt('pp_test_123_4_abcdef')).toBeUndefined()
+  })
+
+  it('a database name maps back to the run that owns it', () => {
+    const id = newRunId()
+    expect(runIdOf(templateName(id))).toBe(id)
+    expect(runIdOf(`${databasePrefix(id)}123_1_abcdef`)).toBe(id)
+    expect(runIdOf('pp_test_template')).toBeUndefined()
+    expect(runIdOf('pp_test_123_4_abcdef')).toBeUndefined()
+    expect(markerName(id)).toBe(`pp_run_${id}`)
   })
 
   it("teardown drops this run's databases and leaves another run's alone", async () => {
@@ -134,7 +168,7 @@ describe('concurrent runs do not destroy each other', () => {
   })
 
   it("the setup sweep leaves a recent run's databases alone, even when nobody is connected", async () => {
-    const recent = await fakeRunDatabase(newRunId(Date.now() - 5 * 60 * 1000), '1_1_cccccc')
+    const recent = await fakeRunDatabase(newRunId(Date.now() - STALE_AFTER_MS / 5), '1_1_cccccc')
     const { dropped, skipped } = await dropStaleTestDatabases({ keepRunId: newRunId() })
     expect(dropped).not.toContain(recent)
     expect(skipped).toContain(recent)
@@ -142,8 +176,8 @@ describe('concurrent runs do not destroy each other', () => {
   })
 
   it('the setup sweep drops an old, unused database, but never the current run', async () => {
-    const stale = await fakeRunDatabase(newRunId(Date.now() - 3 * hour), '1_1_dddddd')
-    const currentRun = newRunId(Date.now() - 3 * hour) // old enough to be swept, were it not the current run
+    const stale = await fakeRunDatabase(newRunId(Date.now() - staleAge), '1_1_dddddd')
+    const currentRun = newRunId(Date.now() - staleAge) // old enough to be swept, were it not the current run
     const current = await fakeRunDatabase(currentRun, '1_1_eeeeee')
 
     const { dropped, skipped } = await dropStaleTestDatabases({ keepRunId: currentRun })
@@ -155,8 +189,40 @@ describe('concurrent runs do not destroy each other', () => {
     expect(left).toContain(current)
   })
 
+  it("the setup sweep leaves an old run's databases alone while that run holds its marker session", async () => {
+    const liveRun = newRunId(Date.now() - staleAge) // a long run: old enough to sweep by age
+    const live = await fakeRunDatabase(liveRun, '1_1_abcabc')
+    const release = await holdRunMarker(liveRun)
+    try {
+      const { dropped, skipped } = await dropStaleTestDatabases({ keepRunId: newRunId() })
+      expect(dropped).not.toContain(live)
+      expect(skipped).toContain(live)
+      expect(await pgNames()).toContain(live)
+    } finally {
+      await release()
+    }
+
+    // Once the marker is gone (the run crashed or ended), its leftovers are fair game.
+    const { dropped } = await dropStaleTestDatabases({ keepRunId: newRunId() })
+    expect(dropped).toContain(live)
+    expect(await pgNames()).not.toContain(live)
+  })
+
+  it('the marker session is visible under its name and its release is safe to repeat', async () => {
+    const id = newRunId()
+    const sessions = () =>
+      withAdmin(async (admin) =>
+        (await admin.query<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = $1', [markerName(id)])).rows[0].n,
+      )
+    const release = await holdRunMarker(id)
+    expect(await sessions()).toBe(1)
+    await release()
+    await release()
+    await vi.waitFor(async () => expect(await sessions()).toBe(0))
+  })
+
   it('the setup sweep skips an old database that is still in use instead of killing the connection', async () => {
-    const busy = await fakeRunDatabase(newRunId(Date.now() - 3 * hour), '1_1_ffffff')
+    const busy = await fakeRunDatabase(newRunId(Date.now() - staleAge), '1_1_ffffff')
     const adminUrl = new URL('postgres://promptpit:promptpit@127.0.0.1:5432/promptpit')
     adminUrl.pathname = `/${busy}`
     const { Client } = await import('pg')
@@ -179,7 +245,10 @@ describe('isConnectionError', () => {
     [Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' })],
     [Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })],
     [Object.assign(new Error('getaddrinfo ENOTFOUND db'), { code: 'ENOTFOUND' })],
+    [Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })],
+    [Object.assign(new Error('the database system is starting up'), { code: '57P03' })],
     [new Error('Connection terminated due to connection timeout')],
+    [new Error('Connection terminated unexpectedly')],
     [Object.assign(new AggregateError([Object.assign(new Error(''), { code: 'ECONNREFUSED' })]), { code: undefined })],
   ])('treats %s as "start Docker"', (error) => {
     expect(isConnectionError(error)).toBe(true)
