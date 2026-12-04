@@ -6,7 +6,9 @@
 // `path`, these custom messages are emitted and must stay stable:
 //   'caption_required'  a text post whose caption is empty or only whitespace
 //   'prompt_required'   a prompt post whose prompt is empty or only whitespace
-//   'invalid_url'       a URL that does not parse or is not http/https
+//   'invalid_url'       a URL that does not parse, has control characters or credentials, is not
+//                       http/https, or (RepoRef.url) is not https on github.com
+//   'invalid_github_username'  a githubUsername that is not a valid GitHub login
 //   'invalid_media_src' a MediaRef.src that is not a clean '/seed/…' path or 'idb:<id>'
 //   'invalid_mime'      a MediaRef.mime that does not match its kind, or (for an 'idb:' source) is
 //                       not in ACCEPTED[kind]. SVG is allowed only for bundled '/seed/' images.
@@ -26,7 +28,13 @@ const maxChars =
     }
   }
 
+// C0, DEL and C1 control characters. The WHATWG URL parser silently strips tab and newline, so
+// 'https://you\ttube.com' would parse; reject them before parsing.
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/
+
 const isHttpUrl = (value: string): boolean => {
+  if (CONTROL_CHARS.test(value)) return false
   try {
     const { protocol, username, password } = new URL(value)
     // Credentials in a URL (https://github.com@evil.example) are a spoofing trick, never legitimate here.
@@ -39,8 +47,8 @@ const isHttpUrl = (value: string): boolean => {
 // Trimmed first, so the stored value is the trimmed one.
 const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
 
-// The no-dot-segment lookahead runs over the whole string, so it also sees the segment right after /seed/.
-const SEED_SRC = /^(?!.*\/\.\.?(?:\/|$))\/seed\/[A-Za-z0-9._/-]+$/
+// Each segment is non-empty and is not '.' or '..'.
+const SEED_SRC = /^\/seed(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+)+$/
 const IDB_SRC = /^idb:[A-Za-z0-9_-]+$/
 
 const mediaSrc = z.string().refine((s) => SEED_SRC.test(s) || IDB_SRC.test(s), {
@@ -68,10 +76,23 @@ const mediaRefFor = <K extends 'image' | 'video'>(kind: K) =>
 const imageRef = mediaRefFor('image')
 const videoRef = mediaRefFor('video')
 
+const GITHUB_HOSTS: readonly string[] = ['github.com', 'www.github.com']
+const isGithubUrl = (value: string): boolean => {
+  try {
+    const u = new URL(value)
+    return u.protocol === 'https:' && GITHUB_HOSTS.includes(u.hostname)
+  } catch {
+    return false
+  }
+}
+
+// GitHub logins: letters, digits and single hyphens, never at either end.
+const GITHUB_LOGIN = /^(?!-)(?!.*--)[A-Za-z0-9-]{1,39}(?<!-)$/
+
 const repoRef = z.object({
   owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/),
-  name: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/),
-  url: httpUrl,
+  name: z.string().regex(/^(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/),
+  url: httpUrl.refine(isGithubUrl, { message: 'invalid_url' }),
   liveUrl: httpUrl.optional(),
   liveUrlSource: z.enum(['pages', 'homepage', 'author']).optional(),
   snapshot: z
@@ -184,8 +205,17 @@ export const profilePatchSchema: z.ZodType<ProfilePatch> = z.object({
   displayName: z.string().trim().min(1).superRefine(maxChars(60)).optional(), // 60: a sane cap, not in the spec
   bio: z.string().superRefine(maxChars(LIMITS.bio)).optional(),
   // '' means "remove it" (Settings, SPEC §6.9), the same as website.
-  githubUsername: z.union([z.literal(''), z.string().regex(/^[A-Za-z0-9-]{1,39}$/)]).optional(),
-  website: z.union([z.literal(''), httpUrl]).optional(),
+  githubUsername: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || GITHUB_LOGIN.test(v), { message: 'invalid_github_username' })
+    .optional(),
+  // Trimmed first, so a whitespace-only value becomes '' (clear).
+  website: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || isHttpUrl(v), { message: 'invalid_url' })
+    .optional(),
   avatar: imageRef.optional(),
   locale: z.enum(['en', 'he']).optional(),
 })

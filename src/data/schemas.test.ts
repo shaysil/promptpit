@@ -209,6 +209,12 @@ describe('media src hardening', () => {
       expect(srcOk(src), src).toBe(false)
     }
   })
+  it('rejects empty segments and a trailing dot segment', () => {
+    for (const src of ['/seed/', '/seed//x', '/seed/a/', '/seed/x/.', '/seed', '/seed/a//b']) {
+      expect(srcOk(src), src).toBe(false)
+    }
+    expect(srcOk('/seed/a/b.svg')).toBe(true)
+  })
   it('accepts nested seed paths and dots in names', () => {
     expect(srcOk('/seed/a/b/c.v2.png')).toBe(true)
     expect(srcOk('/seed/..a/b')).toBe(true)
@@ -290,13 +296,20 @@ describe('embed ids and hosts', () => {
     ]) {
       expect(ok(yt('dQw4w9WgXcQ', url)), url).toBe(true)
     }
-    for (const url of ['https://evil.example/dQw4w9WgXcQ', 'https://vimeo.com/76979871', 'https://youtube.com.evil.example/x']) {
+    for (const url of [
+      'https://evil.example/dQw4w9WgXcQ',
+      'https://vimeo.com/76979871',
+      'https://youtube.com.evil.example/x',
+      'https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ',
+      'https://evilyoutube.com/watch?v=dQw4w9WgXcQ',
+      'https://you\ttube.com/watch?v=dQw4w9WgXcQ',
+    ]) {
       expect(ok(yt('dQw4w9WgXcQ', url)), url).toBe(false)
     }
     for (const url of ['https://vimeo.com/76979871', 'https://www.vimeo.com/1', 'https://player.vimeo.com/video/76979871']) {
       expect(ok(vm('76979871', url)), url).toBe(true)
     }
-    for (const url of ['https://evil.example/76979871', 'https://youtu.be/dQw4w9WgXcQ', 'https://vimeo.com.evil.example/1']) {
+    for (const url of ['https://evil.example/76979871', 'https://youtu.be/dQw4w9WgXcQ', 'https://vimeo.com.evil.example/1', 'https://notvimeo.com/1']) {
       expect(ok(vm('76979871', url)), url).toBe(false)
     }
   })
@@ -327,6 +340,12 @@ describe('link posts', () => {
       expect(ok({ type: 'link', url }), url).toBe(false)
     }
   })
+  it('rejects control characters anywhere in the url', () => {
+    for (const url of ['\u0001https://x.co', 'https://x.co\u0000', 'https://x.co/a\nb', 'https://x\u007F.co', 'https://x.co/\u0085']) {
+      expect(ok({ type: 'link', url }), JSON.stringify(url)).toBe(false)
+    }
+    expect(ok({ type: 'link', url: '\thttps://x.co\n' })).toBe(true) // outer whitespace is trimmed
+  })
   it('trims the url and stores the trimmed value', () => {
     const r = newPostInputSchema.parse({ type: 'link', url: '  https://x.co/a  ' })
     expect(r.type === 'link' && r.url).toBe('https://x.co/a')
@@ -348,7 +367,17 @@ describe('link posts', () => {
     expect(link(x(40), 'r')).toBe(false)
     expect(link('o', x(101))).toBe(false)
     for (const owner of ['', 'a/b', 'a b', 'a_b', '../x']) expect(link(owner, 'r'), owner).toBe(false)
-    for (const name of ['', 'a/b', 'a b', 'a?b', 'r#x']) expect(link('o', name), name).toBe(false)
+    for (const name of ['', 'a/b', 'a b', 'a?b', 'r#x', '.', '..']) expect(link('o', name), name).toBe(false)
+    expect(link('o', '.github')).toBe(true)
+    expect(link('o', '...')).toBe(true)
+  })
+  it('repo url must be https on github.com', () => {
+    const link = (url: string) => ok({ type: 'link', url: 'https://github.com/o/r', repo: { owner: 'o', name: 'r', url } })
+    expect(link('https://github.com/o/r')).toBe(true)
+    expect(link('https://www.github.com/o/r')).toBe(true)
+    for (const url of ['https://gitlab.com/o/r', 'https://github.com.evil.example/o/r', 'http://github.com/o/r', 'https://evilgithub.com/o/r']) {
+      expect(link(url), url).toBe(false)
+    }
   })
   it('a repo with a non-http live url is rejected', () => {
     const repo = { owner: 'o', name: 'r', url: 'https://github.com/o/r', liveUrl: 'javascript:1' }
@@ -419,6 +448,17 @@ describe('profilePatchSchema', () => {
     expect(okp({ website: 'http://a.co' })).toBe(true)
     expect(okp({ website: 'ftp://a.co' })).toBe(false)
     expect(okp({ website: 'maya.dev' })).toBe(false)
+  })
+  it('website: whitespace-only clears to an empty string, a url is trimmed', () => {
+    expect(profilePatchSchema.parse({ website: '   \n ' })).toEqual({ website: '' })
+    expect(profilePatchSchema.parse({ website: '  https://a.co  ' })).toEqual({ website: 'https://a.co' })
+    expect(okp({ website: 'https://a.co/\u0001' })).toBe(false)
+  })
+  it('githubUsername: trimmed, no leading, trailing or double hyphens', () => {
+    expect(profilePatchSchema.parse({ githubUsername: '  maya-dev  ' })).toEqual({ githubUsername: 'maya-dev' })
+    expect(profilePatchSchema.parse({ githubUsername: '   ' })).toEqual({ githubUsername: '' })
+    for (const u of ['-a', 'a-', 'a--b', '-', '--']) expect(okp({ githubUsername: u }), u).toBe(false)
+    expect(okp({ githubUsername: 'a-b-c' })).toBe(true)
   })
   it('githubUsername: 1 to 39 of letters, digits, hyphen', () => {
     expect(okp({ githubUsername: 'a' })).toBe(true)
