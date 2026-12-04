@@ -252,7 +252,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 
 **Owner checkpoint (before M2.3):** ask the owner to install and start Docker Desktop, and (recommended on this machine) to cap its VM memory in `%UserProfile%\.wslconfig` with `[wsl2]` / `memory=2GB`, then restart Docker. Tell them to stop Docker when not developing. End the turn and wait for "Docker is running".
 
-- [ ] **M2.1 Domain types, schemas, limits, ids, errors** (§8.4, §6.4.1)
+- [x] **M2.1 Domain types, schemas, limits, ids, errors** (§8.4, §6.4.1)
   - **Files:** `src/data/{types,schemas,limits,ids,errors}.ts`. Test: `src/data/schemas.test.ts`.
   - **Produces:**
     - All §8.4 types verbatim (`User`, `MediaRef`, `RepoRef`, `LinkPreview`, `PostBody`, `Post`, `Comment`, `Like`, `FriendRequest`, `Friendship`, `Notification`, `AlertPrefs`), with `Lang` re-exported from `ui-prefs.ts`. Plus:
@@ -1520,3 +1520,8 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
     - The scan guard also asserts `app/providers.tsx` is present.
   - **To M2.10:** an architecture rule that `create*DataLayer(` appears only under `src/data/` and in `*.test.*`. The stub `MethodKeys` must not be reused for `DemoRepo.enabled`.
   - Skipped nits (moot after M2.10 deletes Dexie): the db-not-opened assertion, and a ts-expect-error completeness test. The bootstrap heading-space assertion is optional.
+- **2026-12-04 M2.1 closed after 3 review rounds** (1aef445; `npm run check` 277/277). **Carried into M2.4's checklist** (M2.4 moves the schemas to `shared/domain/`):
+  - `RepoRef.url` must equal `https://github.com/<owner>/<name>`: a `superRefine` on the object checks that the port is empty, there is no query or hash, and the pathname (trailing slash removed, case-insensitive) is `/${owner}/${name}`. The error is `{ path: ['url'], message: 'invalid_url' }`. Tests: mismatched owner or name, a port and a query are rejected; a different letter case is accepted.
+  - Pin the stable codes in tests: `invalid_github_username` on `['githubUsername']`, and repo-url `invalid_url` on `['repo','url']`.
+  - Trim `bio` (`'  '` becomes `''`, `' hi '` becomes `'hi'`).
+  - Nits: decide whether `RepoRef.owner` reuses `GITHUB_LOGIN` (and comment why if it doesn't); embed hosts reject a non-empty port; consider rejecting bidi and zero-width characters in displayed URLs.
