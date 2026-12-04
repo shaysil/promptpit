@@ -287,7 +287,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
     - Two consecutive `newId()` calls are ordered `a < b`.
   - **Pending: review fix round 3** (the orchestrator dispatches it before ticking M2.1). Reject C0/C1 control characters in URLs; reject repo names `.` and `..`; reject empty seed path segments; pin the lookalike-host tests (e.g. `youtube.com.evil.test`, `evilyoutube.com`); trim profile fields; GitHub logins without leading, trailing or double hyphens; `RepoRef.url` must be `https://github.com/<owner>/<name>`. These rules carry into `shared/domain/schemas.ts` when M2.4 moves the file.
   - **Superseded parts (2026-12-04):** the upload media types (`MediaRef`, image posts, `outputImages`, uploaded video, `User.avatar`, `ProfilePatch.avatar`, `PostPatch.removeMediaIds`, `Draft.mediaIds`, `ACCEPTED` and the byte, edge and avatar-size limits) are removed by **M2.4**, which owns all schema changes from here on. Don't remove them in the fix round.
-- [ ] **M2.2 Repository interfaces, Dexie schema, provider, architecture test** (§8.3)
+- [x] **M2.2 Repository interfaces, Dexie schema, provider, architecture test** (§8.3)
   - **Files:** `src/data/repos.ts`, `src/data/dexie/db.ts`, `src/data/provider.tsx`, `src/data/index.ts`. Test: `src/architecture.test.ts`.
   - **Produces:**
     ```ts
@@ -1513,3 +1513,10 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **Moved:** the dev bridge and `api/_lib/http.ts` from M6.1 to M2.6 (data and auth routes need them first); the §6.2 screens from M9.1 to M2.11; the first deploy (M10.1–M10.2) to right after M3, with M10.3 as the final redeploy and device test.
   - **M1.4 fixture note superseded:** the e2e fixture no longer presets `pp.session`; M2.11 adds the `account` option and storage states from real sign-ups.
   - **Planning calls made without the owner (correct them at review if wanted):** `pg` (node-postgres) as the driver everywhere, with Neon's serverless driver as the researched fallback; one catch-all function for all data routes (keeps the Vercel function count low); likes as idempotent PUT/DELETE; `refreshRepoRef` applies only the snapshot until M6.3 resolves live URLs on the server; proxy routes cached `private, max-age` instead of CDN `s-maxage`, because they're session-gated; invite code trimmed and not case-sensitive; local default invite code `local-invite`; `BETTER_AUTH_URL` added to the variables; no seeded admin, and seeded people have no GitHub usernames (initials avatars); handle rules (3–30 lowercase letters, digits and single hyphens, reserved words) and onboarding editing the handle; rate limits (sign-in 5/min per IP, sign-up 5/hour, posts 10 and comments 30 per 10 minutes); polling every 30 s while visible; 15 s request timeout with one retry for reads; no `navigator.storage.persist()` request; Replay sign-in flow dropped from demo tools.
+- **2026-12-04 M2.2 passed review** (99fc154). Carried forward:
+  - **To M2.4** (it extends `src/architecture.test.ts` with the `shared/` glob):
+    - Dexie pattern `/['"]dexie(?:-react-hooks)?(?:\/[^'"]*)?['"]|\bindexedDB\b/`, with negative tests for bare and subpath imports and `vi.mock('dexie')`.
+    - Hex pattern `/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/`, with a test that it doesn't flag anchor hrefs such as `#add` (exclude `href="#…"`).
+    - The scan guard also asserts `app/providers.tsx` is present.
+  - **To M2.10:** an architecture rule that `create*DataLayer(` appears only under `src/data/` and in `*.test.*`. The stub `MethodKeys` must not be reused for `DemoRepo.enabled`.
+  - Skipped nits (moot after M2.10 deletes Dexie): the db-not-opened assertion, and a ts-expect-error completeness test. The bootstrap heading-space assertion is optional.
