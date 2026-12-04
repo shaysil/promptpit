@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { screen } from '@testing-library/react'
 import { initReactI18next } from 'react-i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PageHeader } from '@/components/PageHeader'
@@ -77,6 +78,8 @@ describe('bootstrap', () => {
       })
       expect(button).toHaveTextContent('Reload')
       expect(button).toHaveTextContent('טעינה מחדש')
+      // The accessible name keeps a space on each side of the aria-hidden slash.
+      expect(screen.getByRole('button', { name: 'Reload טעינה מחדש' })).toBe(button)
       expect(button.querySelector('[lang=en]')).toHaveTextContent('Reload')
       expect(button.querySelector('[lang=he]')).toHaveTextContent('טעינה מחדש')
       button.click()

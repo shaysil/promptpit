@@ -11,7 +11,7 @@ export function InitFailureFallback() {
       <h1 className="flex flex-col gap-1 text-2xl font-extrabold">
         <span lang="en" dir="ltr">
           Something went wrong loading PromptPit.
-        </span>
+        </span>{' '}
         <span lang="he" dir="rtl">
           משהו השתבש בטעינת PromptPit.
         </span>
@@ -19,8 +19,8 @@ export function InitFailureFallback() {
       <button type="button" className={buttonVariants()} onClick={() => location.reload()}>
         <span lang="en" dir="ltr">
           Reload
-        </span>
-        <span aria-hidden="true">/</span>
+        </span>{' '}
+        <span aria-hidden="true">/</span>{' '}
         <span lang="he" dir="rtl">
           טעינה מחדש
         </span>
