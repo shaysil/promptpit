@@ -14,7 +14,9 @@
 //   'reserved_handle'   a handle in RESERVED_HANDLES
 //
 // Max-length limits count code points via charCount (limits.ts), and report zod's 'too_big' code.
-// Objects are strict: an unknown key (for example the removed `outputImages` or `avatar`) is an error.
+// Objects are strict, nested ones included (repo, repo.snapshot, link preview): an unknown key (for example the
+// removed `outputImages` or `avatar`) is an error. RepoRef.url is the one value that is rewritten: it is stored in
+// the canonical form https://github.com/<owner>/<name>.
 
 import { z } from 'zod'
 import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
@@ -34,10 +36,10 @@ const maxChars =
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/
 
-// Zero-width and bidi-control characters (ZWSP..RLM, embeddings and overrides, word joiner and
+// Zero-width and bidi-control characters (Arabic letter mark, ZWSP..RLM, embeddings and overrides, word joiner and
 // invisible operators, isolates, BOM). They survive in the stored string, so a displayed URL could
 // look like another one or render reversed.
-const INVISIBLE_CHARS = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]/
+const INVISIBLE_CHARS = /[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/
 
 const isHttpUrl = (value: string): boolean => {
   if (CONTROL_CHARS.test(value) || INVISIBLE_CHARS.test(value)) return false
@@ -79,14 +81,14 @@ const isRepoUrlFor = (value: string, owner: string, name: string): boolean => {
 // older accounts and organizations can predate today's login rules (double or trailing hyphens). We only
 // need it to be path-safe. Profile githubUsername is typed by the person, so it does use GITHUB_LOGIN.
 const repoRef = z
-  .object({
+  .strictObject({
     owner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/),
     name: z.string().regex(/^(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/),
     url: httpUrl.refine(isGithubUrl, { message: 'invalid_url' }),
     liveUrl: httpUrl.optional(),
     liveUrlSource: z.enum(['pages', 'homepage', 'author']).optional(),
     snapshot: z
-      .object({
+      .strictObject({
         description: z.string().optional(),
         language: z.string().optional(),
         stars: z.number().int().nonnegative(),
@@ -101,8 +103,12 @@ const repoRef = z
       ctx.addIssue({ code: 'custom', path: ['url'], message: 'invalid_url' })
     }
   })
+  // SPEC §8.4: the stored url is always https://github.com/<owner>/<name>. `www.`, a trailing slash and the host's
+  // letter case are accepted as typed and dropped here. The letter case of owner and name comes from those two
+  // fields (GitHub's own spelling), never from the typed url.
+  .transform((repo) => ({ ...repo, url: `https://github.com/${repo.owner}/${repo.name}` }))
 
-const linkPreview = z.object({
+const linkPreview = z.strictObject({
   url: httpUrl,
   title: z.string().optional(),
   description: z.string().optional(),
@@ -230,5 +236,5 @@ export const feedQuerySchema: z.ZodType<FeedQuery> = z.strictObject({
   tab: z.enum(['everyone', 'friends']),
   filter: z.enum(['all', 'prompts', 'projects']),
   limit: z.number().int().min(1).max(LIMITS.feedPageMax).default(10),
-  before: z.string().min(1).max(300).optional(),
+  before: z.string().min(1).max(LIMITS.cursorMax).optional(),
 })

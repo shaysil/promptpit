@@ -13,6 +13,8 @@ export const LIMITS = {
   handleMax: 30,
   passwordMin: 8,
   feedPageMax: 50,
+  /** Longest opaque feed cursor (encodeCursor output); used by feedQuerySchema and decodeCursor. */
+  cursorMax: 300,
 } as const
 
 /** Handles that would shadow a route (`/u/me`, `/settings`, ...) or look official. */

@@ -7,7 +7,7 @@ const isReserved = (h: string): boolean => (RESERVED_HANDLES as readonly string[
 function slug(text: string): string {
   return text
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

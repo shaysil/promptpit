@@ -89,6 +89,41 @@ describe('cursors', () => {
       expect(decodeCursor(b64(payload)), payload).toBeNull()
     }
   })
+  it('is null for a date that does not exist, so Postgres never sees it', () => {
+    const b64 = (s: string) => btoa(s).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+    for (const createdAt of [
+      '2026-02-30T00:00:00Z', // V8's Date.parse rolls this over to March 2
+      '2026-02-29T00:00:00Z', // 2026 is not a leap year
+      '1900-02-29T00:00:00Z', // a century that is not a leap year
+      '2026-04-31T00:00:00Z',
+      '2026-06-31T00:00:00.5Z',
+      '2026-00-10T00:00:00Z',
+      '2026-13-10T00:00:00Z',
+      '2026-01-00T00:00:00Z',
+      '2026-01-32T00:00:00Z',
+      '2026-03-04T24:00:00Z',
+      '2026-03-04T23:60:00Z',
+      '2026-03-04T23:59:60Z',
+      '0000-03-04T00:00:00Z',
+      '2026-03-04T05:06:07+24:00',
+      '2026-03-04T05:06:07+02:60',
+    ]) {
+      expect(decodeCursor(b64(JSON.stringify([createdAt, 'x']))), createdAt).toBeNull()
+    }
+  })
+  it('accepts real edge dates: leap days, the last second of a day, offsets', () => {
+    for (const createdAt of [
+      '2028-02-29T00:00:00Z',
+      '2000-02-29T12:00:00.123456Z',
+      '2026-12-31T23:59:59.999999Z',
+      '2026-04-30T00:00:00Z',
+      '2026-03-04T05:06:07-05:30',
+      '2026-03-04T05:06:07+14:00',
+    ]) {
+      const cursor = { createdAt, id: 'x' }
+      expect(decodeCursor(encodeCursor(cursor)), createdAt).toEqual(cursor)
+    }
+  })
   it('is null for bytes that are not UTF-8', () => {
     expect(decodeCursor(btoa('\xff\xfe\xfd').replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', ''))).toBeNull()
   })

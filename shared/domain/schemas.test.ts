@@ -275,7 +275,7 @@ describe('link posts', () => {
     expect(ok({ type: 'link', url: '\thttps://x.co\n' })).toBe(true) // outer whitespace is trimmed
   })
   it('rejects zero-width and bidi-control characters in the url', () => {
-    for (const ch of ['\u200B', '\u200E', '\u202E', '\u2066', '\u2060', '\uFEFF']) {
+    for (const ch of ['\u061C', '\u200B', '\u200E', '\u202E', '\u2066', '\u2060', '\uFEFF']) {
       expect(ok({ type: 'link', url: `https://x.co/a${ch}b` }), JSON.stringify(ch)).toBe(false)
       expect(ok({ type: 'link', url: `https://x${ch}.co` }), JSON.stringify(ch)).toBe(false)
     }
@@ -313,6 +313,61 @@ describe('link posts', () => {
     for (const url of ['https://gitlab.com/o/r', 'https://github.com.evil.example/o/r', 'http://github.com/o/r', 'https://evilgithub.com/o/r']) {
       expect(link(url), url).toBe(false)
     }
+  })
+  describe('repo url is stored in the canonical form (SPEC §8.4)', () => {
+    // The owner and name fields come from GitHub's own responses, so they decide the letter case of the stored url.
+    const stored = (repo: object) => {
+      const r = newPostInputSchema.parse({ type: 'link', url: 'https://github.com/o/r', repo })
+      return r.type === 'link' ? r.repo?.url : undefined
+    }
+    it.each([
+      'https://github.com/o/r',
+      'https://www.github.com/o/r',
+      'https://GitHub.com/o/r/',
+      'https://WWW.GITHUB.COM/O/R',
+      '  https://github.com/o/r  ',
+    ])('%s is stored as https://github.com/o/r', (url) => {
+      expect(stored({ owner: 'o', name: 'r', url })).toBe('https://github.com/o/r')
+    })
+    it('takes the letter case from the owner and name fields, not from what was typed', () => {
+      expect(stored({ owner: 'Octo-Cat', name: 'My.Repo', url: 'https://github.com/octo-cat/my.repo' })).toBe('https://github.com/Octo-Cat/My.Repo')
+      expect(stored({ owner: 'octo-cat', name: 'my.repo', url: 'https://www.github.com/OCTO-CAT/MY.REPO/' })).toBe('https://github.com/octo-cat/my.repo')
+    })
+    it('a prompt post repo is canonicalised too, and the other repo fields are kept', () => {
+      const r = newPostInputSchema.parse({
+        type: 'prompt',
+        prompt: 'p',
+        repo: { owner: 'o', name: 'r', url: 'https://www.github.com/o/r/', liveUrl: 'https://o.github.io/r', liveUrlSource: 'pages' },
+      })
+      expect(r.type === 'prompt' && r.repo).toEqual({
+        owner: 'o',
+        name: 'r',
+        url: 'https://github.com/o/r',
+        liveUrl: 'https://o.github.io/r',
+        liveUrlSource: 'pages',
+      })
+    })
+  })
+  describe('repo, snapshot and link preview are strict objects', () => {
+    const repo = { owner: 'o', name: 'r', url: 'https://github.com/o/r' }
+    const snapshot = { stars: 3, pushedAt: '2026-01-01T00:00:00Z', defaultBranch: 'main', fetchedAt: '2026-01-02T00:00:00Z' }
+    const preview = { url: 'https://github.com/o/r', fetchedAt: '2026-01-01T00:00:00Z' }
+    const link = (extra: object) => ({ type: 'link', url: 'https://github.com/o/r', ...extra })
+    it('accepts them without extra keys', () => {
+      expect(ok(link({ repo: { ...repo, snapshot }, preview }))).toBe(true)
+    })
+    it.each([
+      ['repo', link({ repo: { ...repo, forks: 2 } }), ['repo']],
+      ['repo.snapshot', link({ repo: { ...repo, snapshot: { ...snapshot, forks: 2 } } }), ['repo', 'snapshot']],
+      ['preview', link({ preview: { ...preview, author: 'x' } }), ['preview']],
+    ])('rejects an unknown key in %s', (_label, input, path) => {
+      const r = newPostInputSchema.safeParse(input)
+      expect(r.success).toBe(false)
+      if (!r.success) expect(r.error.issues).toEqual([expect.objectContaining({ code: 'unrecognized_keys', path })])
+    })
+    it('rejects an unknown key in a prompt post repo', () => {
+      expect(ok({ type: 'prompt', prompt: 'p', repo: { ...repo, stars: 3 } })).toBe(false)
+    })
   })
   describe('repo url must equal https://github.com/<owner>/<name>', () => {
     const repoOk = (repo: object) => ok({ type: 'link', url: 'https://github.com/o/r', repo })
@@ -488,6 +543,7 @@ describe('LIMITS', () => {
       handleMax: 30,
       passwordMin: 8,
       feedPageMax: 50,
+      cursorMax: 300,
     })
     expect(RESERVED_HANDLES).toEqual(['me', 'admin', 'api', 'settings', 'welcome', 'onboarding'])
   })
@@ -621,6 +677,10 @@ describe('feedQuerySchema', () => {
     expect(feedQuerySchema.safeParse({ tab: 'all', filter: 'all' }).success).toBe(false)
     expect(feedQuerySchema.safeParse({ tab: 'everyone', filter: 'videos' }).success).toBe(false)
     expect(feedQuerySchema.safeParse({}).success).toBe(false)
+  })
+  it('`before` is capped by LIMITS.cursorMax, the same cap decodeCursor uses', () => {
+    expect(feedQuerySchema.safeParse({ ...base, before: 'a'.repeat(LIMITS.cursorMax) }).success).toBe(true)
+    expect(feedQuerySchema.safeParse({ ...base, before: 'a'.repeat(LIMITS.cursorMax + 1) }).success).toBe(false)
   })
   it('before is a non-empty string, and unknown keys are rejected', () => {
     expect(feedQuerySchema.safeParse({ ...base, before: '' }).success).toBe(false)

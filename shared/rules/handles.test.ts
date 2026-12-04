@@ -12,6 +12,9 @@ describe('handleFromName', () => {
   it('folds accents to ASCII', () => {
     expect(handleFromName('José Núñez', 'j@x.io')).toBe('jose-nunez')
   })
+  it('drops every combining mark, not just the accents', () => {
+    expect(handleFromName('abc\u20DDd', 'x@y.io')).toBe('abcd') // U+20DD combining enclosing circle
+  })
   it("is 'member' when the name and the email both give something too short or reserved", () => {
     expect(handleFromName('Al', 'al@x.io')).toBe('member')
     expect(handleFromName('Admin', 'admin@x.io')).toBe('member')
