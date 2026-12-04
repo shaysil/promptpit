@@ -1525,3 +1525,9 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - Pin the stable codes in tests: `invalid_github_username` on `['githubUsername']`, and repo-url `invalid_url` on `['repo','url']`.
   - Trim `bio` (`'  '` becomes `''`, `' hi '` becomes `'hi'`).
   - Nits: decide whether `RepoRef.owner` reuses `GITHUB_LOGIN` (and comment why if it doesn't); embed hosts reject a non-empty port; consider rejecting bidi and zero-width characters in displayed URLs.
+- **2026-12-04 M2.3 research and decisions** (bd62389, 59f62b8):
+  - **Postgres:** major 18 (Neon's default for new projects); local image `postgres:18-alpine`, 512 MB cap.
+  - **Driver:** `pg` 8.23 with Neon's pooled `DATABASE_URL` (PgBouncer, transaction mode). This is Neon's recommended path on Vercel. App code avoids `SET`/`RESET`, `LISTEN`/`NOTIFY`, SQL-level `PREPARE` and session advisory locks; migrations use `DATABASE_URL_UNPOOLED`. Create and release clients per request. `attachDatabasePool` is optional, revisit at M10.1.
+  - **ORM:** drizzle-orm 0.45.4 plus drizzle-kit 0.31.11, the stable pair Better Auth supports. **drizzle-kit works on TypeScript 7.0.2.** The owner approved esbuild install scripts (they never run because of `ignore-scripts`). An npm `overrides` entry moves `@esbuild-kit/core-utils` to esbuild `~0.25.12` (fixes GHSA-67mh-4wv8-2f99).
+  - **Migration path for later tasks:** edit `api/_db/schema.ts` → `npm run db:generate` → review the SQL → `npm run db:migrate`. Our own runner (`_migrations` with a content hash, an advisory lock, one transaction) applies the files; the drizzle-orm migrator is not used. `generate.test.ts` fails if the schema and the migrations drift apart.
+  - **Owner approved deny rules** in `.claude/settings.json`, so agents can't run `npm run db:* -- --remote` or `node scripts/db-*` directly.
