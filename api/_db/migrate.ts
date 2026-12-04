@@ -55,7 +55,7 @@ const hashOf = (sql: string) =>
 /** Applies every pending migration in order. Idempotent; safe to run concurrently. */
 export async function migrateDb(url: string, options: MigrateOptions = {}): Promise<void> {
   const migrations = await readMigrations(options.dir)
-  const pool = new Pool({ connectionString: url, max: 1 })
+  const pool = new Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 10_000 })
   pool.on('error', () => {})
   try {
     const client = await pool.connect()

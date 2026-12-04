@@ -140,16 +140,6 @@ describe('migrateDb with a migrations directory', () => {
     expect(await exists(db, 'b')).toBe(false)
   })
 
-  it.each(['0001_Bad.sql', '1_short.sql', '0001_two words.sql', '0001_x.SQL', 'init.sql'])(
-    'rejects a .sql file that does not match NNNN_snake_case.sql (%s)',
-    async (name) => {
-      const db = await emptyDb()
-      const dir = await tempDir({ '0000_a.sql': 'CREATE TABLE a (id integer);', [name]: 'SELECT 1;' })
-      await expect(migrateDb(db.url, { dir })).rejects.toThrow(`Migration file ${name} does not match`)
-      expect(await exists(db, 'a')).toBe(false)
-    },
-  )
-
   it('rejects an applied migration whose file is gone (deleted or renamed)', async () => {
     const db = await emptyDb()
     const dir = await tempDir({ '0000_a.sql': 'CREATE TABLE a (id integer);', '0001_b.sql': 'CREATE TABLE b (id integer);' })

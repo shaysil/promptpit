@@ -91,6 +91,40 @@ function findSharedViolations(files: Record<string, string>): string[] {
   return out.sort()
 }
 
+// src/ ships to the browser, so it must not reach the server's world: api/ (even by relative path), pg, drizzle-orm
+// or a server-only secret. Specifiers are found with the same SPECIFIER pattern as above. This file is exempt: it
+// spells the forbidden strings out.
+const SERVER_ENV = /\bprocess\.env(?:\.|\[\s*['"])(?:GITHUB_TOKEN|DATABASE_URL|DATABASE_URL_UNPOOLED|BETTER_AUTH_SECRET|DEV_AUTH_SECRET)\b/
+
+function serverSpecifier(file: string, specifier: string): boolean {
+  if (specifier.startsWith('.')) {
+    const parts = file.split('/').slice(0, -1)
+    for (const part of specifier.split('/')) {
+      if (part === '..') parts.pop()
+      else if (part !== '.' && part !== '') parts.push(part)
+    }
+    if (parts[0] === 'api') return true
+  }
+  if (specifier.startsWith('api/') || specifier.includes('/api/_')) return true
+  const pkg = specifier.split('/')[0] ?? ''
+  return pkg === 'pg' || pkg === 'drizzle-orm'
+}
+
+/** `file: 'specifier'` or `file: process.env.X` for every server-side reference in the src/ files of `files`. */
+function findSrcServerViolations(files: Record<string, string>): string[] {
+  const out: string[] = []
+  for (const [file, text] of Object.entries(files)) {
+    if (!file.startsWith('src/') || file === THIS_FILE) continue
+    for (const match of text.matchAll(SPECIFIER)) {
+      const specifier = match[1] ?? ''
+      if (serverSpecifier(file, specifier)) out.push(`${file}: '${specifier}'`)
+    }
+    const env = SERVER_ENV.exec(text)
+    if (env) out.push(`${file}: ${env[0]}`)
+  }
+  return out.sort()
+}
+
 const sources: Record<string, string> = Object.fromEntries(
   Object.entries(raw).map(([path, text]) => [path.replace(/^\//, ''), text]),
 )
@@ -123,6 +157,14 @@ describe('architecture', () => {
     expect(
       violations,
       `Rule broken: shared/ is environment-free (no src/, api/, vite/, react, node:)\nOffending imports:\n  ${violations.join('\n  ')}`,
+    ).toEqual([])
+  })
+
+  it('src/ imports nothing from api/, pg or drizzle-orm and reads no server secret', () => {
+    const violations = findSrcServerViolations(sources)
+    expect(
+      violations,
+      `Rule broken: src/ is browser code (no api/, pg, drizzle-orm, server env variables)\nOffending references:\n  ${violations.join('\n  ')}`,
     ).toEqual([])
   })
 
@@ -184,6 +226,55 @@ describe('architecture', () => {
           'src/c.tsx': `import { RouterProvider } from "react-router/dom"`,
         }),
       ).toEqual(['src/a.tsx'])
+    })
+
+    describe('src server rule', () => {
+      it.each([
+        ['src/data/a.ts', `import { x } from '../../api/_db/client.ts'`],
+        ['src/a.ts', `import { x } from '../api/_lib/env.ts'`],
+        ['src/features/x/a.tsx', `import { x } from "../../../api/health"`],
+        ['src/a.ts', `import { x } from './../api/x.ts'`],
+        ['src/a.ts', `import { x } from 'api/_db/schema'`],
+        ['src/a.ts', `import { x } from '@/../api/_db/schema'`],
+        ['src/a.ts', `import { x } from '/api/_db/schema.ts'`],
+        ['src/a.ts', `const m = await import('../api/_db/client.ts')`],
+        ['src/a.test.ts', `vi.mock('../../api/_db/client.ts')`],
+        ['src/a.ts', `import { Pool } from 'pg'`],
+        ['src/a.ts', `import pg from "pg/lib/index.js"`],
+        ['src/a.ts', `import { sql } from 'drizzle-orm'`],
+        ['src/a.ts', `import { pgTable } from 'drizzle-orm/pg-core'`],
+        ['src/a.ts', `import { drizzle } from "drizzle-orm/node-postgres"`],
+        ['src/a.ts', `const t = process.env.GITHUB_TOKEN`],
+        ['src/a.ts', `const u = process.env.DATABASE_URL`],
+        ['src/a.ts', `const u = process.env.DATABASE_URL_UNPOOLED`],
+        ['src/a.ts', `const s = process.env.BETTER_AUTH_SECRET`],
+        ['src/a.ts', `const s = process.env.DEV_AUTH_SECRET`],
+        ['src/a.ts', `const s = process.env['GITHUB_TOKEN']`],
+        ['src/a.ts', `import {\n  x,\n} from '../api/_lib/env.ts'`],
+      ])('flags %s: %s', (file, text) => {
+        expect(findSrcServerViolations({ [file]: text })).toHaveLength(1)
+      })
+      it('allows API URLs, similar package names, other env variables and the same text outside src/', () => {
+        expect(
+          findSrcServerViolations({
+            'src/lib/api.ts': `const r = await fetch('/api/health')\nconst s = 'api/feed'`,
+            'src/a.ts': `import { x } from './api.ts'
+import { y } from '../lib/api-client.ts'
+import { z } from '@/lib/api'`,
+            'src/b.ts': `import { a } from 'pgn-parser'
+import { b } from 'drizzle-orm-lookalike'
+import { c } from 'pg-promise'`,
+            'src/c.ts': `const m = import.meta.env.MODE
+const n = process.env.NODE_ENV
+const d = process.env.DATABASE_URL_PUBLIC`,
+            'src/architecture.test.ts': `import { Pool } from 'pg'`,
+            'shared/a.ts': `import { Pool } from 'pg'
+const t = process.env.GITHUB_TOKEN`,
+            'api/a.ts': `import { Pool } from 'pg'
+const t = process.env.GITHUB_TOKEN`,
+          }),
+        ).toEqual([])
+      })
     })
 
     describe('shared rule', () => {

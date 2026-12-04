@@ -11,7 +11,9 @@ services:
       POSTGRES_PASSWORD: promptpit
       POSTGRES_DB: promptpit
     mem_limit: 512m
-    command: postgres -c shared_buffers=64MB -c max_connections=40
+    # fsync, synchronous_commit and full_page_writes are off: faster tests, and the data is local and throwaway. After a
+    # crash or power loss, recover with `docker compose down -v`, then re-migrate and re-seed.
+    command: postgres -c shared_buffers=64MB -c max_connections=40 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
     volumes:
       # Postgres 18 images keep a versioned data directory below /var/lib/postgresql.
       - pgdata:/var/lib/postgresql

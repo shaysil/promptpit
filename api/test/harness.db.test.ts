@@ -15,13 +15,17 @@ import {
   runIdOf,
   STALE_AFTER_MS,
   templateName,
+  testAdminUrl,
   withAdmin,
+  withDatabase,
 } from './db.ts'
 
 const open: Array<{ drop(): Promise<void> }> = []
 const extraDatabases: string[] = []
+const markers: Array<() => Promise<void>> = []
 afterEach(async () => {
   vi.unstubAllEnvs()
+  await Promise.all(markers.splice(0).map((release) => release()))
   await Promise.all(open.splice(0).map((handle) => handle.drop()))
   const names = extraDatabases.splice(0)
   if (names.length > 0) await withAdmin(async (admin) => {
@@ -48,6 +52,26 @@ async function fakeRunDatabase(runId: string, suffix: string) {
   extraDatabases.push(name)
   await withAdmin((admin) => admin.query(`CREATE DATABASE "${name}" TEMPLATE template0`))
   return name
+}
+
+const markerSessions = (runId: string) =>
+  withAdmin(
+    async (admin) =>
+      (await admin.query<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = $1', [markerName(runId)]))
+        .rows[0].n,
+  )
+
+/**
+ * Marks a fake run as alive, so a concurrent test run's setup sweep cannot drop its databases while a test is still
+ * using them. Released after the test; `stopHolding` ends it earlier, once the backend is really gone.
+ */
+async function holdFakeRun(runId: string) {
+  const release = await holdRunMarker(runId)
+  markers.push(release)
+  return async function stopHolding() {
+    await release()
+    await vi.waitFor(async () => expect(await markerSessions(runId)).toBe(0))
+  }
 }
 
 describe('createTestDb', () => {
@@ -149,6 +173,7 @@ describe('concurrent runs do not destroy each other', () => {
   it("teardown drops this run's databases and leaves another run's alone", async () => {
     const mine = newRunId()
     const theirs = newRunId()
+    await holdFakeRun(theirs)
     const ownTemplate = `${templateName(mine)}`
     extraDatabases.push(ownTemplate)
     await withAdmin((admin) => admin.query(`CREATE DATABASE "${ownTemplate}" TEMPLATE template0`))
@@ -176,9 +201,12 @@ describe('concurrent runs do not destroy each other', () => {
   })
 
   it('the setup sweep drops an old, unused database, but never the current run', async () => {
-    const stale = await fakeRunDatabase(newRunId(Date.now() - staleAge), '1_1_dddddd')
+    const stale = await fakeRunDatabase(newRunId(Date.now() - staleAge), '1_1_dddddd') // deliberately stale: no marker
     const currentRun = newRunId(Date.now() - staleAge) // old enough to be swept, were it not the current run
+    // Protected from other runs' sweeps while it is created; released before ours, so that only keepRunId protects it.
+    const stopHolding = await holdFakeRun(currentRun)
     const current = await fakeRunDatabase(currentRun, '1_1_eeeeee')
+    await stopHolding()
 
     const { dropped, skipped } = await dropStaleTestDatabases({ keepRunId: currentRun })
 
@@ -201,6 +229,7 @@ describe('concurrent runs do not destroy each other', () => {
     } finally {
       await release()
     }
+    await vi.waitFor(async () => expect(await markerSessions(liveRun)).toBe(0)) // the backend leaves pg_stat_activity asynchronously
 
     // Once the marker is gone (the run crashed or ended), its leftovers are fair game.
     const { dropped } = await dropStaleTestDatabases({ keepRunId: newRunId() })
@@ -210,10 +239,7 @@ describe('concurrent runs do not destroy each other', () => {
 
   it('the marker session is visible under its name and its release is safe to repeat', async () => {
     const id = newRunId()
-    const sessions = () =>
-      withAdmin(async (admin) =>
-        (await admin.query<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = $1', [markerName(id)])).rows[0].n,
-      )
+    const sessions = () => markerSessions(id)
     const release = await holdRunMarker(id)
     expect(await sessions()).toBe(1)
     await release()
@@ -222,13 +248,15 @@ describe('concurrent runs do not destroy each other', () => {
   })
 
   it('the setup sweep skips an old database that is still in use instead of killing the connection', async () => {
-    const busy = await fakeRunDatabase(newRunId(Date.now() - staleAge), '1_1_ffffff')
-    const adminUrl = new URL('postgres://promptpit:promptpit@127.0.0.1:5432/promptpit')
-    adminUrl.pathname = `/${busy}`
+    const busyRun = newRunId(Date.now() - staleAge)
+    // Protected from other runs' sweeps until the connection below is open; then only that connection protects it.
+    const stopHolding = await holdFakeRun(busyRun)
+    const busy = await fakeRunDatabase(busyRun, '1_1_ffffff')
     const { Client } = await import('pg')
-    const client = new Client({ connectionString: adminUrl.toString() })
+    const client = new Client({ connectionString: withDatabase(testAdminUrl(), busy) })
     await client.connect()
     try {
+      await stopHolding()
       const { dropped, skipped } = await dropStaleTestDatabases()
       expect(dropped).not.toContain(busy)
       expect(skipped).toContain(busy)
