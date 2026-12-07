@@ -1,0 +1,42 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { i18n, initI18n } from '@/i18n'
+import { longAgo, shortAgo } from './time'
+
+const NOW = new Date('2026-12-08T12:00:00Z')
+const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
+
+beforeAll(async () => {
+  await initI18n('en')
+})
+
+describe('shortAgo', () => {
+  it.each([
+    [0, 'now'],
+    [5, '5 min'],
+    [59, '59 min'],
+    [60, '1 h'],
+    [23 * 60, '23 h'],
+    [24 * 60, '1 d'],
+    [40 * 24 * 60, '40 d'],
+  ])('%i minutes ago reads "%s"', (minutes, text) => {
+    expect(shortAgo(ago(minutes), i18n.t, NOW)).toBe(text)
+  })
+
+  it('treats a time slightly in the future (clock skew) as now', () => {
+    expect(shortAgo(ago(-3), i18n.t, NOW)).toBe('now')
+  })
+
+  it('uses the Hebrew units', () => {
+    expect(shortAgo(ago(120), i18n.getFixedT('he'), NOW)).toBe('2 ש׳')
+  })
+})
+
+describe('longAgo', () => {
+  it('words the time in the given language', () => {
+    expect(longAgo(ago(24 * 60), 'en', NOW)).toBe('yesterday')
+    expect(longAgo(ago(3 * 60), 'en', NOW)).toBe('3 hours ago')
+    expect(longAgo(ago(24 * 60), 'he', NOW)).toBe('אתמול')
+    expect(longAgo(ago(70 * 24 * 60), 'en', NOW)).toBe('2 months ago')
+    expect(longAgo(ago(800 * 24 * 60), 'en', NOW)).toBe('2 years ago')
+  })
+})
