@@ -40,6 +40,12 @@ describe('cn', () => {
     expect(cn('rounded-bubble', 'rounded-s-md')).toBe('rounded-bubble rounded-s-md')
     expect(cn('rounded-s-md', 'rounded-bubble')).toBe('rounded-bubble')
   })
+  it('knows the 6 px tail corner: it replaces a stock corner of the same side and sits after the bubble radius', () => {
+    expect(cn('rounded-bubble', 'rounded-ee-tail')).toBe('rounded-bubble rounded-ee-tail')
+    expect(cn('rounded-ee-lg', 'rounded-ee-tail')).toBe('rounded-ee-tail')
+    expect(cn('rounded-es-tail', 'rounded-es-md')).toBe('rounded-es-md')
+    expect(cn('rounded-ee-tail', 'rounded-es-tail')).toBe('rounded-ee-tail rounded-es-tail')
+  })
   it('lets a custom shadow replace a stock one, and keeps a shadow colour', () => {
     expect(cn('shadow-md', 'shadow-dialog')).toBe('shadow-dialog')
     expect(cn('shadow-dialog', 'shadow-none')).toBe('shadow-none')

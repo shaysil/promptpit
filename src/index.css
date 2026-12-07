@@ -4,7 +4,13 @@
 @import "./design/fonts.css";
 @import "./design/tokens.css";
 
-@custom-variant dark (&:is(.dark *));
+/* The post column is a container (`@container` on the post card). `@post:` applies from 33.75rem (540px): the
+   desktop feed column, not a phone. Without a container ancestor the phone layout stays. */
+@theme {
+  --container-post: 33.75rem;
+}
+
+@custom-variant dark (&:is(.dark *):not(.light *));
 
 /* Phone shell geometry (SPEC §6.1, §7.4), shared by the tab bar, the floating New post button, the page's bottom
    padding and the toasts, so they cannot drift apart. The clearance is everything the shell stacks above the bottom

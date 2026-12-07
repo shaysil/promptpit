@@ -257,6 +257,27 @@ for (const theme of ['light', 'dark'] as const) {
       await expectHitArea('InputGroupButton icon-sm', page.getByRole('button', { name: 'Add (sm)', exact: true }), vertical)
     })
 
+    test('the Copy prompt pill stands out from the vermilion bubble and sits in a 44 px tall button', async ({ page }) => {
+      const bubble = page.locator('[data-slot=prompt-bubble]').first()
+      await bubble.scrollIntoViewIfNeeded()
+      const pill = bubble.locator('[data-slot=copy-pill]')
+      const button = bubble.getByRole('button', { name: 'Copy prompt' })
+      await expect(pill).toBeVisible()
+      const p = await computed(pill, ['background-color', 'color'])
+      const b = await computed(bubble, ['background-color', 'color'])
+      const [pillBg, pillText, bubbleBg, bubbleText] = await resolveColors(page, [
+        p['background-color'],
+        p['color'],
+        b['background-color'],
+        b['color'],
+      ])
+      expect(contrast(pillBg, bubbleBg), 'pill against bubble').toBeGreaterThanOrEqual(3)
+      expect(contrast(pillText, pillBg), 'pill text').toBeGreaterThanOrEqual(4.5)
+      expect(contrast(bubbleText, bubbleBg), 'bubble text').toBeGreaterThanOrEqual(4.5)
+      const box = await button.boundingBox()
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    })
+
     test('the dialog close button has a 44x44 hit area and stays position:absolute', async ({ page }) => {
       await page.getByRole('button', { name: 'Dialog', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: 'Edit caption' })

@@ -11,12 +11,13 @@ const read = (relative: string): string => readFileSync(new URL(`../${relative}`
 const indexHtml = read('index.html')
 const fontsCss = read('src/design/fonts.css')
 const tokensCss = read('src/design/tokens.css')
+const indexCss = read('src/index.css')
 
 type Tokens = Record<string, string>
 
 /** Declarations of one top-level `selector { ... }` block (the selector alone on its line, not nested in @media). */
-function block(selector: ':root' | '.dark' | ':root, .dark'): Tokens {
-  const pattern = selector.replace(/\./g, '\\.').replace(', ', ',\\s*')
+function block(selector: ':root, .light' | '.dark' | ':root, .light, .dark'): Tokens {
+  const pattern = selector.replace(/\./g, '\\.').replace(/, /g, ',\\s*')
   const match = new RegExp(`(?:^|\\n)${pattern}\\s*\\{([^}]*)\\}`).exec(tokensCss)
   if (!match) throw new Error(`no ${selector} block in tokens.css`)
   const out: Tokens = {}
@@ -26,7 +27,7 @@ function block(selector: ':root' | '.dark' | ':root, .dark'): Tokens {
 
 /** Every token of a theme: `:root` values, overridden by `.dark` values for the dark theme; `var(--x)` is resolved. */
 function theme(name: 'light' | 'dark'): Tokens {
-  const merged = name === 'light' ? { ...block(':root'), ...block(':root, .dark') } : { ...block(':root'), ...block(':root, .dark'), ...block('.dark') }
+  const merged = name === 'light' ? { ...block(':root, .light'), ...block(':root, .light, .dark') } : { ...block(':root, .light'), ...block(':root, .light, .dark'), ...block('.dark') }
   const resolve = (value: string): string => {
     const ref = /^var\((--[\w-]+)\)$/.exec(value)
     return ref ? resolve(merged[ref[1] as string] ?? `unresolved ${ref[1]}`) : value
@@ -70,6 +71,16 @@ describe('colour tokens (SPEC §7.1)', () => {
   it('has the exact dark values on .dark', () => {
     for (const [token, value] of Object.entries(darkValues)) expect(dark[token], token).toBe(value)
   })
+  it('has a .light scope that re-resolves every token, so a light frame stays light inside a dark page', () => {
+    // The light values and the aliases (--focus: var(--ink), --background: var(--bg)) are declared on .light too.
+    expect(Object.keys(block(':root, .light'))).toContain('--bg')
+    expect(block(':root, .light, .dark')['--focus']).toBe('var(--ink)')
+    // .dark utilities must not apply inside .light (nested scopes: the nearest one wins).
+    expect(indexCss).toContain('@custom-variant dark (&:is(.dark *):not(.light *));')
+  })
+  it('defines the post container breakpoint (@post:) at 33.75rem, below the 1024-1279 px desktop feed column', () => {
+    expect(indexCss).toMatch(/@theme\s*\{\s*--container-post:\s*33\.75rem;\s*\}/)
+  })
   it('aliases like, nav-on and focus to brand-text, ink and ink in both themes', () => {
     for (const t of [light, dark]) {
       expect(t['--like']).toBe(t['--brand-text'])
@@ -90,7 +101,7 @@ describe('colour tokens (SPEC §7.1)', () => {
     }
   })
   it('maps shadcn onto the tokens: ink primary, surface secondary/accent, line-strong inputs', () => {
-    const mapping = /:root,\s*\.dark\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? ''
+    const mapping = /:root,\s*\.light,\s*\.dark\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? ''
     for (const line of [
       '--primary: var(--ink)', '--primary-foreground: var(--bg)', '--secondary: var(--surface)',
       '--accent: var(--surface)', '--border: var(--line)', '--input: var(--line-strong)', '--ring: var(--focus)',
@@ -168,7 +179,7 @@ describe('type scale and radii (SPEC §7.2, §7.3)', () => {
       '--text-name: 15.5px', '--text-button: 14.5px', '--text-small: 13.5px', '--text-meta: 12.5px', '--text-tab-label: 11.5px',
       '--text-code: 13px',
     ]) expect(tokensCss, decl).toContain(decl) // prettier-ignore
-    expect(block(':root')['--text-body']).toBe('15px')
+    expect(block(':root, .light')['--text-body']).toBe('15px')
     // The wordmark and page title are 800 at -0.025em, the profile name 700 at -0.015em (SPEC §7.2).
     for (const [role, weight, spacing] of [['wordmark', '800', '-0.025em'], ['page-title', '800', '-0.025em'], ['profile-name', '700', '-0.015em']]) {
       expect(tokensCss, role).toContain(`--text-${role}--font-weight: ${weight};`)
@@ -177,7 +188,7 @@ describe('type scale and radii (SPEC §7.2, §7.3)', () => {
     expect(tokensCss).toMatch(/@media \(min-width: 1024px\)\s*\{\s*:root\s*\{\s*--text-body:\s*16px/)
   })
   it('pins the radii: pill, 20 bubbles and cards, 18 tiles, 14 inputs, a 12-16 cover', () => {
-    for (const decl of ['--radius-pill: 9999px', '--radius-bubble: 20px', '--radius-tile: 18px', '--radius-input: 14px']) {
+    for (const decl of ['--radius-pill: 9999px', '--radius-bubble: 20px', '--radius-tile: 18px', '--radius-input: 14px', '--radius-tail: 6px']) {
       expect(tokensCss, decl).toContain(decl)
     }
     const cover = /--radius-cover:\s*(\d+)px/.exec(tokensCss)

@@ -28,6 +28,15 @@
   "toast": {
     "region": "Notifications"
   },
+  "postCard": {
+    "prompt": {
+      "label": "Prompt",
+      "copy": "Copy prompt",
+      "copied": "Copied",
+      "showFull": "Show full prompt",
+      "copyFailed": "Couldn't copy the prompt. Try again."
+    }
+  },
   "notFound": {
     "title": "Page not found",
     "body": "This page doesn't exist or has moved. Head back to the feed to keep browsing.",

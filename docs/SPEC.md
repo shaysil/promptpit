@@ -398,7 +398,7 @@ Use shadcn/ui components (current CLI default primitives), restyled with §7.1 t
 | Output bubble | §6.4.3: model name with a small ink dot, then a `--surface` bubble. |
 | Repo card | `--surface` card: square initials cover on the repo's tint, repo name in DM Mono (LTR), description, then language, stars and last update in `--muted`. Buttons: **View code** (secondary) and **Open live app** (primary, only when a live URL exists). On desktop the buttons sit on the same row as the text. |
 | Actions row | §6.4.3. Keep the inline-end 90 px clear on phones for the floating button. |
-| Live rows | Feed "Live this week" (§6.3) and profile "Live apps" (§6.9). Tiles 136 × 68 px on the repo's tint: repo name, author's mini avatar and first name, a small play glyph. The row scrolls sideways. |
+| Live rows | Feed "Live this week" (§6.3) and profile "Live apps" (§6.9). Tiles 136 × 68 px on the repo's tint: repo name, author's mini avatar and first name, a small play glyph. The row scrolls sideways. The repo name in a tile is Rubik 600 (as in the mockup); repo names everywhere else stay DM Mono. |
 | Tab bar (phone) | `--panel`, 64 px, 1 px top `--line`, four items with labels. Active item: ink, weight 600, filled icon. Alerts carries the unread badge on `--brand`. |
 | Floating New post | 56 px `--brand` circle with a white plus, 16 px from the inline-end edge, above the tab bar. On every main screen; not inside the composer or viewers. |
 | Desktop shell | Left nav: wordmark, pill nav rows (active on `--surface`), an accent New post button, then the current user. Centre column max 640 px. Right rail: Friend requests and People in your cohort as `--surface` cards. |

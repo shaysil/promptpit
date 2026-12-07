@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { tintFor, type Tint } from '@shared/rules/avatar.ts'
+import { tintFor } from '@shared/rules/avatar.ts'
+import { TINT_BG } from '@/lib/tints'
 import { cn } from '@/lib/utils'
 
 /** First letter of the first two words, e.g. "Maya Rosen" -> "MR", "יעל כהן" -> "יכ", "Omar" -> "O". */
@@ -23,14 +24,6 @@ const SIZE_CLASS: Record<AvatarSize, string> = {
   76: 'size-[76px] text-[26px] tracking-[-0.02em]',
 }
 
-// Literal class names so Tailwind generates them; the text on a tint is always ink (`--on-tint`, SPEC §7.1).
-const TINT_CLASS: Record<Tint, string> = {
-  butter: 'bg-tint-butter',
-  sky: 'bg-tint-sky',
-  mint: 'bg-tint-mint',
-  blush: 'bg-tint-blush',
-}
-
 interface AvatarProps {
   name: string
   /** Picks the tint (`tintFor`). Falls back to `name`, so pass the handle wherever there is one. */
@@ -38,8 +31,8 @@ interface AvatarProps {
   /** The GitHub avatar URL; the initials show when it is missing or fails to load. */
   src?: string
   size?: AvatarSize
-  /** `tint` (default): initials on the person's tint. `ink`: an ink circle with `--bg` initials, the current user in the top bar. */
-  variant?: 'tint' | 'ink'
+  /** `tint` (default): initials on the person's tint. `ink`: an ink circle with `--bg` initials, the current user in the top bar. `onTint`: the fixed dark ink (`--on-tint`) with white initials, for a mini avatar on a tint (Live tiles), which must not flip in dark. */
+  variant?: 'tint' | 'ink' | 'onTint'
   className?: string
   /** Use next to a visible name: the image gets `alt=""` and the initials are hidden from assistive tech. */
   decorative?: boolean
@@ -57,7 +50,11 @@ export function Avatar({ name, handle, src, size = 38, variant = 'tint', classNa
       className={cn(
         'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-pill font-semibold select-none',
         SIZE_CLASS[size],
-        variant === 'ink' ? 'bg-ink text-bg' : `${TINT_CLASS[tintFor(handle ?? name)]} text-on-tint`,
+        variant === 'ink'
+          ? 'bg-ink text-bg'
+          : variant === 'onTint'
+            ? 'bg-on-tint text-brand-foreground'
+            : `${TINT_BG[tintFor(handle ?? name)]} text-on-tint`,
         className,
       )}
     >
