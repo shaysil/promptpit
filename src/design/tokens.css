@@ -12,7 +12,7 @@
   --brand: #cc3d18;
   --brand-foreground: #ffffff;
   --brand-text: #cc3d18;
-  --unread: #fdf1ed;
+  --unread: #fef4f0;
   --success: #1e7b4a;
   --danger: #b3261e;
 
@@ -141,10 +141,16 @@
   /* Type scale (§7.2). Named roles, then Tailwind's xs..3xl pinned onto them so shadcn components land on the scale. */
   --text-wordmark: 23px;
   --text-wordmark--line-height: 1.1;
+  --text-wordmark--font-weight: 800;
+  --text-wordmark--letter-spacing: -0.025em;
   --text-page-title: 26px;
   --text-page-title--line-height: 1.15;
+  --text-page-title--font-weight: 800;
+  --text-page-title--letter-spacing: -0.025em;
   --text-profile-name: 23px;
   --text-profile-name--line-height: 1.2;
+  --text-profile-name--font-weight: 700;
+  --text-profile-name--letter-spacing: -0.015em;
   --text-screen-title: 17px;
   --text-screen-title--line-height: 1.2;
   --text-name: 15.5px;

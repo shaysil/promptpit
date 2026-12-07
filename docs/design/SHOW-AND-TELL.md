@@ -48,7 +48,7 @@ Existing token names are kept where the role is the same, so most components onl
 | `--brand-text` (new) | #CC3D18 | #FF7A52 | The accent used as text or an icon on the page: liked heart, text buttons such as "Mark all as read", links |
 | `--like` | = `--brand-text` | = `--brand-text` | Liked state |
 | `--nav-on` | = `--ink` | = `--ink` | Active nav item (ink, not the accent) |
-| `--unread` (new) | #FDF1ED | builder picks, with a contrast check | Background of unread alert rows |
+| `--unread` (new) | #FEF4F0 | builder picks, with a contrast check | Background of unread alert rows |
 | `--success` (new) | #1E7B4A | builder picks, with a contrast check | "Live site found" in the composer |
 | `--focus` | #15171C | #F1F2F5 | 2 px focus ring with 2 px offset |
 | `--danger` | see §9 | see §9 | Destructive actions and errors |
@@ -57,7 +57,7 @@ Removed: `--signal`, `--signal-foreground`, `--plate`, `--plate-foreground`.
 
 **Tints** (new, same in both themes; text on a tint is always #15171C): `--tint-butter` #FBEDC4, `--tint-sky` #DCEBFB, `--tint-mint` #D9F2E3, `--tint-blush` #FADFD8. Each person and each repo gets one tint, chosen deterministically from the handle or repo name (extend `shared/rules/avatar.ts`), so the same person is always the same colour.
 
-**Contrast, computed for the pairs in the mockups:** white on `--brand` 4.94:1; `--muted` on `--bg` 5.76, on `--surface` 5.28, on `--unread` 5.21; `--brand-text` on white 4.94; dark `--muted` on dark `--bg` 7.88, on dark `--surface` 7.06; dark `--brand-text` on dark `--bg` 7.22; ink on every tint above 14. The two 4.94 pairs pass AA with little room, so do not lighten `--brand`. Check any new pair.
+**Contrast, computed for the pairs in the mockups:** white on `--brand` 4.94:1; `--muted` on `--bg` 5.76, on `--surface` 5.28, on `--unread` 5.33, light `--brand-text` on `--unread` 4.57; `--brand-text` on white 4.94; dark `--muted` on dark `--bg` 7.88, on dark `--surface` 7.06; dark `--brand-text` on dark `--bg` 7.22; ink on every tint above 14. The two 4.94 pairs pass AA with little room, so do not lighten `--brand`. Check any new pair.
 
 Still banned: gradients, glass effects, pure black, ALL-CAPS labels, "→" in buttons.
 

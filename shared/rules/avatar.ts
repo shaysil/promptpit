@@ -15,9 +15,9 @@ export type Tint = (typeof TINTS)[number]
 
 /**
  * The tint for a person (handle) or a repo (name): the same key is always the same colour, on every device and on the
- * server (SPEC §7.1). Hash: 32-bit FNV-1a over the trimmed, lowercased UTF-16 code units, then murmur3's finalizer
- * (plain `fnv % 4` clusters on short, similar handles; the finalizer spreads the low bits), modulo 4. Across the 16 seed
- * handles it gives 4 / 5 / 5 / 2. Changing it recolours everyone, so treat it as part of the data format.
+ * server (SPEC §7.1). Hash: 32-bit FNV-1a over the trimmed, lowercased UTF-16 code units, then a partial murmur3
+ * finalizer (its first xor-shift-multiply step; plain `fnv % 4` clusters on short, similar handles, and this spreads the
+ * low bits), modulo 4. Across the 16 seed handles it gives 4 / 5 / 5 / 2. Changing it recolours everyone, so treat it as part of the data format.
  */
 export function tintFor(key: string): Tint {
   const text = key.trim().toLowerCase()

@@ -22,6 +22,8 @@ export default mergeConfig(
             environment: 'jsdom',
             include: ['src/**/*.test.{ts,tsx}'],
             setupFiles: ['./src/test/setup.ts'],
+            // Vitest blanks every .css import, even ?raw, unless it is listed here. src/architecture.test.ts reads stylesheets as text.
+            css: { include: [/\.css\?raw$/] },
           },
         },
         {

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { REMOVED_COLOUR_TOKEN } from '../shared/design/removed-tokens.ts'
 
 const read = (relative: string): string => readFileSync(new URL(`../${relative}`, import.meta.url), 'utf8')
 const indexHtml = read('index.html')
@@ -56,7 +57,7 @@ describe('colour tokens (SPEC §7.1)', () => {
   const lightValues: Tokens = {
     '--bg': '#ffffff', '--panel': '#ffffff', '--surface': '#f3f5f9', '--ink': '#15171c', '--muted': '#5f6675',
     '--line': '#e6e9ef', '--line-strong': '#d5dae3', '--brand': '#cc3d18', '--brand-foreground': '#ffffff',
-    '--brand-text': '#cc3d18', '--unread': '#fdf1ed', '--success': '#1e7b4a', '--focus': '#15171c', '--danger': '#b3261e',
+    '--brand-text': '#cc3d18', '--unread': '#fef4f0', '--success': '#1e7b4a', '--focus': '#15171c', '--danger': '#b3261e',
   } // prettier-ignore
   const darkValues: Tokens = {
     '--bg': '#111318', '--panel': '#111318', '--surface': '#1b1e26', '--ink': '#f1f2f5', '--muted': '#a2a9b8',
@@ -115,6 +116,7 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
     ['--muted', '--panel', 4.5, 'inactive nav'],
     ['--muted', '--surface', 4.5, 'secondary text on cards'],
     ['--muted', '--unread', 4.5, 'secondary text in an unread row'],
+    ['--brand-text', '--unread', 4.5, 'accent text in an unread row'],
     ['--brand-foreground', '--brand', 4.5, 'prompt bubble, Post, New post, unread badge'],
     ['--brand-text', '--bg', 4.5, 'liked heart, text buttons, links'],
     ['--brand-text', '--surface', 4.5, 'text button on a card or a dark dialog'],
@@ -139,17 +141,11 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
   }
 
   it.each(['--tint-butter', '--tint-sky', '--tint-mint', '--tint-blush'])(
-    'text on %s is #15171c in both themes and meets 4.5:1 (initials on a tint)',
+    'text on %s is #15171c in both themes and is above 14:1 (initials on a tint, SPEC §7.1)',
     (tint) => {
-      for (const tokens of [light, dark]) expect(contrast('#15171c', tokens[tint] as string)).toBeGreaterThanOrEqual(4.5)
+      for (const tokens of [light, dark]) expect(contrast('#15171c', tokens[tint] as string)).toBeGreaterThanOrEqual(14)
     },
   )
-
-  // SPEC §7.1 lists --brand-text on --unread for dark only (6.38). In light it is 4.47:1, 0.03 under AA for text, so it is
-  // deliberately not asserted at 4.5 here: accent-coloured text must not sit on an unread row in light (reported in the MR.1 Notes).
-  it('dark --brand-text on --unread is at least 4.5:1 (the pair SPEC §7.1 lists)', () => {
-    expect(contrast(dark['--brand-text'] as string, dark['--unread'] as string)).toBeGreaterThanOrEqual(4.5)
-  })
 
   it('reproduces the ratios the spec quotes', () => {
     expect(contrast(light['--brand-foreground'] as string, light['--brand'] as string)).toBeCloseTo(4.94, 1)
@@ -160,6 +156,8 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
     expect(contrast(dark['--danger'] as string, dark['--bg'] as string)).toBeCloseTo(8.14, 1)
     expect(contrast(dark['--success'] as string, dark['--bg'] as string)).toBeCloseTo(8.39, 1)
     expect(contrast(dark['--brand-text'] as string, dark['--unread'] as string)).toBeCloseTo(6.38, 1)
+    expect(contrast(light['--brand-text'] as string, light['--unread'] as string)).toBeCloseTo(4.57, 1)
+    expect(contrast(light['--muted'] as string, light['--unread'] as string)).toBeCloseTo(5.33, 1)
   })
 })
 
@@ -171,6 +169,11 @@ describe('type scale and radii (SPEC §7.2, §7.3)', () => {
       '--text-code: 13px',
     ]) expect(tokensCss, decl).toContain(decl) // prettier-ignore
     expect(block(':root')['--text-body']).toBe('15px')
+    // The wordmark and page title are 800 at -0.025em, the profile name 700 at -0.015em (SPEC §7.2).
+    for (const [role, weight, spacing] of [['wordmark', '800', '-0.025em'], ['page-title', '800', '-0.025em'], ['profile-name', '700', '-0.015em']]) {
+      expect(tokensCss, role).toContain(`--text-${role}--font-weight: ${weight};`)
+      expect(tokensCss, role).toContain(`--text-${role}--letter-spacing: ${spacing};`)
+    } // prettier-ignore
     expect(tokensCss).toMatch(/@media \(min-width: 1024px\)\s*\{\s*:root\s*\{\s*--text-body:\s*16px/)
   })
   it('pins the radii: pill, 20 bubbles and cards, 18 tiles, 14 inputs, a 12-16 cover', () => {
@@ -228,15 +231,25 @@ describe('stylesheets', () => {
       return statSync(path).isDirectory() ? cssFiles(path) : path.endsWith('.css') ? [path] : []
     })
   }
+  /** What a stylesheet still uses of the removed colour tokens, the width axis and the old font families. */
+  function removedInStylesheet(css: string): string[] {
+    const found = REMOVED_COLOUR_TOKEN.test(css) ? ['removed colour token'] : []
+    for (const word of ['wdth', 'Archivo', 'Heebo', 'Red Hat']) if (css.includes(word)) found.push(word)
+    return found
+  }
   it('no stylesheet still uses the Pit Board tokens, the width axis or the old font families', () => {
     const files = cssFiles(fileURLToPath(new URL('../src', import.meta.url)))
     expect(files.length).toBeGreaterThanOrEqual(3)
-    const removed = ['signal', 'signal-foreground', 'plate', 'plate-foreground'].map((name) => `--${name}\b`)
     for (const file of files) {
-      const css = readFileSync(file, 'utf8')
-      for (const pattern of [...removed, 'wdth', 'Archivo', 'Heebo', 'Red Hat']) {
-        expect(css, `${file}: ${pattern}`).not.toMatch(new RegExp(pattern))
-      }
+      const found = removedInStylesheet(readFileSync(file, 'utf8'))
+      expect(found, `${file}: ${found.join(', ')}`).toEqual([])
     }
+  })
+  it('the removed-token check does catch a planted --signal, @apply bg-signal and the plate equivalents', () => {
+    for (const planted of [
+      '--signal: #ffd21f;', '.x { @apply bg-signal; }', '--color-signal: var(--signal);', '--plate-foreground: #fff;',
+      '@apply text-plate-foreground', 'wdth 100', 'font-family: Archivo',
+    ]) expect(removedInStylesheet(planted), planted).not.toEqual([]) // prettier-ignore
+    expect(removedInStylesheet('--radius-plate: 9999px; .x { @apply rounded-plate; }')).toEqual([])
   })
 })

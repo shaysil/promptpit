@@ -1,5 +1,6 @@
 // Architecture rules (CLAUDE.md, SPEC §8.3, §7.1): a failing rule lists every offending file.
 import { describe, expect, it } from 'vitest'
+import { REMOVED_COLOUR_TOKEN } from '@shared/design/removed-tokens.ts'
 
 // Every source file as text (Vite glob), keyed by its path from the repo root: 'src/data/repos.ts',
 // 'shared/rules/feed.ts'. Needs no Node types.
@@ -46,9 +47,9 @@ const RULES: Rule[] = [
     // and with them the Tailwind colours (bg-signal, text-plate-foreground, --color-signal) and the Badge `signal`
     // variant. (`rounded-plate` is a radius alias, not a colour.)
     name: 'no Pit Board --signal / --plate tokens or their Tailwind colours',
-    applies: (file) => file !== THIS_FILE,
-    pattern:
-      /--(?:color-)?(?:signal|plate)(?:-foreground)?\b|\b(?:bg|text|border|ring|fill|stroke|outline|from|to)-(?:signal|plate)(?:-foreground)?\b|variant="signal"/,
+    // The shared pattern's own file spells the names out in its comment.
+    applies: (file) => file !== THIS_FILE && file !== 'shared/design/removed-tokens.ts',
+    pattern: new RegExp(`${REMOVED_COLOUR_TOKEN.source}|variant="signal"`),
   },
 ]
 
@@ -144,6 +145,12 @@ describe('architecture', () => {
     for (const file of ['src/data/repos.ts', 'src/app/providers.tsx']) {
       expect(sources, file).toHaveProperty([file])
     }
+  })
+
+  it('reads stylesheets as text, not as the empty string vitest serves for a plain .css import', () => {
+    // vitest.config.ts (web project) sets css.include for ?raw; without it every .css here is '' and the CSS rules go vacuous.
+    expect(sources['src/design/tokens.css']).toContain('--bg:')
+    expect(sources['src/design/fonts.css']).toContain('@font-face')
   })
 
   it('scans the shared tree', () => {
@@ -251,6 +258,21 @@ describe('architecture', () => {
           'src/i.ts': 'const aborted = new AbortSignal()',
         }),
       ).toEqual(['src/a.css', 'src/b.css', 'src/c.css', 'src/d.tsx', 'src/e.tsx', 'src/f.tsx'])
+    })
+
+    it('Pit Board rule flags --signal and @apply bg-signal planted in CSS and in a string, and the plate equivalents', () => {
+      for (const text of [
+        '--signal: #ffd21f;',
+        '.x { @apply bg-signal; }',
+        'const c = "@apply bg-signal"',
+        '--color-plate-foreground: var(--plate-foreground);',
+        '.x { @apply text-plate-foreground border-plate; }',
+        'hover:bg-signal',
+      ]) {
+        expect(findViolations(pitBoard, { 'src/x.css': text }), text).toEqual(['src/x.css'])
+        expect(REMOVED_COLOUR_TOKEN.test(text), text).toBe(true)
+      }
+      expect(REMOVED_COLOUR_TOKEN.test('--radius-plate: 9999px; .x { @apply rounded-plate; }')).toBe(false)
     })
 
     describe('src server rule', () => {
