@@ -86,7 +86,7 @@ export function ConfirmDialog({
             {t('common.cancel')}
           </Button>
           <Button
-            variant={tone === 'danger' ? 'danger' : 'primary'}
+            variant={tone === 'danger' ? 'destructive' : 'primary'}
             aria-disabled={pending || undefined}
             className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
             onClick={handleConfirm}

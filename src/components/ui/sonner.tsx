@@ -33,10 +33,10 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
       toastOptions={{ closeButtonAriaLabel: t("common.close"), ...toastOptions }}
       style={
         {
-          "--normal-bg": "var(--popover)",
+          "--normal-bg": "var(--panel)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius-control)",
+          "--border-radius": "var(--radius-input)",
         } as CSSProperties
       }
       {...props}

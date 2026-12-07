@@ -11,7 +11,7 @@ export function AuthLayout() {
       <main
         id={MAIN_ID}
         tabIndex={-1}
-        className="w-full max-w-md rounded-card border border-line bg-panel p-5 outline-none"
+        className="w-full max-w-md rounded-bubble border border-line bg-panel p-5 outline-none"
       >
         <Outlet />
       </main>

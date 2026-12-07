@@ -51,6 +51,13 @@ const RULES: Rule[] = [
     applies: (file) => file !== THIS_FILE && file !== 'shared/design/removed-tokens.ts',
     pattern: new RegExp(`${REMOVED_COLOUR_TOKEN.source}|variant="signal"`),
   },
+  {
+    // §7.3: MR.1 kept `rounded-control`, `rounded-card` and `rounded-plate` as stop-gap aliases; MR.2 migrated every use
+    // to the §7.3 radii (rounded-pill, -bubble, -tile, -input, -cover) and deleted them.
+    name: 'no Pit Board radius aliases (rounded-control, rounded-card, rounded-plate)',
+    applies: (file) => file !== THIS_FILE,
+    pattern: /\brounded-(?:[a-z]+-)?(?:control|card|plate)\b|--radius-(?:control|card|plate)\b/,
+  },
 ]
 
 function findViolations(rule: Rule, files: Record<string, string>): string[] {
@@ -186,6 +193,7 @@ describe('architecture', () => {
 
   describe('the rules do catch violations', () => {
     const [dexie, hex, router, pitBoard] = RULES as [Rule, Rule, Rule, Rule]
+    const radiusAlias = RULES.find((rule) => rule.name.startsWith('no Pit Board radius aliases'))!
     it.each([
       ['src/ui/A.tsx', `import Dexie from 'dexie'`],
       ['src/ui/B.ts', `import { useLiveQuery } from "dexie-react-hooks"`],
@@ -242,6 +250,18 @@ describe('architecture', () => {
           'src/c.tsx': `import { RouterProvider } from "react-router/dom"`,
         }),
       ).toEqual(['src/a.tsx'])
+    })
+
+    it('radius alias rule flags the Pit Board radius classes and variables, not the §7.3 radii', () => {
+      expect(
+        findViolations(radiusAlias, {
+          'src/a.tsx': '<i className="rounded-control" />',
+          'src/b.tsx': '<i className="rounded-t-card" />',
+          'src/c.css': '--radius-plate: 9999px;',
+          'src/d.tsx': '<i className="rounded-pill rounded-input rounded-bubble rounded-tile rounded-cover" />',
+          'src/e.tsx': '<i className="rounded-md" />',
+        }),
+      ).toEqual(['src/a.tsx', 'src/b.tsx', 'src/c.css'])
     })
 
     it('Pit Board rule flags the removed tokens and utilities, not radius aliases or an AbortSignal', () => {

@@ -36,6 +36,27 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
   })
 
+  it('the destructive action uses the destructive variant: --danger text and outline, never filled', () => {
+    setup()
+    const classes = screen.getByRole('button', { name: 'Delete post' }).className.split(/\s+/)
+    expect(classes).toContain('text-danger')
+    expect(classes).toContain('border-danger')
+    expect(classes.filter((c) => /^bg-/.test(c))).toEqual([])
+  })
+
+  it('the dialog is a 20px-radius panel (on --surface in dark) with the one allowed shadow', () => {
+    setup()
+    const cls = screen.getByRole('dialog').className.split(/\s+/)
+    expect(cls).toEqual(expect.arrayContaining(['rounded-bubble', 'bg-panel', 'dark:bg-surface', 'shadow-dialog']))
+  })
+
+  it('a default-tone confirm is the primary (ink) button', () => {
+    setup({ tone: 'default' })
+    const classes = screen.getByRole('button', { name: 'Delete post' }).className.split(/\s+/)
+    expect(classes).toContain('bg-ink')
+    expect(classes).not.toContain('text-danger')
+  })
+
   it('calls onConfirm once on confirm, then closes', async () => {
     const { onConfirm, onOpenChange } = setup()
     await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))

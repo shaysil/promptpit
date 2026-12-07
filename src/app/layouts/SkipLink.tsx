@@ -13,7 +13,7 @@ export function SkipLink() {
         e.preventDefault()
         document.getElementById(MAIN_ID)?.focus()
       }}
-      className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-control focus:bg-panel focus:px-4 focus:py-3 focus:font-semibold focus:text-ink"
+      className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-input focus:bg-panel focus:px-4 focus:py-3 focus:font-semibold focus:text-ink"
     >
       {t('app.skipToContent')}
     </a>

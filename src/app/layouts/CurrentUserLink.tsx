@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { AvatarPlate } from '@/components/AvatarPlate'
+import { Avatar } from '@/components/Avatar'
 import { cn } from '@/lib/utils'
 
 /**
@@ -16,19 +16,19 @@ export function CurrentUserLink({ showName = false, className }: { showName?: bo
         to="/settings"
         aria-label={t('nav.settings')}
         title={t('nav.settings')}
-        className={cn('inline-flex size-11 items-center justify-center rounded-control', className)}
+        className={cn('inline-flex size-11 items-center justify-center rounded-pill', className)}
       >
-        <AvatarPlate name={name} size="sm" tone="brand" />
+        <Avatar name={name} size={38} variant="ink" />
       </Link>
     )
   }
   return (
     <Link
       to="/settings"
-      className={cn('flex min-h-11 items-center gap-2.5 rounded-control p-1.5 hover:bg-line/50', className)}
+      className={cn('flex min-h-11 items-center gap-2.5 rounded-pill p-1.5 hover:bg-line/50', className)}
     >
       <span aria-hidden className="inline-flex">
-        <AvatarPlate name={name} tone="brand" />
+        <Avatar name={name} variant="ink" />
       </span>
       <span className="flex min-w-0 flex-col leading-tight">
         <span dir="auto" className="truncate font-semibold">

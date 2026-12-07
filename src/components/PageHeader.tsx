@@ -9,7 +9,7 @@ export function PageHeader({ title, placeholder = true }: { title: string; place
   return (
     <>
       <title>{`${title} | ${t('app.name')}`}</title>
-      <h1 className="text-2xl font-extrabold">{title}</h1>
+      <h1 className="text-page-title">{title}</h1>
       {placeholder ? <p className="mt-2 text-muted-foreground">{t('app.comingSoon')}</p> : null}
     </>
   )

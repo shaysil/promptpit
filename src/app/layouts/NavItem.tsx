@@ -9,8 +9,8 @@ export type NavVariant = 'bottom' | 'rail' | 'side'
 const BASE = 'relative flex items-center font-semibold text-muted-foreground transition-colors'
 const VARIANT: Record<NavVariant, string> = {
   bottom: 'min-h-14 flex-col justify-center gap-0.5 text-xs',
-  rail: 'size-11 justify-center rounded-control hover:bg-line/50',
-  side: 'min-h-11 gap-3 rounded-control px-3 text-base hover:bg-line/50',
+  rail: 'size-11 justify-center rounded-pill hover:bg-line/50',
+  side: 'min-h-11 gap-3 rounded-pill px-3 text-base hover:bg-line/50',
 }
 const ACTIVE: Record<NavVariant, string> = {
   bottom: 'text-nav-on',

@@ -21,6 +21,10 @@
   --tint-sky: #dcebfb;
   --tint-mint: #d9f2e3;
   --tint-blush: #fadfd8;
+  --on-tint: #15171c;
+
+  /* The one drop shadow, on dialogs, sheets and drawers (§7.3). */
+  --dialog-shadow: 0 8px 24px rgb(21 23 28 / 0.14);
 
   /* Body size is 15px on phones, 16px from 1024px (§7.2). */
   --text-body: 15px;
@@ -37,6 +41,7 @@
   --unread: #2a1c18;
   --success: #4cc38a;
   --danger: #ff8a80;
+  --dialog-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
 }
 
 /* Aliases and the shadcn variable mapping (§7.1: the default theme is replaced entirely).
@@ -94,6 +99,8 @@
   --color-tint-sky: var(--tint-sky);
   --color-tint-mint: var(--tint-mint);
   --color-tint-blush: var(--tint-blush);
+  --color-on-tint: var(--on-tint);
+  --shadow-dialog: var(--dialog-shadow);
 
   /* shadcn color names */
   --color-background: var(--background);
@@ -120,10 +127,6 @@
   --radius-tile: 18px;
   --radius-input: 14px;
   --radius-cover: 14px;
-  /* Stop-gap aliases (MR.1) for components still on Pit Board class names; MR.2 and MR.3 replace each use and delete these. */
-  --radius-control: 14px;
-  --radius-card: 20px;
-  --radius-plate: 9999px;
   /* The shadcn scale, pinned so unstyled shadcn parts land on the new shapes. */
   --radius-sm: 8px;
   --radius-md: 12px;

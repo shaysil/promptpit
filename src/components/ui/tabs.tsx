@@ -1,7 +1,7 @@
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cn } from "cn"
 
-// Pill tabs (SPEC §7.3): the active pill is ink with panel (white in light) text.
+// Pill tabs (SPEC §7.4): the active pill is ink with `--bg` text; inactive tabs are muted with no fill. 34px pill inside a 44px hit area.
 function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
   return (
     <TabsPrimitive.Root
@@ -27,7 +27,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-sm font-semibold whitespace-nowrap text-ink transition-colors hit-area hover:bg-line/50 data-active:bg-ink data-active:text-panel disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative inline-flex h-[34px] items-center justify-center gap-1.5 rounded-pill px-4 text-[length:var(--text-button)] font-semibold whitespace-nowrap text-muted transition-colors hit-area hover:bg-surface data-active:bg-ink data-active:text-bg disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}

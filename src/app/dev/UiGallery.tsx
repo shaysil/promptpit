@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronsUpDownIcon, CheckIcon, PlusIcon, TrashIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AvatarPlate } from '@/components/AvatarPlate'
+import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -102,7 +102,7 @@ Keep each point to one line.`
 function PromptBoard() {
   const [copied, setCopied] = useState(false)
   return (
-    <div dir="ltr" className="overflow-hidden rounded-control bg-brand pb-3 text-brand-foreground">
+    <div dir="ltr" className="overflow-hidden rounded-input bg-brand pb-3 text-brand-foreground">
       <div className="flex items-start justify-between ps-3.5">
         <span className="pt-3 text-xs font-semibold text-brand-foreground/85">Claude Sonnet</span>
         <button
@@ -125,9 +125,9 @@ function PromptBoard() {
 
 function SamplePost() {
   return (
-    <article className="flex flex-col gap-3 rounded-card bg-panel p-3.5">
+    <article className="flex flex-col gap-3 rounded-bubble bg-panel p-3.5">
       <header className="flex items-center gap-2.5">
-        <AvatarPlate name="Maya Rosen" />
+        <Avatar name="Maya Rosen" handle="maya-rosen" />
         <div className="flex flex-col leading-tight">
           <span className="font-semibold">Maya Rosen</span>
           <span className="text-xs text-muted-foreground">2 hours ago</span>
@@ -144,7 +144,7 @@ function ThemeAndLanguage() {
   const { i18n } = useTranslation()
   const language = detectLanguage([i18n.language])
   return (
-    <Row className="justify-between rounded-card border border-line bg-panel p-3">
+    <Row className="justify-between rounded-bubble border border-line bg-panel p-3">
       <ToggleGroup
         aria-label="Theme"
         value={[pref]}
@@ -211,10 +211,12 @@ function Buttons() {
   return (
     <div className="flex flex-col gap-3">
       <Row>
-        <Button>Post</Button>
+        <Button>Open live app</Button>
+        <Button variant="accent">Post</Button>
         <Button variant="secondary">Cancel</Button>
+        <Button variant="text">Mark all as read</Button>
         <Button variant="ghost">Skip</Button>
-        <Button variant="danger">Delete post</Button>
+        <Button variant="destructive">Delete post</Button>
       </Row>
       <Row>
         <Button disabled>Post</Button>
@@ -224,7 +226,7 @@ function Buttons() {
         <Button variant="ghost" disabled>
           Skip
         </Button>
-        <Button variant="danger" disabled>
+        <Button variant="destructive" disabled>
           Delete post
         </Button>
       </Row>
@@ -292,7 +294,7 @@ function Overlays() {
         </DrawerContent>
       </Drawer>
 
-      <Button variant="danger" onClick={() => setConfirmDanger(true)}>
+      <Button variant="destructive" onClick={() => setConfirmDanger(true)}>
         Confirm (danger)
       </Button>
       <Button variant="secondary" onClick={() => setConfirmDefault(true)}>
@@ -452,9 +454,9 @@ function Gallery() {
             <TooltipContent>Copies the prompt to your clipboard</TooltipContent>
           </Tooltip>
         </Row>
-        <div className="flex max-w-md flex-col gap-2 rounded-card bg-panel p-3.5">
+        <div className="flex max-w-md flex-col gap-2 rounded-bubble bg-panel p-3.5">
           <Row>
-            <Skeleton className="size-8 rounded-plate" />
+            <Skeleton className="size-8 rounded-pill" />
             <Skeleton className="h-4 w-40" />
           </Row>
           <Skeleton className="h-4 w-full" />
@@ -463,7 +465,7 @@ function Gallery() {
       </Section>
 
       <Section title="Scroll area">
-        <ScrollArea className="h-32 max-w-md rounded-card border border-line bg-panel">
+        <ScrollArea className="h-32 max-w-md rounded-bubble border border-line bg-panel">
           <ul className="flex flex-col gap-2 p-3">
             {Array.from({ length: 14 }, (_, i) => (
               <li key={i} dir="ltr" className="font-mono text-sm">
@@ -511,16 +513,17 @@ function Gallery() {
 
       <Section title="Avatar plates">
         <Row>
-          {(['sm', 'md', 'lg'] as const).map((size) => (
-            <AvatarPlate key={size} name="Maya Rosen" size={size} />
+          {([20, 38, 44, 76] as const).map((size) => (
+            <Avatar key={size} name="Maya Rosen" handle="maya-rosen" size={size} />
           ))}
-          {(['sm', 'md', 'lg'] as const).map((size) => (
-            <AvatarPlate key={size} name="Omar Haddad" size={size} tone="brand" />
+          {([20, 38, 44, 76] as const).map((size) => (
+            <Avatar key={size} name="Dana Levi" handle="dana-levi" size={size} variant="ink" />
           ))}
-          {(['sm', 'md', 'lg'] as const).map((size) => (
-            <AvatarPlate key={size} name="יעל כהן" size={size} />
+          {(['omar-haddad', 'yael-cohen', 'dana-levi'] as const).map((handle) => (
+            <Avatar key={handle} name={handle.replace('-', ' ')} handle={handle} size={44} />
           ))}
-          <AvatarPlate name="Photo plate" size="lg" src="/favicon.svg" />
+          <Avatar name="יעל כהן" handle="yael-cohen" size={44} />
+          <Avatar name="Photo avatar" size={76} src="/favicon.svg" />
         </Row>
       </Section>
 
@@ -543,7 +546,7 @@ export default function UiGallery() {
 
         <section className="flex flex-col gap-3">
           <h2 className="text-xl font-bold">Dark panel (always dark)</h2>
-          <div className="dark flex flex-col gap-4 rounded-card bg-bg p-4 text-ink">
+          <div className="dark flex flex-col gap-4 rounded-bubble bg-bg p-4 text-ink">
             <Buttons />
             <Row>
               <Badge variant="brand">3</Badge>
@@ -551,7 +554,7 @@ export default function UiGallery() {
                 <ToggleGroupItem value="prompt">Prompt</ToggleGroupItem>
                 <ToggleGroupItem value="project">Project</ToggleGroupItem>
               </ToggleGroup>
-              <AvatarPlate name="Maya Rosen" />
+              <Avatar name="Maya Rosen" handle="maya-rosen" />
             </Row>
             <SamplePost />
           </div>

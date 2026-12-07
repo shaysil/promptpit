@@ -76,6 +76,39 @@ describe('token colours', () => {
   })
 })
 
+describe('Show and Tell component classes (SPEC §7.4)', () => {
+  it('Switch: the checked track is ink, never the vermilion brand', () => {
+    const cls = render(<Switch />).container.querySelector('[data-slot=switch]')!.className
+    expect(cls).toContain('data-checked:bg-ink')
+    expect(cls).not.toContain('bg-brand')
+  })
+  it('Tabs: a pill, ink fill with --bg text when active, muted with no fill when inactive', () => {
+    const cls = render(
+      <Tabs defaultValue="a">
+        <TabsList>
+          <TabsTrigger value="a">x</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    ).getByRole('tab').className.split(/\s+/)
+    expect(cls).toEqual(expect.arrayContaining(['rounded-pill', 'data-active:bg-ink', 'data-active:text-bg', 'text-muted', 'h-[34px]']))
+    expect(cls.filter((c) => /^bg-/.test(c))).toEqual([])
+  })
+  it('Toggle: a pill chip, inactive on --surface at weight 500, active ink at weight 600', () => {
+    const cls = render(<Toggle>x</Toggle>).getByRole('button').className.split(/\s+/)
+    expect(cls).toEqual(
+      expect.arrayContaining(['rounded-pill', 'bg-surface', 'font-medium', 'aria-pressed:bg-ink', 'aria-pressed:text-bg', 'aria-pressed:font-semibold']),
+    )
+  })
+  it('Input and Textarea: 48px, 14px radius, 1px --line-strong border, --bg fill', async () => {
+    const { Input } = await import('./input')
+    const { Textarea } = await import('./textarea')
+    const input = render(<Input />).container.querySelector('input')!.className.split(/\s+/)
+    expect(input).toEqual(expect.arrayContaining(['h-12', 'rounded-input', 'border', 'border-input', 'bg-bg']))
+    const textarea = render(<Textarea />).container.querySelector('textarea')!.className.split(/\s+/)
+    expect(textarea).toEqual(expect.arrayContaining(['min-h-12', 'rounded-input', 'border', 'border-input', 'bg-bg']))
+  })
+})
+
 describe('focus and highlight indicators', () => {
   it('command items show an outline when selected', () => {
     const { getByRole } = render(

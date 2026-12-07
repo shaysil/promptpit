@@ -184,6 +184,17 @@ describe('type scale and radii (SPEC §7.2, §7.3)', () => {
     expect(Number(cover?.[1])).toBeGreaterThanOrEqual(12)
     expect(Number(cover?.[1])).toBeLessThanOrEqual(16)
   })
+  it('has no Pit Board radius aliases left (MR.2 migrated every use)', () => {
+    expect(tokensCss).not.toMatch(/--radius-(?:control|card|plate)\b/)
+  })
+  it('has the ink-on-tint text colour and the one dialog shadow', () => {
+    expect(light['--on-tint']).toBe('#15171c')
+    expect(dark['--on-tint']).toBe('#15171c')
+    expect(tokensCss).toContain('--color-on-tint: var(--on-tint);')
+    expect(tokensCss).toContain('--shadow-dialog: var(--dialog-shadow);')
+    expect(light['--dialog-shadow']).toBeDefined()
+    expect(dark['--dialog-shadow']).toBeDefined()
+  })
   it('uses Rubik for text and DM Mono (then Rubik for Hebrew) for code, with no width-axis utilities', () => {
     expect(tokensCss).toMatch(/--font-sans:\s*'Rubik Variable',\s*system-ui/)
     expect(tokensCss).toMatch(/--font-mono:\s*'DM Mono',\s*'Rubik Variable'/)
