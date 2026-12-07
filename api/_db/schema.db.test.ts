@@ -1,0 +1,225 @@
+// Constraints and cascades of the M2.5 schema, against a real database. (That schema.ts matches the applied SQL
+// column by column is checked for every table in migrate.db.test.ts.)
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { createTestDb, resetTestDb } from '../test/db.ts'
+import { befriend, makePost, makeUser } from '../test/factories.ts'
+import { comments, friendRequests, friendships, likes, notifications, posts, profiles, user } from './schema.ts'
+
+type Handle = Awaited<ReturnType<typeof createTestDb>>
+let handle: Handle
+beforeAll(async () => {
+  handle = await createTestDb()
+})
+afterAll(async () => {
+  await handle.drop()
+})
+beforeEach(async () => {
+  await resetTestDb(handle)
+})
+
+/** The Postgres error code behind a rejected query (Drizzle wraps the driver error in `cause`). */
+async function pgCode(promise: PromiseLike<unknown>): Promise<string | undefined> {
+  try {
+    await promise
+  } catch (error) {
+    const e = error as { code?: string; cause?: { code?: string } }
+    return e.cause?.code ?? e.code
+  }
+  return undefined
+}
+const CHECK = '23514'
+const UNIQUE = '23505'
+const FK = '23503'
+
+const count = async (table: string) => Number((await handle.db.$client.query(`SELECT count(*) AS n FROM ${table}`)).rows[0].n)
+
+describe('Better Auth tables (researched against Better Auth 1.7.30, 2026-12-07)', () => {
+  const columnsOf = async (table: string) =>
+    (
+      await handle.db.$client.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY column_name`,
+        [table],
+      )
+    ).rows.map((r) => r.column_name)
+
+  it.each([
+    ['user', ['ban_expires', 'ban_reason', 'banned', 'created_at', 'email', 'email_verified', 'id', 'image', 'name', 'role', 'updated_at']],
+    ['session', ['created_at', 'expires_at', 'id', 'impersonated_by', 'ip_address', 'token', 'updated_at', 'user_agent', 'user_id']],
+    [
+      'account',
+      ['access_token', 'access_token_expires_at', 'account_id', 'created_at', 'id', 'id_token', 'password', 'provider_id', 'refresh_token', 'refresh_token_expires_at', 'scope', 'updated_at', 'user_id'],
+    ],
+    ['verification', ['created_at', 'expires_at', 'id', 'identifier', 'updated_at', 'value']],
+    ['rate_limit', ['count', 'id', 'key', 'last_request']],
+  ])('%s has the columns Better Auth expects', async (table, expected) => {
+    expect(await columnsOf(table)).toEqual(expected)
+  })
+
+  it('stores timestamps as timestamptz and the rate-limit clock as bigint', async () => {
+    const { rows } = await handle.db.$client.query<{ table_name: string; column_name: string; data_type: string }>(
+      `SELECT table_name, column_name, data_type FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name IN ('user', 'session', 'rate_limit')
+         AND column_name IN ('created_at', 'expires_at', 'last_request')`,
+    )
+    expect(rows.filter((r) => r.column_name !== 'last_request').every((r) => r.data_type === 'timestamp with time zone')).toBe(true)
+    expect(rows.find((r) => r.column_name === 'last_request')?.data_type).toBe('bigint')
+  })
+})
+
+describe('friendships', () => {
+  it('fails when user_a > user_b, or when they are equal', async () => {
+    const a = await makeUser(handle.db, { id: 'u-a' })
+    const b = await makeUser(handle.db, { id: 'u-b' })
+    expect(await pgCode(handle.db.insert(friendships).values({ userA: b.id, userB: a.id }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(friendships).values({ userA: a.id, userB: a.id }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(friendships).values({ userA: a.id, userB: b.id }))).toBeUndefined()
+  })
+
+  it('compares ids bytewise, like pairOf, whatever the database collation', async () => {
+    const upper = await makeUser(handle.db, { id: 'B-user' })
+    const lower = await makeUser(handle.db, { id: 'a-user' })
+    // 'B' (0x42) sorts before 'a' (0x61) bytewise, though a locale-aware collation puts 'a' first.
+    expect(await pgCode(handle.db.insert(friendships).values({ userA: lower.id, userB: upper.id }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(friendships).values({ userA: upper.id, userB: lower.id }))).toBeUndefined()
+  })
+
+  it('cascades when either person is deleted', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    await befriend(handle.db, a.id, b.id)
+    expect(await count('friendships')).toBe(1)
+    await handle.db.delete(user).where(sql`${user.id} = ${b.id}`)
+    expect(await count('friendships')).toBe(0)
+  })
+})
+
+describe('friend_requests', () => {
+  const request = (id: string, fromId: string, toId: string, status = 'pending') => ({ id, fromId, toId, status })
+
+  it('fails a second pending request with the same (from_id, to_id)', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    await handle.db.insert(friendRequests).values(request('r1', a.id, b.id))
+    expect(await pgCode(handle.db.insert(friendRequests).values(request('r2', a.id, b.id)))).toBe(UNIQUE)
+  })
+
+  it('allows a new pending request once the earlier one is answered, and the reverse direction', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    await handle.db.insert(friendRequests).values(request('r1', a.id, b.id, 'declined'))
+    await handle.db.insert(friendRequests).values(request('r2', a.id, b.id, 'cancelled'))
+    await handle.db.insert(friendRequests).values(request('r3', a.id, b.id))
+    await handle.db.insert(friendRequests).values(request('r4', b.id, a.id))
+    expect(await count('friend_requests')).toBe(4)
+  })
+
+  it('rejects an unknown status', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    expect(await pgCode(handle.db.insert(friendRequests).values(request('r1', a.id, b.id, 'maybe')))).toBe(CHECK)
+  })
+})
+
+describe('notifications', () => {
+  const notification = (id: string, recipientId: string, over: Partial<typeof notifications.$inferInsert> = {}) => ({
+    id,
+    recipientId,
+    type: 'like',
+    actorIds: [],
+    ...over,
+  })
+
+  it('fails two unread notifications with the same (recipient_id, group_key)', async () => {
+    const a = await makeUser(handle.db)
+    await handle.db.insert(notifications).values(notification('n1', a.id, { groupKey: 'like:p1' }))
+    expect(await pgCode(handle.db.insert(notifications).values(notification('n2', a.id, { groupKey: 'like:p1' })))).toBe(UNIQUE)
+  })
+
+  it('allows the same group_key once the first is read, for another recipient, or with no group_key', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    await handle.db.insert(notifications).values(notification('n1', a.id, { groupKey: 'like:p1', readAt: new Date() }))
+    await handle.db.insert(notifications).values(notification('n2', a.id, { groupKey: 'like:p1' }))
+    await handle.db.insert(notifications).values(notification('n3', b.id, { groupKey: 'like:p1' }))
+    await handle.db.insert(notifications).values(notification('n4', a.id, { type: 'friend_request' }))
+    await handle.db.insert(notifications).values(notification('n5', a.id, { type: 'friend_request' }))
+    expect(await count('notifications')).toBe(5)
+  })
+
+  it('stores actor ids as an array and rejects an unknown type', async () => {
+    const a = await makeUser(handle.db)
+    await handle.db.insert(notifications).values(notification('n1', a.id, { actorIds: ['x', 'y'] }))
+    const [row] = await handle.db.select().from(notifications)
+    expect(row.actorIds).toEqual(['x', 'y'])
+    expect(await pgCode(handle.db.insert(notifications).values(notification('n2', a.id, { type: 'poke' })))).toBe(CHECK)
+  })
+
+  it('is deleted with the post or the request it points at', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    const post = await makePost(handle.db, a.id)
+    await handle.db.insert(friendRequests).values({ id: 'r1', fromId: b.id, toId: a.id })
+    await handle.db.insert(notifications).values([
+      notification('n1', a.id, { postId: post.id, groupKey: `like:${post.id}` }),
+      notification('n2', a.id, { type: 'friend_request', requestId: 'r1' }),
+    ])
+    await handle.db.delete(friendRequests).where(sql`${friendRequests.id} = 'r1'`)
+    expect(await count('notifications')).toBe(1)
+    await handle.db.delete(posts).where(sql`${posts.id} = ${post.id}`)
+    expect(await count('notifications')).toBe(0)
+  })
+})
+
+describe('posts, comments and likes', () => {
+  it('rejects negative counters and an unknown type', async () => {
+    const a = await makeUser(handle.db)
+    const base = { authorId: a.id, type: 'text', body: {} }
+    expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p1', likeCount: -1 }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p2', commentCount: -1 }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p3', type: 'image' }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p4' }))).toBeUndefined()
+  })
+
+  it('keeps one like per (post, person) and cascades from the post and the person', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    const post = await makePost(handle.db, a.id)
+    await handle.db.insert(likes).values({ postId: post.id, userId: b.id })
+    expect(await pgCode(handle.db.insert(likes).values({ postId: post.id, userId: b.id }))).toBe(UNIQUE)
+    expect(await pgCode(handle.db.insert(likes).values({ postId: 'nope', userId: b.id }))).toBe(FK)
+    await handle.db.insert(comments).values({ id: 'c1', postId: post.id, authorId: b.id, body: 'hi' })
+    await handle.db.delete(user).where(sql`${user.id} = ${b.id}`) // the liker and commenter
+    expect(await count('likes')).toBe(0)
+    expect(await count('comments')).toBe(0)
+    expect(await count('posts')).toBe(1)
+    await handle.db.delete(user).where(sql`${user.id} = ${a.id}`) // the author
+    expect(await count('posts')).toBe(0)
+  })
+
+  it('stores jsonb bodies', async () => {
+    const a = await makeUser(handle.db)
+    const post = await makePost(handle.db, a.id, { type: 'prompt', prompt: 'Do the thing', model: 'M' })
+    const [row] = await handle.db.select().from(posts)
+    expect(row.body).toEqual({ prompt: 'Do the thing', model: 'M' })
+    expect(row.hasRepo).toBe(false)
+    expect(post).toMatchObject({ type: 'prompt', prompt: 'Do the thing', model: 'M' })
+  })
+})
+
+describe('profiles', () => {
+  it('keeps handles unique and lowercase', async () => {
+    const a = await makeUser(handle.db, { handle: 'maya' })
+    const b = await makeUser(handle.db, { handle: 'omar' })
+    expect(a.handle).toBe('maya')
+    expect(await pgCode(handle.db.update(profiles).set({ handle: 'maya' }).where(sql`${profiles.userId} = ${b.id}`))).toBe(UNIQUE)
+    expect(await pgCode(handle.db.update(profiles).set({ handle: 'Omar' }).where(sql`${profiles.userId} = ${b.id}`))).toBe(CHECK)
+  })
+
+  it('is deleted with its user, and rejects a locale other than en or he', async () => {
+    const a = await makeUser(handle.db)
+    expect(await pgCode(handle.db.update(profiles).set({ locale: 'fr' }).where(sql`${profiles.userId} = ${a.id}`))).toBe(CHECK)
+    await handle.db.delete(user).where(sql`${user.id} = ${a.id}`)
+    expect(await count('profiles')).toBe(0)
+  })
+})

@@ -45,7 +45,7 @@ const defaultText = (expr: string) => {
 }
 
 export async function describeDbTable(pool: Pool, table: string): Promise<TableShape> {
-  const regclass = `public.${table}`
+  const regclass = `public."${table}"` // quoted: `user` is a reserved word
   const columns = await pool.query<{ name: string; type: string; notNull: boolean; hasDefault: boolean; expr: string | null }>(
     `SELECT a.attname::text AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS "notNull",
             (a.atthasdef OR a.attidentity <> '') AS "hasDefault", pg_get_expr(d.adbin, d.adrelid) AS expr
@@ -99,7 +99,7 @@ export async function describeDbTable(pool: Pool, table: string): Promise<TableS
         .filter((row) => row.kind === 'f')
         .map((row) => ({
           columns: row.columns,
-          table: row.table,
+          table: row.table.replace(/^"(.*)"$/, "$1"), // regclass quotes a reserved word such as "user"
           foreignColumns: row.foreignColumns ?? [],
           onDelete: ACTIONS[row.del] ?? row.del,
           onUpdate: ACTIONS[row.upd] ?? row.upd,

@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import { newPostInputSchema } from '../../shared/domain/schemas.ts'
+import type { NewPostInput } from '../../shared/domain/types.ts'
+import { postRow, toComment, toFriendRequest, toNotification, toPost, toUser } from './mappers.ts'
+import type { PostRow, ProfileRow, UserRow } from './schema.ts'
+
+const T0 = new Date('2026-12-01T10:00:00.000Z')
+const T1 = new Date('2026-12-02T11:30:00.000Z')
+
+const userRow = (over: Partial<UserRow> = {}): UserRow => ({
+  id: 'u1',
+  name: 'Maya Rosen',
+  email: 'maya@example.com',
+  emailVerified: false,
+  image: null,
+  createdAt: T0,
+  updatedAt: T0,
+  role: null,
+  banned: false,
+  banReason: null,
+  banExpires: null,
+  ...over,
+})
+const profileRow = (over: Partial<ProfileRow> = {}): ProfileRow => ({
+  userId: 'u1',
+  handle: 'maya',
+  bio: null,
+  githubUsername: null,
+  website: null,
+  locale: 'en',
+  onboardedAt: null,
+  isSeed: false,
+  ...over,
+})
+
+describe('toUser', () => {
+  it('maps the role: "admin" is admin, null and anything else is member', () => {
+    expect(toUser(userRow({ role: 'admin' }), profileRow()).role).toBe('admin')
+    expect(toUser(userRow({ role: null }), profileRow()).role).toBe('member')
+    expect(toUser(userRow({ role: 'user' }), profileRow()).role).toBe('member')
+    expect(toUser(userRow({ role: 'Admin' }), profileRow()).role).toBe('member')
+  })
+
+  it('never exposes the email or other account fields', () => {
+    const user = toUser(userRow(), profileRow({ bio: 'hi', githubUsername: 'octocat', locale: 'he' }))
+    expect(user).toEqual({
+      id: 'u1',
+      handle: 'maya',
+      displayName: 'Maya Rosen',
+      role: 'member',
+      bio: 'hi',
+      githubUsername: 'octocat',
+      locale: 'he',
+      createdAt: T0.toISOString(),
+    })
+    expect(JSON.stringify(user)).not.toContain('maya@example.com')
+  })
+
+  it('leaves out unset optional fields', () => {
+    const user = toUser(userRow(), profileRow({ bio: '' }))
+    expect(user).not.toHaveProperty('bio')
+    expect(user).not.toHaveProperty('githubUsername')
+    expect(user).not.toHaveProperty('website')
+  })
+})
+
+describe('postRow and toPost', () => {
+  const inputs: Record<string, NewPostInput> = {
+    text: { type: 'text', caption: 'Hello' },
+    video: { type: 'video', caption: 'Watch', video: { source: 'youtube', id: 'jNQXAC9IVRw', url: 'https://youtu.be/jNQXAC9IVRw' } },
+    link: { type: 'link', url: 'https://example.com/a', preview: { url: 'https://example.com/a', title: 'A', fetchedAt: '2026-12-01T00:00:00.000Z' } },
+    prompt: { type: 'prompt', caption: 'Mine', prompt: 'Do X', model: 'M', output: 'Y' },
+    promptWithRepo: {
+      type: 'prompt',
+      prompt: 'Do X',
+      repo: { owner: 'octocat', name: 'Hello-World', url: 'https://github.com/octocat/Hello-World' },
+    },
+  }
+
+  it.each(Object.entries(inputs))('round-trips a %s post', (_, raw) => {
+    const input = newPostInputSchema.parse(raw)
+    const insert = postRow('author1', input, T0, 'post1')
+    const row = { editedAt: null, caption: null, ...insert } as PostRow
+    const post = toPost(row)
+    const { id, authorId, createdAt, likeCount, commentCount, ...rest } = post
+    expect({ id, authorId, createdAt, likeCount, commentCount }).toEqual({
+      id: 'post1',
+      authorId: 'author1',
+      createdAt: T0.toISOString(),
+      likeCount: 0,
+      commentCount: 0,
+    })
+    expect(rest).toEqual(input)
+  })
+
+  it('stores the type-specific fields in body, and has_repo only for a repo', () => {
+    const prompt = postRow('a', inputs.promptWithRepo, T0)
+    expect(prompt.type).toBe('prompt')
+    expect(prompt.hasRepo).toBe(true)
+    expect(prompt.body).toMatchObject({ prompt: 'Do X', repo: { owner: 'octocat' } })
+    expect(prompt.body).not.toHaveProperty('type')
+    expect(prompt.body).not.toHaveProperty('caption')
+    expect(postRow('a', inputs.prompt, T0).hasRepo).toBe(false)
+    expect(postRow('a', inputs.text, T0).hasRepo).toBe(false)
+    expect(postRow('a', inputs.text, T0).body).toEqual({})
+  })
+
+  it('creates a ULID id by default, zero counters, is not seed, and stores an empty caption as null', () => {
+    const row = postRow('a', { type: 'text', caption: '' }, T0)
+    expect(row.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+    expect(row).toMatchObject({ likeCount: 0, commentCount: 0, isSeed: false, caption: null, createdAt: T0 })
+  })
+
+  it('maps editedAt when present', () => {
+    const row = { ...postRow('a', inputs.text, T0, 'p'), editedAt: T1 } as PostRow
+    expect(toPost(row).editedAt).toBe(T1.toISOString())
+  })
+})
+
+describe('toComment, toFriendRequest and toNotification', () => {
+  it('map timestamps to ISO strings and leave out nulls', () => {
+    expect(toComment({ id: 'c', postId: 'p', authorId: 'a', body: 'x', createdAt: T0, editedAt: null, isSeed: false })).toEqual({
+      id: 'c',
+      postId: 'p',
+      authorId: 'a',
+      body: 'x',
+      createdAt: T0.toISOString(),
+    })
+    expect(
+      toFriendRequest({ id: 'r', fromId: 'a', toId: 'b', status: 'accepted', createdAt: T0, respondedAt: T1, isSeed: false }),
+    ).toEqual({ id: 'r', fromId: 'a', toId: 'b', status: 'accepted', createdAt: T0.toISOString(), respondedAt: T1.toISOString() })
+    expect(
+      toNotification({
+        id: 'n',
+        recipientId: 'b',
+        type: 'like',
+        actorIds: ['c', 'a'],
+        postId: 'p',
+        requestId: null,
+        groupKey: 'like:p',
+        createdAt: T0,
+        updatedAt: T1,
+        readAt: null,
+        isSeed: false,
+      }),
+    ).toEqual({
+      id: 'n',
+      recipientId: 'b',
+      type: 'like',
+      actorIds: ['c', 'a'],
+      postId: 'p',
+      createdAt: T0.toISOString(),
+      updatedAt: T1.toISOString(),
+      groupKey: 'like:p',
+    })
+  })
+})
