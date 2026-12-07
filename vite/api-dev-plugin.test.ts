@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer as createHttpServer, type Server } from 'node:http'
+import { createServer as createHttpServer, request as httpRequest, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -7,7 +7,7 @@ import { createServer, type ViteDevServer } from 'vite'
 import { http as mswHttp, passthrough } from 'msw'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { server as msw } from '../api/test/setup.ts'
-import { apiDevPlugin, loadServerEnv, resolveApiFile } from './api-dev-plugin.ts'
+import { apiDevPlugin, hostAllowed, loadServerEnv, resolveApiFile } from './api-dev-plugin.ts'
 
 const ENV_KEYS = ['PP_TEST_FROM_FILE', 'PP_TEST_ALREADY_SET', 'VERCEL'] as const
 
@@ -57,7 +57,8 @@ beforeAll(async () => {
     configFile: false,
     logLevel: 'silent',
     appType: 'custom',
-    server: { middlewareMode: true, watch: null },
+    // The default watcher stays on: the hot-edit test below relies on Vite invalidating a changed handler.
+    server: { middlewareMode: true },
     optimizeDeps: { noDiscovery: true, include: [] },
     plugins: [apiDevPlugin()],
   })
@@ -149,6 +150,75 @@ describe('apiDevPlugin', () => {
     const res = await fetch(`${base}/not-api`)
     expect(res.status).toBe(404)
     expect(res.headers.get('content-type') ?? '').not.toContain('application/json')
+  })
+})
+
+/** A request with an arbitrary Host header (fetch forbids setting it). */
+function rawGet(host: string, urlPath: string, method = 'GET'): Promise<{ status: number; body: string }> {
+  const { port } = httpServer.address() as AddressInfo
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port, path: urlPath, method, headers: { host } }, (res) => {
+      let body = ''
+      res.on('data', (chunk) => (body += chunk))
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+describe('host check (DNS rebinding)', () => {
+  it('serves a normal localhost request', async () => {
+    const { port } = httpServer.address() as AddressInfo
+    expect((await rawGet(`localhost:${port}`, '/api/echo')).status).toBe(200)
+    expect((await rawGet(`127.0.0.1:${port}`, '/api/echo')).status).toBe(200)
+    expect((await rawGet(`[::1]:${port}`, '/api/echo')).status).toBe(200)
+  })
+
+  it('refuses a rebinding Host with a 403 before any handler runs', async () => {
+    for (const host of ['evil.com:5173', 'localhost.evil.com', 'evil.com']) {
+      const res = await rawGet(host, '/api/echo')
+      expect(res.status, host).toBe(403)
+      // Vite's own host check may answer first (plain text); either way the handler must not have run.
+      expect(res.body).not.toContain('"file"')
+    }
+  })
+
+  it('applies to unknown paths too', async () => {
+    expect((await rawGet('evil.com:5173', '/api/nope')).status).toBe(403)
+  })
+
+  it('hostAllowed follows allowedHosts', () => {
+    expect(hostAllowed('dev.example.test:5173', undefined)).toBe(false)
+    expect(hostAllowed('dev.example.test:5173', ['dev.example.test'])).toBe(true)
+    expect(hostAllowed('a.example.test', ['.example.test'])).toBe(true)
+    expect(hostAllowed('example.test', ['.example.test'])).toBe(true)
+    expect(hostAllowed('badexample.test', ['.example.test'])).toBe(false)
+    expect(hostAllowed('anything.test', true)).toBe(true)
+    expect(hostAllowed('192.168.1.20:5173', undefined)).toBe(true)
+    expect(hostAllowed(undefined, true)).toBe(false)
+  })
+})
+
+describe('HEAD through the bridge', () => {
+  it('runs the GET export of a handler and sends no body', async () => {
+    const res = await fetch(`${base}/api/data/a/b`, { method: 'HEAD' })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('')
+  })
+})
+
+describe('editing a handler', () => {
+  it('takes effect without restarting the server', async () => {
+    write('api/hot.ts', "export const GET = () => new Response('v1')")
+    expect(await (await fetch(`${base}/api/hot`)).text()).toBe('v1')
+    write('api/hot.ts', "export const GET = () => new Response('v2')")
+    let seen = ''
+    for (let i = 0; i < 50 && seen !== 'v2'; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      seen = await (await fetch(`${base}/api/hot`)).text()
+    }
+    expect(seen).toBe('v2')
   })
 })
 

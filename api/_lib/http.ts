@@ -28,7 +28,10 @@ export function json<T>(data: T, opts: JsonOptions = {}): Response {
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8' })
   const cache = cacheControl(opts)
   if (cache) headers.set('Cache-Control', cache)
-  return new Response(JSON.stringify({ data }), { status: opts.status ?? 200, headers })
+  const status = opts.status ?? 200
+  // 204 and 304 must not carry a body (the Response constructor throws).
+  if (status === 204 || status === 304) return new Response(null, { status, headers })
+  return new Response(JSON.stringify({ data }), { status, headers })
 }
 
 /** A JSON `{ error }` response, never cached. */

@@ -8,6 +8,7 @@ import { dataRoutes } from '../_data/routes/index.ts'
 const router = createRouter(dataRoutes, { allowedOrigins: () => [serverEnv().authUrl ?? ''] })
 
 export const GET = router
+export const HEAD = router
 export const POST = router
 export const PUT = router
 export const PATCH = router

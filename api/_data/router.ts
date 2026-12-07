@@ -33,7 +33,9 @@ export function resolveRoutePath(input: URL): { path: string; url: URL } | undef
 
   let path: string
   if (url.pathname === DATA_PREFIX && rewritten.length > 0) {
-    path = '/' + rewritten[rewritten.length - 1]!.replace(/^\/+/, '')
+    // searchParams already decoded the value once; encode each segment again so match() decodes it exactly once, as in
+    // the direct shape. Several values: the first is the rewrite's (M10.2 verifies what Vercel sends).
+    path = '/' + rewritten[0]!.split('/').map(encodeURIComponent).join('/')
   } else if (url.pathname === DATA_PREFIX) {
     path = '/'
   } else if (url.pathname.startsWith(DATA_PREFIX + '/')) {
@@ -50,8 +52,25 @@ interface Compiled {
   segments: string[]
 }
 
+/** Pattern segments. '/' is no segments. */
 function split(path: string): string[] {
-  return path.split('/').filter((segment, index) => !(index === 0 && segment === ''))
+  const rest = path.startsWith('/') ? path.slice(1) : path
+  return rest === '' ? [] : rest.split('/')
+}
+
+/**
+ * The request's segments, each decoded once. Undefined when one is empty, `.` or `..` (in either URL shape, also when
+ * percent-encoded); a malformed escape is a 400.
+ */
+function decodeSegments(path: string): string[] | undefined {
+  const decoded = split(path).map((segment) => {
+    try {
+      return decodeURIComponent(segment)
+    } catch {
+      throw new InvalidInputError('Malformed path')
+    }
+  })
+  return decoded.some((segment) => segment === '' || segment === '.' || segment === '..') ? undefined : decoded
 }
 
 function match(segments: string[], pattern: string[]): Record<string, string> | undefined {
@@ -60,16 +79,8 @@ function match(segments: string[], pattern: string[]): Record<string, string> | 
   for (let i = 0; i < pattern.length; i++) {
     const want = pattern[i]!
     const got = segments[i]!
-    if (want.startsWith(':')) {
-      if (got === '') return undefined
-      try {
-        params[want.slice(1)] = decodeURIComponent(got)
-      } catch {
-        throw new InvalidInputError('Malformed path')
-      }
-    } else if (want !== got) {
-      return undefined
-    }
+    if (want.startsWith(':')) params[want.slice(1)] = got
+    else if (want !== got) return undefined
   }
   return params
 }
@@ -85,15 +96,18 @@ export function createRouter(
 ): (request: Request) => Promise<Response> {
   const compiled: Compiled[] = routes.map((route) => ({ route, segments: split(route.path) }))
 
-  return handle(async (request) => {
-    const method = request.method.toUpperCase()
+  const route = handle(async (request) => {
+    // HEAD is a GET without a body (the body is dropped below).
+    const verb = request.method.toUpperCase()
+    const method = verb === 'HEAD' ? 'GET' : verb
     if (method !== 'GET' && !sameOrigin(request, opts.allowedOrigins?.() ?? [])) {
       return apiError('bad_origin', 'Cross-origin requests are not allowed', 403, 'bad_origin')
     }
 
     const resolved = resolveRoutePath(new URL(request.url))
     if (!resolved) return apiError('not_found', 'Not found', 404)
-    const segments = split(resolved.path)
+    const segments = decodeSegments(resolved.path)
+    if (!segments) return apiError('not_found', 'Not found', 404)
 
     const allowed = new Set<string>()
     for (const { route, segments: pattern } of compiled) {
@@ -117,4 +131,10 @@ export function createRouter(
     }
     return apiError('not_found', 'Not found', 404)
   })
+
+  return async (request) => {
+    const response = await route(request)
+    if (request.method.toUpperCase() !== 'HEAD') return response
+    return new Response(null, { status: response.status, statusText: response.statusText, headers: response.headers })
+  }
 }

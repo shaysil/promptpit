@@ -162,3 +162,11 @@ describe('sameOrigin', () => {
     expect(sameOrigin(req('null'), [''])).toBe(false)
   })
 })
+
+describe('json with a bodiless status', () => {
+  it.each([204, 304])('sends a null body for %i instead of throwing', async (status) => {
+    const res = json({ a: 1 }, { status })
+    expect(res.status).toBe(status)
+    expect(await res.text()).toBe('')
+  })
+})

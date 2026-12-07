@@ -8,6 +8,7 @@
 // Never served: anything under api/_*/ (helpers, db, tests' support code), api/test/, and *.test.ts files.
 import { existsSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { isIP } from 'node:net'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { loadEnv, type Plugin, type ViteDevServer } from 'vite'
@@ -62,6 +63,31 @@ export function loadServerEnv(mode: string, envDir: string, target: NodeJS.Proce
     if (key === 'VERCEL') continue
     if (target[key] === undefined) target[key] = value
   }
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/**
+ * Whether a Host header may reach the bridge. The bridge runs before Vite's own host check, and the data router's
+ * same-origin test trusts the request URL, which is built from Host. Without this, a DNS-rebinding page (Host and
+ * Origin both `evil.test:5173`) would pass it. Allowed: loopback names, IP literals (a rebinding page needs a name),
+ * and Vite's `server.allowedHosts` (`true`, or names; a leading dot also matches subdomains).
+ */
+export function hostAllowed(hostHeader: string | undefined, allowedHosts: true | readonly string[] | undefined): boolean {
+  if (!hostHeader) return false
+  let hostname: string
+  try {
+    hostname = new URL(`http://${hostHeader}`).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (LOOPBACK_HOSTS.has(hostname)) return true
+  if (isIP(hostname.replace(/^[|]$/g, '')) !== 0) return true
+  if (allowedHosts === true) return true
+  return (allowedHosts ?? []).some((entry) => {
+    const allowed = entry.toLowerCase()
+    return allowed.startsWith('.') ? hostname === allowed.slice(1) || hostname.endsWith(allowed) : hostname === allowed
+  })
 }
 
 function sendJson(res: ServerResponse, status: number, code: string, message: string, extra: Record<string, string> = {}) {
@@ -124,24 +150,27 @@ export function apiDevPlugin(options: { apiDir?: string } = {}): Plugin {
     configureServer(server: ViteDevServer) {
       loadServerEnv(mode, envDir)
       const apiRoot = path.resolve(root, options.apiDir ?? 'api')
+      const configured = server.config.server.allowedHosts
+      const allowedHosts = configured === true ? true : Array.isArray(configured) ? configured : undefined
 
       server.middlewares.use(async (req, res, next) => {
         const rawPath = (req.url ?? '').split('?')[0] ?? ''
         if (rawPath !== '/api' && !rawPath.startsWith('/api/')) return next()
 
         const segments = rawPath.slice('/api/'.length).split('/').filter(Boolean)
+        if (!hostAllowed(req.headers.host, allowedHosts)) return sendJson(res, 403, 'forbidden', 'Host not allowed')
         const file = existsSync(apiRoot) ? resolveApiFile(apiRoot, segments) : undefined
         if (!file) return sendJson(res, 404, 'not_found', 'Not found')
 
         const verb = (req.method ?? 'GET').toUpperCase()
-        const method = verb === 'HEAD' ? 'GET' : verb
         const moduleUrl = '/' + path.relative(root, file).split(path.sep).join('/')
         try {
           const mod = (await server.ssrLoadModule(moduleUrl)) as Record<string, unknown>
-          const handler = mod[method]
+          // HEAD: a HEAD export if there is one, else the GET export (it sees the HEAD request); the body is dropped.
+          const handler = mod[verb] ?? (verb === 'HEAD' ? mod.GET : undefined)
           if (typeof handler !== 'function') {
-            const allow = API_METHODS.filter((name) => typeof mod[name] === 'function')
-            if (typeof mod.GET === 'function') allow.splice(1, 0, 'HEAD' as never)
+            const exported = API_METHODS.filter((name) => typeof mod[name] === 'function')
+            const allow: string[] = typeof mod.GET === 'function' ? ['GET', 'HEAD', ...exported.slice(1)] : [...exported]
             return sendJson(res, 405, 'not_found', 'Method not allowed', { Allow: allow.join(', ') })
           }
           const response = (await handler(toRequest(req))) as Response

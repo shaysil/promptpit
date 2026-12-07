@@ -199,3 +199,77 @@ describe('createRouter', () => {
     expect(seen[0]?.url.searchParams.has('__path')).toBe(false)
   })
 })
+
+describe('HEAD', () => {
+  it('serves a GET route with the status and headers but no body, and needs no Origin', async () => {
+    const { router, seen } = setup()
+    const res = await router(new Request(`${ORIGIN}/api/data/cached`, { method: 'HEAD' }))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('public, s-maxage=60')
+    expect(await res.text()).toBe('')
+    const me = await router(new Request(`${ORIGIN}/api/data/me`, { method: 'HEAD' }))
+    expect(me.status).toBe(200)
+    expect(me.headers.get('Cache-Control')).toBe('no-store')
+    expect(seen).toHaveLength(1)
+  })
+
+  it('answers 404 without a body for an unknown path, and never reaches a POST-only route', async () => {
+    const { router, seen } = setup()
+    const missing = await router(new Request(`${ORIGIN}/api/data/nope`, { method: 'HEAD' }))
+    expect(missing.status).toBe(404)
+    expect(await missing.text()).toBe('')
+    const postOnly = await router(new Request(`${ORIGIN}/api/data/me/name`, { method: 'HEAD' }))
+    expect(postOnly.status).toBe(405)
+    expect(seen).toHaveLength(0)
+  })
+})
+
+describe('one decoding in both shapes', () => {
+  const ids = ['x%41', 'x%2541', '100%', 'a b', 'שלום', 'a+b', 'a&b=c', 'a#b', 'a?b']
+
+  it.each(ids)('gives the same params for %s', async (id) => {
+    const { router, seen } = setup()
+    const direct = await router(get(`/api/data/posts/${encodeURIComponent(id)}`))
+    // The rewrite puts the wire-form path into the query as is (unverified until M10.2), so `%` stays a escape.
+    const rewritten = await router(get(`/api/data?__path=posts/${encodeURIComponent(id)}`))
+    expect(direct.status).toBe(200)
+    expect(rewritten.status).toBe(200)
+    expect(seen).toHaveLength(2)
+    expect(seen[0]?.params.id).toBe(id)
+    expect(seen[1]?.params.id).toBe(id)
+  })
+
+  it('decodes the wire form x%2541 to x%41 in both shapes, not to xA', async () => {
+    const { router, seen } = setup()
+    await router(get('/api/data/posts/x%2541'))
+    await router(get('/api/data?__path=posts/x%2541'))
+    expect(seen.map((ctx) => ctx.params.id)).toEqual(['x%41', 'x%41'])
+  })
+
+})
+
+// A literal `..` or `%2e%2e` in a direct URL never reaches the router: the URL parser resolves it first.
+describe('dot and empty segments', () => {
+  it.each([
+    '/api/data?__path=../..',
+    '/api/data?__path=%2F%2Fevil',
+    '/api/data?__path=//evil',
+    '/api/data?__path=posts%2F..',
+    '/api/data?__path=posts/..',
+    '/api/data?__path=posts%2F.',
+    '/api/data?__path=posts%2F%2E%2E%2Fme',
+    '/api/data/posts//abc',
+    '/api/data//me',
+  ])('answers 404 for %s', async (url) => {
+    const { router, seen } = setup()
+    const res = await router(get(url))
+    expect(res.status).toBe(404)
+    expect(seen).toHaveLength(0)
+  })
+})
+
+describe('repeated __path', () => {
+  it('uses the first value, the rewrite\'s', () => {
+    expect(resolveRoutePath(new URL(`${ORIGIN}/api/data?__path=posts&__path=me`))?.path).toBe('/posts')
+  })
+})
