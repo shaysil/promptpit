@@ -246,6 +246,43 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
   - **Tests:** e2e measures every small control's hit area from the padding box (`clientWidth`/`clientHeight` minus insets) and asserts ≥44×44. The contrast helper blends alpha, asserts opaque backgrounds and fails on unparsed colours. ConfirmDialog gets a backdrop-dismiss control test.
 - **Owner checkpoint (after M1):** screenshots of `/dev/ui` and the shell (phone and desktop, light/dark, en/he) and how to open it. End the turn and wait.
 
+## MR: Show and Tell redesign (owner decision 2026-12-07)
+
+Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SHOW-AND-TELL.md`; mockups `docs/design/show-and-tell.html`). **Runs next, before M2.6**, and must be done before M2.11 and M3, which build screens on it. Behaviour, routes, data and i18n keys are unchanged except where noted. Items SPEC marks *proposed* use the owner's answers to SHOW-AND-TELL.md §9 (recorded in Notes before MR.1 starts). The M2 database and server work is not affected.
+
+- [ ] **MR.1 Tokens and fonts** (§7.1, §7.2, §6.13 theme colour)
+  - **First:** add the font packages through the dependency-check skill: `@fontsource-variable/rubik` and `@fontsource/dm-mono` (5.3.1, researched 2026-12-07: OFL-1.1, Fontsource repo, registry signatures and provenance). Add both to `scripts/deps-policy.json` with the vetting notes. Remove `@fontsource-variable/{archivo,heebo,red-hat-mono}` from `package.json` and the policy once nothing imports them. `npm run deps:check` green.
+  - **Files:** `src/design/tokens.css`, `src/design/fonts.css`, `src/index.css`, `public/theme-boot.js` and `index.html` (theme colours, if they hard-code Pit Board values), `shared/rules/avatar.ts` (+ test), `scripts/deps-policy.json`, `package.json`. Tests: `src/design/theme.test.tsx`, token and contrast tests that assert Pit Board values.
+  - **Produces:**
+    - The §7.1 tokens on `:root` and `.dark`, exactly as in SPEC: `--bg --panel --surface --ink --muted --line --line-strong --brand --brand-foreground --brand-text --like --nav-on --unread --success --focus --danger`, and the four `--tint-*`. Removed: `--signal --signal-foreground --plate --plate-foreground`.
+    - shadcn mapping: `--primary: var(--ink)`, `--primary-foreground: var(--bg)`, `--secondary`/`--muted`/`--accent: var(--surface)`, `--border: var(--line)`, `--input: var(--line-strong)`, `--ring: var(--focus)`, `--destructive: var(--danger)`. Tailwind colours for every token.
+    - Fonts: hand-written `@font-face` rules for Rubik Variable (Latin and Hebrew `wght` woff2 files only, `font-weight: 300 900`) and DM Mono 400/500 (Latin). `font-sans` = 'Rubik Variable', system-ui; `font-mono` = 'DM Mono', then 'Rubik Variable' for Hebrew. Remove the `wdth-*` utilities and the Hebrew heading-weight override.
+    - The §7.2 type scale and §7.3 radii as tokens (pill, 20, 18, 14, 12–16 px).
+    - `tintFor(key: string): 'butter' | 'sky' | 'mint' | 'blush'` in `shared/rules/avatar.ts`: deterministic from a handle or repo name.
+  - **Tests:** a contrast test computes every text/background pair listed in §7.1 for both themes and fails under 4.5:1 (3:1 for large text and non-text marks); `tintFor` is stable, spreads across all four tints for the seed handles, and is case-insensitive; no `--signal`/`--plate` left anywhere (architecture test); fonts.css references only Latin and Hebrew files; theme tests still pass.
+
+- [ ] **MR.2 Restyled components and the round avatar** (§7.3, §7.4)
+  - **Files:** `src/components/ui/*` (button, badge, tabs, toggle, toggle-group, input, input-group, textarea, dialog, sheet, drawer, dropdown-menu, select, switch, tooltip, skeleton, sonner), `src/components/AvatarPlate.tsx` → `src/components/Avatar.tsx` (rename and update every import), `src/components/PageHeader.tsx`, `src/components/ConfirmDialog.tsx`. Tests: `Avatar.test.tsx` (from `AvatarPlate.test.tsx`), `a11y-classes.test.tsx`, `ConfirmDialog.test.tsx`.
+  - **Produces:**
+    - Button variants: `primary` (ink pill), `secondary` (`--bg` fill, `--line-strong` border), `accent` (`--brand`, only for Post and New post), `text` (`--brand-text`, weight 600), `destructive` (`--danger` text or outline, never filled), plus icon sizes. Pills are 34 px tall inside the shared 44 px hit area (M1.5 utility).
+    - Pill tabs (active ink fill with `--bg` text), pill chips, 48 px / 14 px-radius inputs, dialogs with the one allowed shadow (on `--surface` in dark, per the owner's answer).
+    - `Avatar`: round, initials (weight 600) on `tintFor(handle)` with `#15171C` text, or the GitHub avatar falling back to initials; sizes 20, 38, 44, 76; an `ink` variant for the current user in the top bar.
+  - **Tests:** each Button variant renders its token classes and keeps a 44 px hit area; `destructive` has no fill class; Avatar picks the tint from the handle, shows initials when the image fails, and is round at every size; the confirm dialog's destructive action uses the `destructive` variant.
+
+- [ ] **MR.3 App shell: four tabs, floating New post, desktop nav and right rail** (§6.1, §7.4)
+  - **Files:** `src/app/layouts/{BottomNav,IconRail,SideNav,RightRail,NavItem,Wordmark,CurrentUserLink,AppLayout}.tsx`, `nav-config.ts`, new `src/app/layouts/NewPostButton.tsx` (+ test), `src/i18n/{en,he}.json` (New post label), `tests/e2e/shell.spec.ts`.
+  - **Produces:**
+    - Phone: 64 px `--panel` tab bar with four items (Feed, People, Alerts, Profile); active item ink, weight 600, filled icon; Alerts unread badge on `--brand`. The Post tab is gone.
+    - `NewPostButton`: 56 px `--brand` circle with a white plus and an accessible name, 16 px from the inline-end edge above the tab bar, with the one allowed shadow. It opens the composer (`/compose` on phones; the compose overlay at ≥ 640 px, keeping the M3.6 note about `/compose` in Notes). Hidden inside the composer and the viewers.
+    - Tablet rail: the four items plus a New post button. Desktop: wordmark (23/800), pill nav rows (active on `--surface`), an accent New post button, the current user; right rail cards on `--surface`.
+    - Wordmark and page titles per the §7.2 scale.
+  - **Tests:** the phone nav has exactly four links in order; the New post button is present on main routes, absent on `/compose` and inside viewers, mirrors to the inline-end side in Hebrew, and opens the composer; e2e `shell.spec.ts` updated for four tabs on `phone` and the New post button on `desktop`, in English and Hebrew.
+
+- [ ] **MR.4 Dev gallery, test sweep and visual verification** (§7, §9, §10.1)
+  - **Files:** `src/app/dev/UiGallery.tsx` (+ test), `tests/e2e/gallery-a11y.spec.ts`, any remaining test that asserts Pit Board specifics, `CLAUDE.md` only if a rule needs a correction found here.
+  - **Produces:** the gallery shows every token (with contrast labels), both fonts, all Button variants, pill tabs and chips, inputs, the round Avatar at each size and tint, and static mockups of the prompt bubble (with Copy prompt and Show full prompt), the output bubble and the repo card in light and dark, LTR and RTL. These static pieces are the reference the M3 post card implements.
+  - **Gate:** `npm run verify` green, then a ui-verifier pass of `/dev/ui` and the shell routes against `docs/design/show-and-tell.html` at phone (390 × 844) and desktop (1280 × 800), light and dark, English and Hebrew. Fix what it finds, then tick MR.1–MR.4.
+
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
 **Done when:** a local Postgres runs in Docker with versioned migrations and an idempotent seed (`is_seed` rows, removable with `db:unseed`); create account (invite code, welcome package), sign in, sign out and onboarding work end to end; change password and admin password reset work through the data layer (their Settings UI is M8.2); every §8.3 repository runs over HTTP against session-checked server routes, with tests for every domain rule and every Review focus case owned here; Dexie is gone; no test or local run can touch the shared database; demo tools work in local development only.
@@ -912,7 +949,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
     ```
     - Kind labels (i18n): `post.kind.text` "Shared a post", `prompt` "Shared a prompt", `video` "Shared a video", `link` "Shared a link".
     - Meta is laid out with spacing; no middle dots.
-    - The header avatar is `AvatarPlate` with `src={avatarSrc(author)}` (§6.9; the initials fallback on load error comes in M5.2).
+    - The header avatar is `Avatar` with `src={avatarSrc(author)}` (§6.9; the initials fallback on load error comes in M5.2).
     - Removes `'lightbox'` from `OverlayView` and its registry entry.
   - **Tests:**
     - The author name links to `/u/<handle>`.
@@ -922,10 +959,10 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
     - The menu shows Edit + Delete for the author, only Delete for an admin, and nothing for anyone else.
     - **A Hebrew caption containing an English URL keeps `dir="auto"`, and the link carries `dir="ltr"`** (Review focus 1).
 - [ ] **M3.3 Prompt posts and the static repo card** (§6.4.3, §6.5.3, §7.1)
-  - **Files:** `src/features/post-card/{PromptBoard,OutputMarkdown}.tsx`, `bodies/PromptBody.tsx`, `src/features/github/RepoCard.tsx`, with tests. Deps: react-markdown, remark-gfm, rehype-sanitize.
+  - **Files:** `src/features/post-card/{PromptBubble,OutputMarkdown}.tsx`, `bodies/PromptBody.tsx`, `src/features/github/RepoCard.tsx`, with tests. Deps: react-markdown, remark-gfm, rehype-sanitize.
   - **Produces:**
     ```ts
-    export function PromptBoard(p: { prompt: string; model?: string; clampLines?: number }): JSX.Element   // default 8; dir="ltr"; yellow "Copy prompt" tab → "Copied" for 2000 ms; aria-live polite
+    export function PromptBubble(p: { prompt: string; clampLines?: number }): JSX.Element   // vermilion bubble (§6.4.3, §7.4; static reference in the MR.4 gallery); clamp 5 on phones / 8 on desktop unless the owner chose otherwise; dir="ltr"; white "Copy prompt" pill → "Copied" for 2000 ms; aria-live polite. The model name sits above the output bubble, not in this bubble
     export function OutputMarkdown(p: { markdown: string; clampLines?: number }): JSX.Element               // default 6; sanitized; links open in a new tab; no Shiki
     export function RepoCard(p: { repo: RepoRef; postId?: string; mode?: 'static' | 'live' }): JSX.Element
     ```
@@ -934,7 +971,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
   - **Tests:**
     - "Show full prompt" removes the clamp.
     - Copy calls `navigator.clipboard.writeText` with the exact prompt, shows "Copied" and reverts after 2,000 ms (fake timers).
-    - The board has `dir="ltr"` while `<html dir="rtl">`.
+    - The prompt bubble has `dir="ltr"` while `<html dir="rtl">`.
     - OutputMarkdown drops `<script>` and `javascript:` hrefs.
     - RepoCard shows the full name, stars and language. "Open live app" renders only when `liveUrl` is set.
 - [ ] **M3.4 Video and link bodies** (§6.4.3, §6.4.1, §6.6)
@@ -975,7 +1012,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
       - The Friends tab shows only friends' and own posts (the e2e member's friends come from the welcome package).
       - The Projects filter works.
       - **On the phone, `document.documentElement.scrollWidth <= window.innerWidth` with the long-URL and long-prompt seeds loaded** (Review focus 2).
-      - In Hebrew, the mixed-direction seed's prompt board computes `direction: ltr`.
+      - In Hebrew, the mixed-direction seed's prompt bubble computes `direction: ltr`.
 - [ ] **M3.6 Composer: shell, text, video, link** (§6.4.1, §6.4.2; Review focus 3, 5)
   - **Files:**
     - `src/features/composer/{Composer,ComposerPage,ComposerDialog,TypeSwitcher}.tsx` (ComposerDialog registers the overlay `compose`).
@@ -993,7 +1030,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
     - **Post** is disabled while invalid or submitting. Character counters use `charCount`.
     - On success: the toast "Posted", the composer closes, and the feed scrolls to the top via the window event `pp:posted`.
     - Errors from `posts.create`: `offline` → "You're offline. Your draft is saved."; `rate_limited` → "You're posting fast. Wait a few minutes and try again."; `unauthenticated` → the M2.11 guard takes over (the draft stays).
-    - **`/compose` hand-off (Notes, 2026-12-03 M1 code review):** on ≥ 640 px, loading `/compose` redirects to the current page with the `compose` overlay open, and the Post nav item doesn't call `open()` again when the overlay is already open. Add the phone `/compose` Close e2e that M1.4 left to unit tests.
+    - **`/compose` hand-off (Notes, 2026-12-03 M1 code review):** on ≥ 640 px, loading `/compose` redirects to the current page with the `compose` overlay open, and the New post button (MR.3) doesn't call `open()` again when the overlay is already open. Add the phone `/compose` Close e2e that M1.4 left to unit tests.
   - **Tests:**
     - Switching type keeps the caption.
     - A Vimeo URL with a hash is accepted; `https://example.com/v.mp4` shows the video-link message.
@@ -1018,7 +1055,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
     - `https://github.com/a/b/tree/main` → `{owner:'a', name:'b', url:'https://github.com/a/b'}`.
     - The draft is restored after unmount and remount. Discard removes the draft.
     - `drafts.save` rejecting with `quota` → the message, and Post still creates the post.
-    - e2e: a prompt post with model, output and repo URL renders the board, the model and the repo card.
+    - e2e: a prompt post with model, output and repo URL renders the prompt bubble, the model name over the output bubble, and the repo card.
 - [ ] **M3.8 Edit and delete posts** (§6.4.4)
   - **Files:** `src/features/post-card/EditPostDialog.tsx`, wiring in `PostMenu.tsx`, tests.
   - **Behavior:**
@@ -1086,8 +1123,8 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 - [ ] **M5.2 Profile page and profile editing** (§6.9, §6.12)
   - **Files:** `src/features/profile/{ProfilePage,ProfileHeader,ProfileEditForm}.tsx`, tests.
   - **Behavior:**
-    - **Header:** a large AvatarPlate, the name, `@handle` (LTR), the bio (`dir="auto"`), GitHub (`https://github.com/<username>`) and website links, and the friend count.
-    - **Avatars (§6.9):** `AvatarPlate` gets `src={avatarSrc(user)}` everywhere (post header, people, likers, nav, right rail); it falls back to initials when the image fails to load (`onError`). Nothing is uploaded.
+    - **Header:** a large round `Avatar` (76 px), the name, `@handle` (LTR), the bio (`dir="auto"`), GitHub (`https://github.com/<username>`) and website links, and the friend count.
+    - **Avatars (§6.9):** `Avatar` gets `src={avatarSrc(user)}` everywhere (post header, people, likers, nav, right rail); it falls back to initials when the image fails to load (`onError`). Nothing is uploaded.
     - Admins get an "Admin" label.
     - Your own profile shows **Edit profile** (to `/settings#profile`); other profiles show FriendButton.
     - **Tabs:** Posts (`useUserPosts`, with a load-more button) and Friends (a grid of PersonCard).
@@ -1097,7 +1134,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
     - Your own profile shows Edit profile, and an admin profile shows the label.
     - The form rejects a 161-character bio, `ftp://x` as a website and `ab` as a handle.
     - Saving updates the header; `users.update` rejecting with `handle_taken` shows the message.
-    - AvatarPlate: with `githubUsername` set, the `<img>` src is `https://github.com/<u>.png?size=192`; firing `error` on it shows the initials.
+    - Avatar: with `githubUsername` set, the `<img>` src is `https://github.com/<u>.png?size=192`; firing `error` on it shows the initials.
 - [ ] **M5.3 Desktop right rail** (§6.1, §6.8)
   - **Files:** `src/app/layouts/RightRail.tsx`, test.
   - **Behavior:**
@@ -1328,7 +1365,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
       | `friend_accept` | "{{a}} accepted your friend request" |
       | `friend_post` | "{{a}} shared a new post" |
     - **The page:** unread items highlighted; **Mark all as read**; tapping an item marks it read and navigates (posts to `/p/:postId`, friend alerts to `/u/:handle`).
-    - **AlertsBadge:** signal yellow; hidden at 0; "9+" above 9.
+    - **AlertsBadge:** on `--brand` with `--brand-foreground` text; hidden at 0; "9+" above 9.
   - **Tests:**
     - A like with 3 actors → `count: 2` ("Omar and 2 others liked your post"), and Hebrew uses `_two`.
     - An accepted request shows the "now friends" text.
@@ -1359,7 +1396,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 - **M9.1 (removed 2026-12-04):** sign-in, create account and onboarding are real now and built in **M2.11**. The ID stays unused.
 - [ ] **M9.2 PWA manifest, icons, service worker, update toast, offline** (§6.13)
   - **Files:**
-    - `vite.config.ts` (VitePWA), `public/pwa-icon.svg` (a pit-blue plate with a white heavy "P" and a yellow corner tab), `pwa-assets.config.ts`.
+    - `vite.config.ts` (VitePWA), `public/pwa-icon.svg` (per §6.13 as amended 2026-12-07: a vermilion rounded square with a heavy white "P" whose corner forms a bubble tail, unless the owner chose otherwise), `pwa-assets.config.ts`.
     - `src/features/pwa/UpdateToast.tsx`, `src/components/OfflineState.tsx` (one shared "You're offline" state used by every data screen), offline states in RepoCard, LinkCard and the viewers.
     - `vite/api-dev-plugin.ts` (also serves `api/` under `vite preview` via `configurePreviewServer`, for e2e-pwa).
     - `playwright.pwa.config.ts`, `tests/e2e-pwa/pwa.spec.ts`, tests.
@@ -1536,6 +1573,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **One database per test file:** `createTestDb()` in `beforeAll`; reset state between tests with the `resetTestDb` helper (TRUNCATE every public table except `_migrations`, `RESTART IDENTITY CASCADE`) in `beforeEach`. Never create a database per test (each create/drop forces a checkpoint and costs seconds). `createTestDb({ migrated: false })` gives an empty database for migration tests.
   - The migration runner applies everything in one transaction. Files may not contain `BEGIN`/`COMMIT`; use `SET LOCAL`. `CREATE INDEX CONCURRENTLY`, `VACUUM`, and `ALTER TYPE … ADD VALUE` followed by use of the new value are not supported yet.
   - The local container runs with `fsync=off`, `synchronous_commit=off` and `full_page_writes=off` (set in `docker-compose.yml` by the 2026-12-04 fix round; the first version of this note was written before the flags existed; local throwaway data only; recover with `docker compose down -v` and re-migrate and re-seed).
+- **2026-12-07 Visual direction changed to Show and Tell** (owner decision; `docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`). SPEC §7 replaced; §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10, §6.13 and §13.1 amended; CLAUDE.md, PROMPT.md and the ui-verifier updated. New milestone **MR** (MR.1–MR.4) runs next, before M2.6, and before M2.11 and M3. M1 tasks stay ticked: MR re-skins what they built. Later UI tasks (M2.11, M3–M9) follow §7 as amended: the post card has no container, the prompt is a vermilion bubble, avatars are round, the phone has four tabs plus the floating New post button, and the feed has no composer row. Open points (SHOW-AND-TELL.md §9) await the owner.
 - **2026-12-07 M2.5 passed review** (3eee7ed, fix round bbfd03c; `npm run check` 609/609). Should-fix items fixed: seed inserts target their primary keys (a clashing handle or email now fails the seed instead of leaving an orphan user), and `notifications.updated_at` no longer moves when an alert is marked read. `SEED_VERSION` stays 2: nothing is deployed yet, so no seeded database needs to be treated as outdated.
 - **2026-12-04 M2.3 and M2.4 passed review** (fix round b9fb382, 6e0c786; `npm run check` 517/517 after recreating the container, which now reports `fsync`, `synchronous_commit` and `full_page_writes` off). M2.4 passed with nits only, all fixed. M2.3's should-fix items (fsync never applied, unguarded `server` project, a racy marker test, `getDb()` falling back to the dev database) are fixed. Skipped: the hex rule still flags `href={'#x'}` and `to="/x#y"`; widen it if that ever bites.
 - **2026-12-04 M2.3 and M2.4 review fix round:**

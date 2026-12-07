@@ -19,7 +19,7 @@ You are the **lead engineer and orchestrator** for Phase 1 of PromptPit: a priva
 
 **Phase 1 is a demo.** Each device keeps its own mock data, and real cohort use starts when Phase 2 adds accounts and a shared database. Build it to demo-grade polish: complete, dependable and installable. Don't add a backend for posts.
 
-The visual reference is `docs/design/visual-directions.html`, column **A. Pit Board**. Columns B and C were rejected.
+The visual reference is **Show and Tell**: the mockups in `docs/design/show-and-tell.html` and the exact values in `docs/design/SHOW-AND-TELL.md` (owner decision, 2026-12-07; SPEC §7). It replaced Pit Board, column A of `docs/design/visual-directions.html`, which M1 built first.
 
 ## Ground rules
 
@@ -94,7 +94,7 @@ Where a skill's conventions conflict with this prompt (file locations, plan path
 2. **If starting fresh:**
    - Check `node -v` (22.22 or newer) and `git config user.name` / `user.email`. If anything is missing, ask the owner.
    - Read `docs/SPEC.md` in full, once. It's the only large document you read yourself.
-   - Skim `docs/design/visual-directions.html` for column A.
+   - Skim `docs/design/show-and-tell.html` and read `docs/design/SHOW-AND-TELL.md`.
 3. If anything in the spec blocks planning, ask the owner now, in one message, with recommended answers.
 
 ## Step 2: Plan, then wait for approval
@@ -313,7 +313,7 @@ file:line, severity (blocker / should-fix / nit), what's wrong, and the fix.
 ```markdown
 ---
 name: ui-verifier
-description: Drives the running app in the Playwright MCP browser and checks screens against docs/SPEC.md §6, §7, §9 and the Pit Board mockup, at phone and desktop sizes, light/dark, English/Hebrew. Use at the end of every milestone that changes UI.
+description: Drives the running app in the Playwright MCP browser and checks screens against docs/SPEC.md §6, §7, §9 and the Show and Tell mockups, at phone and desktop sizes, light/dark, English/Hebrew. Use at the end of every milestone that changes UI.
 disallowedTools: Write, Edit, Bash, Agent
 mcpServers:
   - playwright
@@ -326,12 +326,17 @@ For each screen, at viewports 390x844 and 1280x800, in light and dark, in Englis
 navigate, take a screenshot (name it <milestone>-<screen>-<viewport>-<theme>-<lang>; save it
 under .verify/<milestone>/ if the tool lets you choose a path), and check:
 - layout per §6.1, plus the components and states this milestone added
-- the Pit Board look per §7: tokens, Archivo/Heebo/Red Hat Mono, square avatar plates,
-  the prompt board with the yellow copy tab; no shadows, gradients or all-caps labels
+- the Show and Tell look per §7: tokens (white page, `--surface` tints, one vermilion
+  accent spent on prompt bubbles, Post/New post and unread marks; ink primary buttons),
+  Rubik for UI text in both languages and DM Mono for prompts/code, round avatars on
+  tints, pill buttons/tabs/chips, the vermilion prompt bubble with the white Copy prompt
+  pill and the grey output bubble (tails mirror in Hebrew), four phone tabs plus the
+  floating New post button; shadows only on that button and dialogs; no gradients or
+  all-caps labels
 - RTL per §9: mirrored layout and direction icons, while prompts and code stay LTR
 - no clipped or overflowing text, visible keyboard focus, readable contrast, and no
   console errors
-Compare against docs/design/visual-directions.html, column A.
+Compare against docs/design/show-and-tell.html (exact values in docs/design/SHOW-AND-TELL.md).
 Close the browser when you finish, because memory on this machine is tight.
 
 Report in at most 25 lines: one line per screen and combination, PASS or the concrete

@@ -3,7 +3,7 @@
 A private, bilingual (English/Hebrew), Facebook-style PWA where AI-dev course students share prompts and the GitHub projects they built. Phase 1 is a demo: each device keeps its own mock data (Dexie); there is no backend for posts.
 
 Spec: `docs/SPEC.md` (cite §). Plan and task state: `docs/PLAN.md`. Build orchestration: `PROMPT.md`.
-Visual reference: `docs/design/visual-directions.html`, column A (Pit Board).
+Visual reference: Show and Tell, `docs/design/show-and-tell.html` (mockups) and `docs/design/SHOW-AND-TELL.md` (exact values); SPEC §7. It replaced Pit Board on 2026-12-07.
 
 ## Commands
 | Command | What it does |
@@ -28,12 +28,12 @@ A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec
 ## Architecture rules (Phase 2 and the bilingual UI depend on these)
 - **Data-layer boundary (§8.3):** only `src/data/` may import `dexie`, `dexie-react-hooks` or touch `indexedDB`. The UI uses `useData()` and the hooks in `src/data/hooks.ts`. Domain types and schemas live in `shared/domain/`, and the pure domain rules (notification grouping, friend state machine, permissions, feed filters, handles, avatars) in `shared/rules/`. The server applies them (counters, cascades, authorization); components never implement them.
 - **i18n only (§9):** every UI string goes through i18next, with matching keys in `src/i18n/en.json` and `src/i18n/he.json`. Hebrew plurals use `_one` / `_two` / `_other`. Hebrew copy is impersonal (no gendered imperatives). The one exception is the dev-only gallery `src/app/dev/`, which is excluded from production builds and may use literal English demo labels; shared components rendered there still use i18n.
-- **Tokens only (§7.1):** colors and radii come from design tokens. No hex literals in `.tsx` outside `src/design/` and `src/app/dev/`. No drop shadows (one subtle one on dialogs), no gradients, no ALL-CAPS labels, no "→" in buttons.
+- **Tokens only (§7.1):** colors and radii come from design tokens. No hex literals in `.tsx` outside `src/design/` and `src/app/dev/`. Vermilion `--brand` is for fills only (prompt bubble, Post/New post, unread badge and dot); accent text and icons use `--brand-text`; primary buttons are ink. Shadows only on the floating New post button and on dialogs. No gradients, no ALL-CAPS labels, no "→" in buttons.
 - **Logical CSS (§9):** `ms`/`me`, `ps`/`pe`, `start`/`end`, `text-start`. Never `ml`/`mr`/`pl`/`pr`/`left`/`right`/`text-left`. Direction icons flip with `rtl:-scale-x-100`; logos, media controls, code and the prompt board never mirror.
 - **Direction attributes:** user text (captions, comments, bios, outputs) gets `dir="auto"`; prompts, code, file paths, repo names and URLs get `dir="ltr"`.
 - **Server routes (§8.5):** `api/*.ts` export Web-standard `GET(request: Request): Response`, zod-validated query, JSON `{ data }` or `{ error: { code, message } }`. Shared zod schemas live in `shared/`. `GITHUB_TOKEN` is server-only, never `VITE_`-prefixed, never read in `src/`.
 - Imports: `@/*` → `src/*`, `@shared/*` → `shared/*`. `api/`, `shared/`, `vite/`, `tests/` and root configs are type-checked with `module: nodenext` (`tsconfig.node.json`), so their relative imports need explicit extensions (`./http.ts`). `src/` uses bundler resolution. React Router 8: import from `react-router` (only `RouterProvider` from `react-router/dom`); never install `react-router-dom`. MSW 3 handlers come from `msw/http`.
-- shadcn (CLI 4, Base UI primitives, `cn` package): add components with `npx shadcn@latest add <name> --yes`, then restyle them with Pit Board tokens.
+- shadcn (CLI 4, Base UI primitives, `cn` package): add components with `npx shadcn@latest add <name> --yes`, then restyle them with Show and Tell tokens.
 
 ## Where things live
 ```
