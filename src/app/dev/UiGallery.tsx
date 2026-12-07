@@ -77,6 +77,13 @@ import { useOverlay } from '@/app/overlay'
 import { useTheme } from '@/design/theme'
 import { detectLanguage, setLanguage, type Lang } from '@/i18n'
 import { cn } from '@/lib/utils'
+import {
+  AvatarGrid,
+  FontSpecimens,
+  LiveRowReferenceSet,
+  PostPiecesReference,
+  TokenSwatches,
+} from './ShowAndTellReference'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -92,52 +99,6 @@ function Row({ children, className }: { children: ReactNode; className?: string 
 }
 
 const MODELS = ['Claude Sonnet', 'Claude Opus', 'GPT-5', 'Gemini 3 Pro', 'Llama 4']
-
-const SAMPLE_PROMPT = `You are a senior reviewer. Read the diff below and list:
-1. bugs that would reach production
-2. missing tests
-Keep each point to one line.`
-
-/** The signature element (SPEC §7): vermilion prompt board in DM Mono (stop-gap until MR.4 rebuilds the gallery). */
-function PromptBoard() {
-  const [copied, setCopied] = useState(false)
-  return (
-    <div dir="ltr" className="overflow-hidden rounded-input bg-brand pb-3 text-brand-foreground">
-      <div className="flex items-start justify-between ps-3.5">
-        <span className="pt-3 text-xs font-semibold text-brand-foreground/85">Claude Sonnet</span>
-        <button
-          type="button"
-          onClick={() => {
-            setCopied(true)
-            toast.success('Copied')
-          }}
-          className="relative min-h-11 rounded-es-[7px] bg-brand px-3.5 text-xs font-bold text-brand-foreground"
-        >
-          {copied ? 'Copied' : 'Copy prompt'}
-        </button>
-      </div>
-      <pre className="m-0 px-3.5 pt-2 pb-1.5 font-mono text-[13px] leading-relaxed whitespace-pre-wrap">
-        {SAMPLE_PROMPT}
-      </pre>
-    </div>
-  )
-}
-
-function SamplePost() {
-  return (
-    <article className="flex flex-col gap-3 rounded-bubble bg-panel p-3.5">
-      <header className="flex items-center gap-2.5">
-        <Avatar name="Maya Rosen" handle="maya-rosen" />
-        <div className="flex flex-col leading-tight">
-          <span className="font-semibold">Maya Rosen</span>
-          <span className="text-xs text-muted-foreground">2 hours ago</span>
-        </div>
-      </header>
-      <p dir="auto">A review prompt that caught three real bugs in our last release.</p>
-      <PromptBoard />
-    </article>
-  )
-}
 
 function ThemeAndLanguage() {
   const { pref, setPref } = useTheme()
@@ -323,6 +284,14 @@ function Overlays() {
 function Gallery() {
   return (
     <div className="flex flex-col gap-8">
+      <Section title="Color tokens">
+        <TokenSwatches />
+      </Section>
+
+      <Section title="Fonts and type scale">
+        <FontSpecimens />
+      </Section>
+
       <Section title="Buttons">
         <Buttons />
       </Section>
@@ -386,7 +355,7 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="Tabs and toggle group (pills)">
+      <Section title="Pill tabs and chips">
         <Tabs defaultValue="friends">
           <TabsList>
             <TabsTrigger value="friends">Friends</TabsTrigger>
@@ -511,26 +480,16 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="Avatar plates">
-        <Row>
-          {([20, 38, 44, 76] as const).map((size) => (
-            <Avatar key={size} name="Maya Rosen" handle="maya-rosen" size={size} />
-          ))}
-          {([20, 38, 44, 76] as const).map((size) => (
-            <Avatar key={size} name="Dana Levi" handle="dana-levi" size={size} variant="ink" />
-          ))}
-          {(['omar-haddad', 'yael-cohen', 'dana-levi'] as const).map((handle) => (
-            <Avatar key={handle} name={handle.replace('-', ' ')} handle={handle} size={44} />
-          ))}
-          <Avatar name="יעל כהן" handle="yael-cohen" size={44} />
-          <Avatar name="Photo avatar" size={76} src="/favicon.svg" />
-        </Row>
+      <Section title="Avatars">
+        <AvatarGrid />
       </Section>
 
-      <Section title="Prompt board in a post">
-        <div className="max-w-md">
-          <SamplePost />
-        </div>
+      <Section title="Post pieces: prompt bubble, output bubble, repo card, actions row">
+        <PostPiecesReference />
+      </Section>
+
+      <Section title="Live tiles row">
+        <LiveRowReferenceSet />
       </Section>
     </div>
   )
@@ -556,7 +515,6 @@ export default function UiGallery() {
               </ToggleGroup>
               <Avatar name="Maya Rosen" handle="maya-rosen" />
             </Row>
-            <SamplePost />
           </div>
         </section>
       </main>
