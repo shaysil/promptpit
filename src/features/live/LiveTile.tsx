@@ -1,13 +1,11 @@
-import { PlayIcon } from 'lucide-react'
 import { tintFor, type Tint } from '@shared/rules/avatar.ts'
-import { Avatar } from '@/components/Avatar'
 import { TINT_BG } from '@/lib/tints'
 import { cn } from '@/lib/utils'
 
 interface LiveTileProps {
-  /** The repo name, shown LTR and ellipsised. */
+  /** The repo name, shown LTR and ellipsised under the circle. */
   repo: string
-  /** The author's display name; the tile shows a mini avatar and the first name. */
+  /** The author's display name. Not drawn; it is part of the accessible name, so a screen reader hears who built it. */
   authorName: string
   /** The repo's tint; defaults to `tintFor(repo)`. */
   tint?: Tint
@@ -22,29 +20,36 @@ export function firstNameOf(name: string): string {
   return name.trim().split(/\s+/)[0] ?? ''
 }
 
+/** Up to two letters for the circle: the first letters of the first two words of the repo name ("habit-heatmap" -> "HH", "next.js" -> "NJ"), or the first two letters of a single word. */
+export function repoInitials(repo: string): string {
+  const words = repo.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const letters = words.length > 1 ? words.slice(0, 2).map((w) => Array.from(w)[0] ?? '') : Array.from(words[0] ?? '').slice(0, 2)
+  return letters.join('').toLocaleUpperCase()
+}
+
 /**
- * One tile of a Live row (SPEC §6.3, §6.9, §7.4): 136 x 68 px, 18 px radius, on the repo's tint; the repo name (LTR),
- * then a 20 px mini avatar, the author's first name and a play glyph. Text on a tint is always ink. The play glyph is a
- * media control, so it never mirrors. Rows of tiles scroll sideways (the row is `LiveRow`, M3.5).
+ * One story circle of a Live row (SPEC §6.3, §6.9, §7.4): a 64 px circle on the repo's tint with the repo's initials
+ * and a 2 px `--brand` ring (2 px gap), the repo name (12.5 px, one line, LTR) under it. Text on a tint is always ink.
+ * The tile is 72 px wide; rows of tiles scroll sideways (the row is `LiveRow`, M3.5).
  */
 export function LiveTile({ repo, authorName, tint, href, onOpen, className }: LiveTileProps) {
-  const classes = cn(
-    'flex h-[68px] w-[136px] shrink-0 flex-col justify-between rounded-tile py-[9px] ps-3 pe-2.5 text-start text-on-tint no-underline',
-    TINT_BG[tint ?? tintFor(repo)],
-    className,
-  )
+  const classes = cn('flex w-[72px] shrink-0 flex-col items-center gap-1.5 text-ink no-underline', className)
   const content = (
     <>
-      <span dir="ltr" className="block w-full truncate text-small leading-tight font-semibold">
+      <span
+        aria-hidden
+        data-slot="live-circle"
+        className={cn(
+          'grid size-16 place-items-center rounded-pill font-bold text-on-tint ring-2 ring-brand ring-offset-2 ring-offset-bg',
+          TINT_BG[tint ?? tintFor(repo)],
+        )}
+      >
+        <span dir="auto">{repoInitials(repo)}</span>
+      </span>
+      <span dir="ltr" className="block w-full truncate text-center text-meta font-medium">
         {repo}
       </span>
-      <span className="flex w-full items-center gap-1.5 text-meta">
-        <Avatar name={authorName} variant="onTint" size={20} decorative />
-        <span dir="auto" className="min-w-0 flex-1 truncate">
-          {firstNameOf(authorName)}
-        </span>
-        <PlayIcon aria-hidden className="size-4 shrink-0 fill-current" />
-      </span>
+      {firstNameOf(authorName) ? <span className="sr-only">, {firstNameOf(authorName)}</span> : null}
     </>
   )
   return href ? (

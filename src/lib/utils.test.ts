@@ -1,4 +1,4 @@
-// `cn` knows the Show and Tell type roles, radii and shadow (SPEC §7.2, §7.3): an unknown `text-<x>` would be read
+// `cn` knows the Community look type roles, radii and shadows (SPEC §7.2, §7.3): an unknown `text-<x>` would be read
 // as a colour and conflict with `text-<colour>`, silently dropping one of the two.
 import { describe, expect, it } from 'vitest'
 import tokens from '@/design/tokens.css?raw'
@@ -36,6 +36,8 @@ describe('cn', () => {
     expect(cn('rounded-lg', 'rounded-pill')).toBe('rounded-pill')
     expect(cn('rounded-pill', 'rounded-input')).toBe('rounded-input')
     expect(cn('rounded-bubble', 'rounded-tile')).toBe('rounded-tile')
+    expect(cn('rounded-lg', 'rounded-card')).toBe('rounded-card')
+    expect(cn('rounded-card', 'rounded-input')).toBe('rounded-input')
     expect(cn('rounded-cover', 'rounded-md')).toBe('rounded-md')
     expect(cn('rounded-bubble', 'rounded-s-md')).toBe('rounded-bubble rounded-s-md')
     expect(cn('rounded-s-md', 'rounded-bubble')).toBe('rounded-bubble')
@@ -50,7 +52,9 @@ describe('cn', () => {
     expect(cn('shadow-md', 'shadow-dialog')).toBe('shadow-dialog')
     expect(cn('shadow-dialog', 'shadow-none')).toBe('shadow-none')
     expect(cn('shadow-dialog', 'shadow-ink')).toBe('shadow-dialog shadow-ink')
-    expect(cn('shadow-md', 'shadow-fab')).toBe('shadow-fab')
-    expect(cn('shadow-fab', 'shadow-dialog')).toBe('shadow-dialog')
+    expect(cn('shadow-md', 'shadow-card')).toBe('shadow-card')
+    expect(cn('shadow-card', 'shadow-dialog')).toBe('shadow-dialog')
+    expect(cn('shadow-md', 'shadow-tabbar')).toBe('shadow-tabbar')
+    expect(cn('shadow-card', 'shadow-none')).toBe('shadow-none')
   })
 })

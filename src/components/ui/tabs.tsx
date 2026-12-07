@@ -1,7 +1,9 @@
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cn } from "@/lib/utils"
 
-// Pill tabs (SPEC §7.4): the active pill is ink with `--bg` text; inactive tabs are muted with no fill. 34px pill inside a 44px hit area.
+// Underlined tabs (SPEC §7.4): 42px tall, 15px; active is `--brand-text` at weight 600 with a 3px `--brand` bar, inactive
+// is `--muted` at 500, and a 1px `--line` runs under the row. The bar sits on the row's line (`-bottom-px`); the 44px hit
+// area comes from the shared `hit-area` utility (::after), so the bar uses ::before.
 function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
   return (
     <TabsPrimitive.Root
@@ -16,7 +18,7 @@ function TabsList({ className, ...props }: TabsPrimitive.List.Props) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn("inline-flex w-fit items-center gap-2", className)}
+      className={cn("flex w-full items-stretch gap-6 border-b border-line", className)}
       {...props}
     />
   )
@@ -27,7 +29,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex h-[34px] items-center justify-center gap-1.5 rounded-pill px-4 text-button font-semibold whitespace-nowrap text-muted transition-colors hit-area hover:bg-surface data-active:bg-ink data-active:text-bg disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative inline-flex h-[42px] items-center justify-center gap-1.5 px-0.5 text-[15px] leading-[1.2] font-medium whitespace-nowrap text-muted transition-colors hit-area before:absolute before:inset-x-0 before:-bottom-px before:h-[3px] before:bg-transparent before:content-[''] data-active:font-semibold data-active:text-brand-text data-active:before:bg-brand disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}

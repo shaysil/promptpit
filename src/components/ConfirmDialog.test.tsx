@@ -50,10 +50,10 @@ describe('ConfirmDialog', () => {
     expect(cls).toEqual(expect.arrayContaining(['rounded-bubble', 'bg-panel', 'dark:bg-surface', 'shadow-dialog']))
   })
 
-  it('a default-tone confirm is the primary (ink) button', () => {
+  it('a default-tone confirm is the primary (violet) button', () => {
     setup({ tone: 'default' })
     const classes = screen.getByRole('button', { name: 'Delete post' }).className.split(/\s+/)
-    expect(classes).toContain('bg-ink')
+    expect(classes).toContain('bg-brand')
     expect(classes).not.toContain('text-danger')
   })
 

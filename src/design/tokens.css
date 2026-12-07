@@ -1,51 +1,56 @@
-/* Show and Tell design tokens (SPEC §7.1-§7.3). Light values on :root, dark on .dark.
-   Brand (vermilion) is for fills only; the accent as text or an icon is --brand-text. */
+/* Community look design tokens (SPEC §7.1-§7.3, docs/design/COMMUNITY-LOOK.md). Light values on :root, dark on .dark.
+   One violet accent: --brand for fills, --brand-text when violet is text or an icon. */
 
 :root,
 .light {
+  --page: #f7f8fa;
   --bg: #ffffff;
   --panel: #ffffff;
-  --surface: #f3f5f9;
-  --ink: #15171c;
-  --muted: #5f6675;
-  --line: #e6e9ef;
-  --line-strong: #d5dae3;
-  --brand: #cc3d18;
+  --surface: #f7f8fa;
+  --ink: #212121;
+  --muted: #5b7083;
+  --line: #ebeef0;
+  --line-strong: #d9dee3;
+  --brand: #7c3aed;
   --brand-foreground: #ffffff;
-  --brand-text: #cc3d18;
-  --unread: #fef4f0;
+  --brand-text: #7c3aed;
+  --brand-soft: #f5f3ff;
+  --focus: #7c3aed; /* 2px ring, 2px offset */
   --success: #1e7b4a;
   --danger: #b3261e;
 
-  /* Tints: the same in both themes; text on a tint is always #15171c (SPEC §7.1). Chosen by tintFor() in shared/rules/avatar.ts. */
+  /* Tints: the same in both themes; text on a tint is always #212121 (SPEC §7.1). Chosen by tintFor() in shared/rules/avatar.ts. */
   --tint-butter: #fbedc4;
   --tint-sky: #dcebfb;
   --tint-mint: #d9f2e3;
   --tint-blush: #fadfd8;
-  --on-tint: #15171c;
+  --on-tint: #212121;
 
-  /* The one drop shadow, on dialogs, sheets and drawers (§7.3). */
+  /* Depth (§7.3): cards and the right rail carry --card-shadow, the phone tab bar the same shadow upward, dialogs their own. */
+  --card-shadow: 0 2px 12px rgb(113 128 150 / 0.1);
+  --tabbar-shadow: 0 -2px 12px rgb(113 128 150 / 0.1);
   --dialog-shadow: 0 8px 24px rgb(21 23 28 / 0.14);
-  /* The floating New post button's shadow: the accent at 35% in light, black at 50% in dark (§7.3). */
-  --fab-shadow: 0 8px 20px rgb(204 61 24 / 0.35);
 
   /* Body size is 15px on phones, 16px from 1024px (§7.2). */
   --text-body: 15px;
 }
 .dark {
-  --bg: #111318;
-  --panel: #111318;
-  --surface: #1b1e26;
-  --ink: #f1f2f5;
+  --page: #121216;
+  --bg: #1c1c22;
+  --panel: #1c1c22;
+  --surface: #24242c;
+  --ink: #ededf0;
   --muted: #a2a9b8;
-  --line: #2a2e39;
-  --line-strong: #3a3f4c;
-  --brand-text: #ff7a52;
-  --unread: #2a1c18;
+  --line: #2e2e38;
+  --line-strong: #3a3a46;
+  --brand-text: #a78bfa;
+  --brand-soft: #2a2340;
+  --focus: #a78bfa;
   --success: #4cc38a;
   --danger: #ff8a80;
+  --card-shadow: 0 2px 12px rgb(0 0 0 / 0.35);
+  --tabbar-shadow: 0 -2px 12px rgb(0 0 0 / 0.35);
   --dialog-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
-  --fab-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
 }
 
 /* Aliases and the shadcn variable mapping (§7.1: the default theme is replaced entirely).
@@ -54,16 +59,16 @@
 .light,
 .dark {
   --like: var(--brand-text);
-  --nav-on: var(--ink);
-  --focus: var(--ink); /* 2px ring, 2px offset */
+  --nav-on: var(--brand-text);
+  --unread: var(--brand-soft);
   --background: var(--bg);
   --foreground: var(--ink);
   --card: var(--panel);
   --card-foreground: var(--ink);
   --popover: var(--panel);
   --popover-foreground: var(--ink);
-  --primary: var(--ink);
-  --primary-foreground: var(--bg);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
   --secondary: var(--surface);
   --secondary-foreground: var(--ink);
   /* shadcn `--muted` is not mapped: SPEC §7.1 defines --muted as the secondary-text colour, and --muted-foreground points at it. */
@@ -84,6 +89,7 @@
 }
 
 @theme inline {
+  --color-page: var(--page);
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-surface: var(--surface);
@@ -94,6 +100,7 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-text: var(--brand-text);
+  --color-brand-soft: var(--brand-soft);
   --color-like: var(--like);
   --color-nav-on: var(--nav-on);
   --color-unread: var(--unread);
@@ -106,7 +113,8 @@
   --color-tint-blush: var(--tint-blush);
   --color-on-tint: var(--on-tint);
   --shadow-dialog: var(--dialog-shadow);
-  --shadow-fab: var(--fab-shadow);
+  --shadow-card: var(--card-shadow);
+  --shadow-tabbar: var(--tabbar-shadow);
 
   /* shadcn color names */
   --color-background: var(--background);
@@ -127,9 +135,10 @@
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
 
-  /* Radii (§7.3): pill, 20 bubbles and cards, 18 Live tiles, 14 inputs, 12-16 square covers. Avatars are round (rounded-pill). */
+  /* Radii (§7.3): pill, 20 bubbles, 16 cards, 18 Live tiles, 14 inputs, 12-16 square covers. Avatars are round (rounded-pill). */
   --radius-pill: 9999px;
   --radius-bubble: 20px;
+  --radius-card: 16px;
   --radius-tile: 18px;
   --radius-input: 14px;
   --radius-cover: 14px;

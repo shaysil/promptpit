@@ -12,19 +12,14 @@
 
 @custom-variant dark (&:is(.dark *):not(.light *));
 
-/* Phone shell geometry (SPEC §6.1, §7.4), shared by the tab bar, the floating New post button, the page's bottom
-   padding and the toasts, so they cannot drift apart. The clearance is everything the shell stacks above the bottom
-   edge: tab bar, gap, button, 16px inset and the home indicator. */
+/* Phone shell geometry (SPEC §6.1, §7.4), shared by the tab bar, the page's bottom padding and the toasts, so they
+   cannot drift apart. The clearance is what the shell stacks above the bottom edge: the tab bar, a 16px gap and the
+   home indicator. There is no floating button. */
 :root {
   --tabbar-h: 64px;
-  --fab-size: 56px;
-  --fab-gap: 4px;
-  --fab-inset: 16px;
-  --phone-bottom-clearance: calc(
-    var(--tabbar-h) + var(--fab-gap) + var(--fab-size) + var(--fab-inset) + env(safe-area-inset-bottom)
-  );
-  /* Toasts sit just above the button (tab bar + gap + button + 8px). Tablet and desktop have no tab bar. */
-  --toast-bottom: calc(var(--tabbar-h) + var(--fab-gap) + var(--fab-size) + 8px + env(safe-area-inset-bottom));
+  --phone-bottom-clearance: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+  /* Toasts sit just above the tab bar (tab bar + 8px). Tablet and desktop have no tab bar. */
+  --toast-bottom: calc(var(--tabbar-h) + 8px + env(safe-area-inset-bottom));
 }
 @media (min-width: 640px) {
   :root {
@@ -60,14 +55,14 @@
   }
   html {
     @apply font-sans;
-    background-color: var(--bg);
+    background-color: var(--page);
     color-scheme: light;
   }
   html.dark {
     color-scheme: dark;
   }
   body {
-    background-color: var(--bg);
+    background-color: var(--page);
     color: var(--ink);
     font-size: var(--text-body);
     line-height: 1.45;

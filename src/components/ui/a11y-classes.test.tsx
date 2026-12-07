@@ -1,6 +1,6 @@
 // Guards for the visual accessibility fixes (§10.1, §10.2) that jsdom cannot measure: the
 // class lists carry the hit areas, indicators and token colours, so a regression shows here.
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Button } from './button'
 import { InputGroupButton } from './input-group'
@@ -85,28 +85,40 @@ describe('token colours', () => {
   })
 })
 
-describe('Show and Tell component classes (SPEC §7.4)', () => {
-  it('Switch: the checked track is ink, never the vermilion brand', () => {
+describe('Community look component classes (SPEC §7.4)', () => {
+  it('Switch: the checked track is violet (--brand), the thumb white', () => {
     const cls = render(<Switch />).container.querySelector('[data-slot=switch]')!.className
-    expect(cls).toContain('data-checked:bg-ink')
-    expect(cls).not.toContain('bg-brand')
+    expect(cls).toContain('data-checked:bg-brand')
+    expect(cls).not.toContain('data-checked:bg-ink')
   })
-  it('Tabs: a pill, ink fill with --bg text when active, muted with no fill when inactive', () => {
-    const cls = render(
+  it('Tabs: underlined, 42px, 15px; active is --brand-text at 600 with a 3px --brand bar, inactive --muted at 500', () => {
+    render(
       <Tabs defaultValue="a">
         <TabsList>
           <TabsTrigger value="a">x</TabsTrigger>
         </TabsList>
       </Tabs>,
-    ).getByRole('tab').className.split(/\s+/)
-    expect(cls).toEqual(expect.arrayContaining(['rounded-pill', 'data-active:bg-ink', 'data-active:text-bg', 'text-muted', 'h-[34px]']))
-    expect(cls.filter((c) => /^bg-/.test(c))).toEqual([])
+    )
+    const cls = screen.getByRole('tab').className.split(/\s+/)
+    expect(cls).toEqual(
+      expect.arrayContaining([
+        'h-[42px]', 'text-[15px]', 'font-medium', 'text-muted', 'hit-area', 'before:h-[3px]', 'before:-bottom-px',
+        'data-active:font-semibold', 'data-active:text-brand-text', 'data-active:before:bg-brand',
+      ]),
+    ) // prettier-ignore
+    // Not a pill: no radius, no fill, no ink.
+    expect(cls).not.toContain('rounded-pill')
+    expect(cls.filter((c) => /^(data-active:)?bg-/.test(c))).toEqual([])
+    expect(cls).not.toContain('data-active:bg-ink')
+    // A 1px --line under the row.
+    expect(screen.getByRole('tablist').className.split(/\s+/)).toEqual(expect.arrayContaining(['border-b', 'border-line']))
   })
-  it('Toggle: a pill chip, inactive on --surface at weight 500, active ink at weight 600', () => {
+  it('Toggle: a pill chip, inactive on --surface at weight 500, pressed violet at weight 600', () => {
     const cls = render(<Toggle>x</Toggle>).getByRole('button').className.split(/\s+/)
     expect(cls).toEqual(
-      expect.arrayContaining(['rounded-pill', 'bg-surface', 'font-medium', 'aria-pressed:bg-ink', 'aria-pressed:text-bg', 'aria-pressed:font-semibold']),
+      expect.arrayContaining(['rounded-pill', 'bg-surface', 'font-medium', 'aria-pressed:bg-brand', 'aria-pressed:text-brand-foreground', 'aria-pressed:font-semibold']),
     )
+    expect(cls).not.toContain('aria-pressed:bg-ink')
   })
   it('Input and Textarea: 48px, 14px radius, 1px --line-strong border, --bg fill', async () => {
     const { Input } = await import('./input')

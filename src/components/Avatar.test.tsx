@@ -65,10 +65,10 @@ describe('Avatar', () => {
     })
   })
 
-  it('ink variant: an ink circle with --bg initials, no tint (the current user)', () => {
-    const { container } = render(<Avatar name="Dana Levi" handle="dana-levi" variant="ink" />)
-    expect(avatarEl(container)).toHaveClass('bg-ink', 'text-bg', 'font-semibold')
-    expect(avatarEl(container).className).not.toMatch(/bg-tint-|text-on-tint/)
+  it('brand variant: a violet circle with white initials, no tint (the current user)', () => {
+    const { container } = render(<Avatar name="Dana Levi" handle="dana-levi" variant="brand" />)
+    expect(avatarEl(container)).toHaveClass('bg-brand', 'text-brand-foreground', 'font-semibold')
+    expect(avatarEl(container).className).not.toMatch(/bg-tint-|text-on-tint|\bbg-ink\b/)
     expect(screen.getByText('DL')).toBeInTheDocument()
   })
 
