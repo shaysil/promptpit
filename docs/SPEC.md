@@ -311,7 +311,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
   | `background_color` | #FFFFFF |
   | Icons | 64/192/512, maskable 512 and Apple touch icon 180, generated from one SVG with `@vite-pwa/assets-generator` |
 
-  The icon is a violet (#7C3AED) rounded square with a heavy white Rubik "P" whose lower corner forms a bubble tail, echoing the prompt bubble (the builder may refine it within §7).
+  The icon is **Ring P** (owner-supplied, 2026-12-07; files and rules in `docs/design/icons/README.md`): a rounded stem and a ring that read as a P, with a dot in the ring; white on a violet (#7C3AED) rounded square for the app icon (full-bleed square for maskable and Apple), a simplified dot-less version for the favicon. The header shows the mark before the "PromptPit" wordmark; the logo never mirrors in Hebrew.
 - **Service worker** (vite-plugin-pwa, prompt mode):
   - Precaches the app shell and fonts.
   - Runtime caching: GitHub API responses stale-while-revalidate, short TTL. Data and auth routes (`/api/data/*`, `/api/auth/*`) are never cached.
