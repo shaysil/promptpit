@@ -54,7 +54,7 @@ Joining is gated by **one cohort invite code** shared by the admin (rotatable). 
 Google, GitHub or magic-link sign-in, email of any kind (verification, password reset), media uploads of any kind (images, videos, avatars), OS push notifications, realtime sockets, a separate clean production database, disabling or deleting accounts, data export, private repos, chat or messaging, groups, stories, reactions other than like, comment replies, likes on comments, hashtags, @mentions, post search, sharing links to posts, reporting or flagging, analytics, app-store builds.
 
 ### 3.3 Anti-goals (would make this a failure even if it works)
-- **Looks like a generic AI-generated app**: purple/blue gradients, glassmorphism, default shadcn zinc theme, Inter everywhere, rows of identical soft-shadow cards, ALL-CAPS eyebrow labels, "→" in button text. Shadows only on the floating New post button and on dialogs (§7.3).
+- **Looks like a generic AI-generated app**: purple/blue gradients, glassmorphism, default shadcn zinc theme, Inter everywhere, rows of identical soft-shadow cards, ALL-CAPS eyebrow labels, "→" in button text. A solid violet accent is the owner-chosen brand colour (2026-12-07), but never as a gradient; soft shadows only on cards, the tab bar and dialogs (§7.3), never stacked or coloured.
 - **The UI talks to storage or the API directly** (outside `src/data/`). That would tie the screens to one backend.
 - Half-working features. Fewer features fully done beats many features 80% done.
 - Leaking secrets (the GitHub token, database credentials, the auth secret, the invite code) to the browser, or proxying arbitrary URLs unsafely (SSRF).
@@ -95,9 +95,9 @@ Copy in this spec is illustrative English. Every UI string must come from the i1
 
 | Width | Layout |
 |---|---|
-| < 640 px (phone) | Top app bar (wordmark, current-user avatar) + bottom tab bar with four tabs: Feed, People, Alerts, Profile. The Alerts tab shows the unread badge on `--brand`. A floating **New post** button (56 px accent circle with a plus, above the tab bar at the inline-end edge) opens `/compose`; it shows on every main screen, not inside the composer or the viewers. |
-| 640–1023 px (tablet) | Left icon rail with the same four items plus a **New post** button + centered content column. |
-| ≥ 1024 px (desktop) | Three columns: left nav (wordmark, pill nav rows with labels, an accent **New post** button, current user), center column (max 640 px), right rail with **Friend requests** (accept/decline inline) and **People in your cohort** (members you're not friends with yet, with Add friend), as `--surface` cards. |
+| < 640 px (phone) | Top app bar (wordmark, current-user avatar) + bottom tab bar with five tabs: Feed, People, **Post**, Alerts, Profile. Post opens the composer (`/compose`). The Alerts tab shows the unread badge on `--brand`. No floating button. |
+| 640–1023 px (tablet) | Left icon rail with the four destinations plus a **New post** button + centered content column. |
+| ≥ 1024 px (desktop) | Three columns: left nav (wordmark, pill nav rows with labels (active on `--brand-soft`), a violet **New post** button, current user), center column (max 640 px), right rail with **Friend requests** (accept/decline inline) and **People in your cohort** (members you're not friends with yet, with Add friend), as white cards with the card shadow. |
 
 **Routes**
 
@@ -135,10 +135,10 @@ Sign-in is real and deliberately basic: **email + password**, no email verificat
 ### 6.3 Feed
 
 - Tabs: **Everyone** (all cohort posts) and **Friends** (posts by your friends **plus your own**, so a fresh post never disappears from the tab you're on).
-- Filters: **All**, **Prompts** (prompt posts), **Projects** (any post with a GitHub repo attached). On phones this is one pill control showing the current filter, which opens a menu; on tablet and desktop, three pills.
-- **Live this week** (owner decision 2026-12-07): a sideways-scrolling row of tiles above the tabs for posts from the last 7 days whose repo has a live URL, newest first, one tile per repo, at most 10. A tile opens the live-app viewer (§6.5.5). The row is hidden when empty. It uses data the feed already has.
+- Filters: **All**, **Prompts** (prompt posts), **Projects** (any post with a GitHub repo attached). The Everyone/Friends tabs are underlined tabs; the filter is one pill control showing the current filter, which opens a menu (all widths).
+- **Live this week** (owner decision 2026-12-07): a sideways-scrolling row of story-style circles (§7.4) above the composer card for posts from the last 7 days whose repo has a live URL, newest first, one tile per repo, at most 10. A tile opens the live-app viewer (§6.5.5). The row is hidden when empty. It uses data the feed already has.
 - Newest first. Loads 10 posts at a time and keeps loading on scroll. Skeleton placeholders while loading.
-- There is no composer row: the floating **New post** button (phones) and the **New post** nav button (tablet, desktop) open the composer (§6.1).
+- A **composer card** sits above the tabs: the user's avatar and "Share a prompt, a project or a thought" (opens the composer), then a post-type menu and the violet **Post** button (opens the composer with that type preselected). The Post tab (phones) and the New post nav button (tablet, desktop) also open the composer (§6.1).
 - Live updates: the feed polls the server while the tab is visible (no realtime sockets), and your own changes show immediately. New posts by others appear behind a "New posts" pill rather than shifting the list under the reader's thumb.
 - Empty states: Friends tab with no friends says so and links to People. Filters with no results offer to clear the filter.
 
@@ -169,14 +169,14 @@ Every post has an optional **caption** (plain text, max 5,000 characters, URLs a
 
 #### 6.4.3 Post card
 
-- **No card container.** Posts sit on the page, separated by space and a 1 px `--line`.
+- **Post cards:** each post is a white card (16 px radius, 1 px `--line`, the card shadow), 12 px apart on the `--page` background.
 - Header: round avatar, name (links to profile), post kind and relative time ("Shared a prompt, 2 h ago"; bilingual, via `Intl.RelativeTimeFormat`), an "edited" marker if edited, and a **⋯** menu (Edit and Delete for the author; Delete for the admin).
 - **Prompt post** (the signature design element, §7): it reads like a chat.
-  - The prompt is a **vermilion bubble** (`--brand`, white DM Mono text, always LTR) on the author's side, indented 28 px from the inline-start edge on phones and 56 px on desktop, with its 6 px tail corner at block-end / inline-end. Its top row holds a "Prompt" label and a white **Copy prompt** pill, which changes to **Copied** for 2 s. Clamped to 5 lines on phones and 8 on desktop (owner decision 2026-12-07; the earlier rule was 8 everywhere), with **Show full prompt** as an underlined white link inside the bubble.
+  - The prompt is a **violet bubble** (`--brand`, white DM Mono text, always LTR) on the author's side, indented 28 px from the inline-start edge on phones and 56 px on desktop, with its 6 px tail corner at block-end / inline-end. Its top row holds a "Prompt" label and a white **Copy prompt** pill, which changes to **Copied** for 2 s. Clamped to 5 lines on phones and 8 on desktop (owner decision 2026-12-07; the earlier rule was 8 everywhere), with **Show full prompt** as an underlined white link inside the bubble.
   - The output is a **grey bubble** (`--surface`) under the model's name (a small ink dot, then the name), indented 28 px from the inline-end edge, tail at block-end / inline-start. Sanitized Markdown, clamped to 6 lines with **Show more**.
   - The repo card (§6.5.3, styled per §7.4), if a repo is attached.
 - Video posts: YouTube embeds use `youtube-nocookie.com/embed/ID`; Vimeo embeds use `player.vimeo.com/video/ID?dnt=1`. Embeds use `referrerpolicy="strict-origin-when-cross-origin"`.
-- Actions row: **Like** (filled heart in `--brand-text` when liked) and **Comment** with counts, then up to three small avatars and the likers line ("Omar Haddad, Tal Mizrahi and 22 others like this", tappable, §6.7). On phones the inline-end 90 px stays clear for the floating button. Then the 2 most recent comments, **View all N comments** (to `/p/:postId`) and an inline comment field.
+- Actions row: **Like** (filled heart in `--brand-text` when liked) and **Comment** with counts, then up to three small avatars and the likers line ("Omar Haddad, Tal Mizrahi and 22 others like this", tappable, §6.7). Then the 2 most recent comments, **View all N comments** (to `/p/:postId`) and an inline comment field.
 
 #### 6.4.4 Editing and deleting
 
@@ -307,11 +307,11 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
   | `short_name` | PromptPit |
   | `display` | `standalone` |
   | `start_url` | `/` |
-  | `theme_color` | #FFFFFF, plus a dark-scheme `<meta name="theme-color">` of #111318 |
+  | `theme_color` | #FFFFFF, plus a dark-scheme `<meta name="theme-color">` of #121216 |
   | `background_color` | #FFFFFF |
   | Icons | 64/192/512, maskable 512 and Apple touch icon 180, generated from one SVG with `@vite-pwa/assets-generator` |
 
-  The icon is a vermilion (#CC3D18) rounded square with a heavy white Rubik "P" whose lower corner forms a bubble tail, echoing the prompt bubble (the builder may refine it within §7).
+  The icon is a violet (#7C3AED) rounded square with a heavy white Rubik "P" whose lower corner forms a bubble tail, echoing the prompt bubble (the builder may refine it within §7).
 - **Service worker** (vite-plugin-pwa, prompt mode):
   - Precaches the app shell and fonts.
   - Runtime caching: GitHub API responses stale-while-revalidate, short TTL. Data and auth routes (`/api/data/*`, `/api/auth/*`) are never cached.
@@ -323,34 +323,37 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 
 ---
 
-## 7. Design system: Show and Tell
+## 7. Design system: Community look (revision of Show and Tell)
 
-**Concept.** A consumer-social look: white pages, round avatars, colour from people and projects, and one floating action. **A prompt post reads like a chat:** the prompt is a vermilion bubble on the author's side, the model's output is a grey bubble under the model's name, and the project is a tile with a live-app button. **Vermilion is spent on prompts and on the action of posting;** every other control is ink or neutral. The reference mockups are `docs/design/show-and-tell.html` (feed, new post, profile, alerts, dark feed, Hebrew feed, desktop feed); `docs/design/SHOW-AND-TELL.md` gives the exact values. Where the two disagree, the mockup shows the intent and the written file the values. Chosen by the owner on 2026-12-07; it replaced Pit Board (`docs/design/visual-directions.html`, column A).
+**Concept.** A friendly community app: white cards with a soft shadow on a light grey page, round avatars on tints, underlined tabs, a composer card and a story-style Live row, and **one violet accent for every action and active state**. **A prompt post reads like a chat:** the prompt is a violet bubble on the author's side, the model's output is a grey bubble under the model's name, and the project is a card with a live-app button. Exact values: `docs/design/COMMUNITY-LOOK.md` (owner decision 2026-12-07, after the Figma "Community App (Community)" file), which revises Show and Tell (`docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`); where they differ, COMMUNITY-LOOK.md wins. Static preview with the seed data: `.verify/feed-preview-community.html`.
 
 ### 7.1 Color tokens
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--bg` | #FFFFFF | #111318 | Page background |
-| `--panel` | #FFFFFF | #111318 | Bars, the tab bar, sheets |
-| `--surface` | #F3F5F9 | #1B1E26 | Output bubble, repo card, right-rail cards, inactive chips, the filter control; in dark, dialogs and sheets sit on it to lift off the page |
-| `--ink` | #15171C | #F1F2F5 | Text, primary buttons, active tab pill, active nav item |
-| `--muted` | #5F6675 | #A2A9B8 | Secondary text, inactive nav and icons |
-| `--line` | #E6E9EF | #2A2E39 | Dividers, tab-bar top border |
-| `--line-strong` | #D5DAE3 | #3A3F4C | Input borders, secondary-button borders |
-| `--brand` (vermilion) | #CC3D18 | #CC3D18 | **Fills only:** prompt bubble, Post button, floating New post button, unread badge and dot |
+| `--page` | #F7F8FA | #121216 | Page background behind the cards |
+| `--bg` | #FFFFFF | #1C1C22 | Cards, inputs, sheets |
+| `--panel` | #FFFFFF | #1C1C22 | Bars, the tab bar |
+| `--surface` | #F7F8FA | #24242C | Output bubble, repo card, inactive chips, areas inside cards; in dark, dialogs and sheets sit on it |
+| `--ink` | #212121 | #EDEDF0 | Text |
+| `--muted` | #5B7083 | #A2A9B8 | Secondary text, inactive tabs, nav and icons |
+| `--line` | #EBEEF0 | #2E2E38 | Card borders, dividers, the line under tab rows, tab-bar top border |
+| `--line-strong` | #D9DEE3 | #3A3A46 | Input borders |
+| `--brand` (violet) | #7C3AED | #7C3AED | Fills: primary buttons, Post and New post, prompt bubble, unread badge and dot, the active tab bar, the ring of Live circles |
 | `--brand-foreground` | #FFFFFF | #FFFFFF | Text and icons on `--brand` |
-| `--brand-text` | #CC3D18 | #FF7A52 | The accent as text or an icon on the page: liked heart, text buttons ("Mark all as read"), links |
+| `--brand-text` | #7C3AED | #A78BFA | Violet as text or an icon: active tab and nav, secondary-button text, liked heart, text buttons, links |
+| `--brand-soft` | #F5F3FF | #2A2340 | Active desktop nav row; unread alert rows |
 | `--like` | = `--brand-text` | = `--brand-text` | Liked state |
-| `--nav-on` | = `--ink` | = `--ink` | Active nav item (ink, not the accent) |
-| `--unread` | #FEF4F0 | #2A1C18 | Background of unread alert rows |
+| `--nav-on` | = `--brand-text` | = `--brand-text` | Active nav item |
+| `--unread` | = `--brand-soft` | = `--brand-soft` | Background of unread alert rows |
+| `--card-shadow` | 0 2px 12px rgb(113 128 150 / 0.10) | 0 2px 12px rgb(0 0 0 / 0.35) | Cards, composer card, right-rail cards; the tab bar uses the same shadow upward |
 | `--success` | #1E7B4A | #4CC38A | "Live site found" in the composer |
-| `--focus` | #15171C | #F1F2F5 | 2 px focus ring with 2 px offset |
+| `--focus` | #7C3AED | #A78BFA | 2 px focus ring with 2 px offset |
 | `--danger` | #B3261E | #FF8A80 | Destructive actions and errors, as text or outline only: a destructive button is never filled, and it sits behind the existing confirm dialog |
 
-- **Tints** (same in both themes; text on a tint is always #15171C): `--tint-butter` #FBEDC4, `--tint-sky` #DCEBFB, `--tint-mint` #D9F2E3, `--tint-blush` #FADFD8. Each person and each repo gets one tint, chosen deterministically from the handle or repo name (`shared/rules/avatar.ts`), so the same person is always the same colour.
-- **Contrast:** every text/background pair meets WCAG 2.2 AA. Computed: white on `--brand` 4.94:1 and `--brand-text` on white 4.94:1 (little room: never lighten `--brand`); `--muted` on `--bg` 5.76, on `--surface` 5.28, on `--unread` 5.33, light `--brand-text` on `--unread` 4.57; dark `--muted` on dark `--bg` 7.88, on dark `--surface` 7.06; dark `--brand-text` on dark `--bg` 7.22; ink on every tint above 14. Owner-approved values: `--danger` 6.54 on white, dark `--danger` 8.14 on dark `--bg`; dark `--success` 8.39; dark `--unread` row: ink 14.68, muted 6.97, dark `--brand-text` 6.38. Check any new pair.
-- Removed from Pit Board: `--signal`, `--signal-foreground`, `--plate`, `--plate-foreground`.
+- **Tints** (same in both themes; text on a tint is always `--on-tint` #212121): `--tint-butter` #FBEDC4, `--tint-sky` #DCEBFB, `--tint-mint` #D9F2E3, `--tint-blush` #FADFD8. Each person and each repo gets one tint, chosen deterministically from the handle or repo name (`shared/rules/avatar.ts`), so the same person is always the same colour.
+- **Contrast:** every text/background pair meets WCAG 2.2 AA. Computed 2026-12-07: white on `--brand` 5.70; `--brand-text` on white 5.70, on `--brand-soft` 5.20; ink on white 16.1, on `--brand-soft` 14.68; `--muted` on white 5.13, on `--surface` 4.83, on `--brand-soft` 4.68; dark `--brand-text` on `--page` 6.87, on `--bg` 6.23; dark `--muted` on `--page` 7.92, on `--bg` 7.19; dark ink on `--page` 15.99; ink (#212121) on every tint above 13; `--danger` 6.54 on white, dark `--danger` above 7 on dark backgrounds. Check any new pair.
+- Removed: from Pit Board `--signal`, `--signal-foreground`, `--plate`, `--plate-foreground`; from Show and Tell the floating-button shadow and geometry tokens (no floating button).
 - Never pure black, gradients or glass effects. Map these tokens onto shadcn's CSS variables (`--primary` = ink, `--background`, etc.). **Replace the default shadcn theme entirely.**
 
 ### 7.2 Typography
@@ -377,9 +380,9 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 - **Radii:**
   - Pill (999 px): buttons, tabs, chips, the Copy prompt control
   - Round: avatars at every size
-  - 20 px: bubbles and cards. A bubble has one 6 px "tail" corner: the prompt bubble at block-end / inline-end, the output bubble at block-end / inline-start. Use logical corner properties so the tails mirror in Hebrew.
+  - 20 px: bubbles. 16 px: cards (post, composer, right rail, repo card). A bubble has one 6 px "tail" corner: the prompt bubble at block-end / inline-end, the output bubble at block-end / inline-start. Use logical corner properties so the tails mirror in Hebrew.
   - 18 px: tiles in the Live row. 14 px: inputs. 12–16 px: square initials covers on repo cards.
-- **Depth:** the page is flat. Only the floating New post button (0 8px 20px, the accent at 35% in light, black at 50% in dark) and dialogs, including sheets and drawers, cast a shadow.
+- **Depth:** cards (post, composer, right rail) carry `--card-shadow`; the phone tab bar carries the same shadow upward; dialogs, including sheets and drawers, carry the dialog shadow. Nothing else casts a shadow; no stacked or coloured shadows.
 - Spacing on a 4 px grid. Hit areas stay at 44 px or more (pills are 34 px tall inside a 44 px target, via the shared hit-area utility).
 - **Icons:** lucide-react (2 px stroke). Brand logos (GitHub, YouTube, Vimeo) come from simple-icons.
 - **Motion:** only in response to the user. The like pop, Copy → Copied, and dialogs and viewers sliding or fading open (150–220 ms). No ambient animation, no staggered entrances. Respect `prefers-reduced-motion` with fades only.
@@ -389,20 +392,20 @@ Use shadcn/ui components (current CLI default primitives), restyled with §7.1 t
 
 | Component | Rule |
 |---|---|
-| Avatar | Round. Initials (weight 600) on the person's tint, or the GitHub avatar. Sizes: 20 in tiles, 38–44 in rows, 76 on a profile. The current user in the top bar is an ink circle. |
-| Buttons | **Primary:** ink fill, `--bg` text, 44 px pill. **Secondary:** `--bg` fill, 1 px `--line-strong`, ink text. **Accent:** `--brand` fill, only for Post and New post. **Text button:** `--brand-text`, weight 600. **Destructive:** `--danger` text or outline, never filled. |
-| Tabs | Pill tabs. Active: ink fill with `--bg` text. Inactive: `--muted` text, no fill. |
-| Feed filter | Phone: one pill control showing the current filter, opening a menu with All, Prompts, Projects. Tablet and desktop: three pills (the active one on `--surface`). |
-| Post | No card container (§6.4.3). Header, caption, the type-specific body, then the actions row. Posts are separated by space and a 1 px `--line`. |
-| Prompt bubble | §6.4.3: `--brand` fill, white DM Mono, always LTR, Copy prompt pill, Show full prompt link. |
+| Avatar | Round. Initials (weight 600) on the person's tint, or the GitHub avatar. Sizes: 20 in tiles, 38–44 in rows, 76 on a profile. The current user is a violet circle with white initials. |
+| Buttons | **Primary:** `--brand` fill, white text, 44 px pill (`sm` 34 px inside the 44 px hit area). **Secondary:** `--bg` fill, 1 px `--brand`, `--brand-text`. **Text button:** `--brand-text`, weight 600. **Destructive:** `--danger` text or outline, never filled. (Show and Tell's separate accent variant merges into primary.) |
+| Tabs | Underlined tabs, 42 px tall: active `--brand-text`, weight 600, 3 px `--brand` bar under it; inactive `--muted`, weight 500; a 1 px `--line` under the row. |
+| Feed filter | One pill control (1 px `--line-strong`) showing the current filter, opening a menu with All, Prompts, Projects, at every width. |
+| Post | A white card: 16 px radius, 1 px `--line`, `--card-shadow`, 16 px padding, 12 px apart (12 px from the screen edge on phones). Header, caption, the type-specific body, then the actions row under a 1 px `--line`. |
+| Prompt bubble | §6.4.3: `--brand` (violet) fill, white DM Mono, always LTR, white Copy prompt pill, Show full prompt link. |
 | Output bubble | §6.4.3: model name with a small ink dot, then a `--surface` bubble. |
 | Repo card | `--surface` card: square initials cover on the repo's tint, repo name in DM Mono (LTR), description, then language, stars and last update in `--muted`. Buttons: **View code** (secondary) and **Open live app** (primary, only when a live URL exists). On desktop the buttons sit on the same row as the text. |
-| Actions row | §6.4.3. Keep the inline-end 90 px clear on phones for the floating button. |
-| Live rows | Feed "Live this week" (§6.3) and profile "Live apps" (§6.9). Tiles 136 × 68 px on the repo's tint: repo name, author's mini avatar and first name, a small play glyph. The row scrolls sideways. The repo name in a tile is Rubik 600 (as in the mockup); repo names everywhere else stay DM Mono. |
-| Tab bar (phone) | `--panel`, 64 px, 1 px top `--line`, four items with labels. Active item: ink, weight 600, filled icon. Alerts carries the unread badge on `--brand`. |
-| Floating New post | 56 px `--brand` circle with a white plus, 16 px from the inline-end edge, above the tab bar. On every main screen; not inside the composer or viewers. |
-| Desktop shell | Left nav: wordmark, pill nav rows (active on `--surface`), an accent New post button, then the current user. Centre column max 640 px. Right rail: Friend requests and People in your cohort as `--surface` cards. |
-| Alerts rows | Unread rows on `--unread` with a `--brand` dot at the inline-end. Grouped likes show two overlapping avatars. A friend request has Accept (primary) and Decline (secondary) in the row. A comment alert quotes the comment in a small `--bg` bubble with `dir="auto"`. Section labels "New" and "Earlier". |
+| Actions row | §6.4.3, under a 1 px `--line` inside the card. |
+| Live rows | Feed "Live this week" (§6.3) and profile "Live apps" (§6.9). Story circles: 64 px circle on the repo's tint with the repo's initials, a 2 px `--brand` ring with a 2 px gap, the repo name (12.5 px, one line) under it; "View all" at the end of the heading. Sideways scroll at every width. |
+| Tab bar (phone) | `--panel`, 64 px, 1 px top `--line` plus the upward card shadow, five items with labels: Feed, People, Post, Alerts, Profile. Active item: `--brand-text`, weight 600, filled icon. Post opens the composer. Alerts carries the unread badge on `--brand`. |
+| Composer card | The feed's first card (§6.3): the user's avatar and the placeholder, a divider, then the post-type menu (inline-start) and the primary **Post** button (inline-end). |
+| Desktop shell | Left nav: wordmark, pill nav rows (active on `--brand-soft` with `--brand-text`), a primary New post button, then the current user. Centre column max 640 px on `--page`. Right rail: Friend requests and People in your cohort as white cards with the card shadow. |
+| Alerts rows | Unread rows on `--unread` (`--brand-soft`) with a `--brand` dot at the inline-end. Grouped likes show two overlapping avatars. A friend request has Accept (primary) and Decline (secondary) in the row. A comment alert quotes the comment in a small `--bg` bubble with `dir="auto"`. Section labels "New" and "Earlier". |
 | Composer | Type switcher as pills. Caption beside the user's avatar. The prompt field is a bubble-shaped textarea with a 2 px `--brand` border and a character count. The output field is a `--surface` bubble. Model and repo are 48 px inputs with 14 px radius. A detected repo shows a small tile with "Live site found" in `--success`. "Draft saved on this device" at the foot. |
 | Inputs | 48 px tall, 14 px radius, 1 px `--line-strong`, `--bg` fill. |
 
@@ -737,6 +740,8 @@ The shared database, email + password accounts, the invite code and server-side 
   6. **Docker runs the database only** for local development and tests: one Postgres container (`docker compose`), matching Neon's Postgres major version. Node, Vite and Playwright stay on the host. Production stays Vercel + Neon.
   7. **New users get a welcome package:** at sign-up, a few seeded people become their friends and one sends them a pending friend request. These rows are marked as seed content. Seeded people never act on their own after that.
 - **2026-12-07: visual direction changed from Pit Board to Show and Tell** (`docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`). §7 was replaced, and §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10 and §6.13 were amended. Behaviour and routes are unchanged. The owner then settled SHOW-AND-TELL.md §9 the same day: keep **Live this week** on the feed and add **Live apps** on the profile (§6.9); prompt clamp 5 lines on phones, 8 on desktop; `--danger` #B3261E / dark #FF8A80, never filled; manifest colours #FFFFFF (dark theme-color #111318) and the vermilion bubble-tail "P" icon; dark `--unread` #2A1C18, dark `--success` #4CC38A, dark dialogs and sheets on `--surface`; light `--unread` #FEF4F0 (was #FDF1ED) so accent text on unread rows passes AA.
+
+- **2026-12-07: visual direction revised to the Community look** (`docs/design/COMMUNITY-LOOK.md`, after the Figma "Community App (Community)" file the owner named). Violet #7C3AED replaces vermilion as the one accent (fills and text), primary buttons are violet, posts and side cards are white cards with a soft shadow on a light grey page, tabs are underlined, the feed has a composer card again, Live rows are story circles, and phones get five tabs (Post in the middle) instead of the floating button. Rubik stays (Inter has no Hebrew and is a §3.3 anti-goal). §3.3, §6.1, §6.3, §6.4.3, §6.13 and §7 amended.
 
 ### 13.2 Decided by the spec author (owner may override)
 - Email sign-in will be a **magic link** (no passwords). *(Superseded 2026-12-04: email + password, §13.1.)*
