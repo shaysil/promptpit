@@ -10,7 +10,7 @@ const BASE = 'relative flex items-center font-semibold text-muted-foreground tra
 const VARIANT: Record<NavVariant, string> = {
   bottom: 'min-h-14 flex-col justify-center gap-0.5 text-xs',
   rail: 'size-11 justify-center rounded-control hover:bg-line/50',
-  side: 'min-h-11 gap-3 rounded-control px-3 text-base wdth-108 hover:bg-line/50',
+  side: 'min-h-11 gap-3 rounded-control px-3 text-base hover:bg-line/50',
 }
 const ACTIVE: Record<NavVariant, string> = {
   bottom: 'text-nav-on',
@@ -21,7 +21,7 @@ const ACTIVE: Record<NavVariant, string> = {
 interface NavItemProps {
   item: NavConfigItem
   variant: NavVariant
-  /** Unread count for the badge (signal yellow). 0 or undefined hides it. */
+  /** Unread count for the badge (brand). 0 or undefined hides it. */
   badge?: number
   /** When set, the item is a button (Post opens the compose overlay on tablet and desktop). */
   onActivate?: () => void
@@ -40,7 +40,7 @@ export function NavItem({ item, variant, badge = 0, onActivate }: NavItemProps) 
         <Icon className="size-5.5" aria-hidden />
         {badge > 0 ? (
           <Badge
-            variant="signal"
+            variant="brand"
             className="absolute -top-2 start-full -ms-2 h-4.5 min-w-4.5 rounded-full px-1 text-[11px] font-extrabold"
           >
             <span aria-hidden>{badge > 99 ? '99+' : badge}</span>

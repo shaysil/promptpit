@@ -21,8 +21,8 @@ const SIZE_CLASS = {
 const SIZE_PX = { sm: 32, md: 38, lg: 96 } as const
 
 const TONE_CLASS = {
-  ink: 'bg-plate text-plate-foreground',
-  brand: 'bg-brand text-primary-foreground',
+  ink: 'bg-ink text-bg',
+  brand: 'bg-brand text-brand-foreground',
 } as const
 
 interface AvatarPlateProps {
@@ -35,7 +35,7 @@ interface AvatarPlateProps {
   decorative?: boolean
 }
 
-/** Square "car-number plate" avatar (SPEC §7.3): radius 8, initials in Archivo wdth 115 weight 800. */
+/** Stop-gap (MR.1): Pit Board plate avatar, now round with Rubik initials. MR.2 replaces it with the tinted `Avatar` (§7.4). */
 export function AvatarPlate({ name, src, size = 'md', tone = 'ink', className, decorative = false }: AvatarPlateProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const showImage = src !== undefined && src !== '' && failedSrc !== src
@@ -44,7 +44,7 @@ export function AvatarPlate({ name, src, size = 'md', tone = 'ink', className, d
     <span
       data-slot="avatar-plate"
       className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-plate font-extrabold wdth-115 select-none',
+        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-plate font-extrabold select-none',
         SIZE_CLASS[size],
         TONE_CLASS[tone],
         className,

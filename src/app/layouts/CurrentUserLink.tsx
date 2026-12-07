@@ -31,7 +31,7 @@ export function CurrentUserLink({ showName = false, className }: { showName?: bo
         <AvatarPlate name={name} tone="brand" />
       </span>
       <span className="flex min-w-0 flex-col leading-tight">
-        <span dir="auto" className="truncate font-semibold wdth-108">
+        <span dir="auto" className="truncate font-semibold">
           {name}
         </span>
         <span className="text-xs text-muted-foreground">{t('nav.settings')}</span>

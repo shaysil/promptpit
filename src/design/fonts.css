@@ -1,33 +1,39 @@
 /* Self-hosted fonts, Latin + Hebrew subsets only (SPEC §7.2).
-   Fontsource ships no per-subset CSS, so the @font-face rules are written here and
-   point at the packages' woff2 files. Unicode ranges are copied from the packages. */
+   Fontsource ships no per-subset CSS for these, so the @font-face rules are written here and point at the packages'
+   woff2 files. Unicode ranges are the packages' own (`unicode.json`: `latin`; Hebrew from the Rubik hebrew subset). */
 
-/* Archivo: variable weight 100-900 and width 62-125. Latin only (no Hebrew glyphs). */
+/* Rubik: one variable family (weight 300-900) for all UI text in both scripts. */
 @font-face {
-  font-family: 'Archivo Variable';
+  font-family: 'Rubik Variable';
   font-style: normal;
   font-display: swap;
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
-  src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2-variations');
+  font-weight: 300 900;
+  src: url('@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
-
-/* Heebo: Hebrew companion to Archivo, variable weight 100-900. */
 @font-face {
-  font-family: 'Heebo Variable';
+  font-family: 'Rubik Variable';
   font-style: normal;
   font-display: swap;
-  font-weight: 100 900;
-  src: url('@fontsource-variable/heebo/files/heebo-hebrew-wght-normal.woff2') format('woff2-variations');
+  font-weight: 300 900;
+  src: url('@fontsource-variable/rubik/files/rubik-hebrew-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
 }
-/* Red Hat Mono: prompts, code, repo paths, file names. Weight 300-700. */
+
+/* DM Mono: prompts, code, repo names, handles, paths, URLs. Latin only (no Hebrew glyphs; the stack falls back to Rubik). */
 @font-face {
-  font-family: 'Red Hat Mono Variable';
+  font-family: 'DM Mono';
   font-style: normal;
   font-display: swap;
-  font-weight: 300 700;
-  src: url('@fontsource-variable/red-hat-mono/files/red-hat-mono-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 400;
+  src: url('@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('@fontsource/dm-mono/files/dm-mono-latin-500-normal.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }

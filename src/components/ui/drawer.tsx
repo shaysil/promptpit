@@ -189,7 +189,7 @@ function DrawerTitle({ className, ...props }: DrawerPrimitive.Title.Props) {
     <DrawerPrimitive.Title
       data-slot="drawer-title"
       className={cn(
-        "text-lg font-bold wdth-108 text-foreground",
+        "text-lg font-bold text-foreground",
         className
       )}
       {...props}

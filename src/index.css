@@ -45,18 +45,10 @@
     color: var(--ink);
     font-size: var(--text-body);
     line-height: 1.45;
-    font-variation-settings: 'wdth' 100;
   }
   h1, h2, h3, h4 {
     line-height: 1.2;
   }
-}
-
-/* Hebrew headings use weight instead of width (§7.2). Deliberately unlayered: it must beat
-   layered utilities such as `font-bold` on DialogTitle / SheetTitle. */
-:lang(he) :is(h1, h2, h3, h4),
-:lang(he) [data-slot$='-title'] {
-  font-weight: 800;
 }
 
 /* Toasts carry no drop shadow (§7.1); keyboard focus gets a real outline instead of sonner's faint ring. */

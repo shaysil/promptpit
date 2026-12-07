@@ -13,20 +13,15 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "1.9.0"
     },
-    "@fontsource-variable/archivo": {
+    "@fontsource-variable/rubik": {
       "repo": "github.com/fontsource/font-files",
-      "reviewedAt": "2026-11-29",
-      "reviewedVersion": "5.3.0"
+      "reviewedAt": "2026-12-07",
+      "reviewedVersion": "5.3.1"
     },
-    "@fontsource-variable/heebo": {
+    "@fontsource/dm-mono": {
       "repo": "github.com/fontsource/font-files",
-      "reviewedAt": "2026-11-29",
-      "reviewedVersion": "5.3.0"
-    },
-    "@fontsource-variable/red-hat-mono": {
-      "repo": "github.com/fontsource/font-files",
-      "reviewedAt": "2026-11-29",
-      "reviewedVersion": "5.3.0"
+      "reviewedAt": "2026-12-07",
+      "reviewedVersion": "5.3.1"
     },
     "@playwright/test": {
       "repo": "github.com/microsoft/playwright",

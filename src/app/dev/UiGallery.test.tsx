@@ -48,11 +48,11 @@ describe('UiGallery', () => {
     error.mockRestore()
   })
 
-  it('shows Hebrew initials and the signal-yellow Copy prompt tab', () => {
+  it('shows Hebrew initials and the brand-filled Copy prompt tab', () => {
     renderGallery()
     expect(screen.getAllByText('יכ').length).toBeGreaterThan(0)
     const copy = screen.getAllByRole('button', { name: 'Copy prompt' })[0]
-    expect(copy).toHaveClass('bg-signal')
+    expect(copy).toHaveClass('bg-brand')
     expect(copy.closest('[dir="ltr"]')).not.toBeNull()
   })
 

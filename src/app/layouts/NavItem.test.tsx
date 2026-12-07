@@ -20,12 +20,12 @@ function renderAlerts(badge: number) {
 }
 
 describe('NavItem Alerts badge', () => {
-  it('shows the count in signal yellow, hidden from assistive tech, and names it after the label', () => {
+  it('shows the count on the brand fill, hidden from assistive tech, and names it after the label', () => {
     renderAlerts(3)
     const link = screen.getByRole('link', { name: 'Alerts, 3 unread alerts' })
     const visible = screen.getByText('3', { selector: '[aria-hidden="true"]' })
     expect(visible).toBeVisible()
-    expect(visible.parentElement).toHaveClass('bg-signal')
+    expect(visible.parentElement).toHaveClass('bg-brand')
     expect(link).toContainElement(visible)
   })
 

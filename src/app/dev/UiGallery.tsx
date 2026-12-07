@@ -81,7 +81,7 @@ import { cn } from '@/lib/utils'
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-xl font-bold wdth-108">{title}</h2>
+      <h2 className="text-xl font-bold">{title}</h2>
       {children}
     </section>
   )
@@ -98,20 +98,20 @@ const SAMPLE_PROMPT = `You are a senior reviewer. Read the diff below and list:
 2. missing tests
 Keep each point to one line.`
 
-/** The signature element (SPEC §7): pit-blue board, Red Hat Mono, signal-yellow Copy prompt tab. */
+/** The signature element (SPEC §7): vermilion prompt board in DM Mono (stop-gap until MR.4 rebuilds the gallery). */
 function PromptBoard() {
   const [copied, setCopied] = useState(false)
   return (
-    <div dir="ltr" className="overflow-hidden rounded-control bg-brand pb-3 text-primary-foreground">
+    <div dir="ltr" className="overflow-hidden rounded-control bg-brand pb-3 text-brand-foreground">
       <div className="flex items-start justify-between ps-3.5">
-        <span className="pt-3 text-xs font-semibold text-primary-foreground/85">Claude Sonnet</span>
+        <span className="pt-3 text-xs font-semibold text-brand-foreground/85">Claude Sonnet</span>
         <button
           type="button"
           onClick={() => {
             setCopied(true)
             toast.success('Copied')
           }}
-          className="relative min-h-11 rounded-es-[7px] bg-signal px-3.5 text-xs font-bold wdth-108 text-signal-foreground"
+          className="relative min-h-11 rounded-es-[7px] bg-brand px-3.5 text-xs font-bold text-brand-foreground"
         >
           {copied ? 'Copied' : 'Copy prompt'}
         </button>
@@ -129,7 +129,7 @@ function SamplePost() {
       <header className="flex items-center gap-2.5">
         <AvatarPlate name="Maya Rosen" />
         <div className="flex flex-col leading-tight">
-          <span className="font-semibold wdth-108">Maya Rosen</span>
+          <span className="font-semibold">Maya Rosen</span>
           <span className="text-xs text-muted-foreground">2 hours ago</span>
         </div>
       </header>
@@ -431,7 +431,7 @@ function Gallery() {
 
       <Section title="Badges, switch, tooltip, skeleton">
         <Row>
-          <Badge variant="signal">3</Badge>
+          <Badge variant="brand">3</Badge>
           <Badge variant="brand">New</Badge>
           <Badge>Draft</Badge>
           <Badge variant="outline">TypeScript</Badge>
@@ -537,16 +537,16 @@ export default function UiGallery() {
   return (
     <TooltipProvider>
       <main className="mx-auto flex max-w-4xl flex-col gap-8 bg-bg p-4 pb-16 text-ink">
-        <h1 className="text-3xl font-extrabold wdth-125">UI gallery</h1>
+        <h1 className="text-3xl font-extrabold">UI gallery</h1>
         <ThemeAndLanguage />
         <Gallery />
 
         <section className="flex flex-col gap-3">
-          <h2 className="text-xl font-bold wdth-108">Dark panel (always dark)</h2>
+          <h2 className="text-xl font-bold">Dark panel (always dark)</h2>
           <div className="dark flex flex-col gap-4 rounded-card bg-bg p-4 text-ink">
             <Buttons />
             <Row>
-              <Badge variant="signal">3</Badge>
+              <Badge variant="brand">3</Badge>
               <ToggleGroup aria-label="Post type (dark)" defaultValue={['prompt']}>
                 <ToggleGroupItem value="prompt">Prompt</ToggleGroupItem>
                 <ToggleGroupItem value="project">Project</ToggleGroupItem>

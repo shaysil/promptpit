@@ -41,6 +41,15 @@ const RULES: Rule[] = [
     applies: (file) => file !== THIS_FILE,
     pattern: /['"]react-router-dom(?:\/[^'"]*)?['"]/,
   },
+  {
+    // §7.1: Show and Tell removed the Pit Board tokens --signal, --signal-foreground, --plate and --plate-foreground,
+    // and with them the Tailwind colours (bg-signal, text-plate-foreground, --color-signal) and the Badge `signal`
+    // variant. (`rounded-plate` is a radius alias, not a colour.)
+    name: 'no Pit Board --signal / --plate tokens or their Tailwind colours',
+    applies: (file) => file !== THIS_FILE,
+    pattern:
+      /--(?:color-)?(?:signal|plate)(?:-foreground)?\b|\b(?:bg|text|border|ring|fill|stroke|outline|from|to)-(?:signal|plate)(?:-foreground)?\b|variant="signal"/,
+  },
 ]
 
 function findViolations(rule: Rule, files: Record<string, string>): string[] {
@@ -169,7 +178,7 @@ describe('architecture', () => {
   })
 
   describe('the rules do catch violations', () => {
-    const [dexie, hex, router] = RULES as [Rule, Rule, Rule]
+    const [dexie, hex, router, pitBoard] = RULES as [Rule, Rule, Rule, Rule]
     it.each([
       ['src/ui/A.tsx', `import Dexie from 'dexie'`],
       ['src/ui/B.ts', `import { useLiveQuery } from "dexie-react-hooks"`],
@@ -226,6 +235,22 @@ describe('architecture', () => {
           'src/c.tsx': `import { RouterProvider } from "react-router/dom"`,
         }),
       ).toEqual(['src/a.tsx'])
+    })
+
+    it('Pit Board rule flags the removed tokens and utilities, not radius aliases or an AbortSignal', () => {
+      expect(
+        findViolations(pitBoard, {
+          'src/a.css': '--signal: #ffd21f;',
+          'src/b.css': '--plate-foreground: #fff;',
+          'src/c.css': '--color-signal: var(--signal);',
+          'src/d.tsx': '<b className="bg-signal text-signal-foreground" />',
+          'src/e.tsx': '<i className="bg-plate" />',
+          'src/f.tsx': '<Badge variant="signal" />',
+          'src/g.tsx': '<i className="rounded-plate" />',
+          'src/h.ts': 'fetch(url, { signal: controller.signal })',
+          'src/i.ts': 'const aborted = new AbortSignal()',
+        }),
+      ).toEqual(['src/a.css', 'src/b.css', 'src/c.css', 'src/d.tsx', 'src/e.tsx', 'src/f.tsx'])
     })
 
     describe('src server rule', () => {
