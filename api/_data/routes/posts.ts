@@ -1,0 +1,92 @@
+// Post routes (PLAN M2.8, SPEC §6.3, §6.4). Every handler starts with `requireMember`; the acting person is the session's,
+// never the input's. Server-only.
+import { DataError } from '../../../shared/domain/errors.ts'
+import { feedQueryParamsSchema, pageQueryParamsSchema } from '../../../shared/data-api.ts'
+import { newPostInputSchema, postPatchSchema, repoRefSchema } from '../../../shared/domain/schemas.ts'
+import { requireMember } from '../../_auth/session.ts'
+import { json, parseBody, parseQuery } from '../../_lib/http.ts'
+import { createPostsServer } from '../repos/posts.ts'
+import type { Route } from '../router.ts'
+import type { RouteDeps } from './deps.ts'
+
+export function postsRoutes(deps: RouteDeps): Route[] {
+  const now = () => deps.now?.() ?? new Date()
+  const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
+  const posts = () => createPostsServer(deps.db(), deps.now ? { now: deps.now } : {})
+
+  return [
+    {
+      method: 'GET',
+      path: '/feed',
+      async handler({ request }) {
+        const me = await member(request)
+        const q = parseQuery(request, feedQueryParamsSchema)
+        return json(await posts().feed(me, q))
+      },
+    },
+    {
+      method: 'GET',
+      path: '/users/:id/posts',
+      async handler({ request, params }) {
+        const me = await member(request)
+        const q = parseQuery(request, pageQueryParamsSchema)
+        return json(await posts().byAuthor(me, params.id!, q))
+      },
+    },
+    {
+      method: 'GET',
+      path: '/models',
+      async handler({ request }) {
+        await member(request)
+        return json(await posts().usedModels())
+      },
+    },
+    {
+      method: 'GET',
+      path: '/posts/:id',
+      async handler({ request, params }) {
+        await member(request)
+        const post = await posts().get(params.id!)
+        if (!post) throw new DataError('not_found', 'Post not found')
+        return json(post)
+      },
+    },
+    {
+      method: 'POST',
+      path: '/posts',
+      async handler({ request }) {
+        const me = await member(request)
+        const input = await parseBody(request, newPostInputSchema)
+        return json(await posts().create(me, input), { status: 201 })
+      },
+    },
+    {
+      method: 'PATCH',
+      path: '/posts/:id',
+      async handler({ request, params }) {
+        const me = await member(request)
+        const patch = await parseBody(request, postPatchSchema)
+        return json(await posts().update(me, params.id!, patch))
+      },
+    },
+    {
+      method: 'DELETE',
+      path: '/posts/:id',
+      async handler({ request, params }) {
+        const me = await member(request)
+        await posts().remove(me, params.id!)
+        return json(null, { status: 204 })
+      },
+    },
+    {
+      method: 'PUT',
+      path: '/posts/:id/repo',
+      async handler({ request, params }) {
+        const me = await member(request)
+        const repo = await parseBody(request, repoRefSchema)
+        await posts().refreshRepo(me, params.id!, repo)
+        return json(null, { status: 204 })
+      },
+    },
+  ]
+}

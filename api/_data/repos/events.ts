@@ -1,0 +1,126 @@
+// Alerts caused by posts, comments and likes (PLAN M2.8, SPEC §6.10). Every function takes the caller's transaction, so
+// an alert is written, grouped or retracted in the same transaction as the change that caused it. Server-only.
+import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { DataError } from '../../../shared/domain/errors.ts'
+import { newId } from '../../../shared/domain/ids.ts'
+import type { NotificationType } from '../../../shared/domain/types.ts'
+import { addActor, groupKeyFor, removeActor } from '../../../shared/rules/notifications.ts'
+import type { Tx } from '../../_db/client.ts'
+import { toNotification } from '../../_db/mappers.ts'
+import { alertPrefs, friendships, notifications } from '../../_db/schema.ts'
+
+/** Per-person creation limits (SPEC §6.4.4): at most `max` new rows in any `windowMin` minutes. */
+export const RATE = { posts: { max: 10, windowMin: 10 }, comments: { max: 30, windowMin: 10 } } as const
+
+const PREF_COLUMN = {
+  like: alertPrefs.like,
+  comment: alertPrefs.comment,
+  friend_request: alertPrefs.friendRequest,
+  friend_accept: alertPrefs.friendAccept,
+  friend_post: alertPrefs.friendPost,
+} as const satisfies Record<NotificationType, unknown>
+
+export interface NotifyEvent {
+  recipientId: string
+  type: NotificationType
+  actorId: string
+  postId?: string
+  requestId?: string
+}
+
+/** A missing preferences row reads as all on. */
+async function wantsAlert(tx: Tx, recipientId: string, type: NotificationType): Promise<boolean> {
+  const [row] = await tx.select({ on: PREF_COLUMN[type] }).from(alertPrefs).where(eq(alertPrefs.userId, recipientId))
+  return row ? row.on : true
+}
+
+const unreadGroup = (recipientId: string, groupKey: string) =>
+  and(eq(notifications.recipientId, recipientId), eq(notifications.groupKey, groupKey), isNull(notifications.readAt))
+
+/**
+ * Creates the alert for `e`, unless it is the person's own action or they turned that type off. Like and comment alerts
+ * join the recipient's unread group for the post (`addActor`: newest actor first, moved to the top); every other type
+ * inserts a new row. Two writers racing to create the same group meet at the unique unread-group index: the loser's
+ * insert does nothing, and it joins the winner's row on the next pass.
+ */
+export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<void> {
+  if (e.recipientId === e.actorId) return
+  if (!(await wantsAlert(tx, e.recipientId, e.type))) return
+
+  const groupKey = groupKeyFor(e.type, e.postId)
+  const fresh = {
+    id: newId(),
+    recipientId: e.recipientId,
+    type: e.type,
+    actorIds: [e.actorId],
+    postId: e.postId ?? null,
+    requestId: e.requestId ?? null,
+    groupKey: groupKey ?? null,
+    createdAt: now,
+    updatedAt: now,
+  }
+  if (!groupKey) {
+    await tx.insert(notifications).values(fresh)
+    return
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [row] = await tx.select().from(notifications).where(unreadGroup(e.recipientId, groupKey)).for('update')
+    if (row) {
+      const next = addActor(toNotification(row), e.actorId, now.toISOString())
+      await tx.update(notifications).set({ actorIds: next.actorIds, updatedAt: now }).where(eq(notifications.id, row.id))
+      return
+    }
+    const inserted = await tx.insert(notifications).values(fresh).onConflictDoNothing().returning({ id: notifications.id })
+    if (inserted.length > 0) return
+  }
+  throw new DataError('conflict', 'Please try again')
+}
+
+/**
+ * Takes `actorId` out of the recipient's unread like or comment group for the post (an unlike, a deleted comment) and
+ * deletes the group when nobody is left. A group the recipient already read is left alone.
+ */
+export async function retract(
+  tx: Tx,
+  e: { recipientId: string; type: 'like' | 'comment'; postId: string; actorId: string },
+): Promise<void> {
+  const groupKey = groupKeyFor(e.type, e.postId)
+  if (!groupKey) return
+  const [row] = await tx.select().from(notifications).where(unreadGroup(e.recipientId, groupKey)).for('update')
+  if (!row) return
+  const next = removeActor(toNotification(row), e.actorId)
+  if (next === null) await tx.delete(notifications).where(eq(notifications.id, row.id))
+  else if (next.actorIds.length !== row.actorIds.length) {
+    await tx.update(notifications).set({ actorIds: next.actorIds }).where(eq(notifications.id, row.id))
+  }
+}
+
+/** A `friend_post` alert to each friend of `authorId` whose preference is on: one query for the friends, one for the insert. */
+export async function notifyFriendsOfPost(tx: Tx, authorId: string, postId: string, now: Date): Promise<number> {
+  const pairs = await tx
+    .select({ a: friendships.userA, b: friendships.userB })
+    .from(friendships)
+    .where(or(eq(friendships.userA, authorId), eq(friendships.userB, authorId)))
+  const friendIds = pairs.map((p) => (p.a === authorId ? p.b : p.a))
+  if (friendIds.length === 0) return 0
+  const off = await tx
+    .select({ id: alertPrefs.userId })
+    .from(alertPrefs)
+    .where(and(inArray(alertPrefs.userId, friendIds), eq(alertPrefs.friendPost, false)))
+  const silenced = new Set(off.map((r) => r.id))
+  const recipients = friendIds.filter((id) => !silenced.has(id))
+  if (recipients.length === 0) return 0
+  await tx.insert(notifications).values(
+    recipients.map((recipientId) => ({
+      id: newId(),
+      recipientId,
+      type: 'friend_post',
+      actorIds: [authorId],
+      postId,
+      createdAt: now,
+      updatedAt: now,
+    })),
+  )
+  return recipients.length
+}

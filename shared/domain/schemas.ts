@@ -20,7 +20,7 @@
 
 import { z } from 'zod'
 import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
-import type { FeedQuery, NewPostInput, PostPatch, ProfilePatch } from './types.ts'
+import type { FeedQuery, NewPostInput, PostPatch, ProfilePatch, RepoRef } from './types.ts'
 
 /** A max-length check in code points (see charCount), reporting zod's own `too_big` issue. */
 const maxChars =
@@ -107,6 +107,9 @@ const repoRef = z
   // letter case are accepted as typed and dropped here. The letter case of owner and name comes from those two
   // fields (GitHub's own spelling), never from the typed url.
   .transform((repo) => ({ ...repo, url: `https://github.com/${repo.owner}/${repo.name}` }))
+
+/** A GitHub repo reference as the client sends it (`PUT /posts/:id/repo`); the url is rewritten to its canonical form. */
+export const repoRefSchema: z.ZodType<RepoRef> = repoRef
 
 const linkPreview = z.strictObject({
   url: httpUrl,

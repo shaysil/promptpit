@@ -1,0 +1,247 @@
+// Posts on the server (PLAN M2.8, SPEC §6.3, §6.4, §6.12). Each function takes the acting person from the route's
+// `requireMember`, never from input, and checks permission with the shared rules. Server-only; takes an injected Db.
+import { and, desc, eq, gt, inArray, isNotNull, lte, max, or, sql, type SQL, getTableColumns } from 'drizzle-orm'
+import type { FeedPageWire } from '../../../shared/data-api.ts'
+import { DataError } from '../../../shared/domain/errors.ts'
+import {
+  feedQuerySchema,
+  newPostInputSchema,
+  postPatchSchema,
+  repoRefSchema,
+} from '../../../shared/domain/schemas.ts'
+import type { Comment, FeedQuery, NewPostInput, Post, PostPatch, RepoRef } from '../../../shared/domain/types.ts'
+import { LIMITS } from '../../../shared/domain/limits.ts'
+import { canDeletePost, canEditPost } from '../../../shared/rules/permissions.ts'
+import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
+import type { SessionUser } from '../../_auth/session.ts'
+import type { Db, Tx } from '../../_db/client.ts'
+import { postRow, toComment, toPost } from '../../_db/mappers.ts'
+import { comments, friendships, likes, posts, profiles, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
+import { notifyFriendsOfPost, RATE } from './events.ts'
+import { lockPerson } from './locks.ts'
+
+/** Most model names `usedModels` returns. */
+const MODELS_MAX = 50
+/** The comments a feed card shows (SPEC §6.4.3). */
+const LATEST_PER_POST = 2
+
+const actorOf = (me: SessionUser) => ({ id: me.userId, role: me.role })
+
+/** The viewer's cursor, decoded. A cursor that is not exactly what `encodeCursor` makes is `invalid` (400), never a 500. */
+function readCursor(before: string | undefined): { createdAt: string; id: string } | undefined {
+  if (before === undefined) return undefined
+  const cursor = decodeCursor(before)
+  if (!cursor) throw new DataError('invalid', 'Invalid cursor')
+  return cursor
+}
+
+export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
+  const now = () => opts.now?.() ?? new Date()
+
+  /** One page of `where`, newest first, with the viewer's likes and the 2 latest comments per post (3 queries, any page size). */
+  async function page(me: SessionUser, where: SQL | undefined, q: { limit: number; before?: string }): Promise<FeedPageWire> {
+    if (!Number.isInteger(q.limit) || q.limit < 1 || q.limit > LIMITS.feedPageMax) throw new DataError('invalid', 'Invalid page size')
+    const cursor = readCursor(q.before)
+    const rows = await db
+      .select({
+        post: posts,
+        // Microsecond precision, so the cursor equals the stored value exactly, not its millisecond rounding.
+        cursorAt: sql<string>`to_char(${posts.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
+      .from(posts)
+      .where(
+        and(
+          where,
+          cursor ? sql`(${posts.createdAt}, ${posts.id}) < (${cursor.createdAt}::timestamptz, ${cursor.id})` : undefined,
+        ),
+      )
+      .orderBy(desc(posts.createdAt), desc(posts.id))
+      .limit(q.limit + 1)
+
+    const hasMore = rows.length > q.limit
+    const shown = rows.slice(0, q.limit)
+    const items = shown.map((r) => toPost(r.post))
+    const last = shown[shown.length - 1]
+    const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.cursorAt, id: last.post.id }) : null
+    if (items.length === 0) return { items, hasMore: false, nextCursor: null, likedIds: [], latestComments: {} }
+
+    const ids = items.map((p) => p.id)
+    const liked = await db
+      .select({ postId: likes.postId })
+      .from(likes)
+      .where(and(eq(likes.userId, me.userId), inArray(likes.postId, ids)))
+    const ranked = db
+      .select({
+        ...getTableColumns(comments),
+        rank: sql<number>`row_number() over (partition by ${comments.postId} order by ${comments.createdAt} desc, ${comments.id} desc)`.as('rank'),
+      })
+      .from(comments)
+      .where(inArray(comments.postId, ids))
+      .as('ranked')
+    const latest = await db
+      .select()
+      .from(ranked)
+      .where(lte(ranked.rank, LATEST_PER_POST))
+      .orderBy(ranked.postId, ranked.createdAt, ranked.id)
+
+    const latestComments: Record<string, Comment[]> = {}
+    for (const { rank: _rank, ...row } of latest) (latestComments[row.postId] ??= []).push(toComment(row))
+    return { items, hasMore, nextCursor, likedIds: liked.map((r) => r.postId), latestComments }
+  }
+
+  /** The post rows with `FOR NO KEY UPDATE`: edits of one post run one at a time. */
+  async function lockedRow(tx: Tx, id: string): Promise<PostRow> {
+    const [row] = await tx.select().from(posts).where(eq(posts.id, id)).for('no key update')
+    if (!row) throw new DataError('not_found', 'Post not found')
+    return row
+  }
+
+  return {
+    /** `everyone` = all posts; `friends` = the viewer's friends plus the viewer. Newest first, keyset-paginated. */
+    async feed(me: SessionUser, q: FeedQuery): Promise<FeedPageWire> {
+      const parsed = feedQuerySchema.safeParse(q)
+      if (!parsed.success) throw new DataError('invalid', 'Invalid feed query')
+      const { tab, filter, limit, before } = parsed.data
+      const friendsOnly =
+        tab === 'friends'
+          ? or(
+              eq(posts.authorId, me.userId),
+              inArray(posts.authorId, db.select({ id: friendships.userB }).from(friendships).where(eq(friendships.userA, me.userId))),
+              inArray(posts.authorId, db.select({ id: friendships.userA }).from(friendships).where(eq(friendships.userB, me.userId))),
+            )
+          : undefined
+      // The SQL twin of `matchesFilter` (shared/rules/feed.ts); `has_repo` is set from the repo on create.
+      const byFilter = filter === 'prompts' ? eq(posts.type, 'prompt') : filter === 'projects' ? eq(posts.hasRepo, true) : undefined
+      return page(me, and(friendsOnly, byFilter), { limit, ...(before !== undefined ? { before } : {}) })
+    },
+
+    /** Everything one person posted, newest first. An unknown person is `not_found`. */
+    async byAuthor(me: SessionUser, authorId: string, q: { limit: number; before?: string }): Promise<FeedPageWire> {
+      const [exists] = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.userId, authorId))
+      if (!exists) throw new DataError('not_found', 'Person not found')
+      return page(me, eq(posts.authorId, authorId), q)
+    },
+
+    async get(id: string): Promise<Post | undefined> {
+      const [row] = await db.select().from(posts).where(eq(posts.id, id))
+      return row ? toPost(row) : undefined
+    },
+
+    /** Validates, rate-limits per person, inserts with counters at 0 and alerts the friends, in one transaction. */
+    async create(me: SessionUser, input: NewPostInput): Promise<Post> {
+      const parsed = newPostInputSchema.safeParse(input)
+      if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid post')
+      const at = now()
+      return db.transaction(async (tx) => {
+        await lockPerson(tx, me.userId)
+        const since = new Date(at.getTime() - RATE.posts.windowMin * 60_000)
+        const [recent] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(posts)
+          .where(and(eq(posts.authorId, me.userId), gt(posts.createdAt, since)))
+        if ((recent?.n ?? 0) >= RATE.posts.max) throw new DataError('rate_limited', 'You are posting too fast. Try again in a few minutes.')
+        const [row] = await tx.insert(posts).values(postRow(me.userId, parsed.data, at)).returning()
+        if (!row) throw new DataError('server', 'Insert failed')
+        await notifyFriendsOfPost(tx, me.userId, row.id, at)
+        return toPost(row)
+      })
+    },
+
+    /**
+     * Edits the caption and the type-specific text fields of the author's own post (not even an admin may). Fields the
+     * post's type does not have are `invalid`; an edit that changes nothing leaves `edited_at` alone.
+     */
+    async update(me: SessionUser, id: string, patch: PostPatch): Promise<Post> {
+      const parsed = postPatchSchema.safeParse(patch)
+      if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid edit')
+      const fields = parsed.data
+      if (Object.values(fields).every((v) => v === undefined)) throw new DataError('invalid', 'Nothing to change')
+      const at = now()
+      return db.transaction(async (tx) => {
+        const row = await lockedRow(tx, id)
+        if (!canEditPost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author can edit a post')
+
+        const allowed: Record<string, readonly string[]> = {
+          text: ['caption'],
+          video: ['caption'],
+          link: ['caption', 'url'],
+          prompt: ['caption', 'prompt', 'model', 'output'],
+        }
+        for (const [key, value] of Object.entries(fields)) {
+          if (value !== undefined && !allowed[row.type]!.includes(key)) throw new DataError('invalid', `A ${row.type} post has no ${key}`)
+        }
+
+        const body: Record<string, unknown> = { ...row.body }
+        let caption = row.caption
+        if (fields.caption !== undefined) {
+          if (row.type === 'text' && fields.caption.trim().length === 0) throw new DataError('invalid', 'caption_required')
+          caption = fields.caption === '' ? null : fields.caption
+        }
+        if (fields.prompt !== undefined) body.prompt = fields.prompt
+        for (const key of ['model', 'output'] as const) {
+          const value = fields[key]
+          if (value === undefined) continue
+          if (value === '') delete body[key]
+          else body[key] = value
+        }
+        if (fields.url !== undefined && fields.url !== body.url) {
+          body.url = fields.url
+          delete body.preview // it describes the old address
+        }
+
+        const changed = caption !== row.caption || JSON.stringify(body) !== JSON.stringify(row.body)
+        if (!changed) return toPost(row)
+        const [updated] = await tx
+          .update(posts)
+          .set({ caption, body: body as PostBodyJson, editedAt: at })
+          .where(eq(posts.id, id))
+          .returning()
+        return toPost(updated!)
+      })
+    },
+
+    /** The author or an admin. Comments, likes and alerts of the post go with it (foreign-key cascade). */
+    async remove(me: SessionUser, id: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        const row = await lockedRow(tx, id)
+        if (!canDeletePost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author or an admin can delete a post')
+        await tx.delete(posts).where(eq(posts.id, id))
+      })
+    },
+
+    /**
+     * Any signed-in person may refresh the GitHub facts of a post's repo (the feed does it when a card is stale), only
+     * when `repo` names the same owner and name. Applies the `snapshot` only: `liveUrl` and `liveUrlSource` in the body
+     * are ignored (M6.3 resolves them on the server) and `edited_at` never moves.
+     */
+    async refreshRepo(_me: SessionUser, id: string, repo: RepoRef): Promise<void> {
+      const parsed = repoRefSchema.safeParse(repo)
+      if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid repo')
+      const incoming = parsed.data
+      await db.transaction(async (tx) => {
+        const row = await lockedRow(tx, id)
+        const current = (row.body as { repo?: RepoRef }).repo
+        if (!current || current.owner.toLowerCase() !== incoming.owner.toLowerCase() || current.name.toLowerCase() !== incoming.name.toLowerCase()) {
+          throw new DataError('invalid', 'That is not this post’s repo')
+        }
+        if (!incoming.snapshot) return
+        const body = { ...row.body, repo: { ...current, snapshot: incoming.snapshot } }
+        await tx.update(posts).set({ body: body as PostBodyJson }).where(eq(posts.id, id))
+      })
+    },
+
+    /** Model names used in prompt posts, distinct, most recently used first. */
+    async usedModels(): Promise<string[]> {
+      const model = sql<string>`${posts.body} ->> 'model'`
+      const rows = await db
+        .select({ model, last: max(posts.createdAt) })
+        .from(posts)
+        .where(and(eq(posts.type, 'prompt'), isNotNull(model), sql`btrim(${model}) <> ''`))
+        .groupBy(model)
+        .orderBy(desc(max(posts.createdAt)), model)
+        .limit(MODELS_MAX)
+      return rows.map((r) => r.model)
+    },
+  }
+}
+export type PostsServer = ReturnType<typeof createPostsServer>

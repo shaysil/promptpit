@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { adminPasswordBodySchema, DATA_ROUTES, PASSWORD_MAX } from './data-api.ts'
+import {
+  adminPasswordBodySchema,
+  commentInputSchema,
+  commentsQueryParamsSchema,
+  DATA_ROUTES,
+  feedQueryParamsSchema,
+  pageQueryParamsSchema,
+  PASSWORD_MAX,
+} from './data-api.ts'
 
 describe('data-api', () => {
   it('builds the M2.7 paths under /api/data', () => {
@@ -8,6 +16,48 @@ describe('data-api', () => {
     expect(DATA_ROUTES.adminAccounts()).toBe('/api/data/admin/accounts')
     expect(DATA_ROUTES.adminPassword('01ABC')).toBe('/api/data/admin/accounts/01ABC/password')
     expect(DATA_ROUTES.adminPassword('a/b c')).toBe('/api/data/admin/accounts/a%2Fb%20c/password')
+  })
+
+  it('builds the M2.8 paths, encoding ids and leaving out empty query values', () => {
+    expect(DATA_ROUTES.feed()).toBe('/api/data/feed')
+    expect(DATA_ROUTES.feed({ tab: 'friends', filter: 'prompts', limit: 10, before: 'a_b-c' })).toBe(
+      '/api/data/feed?tab=friends&filter=prompts&limit=10&before=a_b-c',
+    )
+    expect(DATA_ROUTES.userPosts('u 1', { limit: 5 })).toBe('/api/data/users/u%201/posts?limit=5')
+    expect(DATA_ROUTES.posts()).toBe('/api/data/posts')
+    expect(DATA_ROUTES.post('01A/B')).toBe('/api/data/posts/01A%2FB')
+    expect(DATA_ROUTES.postRepo('p')).toBe('/api/data/posts/p/repo')
+    expect(DATA_ROUTES.models()).toBe('/api/data/models')
+    expect(DATA_ROUTES.postComments('p')).toBe('/api/data/posts/p/comments')
+    expect(DATA_ROUTES.postComments('p', 2)).toBe('/api/data/posts/p/comments?latest=2')
+    expect(DATA_ROUTES.comment('c')).toBe('/api/data/comments/c')
+    expect(DATA_ROUTES.postLike('p')).toBe('/api/data/posts/p/like')
+    expect(DATA_ROUTES.postLikers('p')).toBe('/api/data/posts/p/likers')
+  })
+
+  it('parses the feed query: defaults, ranges, digits only, no unknown keys', () => {
+    expect(feedQueryParamsSchema.parse({})).toEqual({ tab: 'everyone', filter: 'all', limit: 10 })
+    expect(feedQueryParamsSchema.parse({ tab: 'friends', filter: 'projects', limit: '50', before: 'abc' })).toEqual({
+      tab: 'friends',
+      filter: 'projects',
+      limit: 50,
+      before: 'abc',
+    })
+    for (const bad of [{ limit: '0' }, { limit: '51' }, { limit: '1e1' }, { limit: ' 5' }, { limit: '-1' }, { tab: 'x' }, { before: '' }, { before: 'x'.repeat(301) }, { extra: '1' }]) {
+      expect(feedQueryParamsSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+    }
+    expect(pageQueryParamsSchema.parse({ limit: '3' })).toEqual({ limit: 3 })
+    expect(commentsQueryParamsSchema.parse({})).toEqual({})
+    expect(commentsQueryParamsSchema.parse({ latest: '2' })).toEqual({ latest: 2 })
+    expect(commentsQueryParamsSchema.safeParse({ latest: '0' }).success).toBe(false)
+  })
+
+  it('the comment body is trimmed, 1 to 2,000 code points, and has no other keys', () => {
+    expect(commentInputSchema.parse({ body: '  hi  ' })).toEqual({ body: 'hi' })
+    expect(commentInputSchema.safeParse({ body: '😀'.repeat(2000) }).success).toBe(true)
+    expect(commentInputSchema.safeParse({ body: '😀'.repeat(2001) }).success).toBe(false)
+    expect(commentInputSchema.safeParse({ body: '  ' }).success).toBe(false)
+    expect(commentInputSchema.safeParse({ body: 'x', authorId: 'u' }).success).toBe(false)
   })
 
   it('the admin password body takes 8 to 128 characters and nothing else', () => {

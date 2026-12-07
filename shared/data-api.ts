@@ -1,9 +1,10 @@
 // Wire contract of the data routes (PLAN M2.7 onward, SPEC §8.5). Shared by api/ (which serves them) and src/data
 // (which calls them). Relative imports with extensions: api/ is type-checked with nodenext. M2.7 adds the first part;
-// M2.8, M2.9 and M2.12 append theirs.
+// M2.9 and M2.12 append theirs.
 import { z } from 'zod'
-import type { User } from './domain/types.ts'
+import type { Comment, FeedPage, FeedQuery, User } from './domain/types.ts'
 import { LIMITS } from './domain/limits.ts'
+import { commentBodySchema } from './domain/schemas.ts'
 
 /** What `GET /me` and `POST /me/onboarding` return: the person, their email (only they ever see it) and onboarding state. */
 export interface SessionInfo {
@@ -31,10 +32,81 @@ export const adminPasswordBodySchema = z.strictObject({
 })
 export type AdminPasswordBody = z.infer<typeof adminPasswordBodySchema>
 
+/** One page of posts plus what the feed needs to draw it without a request per post (PLAN M2.8, SPEC §6.3, §6.4.3). */
+export interface FeedPageWire extends FeedPage {
+  /** The ids, among `items`, that the caller has liked. */
+  likedIds: string[]
+  /** The 2 latest comments per post (oldest first), by post id; a post with none is absent. */
+  latestComments: Record<string, Comment[]>
+}
+
+/** `PUT` and `DELETE /posts/:id/like`. */
+export interface LikeResult {
+  liked: boolean
+  likeCount: number
+}
+
+export const FEED_PAGE_SIZE = 10
+/** Most comments one `GET /posts/:id/comments?latest=N` returns. */
+export const LATEST_COMMENTS_MAX = 50
+
+/** A query-string integer: digits only, then a range check. */
+const intParam = (min: number, max: number) =>
+  z
+    .string()
+    .regex(/^[0-9]{1,4}$/)
+    .transform(Number)
+    .pipe(z.number().int().min(min).max(max))
+
+const cursorParam = z.string().min(1).max(LIMITS.cursorMax)
+
+/** `GET /feed` query. Absent `tab`, `filter` and `limit` mean everyone, all and 10. */
+export const feedQueryParamsSchema: z.ZodType<FeedQuery> = z.strictObject({
+  tab: z.enum(['everyone', 'friends']).default('everyone'),
+  filter: z.enum(['all', 'prompts', 'projects']).default('all'),
+  limit: intParam(1, LIMITS.feedPageMax).default(FEED_PAGE_SIZE),
+  before: cursorParam.optional(),
+})
+
+/** `GET /users/:id/posts` query. */
+export const pageQueryParamsSchema: z.ZodType<{ limit: number; before?: string }> = z.strictObject({
+  limit: intParam(1, LIMITS.feedPageMax).default(FEED_PAGE_SIZE),
+  before: cursorParam.optional(),
+})
+
+/** `GET /posts/:id/comments` query. */
+export const commentsQueryParamsSchema: z.ZodType<{ latest?: number }> = z.strictObject({
+  latest: intParam(1, LATEST_COMMENTS_MAX).optional(),
+})
+
+/** `POST /posts/:id/comments` and `PATCH /comments/:id`. */
+export const commentInputSchema = z.strictObject({ body: commentBodySchema })
+export type CommentInput = z.infer<typeof commentInputSchema>
+
+function query(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) if (value !== undefined) search.set(key, String(value))
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+const id = encodeURIComponent
+
 /** Path builders for the data routes (everything is under /api/data). */
 export const DATA_ROUTES = {
   me: () => '/api/data/me',
   onboarding: () => '/api/data/me/onboarding',
   adminAccounts: () => '/api/data/admin/accounts',
-  adminPassword: (userId: string) => `/api/data/admin/accounts/${encodeURIComponent(userId)}/password`,
+  adminPassword: (userId: string) => `/api/data/admin/accounts/${id(userId)}/password`,
+  // Posts, comments and likes (M2.8)
+  feed: (q: Partial<FeedQuery> = {}) => `/api/data/feed${query({ tab: q.tab, filter: q.filter, limit: q.limit, before: q.before })}`,
+  userPosts: (userId: string, q: { limit?: number; before?: string } = {}) =>
+    `/api/data/users/${id(userId)}/posts${query({ limit: q.limit, before: q.before })}`,
+  posts: () => '/api/data/posts',
+  post: (postId: string) => `/api/data/posts/${id(postId)}`,
+  postRepo: (postId: string) => `/api/data/posts/${id(postId)}/repo`,
+  models: () => '/api/data/models',
+  postComments: (postId: string, latest?: number) => `/api/data/posts/${id(postId)}/comments${query({ latest })}`,
+  comment: (commentId: string) => `/api/data/comments/${id(commentId)}`,
+  postLike: (postId: string) => `/api/data/posts/${id(postId)}/like`,
+  postLikers: (postId: string) => `/api/data/posts/${id(postId)}/likers`,
 } as const

@@ -1,0 +1,533 @@
+import { and, eq, sql } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { DATA_ROUTES, type FeedPageWire } from '../../../shared/data-api.ts'
+import type { Comment, NewPostInput, Post } from '../../../shared/domain/types.ts'
+import { encodeCursor, matchesFilter } from '../../../shared/rules/feed.ts'
+import { postRow, toPost } from '../../_db/mappers.ts'
+import { alertPrefs, comments, likes, notifications, posts } from '../../_db/schema.ts'
+import { clearContent, client, signUpCast, type Person } from '../../test/cast.ts'
+import { createTestDb } from '../../test/db.ts'
+import { befriend } from '../../test/factories.ts'
+import { createTestApp, type TestApp } from '../../test/request.ts'
+
+type Handle = Awaited<ReturnType<typeof createTestDb>>
+let handle: Handle
+let app: TestApp
+let admin: Person, a: Person, b: Person, c: Person, d: Person
+let as: (p: Person) => ReturnType<typeof client>
+
+beforeAll(async () => {
+  handle = await createTestDb()
+  app = createTestApp(handle.db)
+  ;[admin, a, b, c, d] = (await signUpCast(app, ['Owner Admin', 'Ava Author', 'Ben Reader', 'Cy Reader', 'Dee Reader'])) as [
+    Person,
+    Person,
+    Person,
+    Person,
+    Person,
+  ]
+  as = (p) => client(app, p.cookie)
+})
+afterAll(async () => {
+  await handle.drop()
+})
+beforeEach(async () => {
+  await clearContent(handle.db)
+})
+
+const db = () => handle.db
+const HOUR = 3_600_000
+
+/** A post dated `hoursAgo` hours back (older than the rate window), through the same row builder the server uses. */
+async function insertPost(
+  authorId: string,
+  hoursAgo: number,
+  input: NewPostInput = { type: 'text', caption: `post ${hoursAgo}` },
+  id?: string,
+): Promise<Post> {
+  const [row] = await db()
+    .insert(posts)
+    .values(postRow(authorId, input, new Date(Date.now() - hoursAgo * HOUR), id))
+    .returning()
+  return toPost(row!)
+}
+
+const feed = (p: Person, q: Parameters<typeof DATA_ROUTES.feed>[0] = {}) => as(p)<FeedPageWire>('GET', DATA_ROUTES.feed(q))
+const REPO = { owner: 'mdn', name: 'dom-examples', url: 'https://github.com/mdn/dom-examples' }
+
+describe('GET /feed', () => {
+  it('lists everyone newest first, with the viewer, counts and no email', async () => {
+    const old = await insertPost(a.id, 5)
+    const mid = await insertPost(b.id, 3)
+    const fresh = await insertPost(c.id, 1)
+    const res = await feed(d)
+    expect(res.status).toBe(200)
+    expect(res.data.items.map((p) => p.id)).toEqual([fresh.id, mid.id, old.id])
+    expect(res.data).toMatchObject({ hasMore: false, nextCursor: null, likedIds: [], latestComments: {} })
+    expect(res.data.items[0]).toMatchObject({ likeCount: 0, commentCount: 0, authorId: c.id })
+    expect(res.text).not.toMatch(/"email"|@x\.io/)
+  })
+
+  it('pages 25 posts by 10, with no overlap even when a post is created between the calls', async () => {
+    const all: string[] = []
+    for (let i = 0; i < 25; i++) all.push((await insertPost(a.id, 30 - i)).id) // oldest first
+    const newestFirst = [...all].reverse()
+
+    const first = await feed(b, { limit: 10 })
+    expect(first.data.items.map((p) => p.id)).toEqual(newestFirst.slice(0, 10))
+    expect(first.data.hasMore).toBe(true)
+    expect(first.data.nextCursor).toEqual(expect.any(String))
+
+    // Somebody posts now, between the two page loads: it must not shift page 2 (keyset, not offset).
+    const posted = await as(c)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'brand new' })
+    expect(posted.status).toBe(201)
+
+    const second = await feed(b, { limit: 10, before: first.data.nextCursor! })
+    expect(second.data.items.map((p) => p.id)).toEqual(newestFirst.slice(10, 20))
+    expect(second.data.hasMore).toBe(true)
+
+    const third = await feed(b, { limit: 10, before: second.data.nextCursor! })
+    expect(third.data.items.map((p) => p.id)).toEqual(newestFirst.slice(20))
+    expect(third.data).toMatchObject({ hasMore: false, nextCursor: null })
+
+    const seen = [...first.data.items, ...second.data.items, ...third.data.items].map((p) => p.id)
+    expect(new Set(seen).size).toBe(25)
+    expect(seen).not.toContain(posted.data.id)
+    // A fresh load shows it first.
+    expect((await feed(b)).data.items[0]!.id).toBe(posted.data.id)
+  })
+
+  it('defaults to 10 per page and refuses a limit of 0, 51 or text, and unknown parameters', async () => {
+    for (let i = 0; i < 12; i++) await insertPost(a.id, 20 - i)
+    expect((await feed(b)).data.items).toHaveLength(10)
+    for (const query of ['limit=0', 'limit=51', 'limit=abc', 'limit=-1', 'limit=1.5', 'tab=nobody', 'filter=videos', 'sort=oldest']) {
+      const res = await as(b)('GET', `/api/data/feed?${query}`)
+      expect(res.status, query).toBe(400)
+      expect(res.error?.code).toBe('invalid_input')
+    }
+  })
+
+  it('pages correctly over posts whose times differ by microseconds (the cursor keeps full precision)', async () => {
+    const ids = ['m-1', 'm-2', 'm-3', 'm-4']
+    for (const [i, id] of ids.entries()) {
+      await insertPost(a.id, 10, { type: 'text', caption: id }, id)
+      await db().execute(sql`update posts set created_at = ${`2026-01-01T10:00:00.12345${i}Z`}::timestamptz where id = ${id}`)
+    }
+    const seen: string[] = []
+    let before: string | undefined
+    for (let guard = 0; guard < 6; guard++) {
+      const res = await feed(b, { limit: 1, ...(before ? { before } : {}) })
+      seen.push(...res.data.items.map((p) => p.id))
+      if (!res.data.hasMore) break
+      before = res.data.nextCursor!
+    }
+    expect(seen).toEqual(['m-4', 'm-3', 'm-2', 'm-1'])
+  })
+
+  it('pages over posts that share one timestamp, ordered by id descending', async () => {
+    const same = new Date(Date.now() - 5 * HOUR)
+    for (const id of ['s-1', 's-2', 's-3']) await db().insert(posts).values(postRow(a.id, { type: 'text', caption: id }, same, id))
+    const first = await feed(b, { limit: 2 })
+    expect(first.data.items.map((p) => p.id)).toEqual(['s-3', 's-2'])
+    const second = await feed(b, { limit: 2, before: first.data.nextCursor! })
+    expect(second.data.items.map((p) => p.id)).toEqual(['s-1'])
+  })
+
+  it('answers 400 invalid_input, never 500, for a cursor that is not exactly what encodeCursor makes', async () => {
+    await insertPost(a.id, 5)
+    const bad = [
+      'not a cursor!',
+      'AAAA',
+      btoa('[1,2]').replaceAll('=', ''),
+      encodeCursor({ createdAt: '2026-02-30T00:00:00Z', id: 'x' }), // a day that does not exist (V8 would roll it over; Postgres refuses)
+      encodeCursor({ createdAt: 'yesterday', id: 'x' }),
+      encodeCursor({ createdAt: '2026-01-01T00:00:00Z', id: "x'; drop table posts; --" }),
+      'A'.repeat(301),
+    ]
+    for (const before of bad) {
+      const res = await as(b)('GET', `/api/data/feed?before=${encodeURIComponent(before)}`)
+      expect(res.status, before.slice(0, 30)).toBe(400)
+      expect(res.error?.code).toBe('invalid_input')
+    }
+    expect(await db().select().from(posts)).toHaveLength(1)
+  })
+
+  it('the friends tab holds friends and own posts, not strangers; the everyone tab holds all', async () => {
+    await befriend(db(), a.id, b.id)
+    const mine = await insertPost(a.id, 4)
+    const friends = await insertPost(b.id, 3)
+    const stranger = await insertPost(c.id, 2)
+    const friendsTab = (await feed(a, { tab: 'friends' })).data.items.map((p) => p.id)
+    expect(friendsTab).toEqual([friends.id, mine.id])
+    expect((await feed(a, { tab: 'everyone' })).data.items.map((p) => p.id)).toEqual([stranger.id, friends.id, mine.id])
+    // Friendship is stored once (smaller id first) and works from either side.
+    expect((await feed(b, { tab: 'friends' })).data.items.map((p) => p.id)).toEqual([friends.id, mine.id])
+    expect((await feed(d, { tab: 'friends' })).data.items).toEqual([])
+  })
+
+  it('filters agree with matchesFilter: prompts only prompt posts, projects only posts with a repo', async () => {
+    const made = [
+      await insertPost(a.id, 9, { type: 'text', caption: 'plain' }),
+      await insertPost(a.id, 8, { type: 'prompt', prompt: 'p' }),
+      await insertPost(a.id, 7, { type: 'prompt', prompt: 'p+repo', repo: REPO }),
+      await insertPost(a.id, 6, { type: 'link', url: 'https://example.com/' }),
+      await insertPost(a.id, 5, { type: 'link', url: 'https://github.com/mdn/dom-examples', repo: REPO }),
+      await insertPost(a.id, 4, { type: 'video', video: { source: 'youtube', id: 'jNQXAC9IVRw', url: 'https://youtu.be/jNQXAC9IVRw' } }),
+    ]
+    for (const filter of ['all', 'prompts', 'projects'] as const) {
+      const expected = made
+        .filter((p) => matchesFilter(p, filter))
+        .map((p) => p.id)
+        .reverse()
+      const got = (await feed(b, { filter })).data.items.map((p) => p.id)
+      expect(got, filter).toEqual(expected)
+    }
+    expect((await feed(b, { filter: 'projects' })).data.items).toHaveLength(2)
+    expect((await feed(b, { filter: 'prompts' })).data.items.every((p) => p.type === 'prompt')).toBe(true)
+  })
+
+  it('likedIds holds the posts the viewer liked, and latestComments the 2 latest per post, oldest first', async () => {
+    const p1 = await insertPost(a.id, 5)
+    const p2 = await insertPost(a.id, 4)
+    const quiet = await insertPost(a.id, 3)
+    await as(b)('PUT', DATA_ROUTES.postLike(p1.id))
+    await as(c)('PUT', DATA_ROUTES.postLike(p2.id))
+    for (const text of ['one', 'two', 'three']) {
+      const res = await as(c)<Comment>('POST', DATA_ROUTES.postComments(p1.id), { body: text })
+      expect(res.status).toBe(201)
+    }
+    await as(d)('POST', DATA_ROUTES.postComments(p2.id), { body: 'solo' })
+
+    const res = await feed(b)
+    expect(res.data.likedIds).toEqual([p1.id])
+    expect(res.data.latestComments[p1.id]!.map((x) => x.body)).toEqual(['two', 'three'])
+    expect(res.data.latestComments[p2.id]!.map((x) => x.body)).toEqual(['solo'])
+    expect(quiet.id in res.data.latestComments).toBe(false)
+    expect(res.data.items.find((p) => p.id === p1.id)).toMatchObject({ likeCount: 1, commentCount: 3 })
+    expect((await feed(c)).data.likedIds).toEqual([p2.id])
+  })
+
+  it('runs the same number of statements for 2 posts as for 10 (no query per post)', async () => {
+    const statements = async (n: number) => {
+      await clearContent(db())
+      for (let i = 0; i < n; i++) {
+        const post = await insertPost(a.id, 20 - i)
+        await db().insert(comments).values({ id: `c-${n}-${i}`, postId: post.id, authorId: b.id, body: 'x' })
+        await db().insert(likes).values({ postId: post.id, userId: c.id })
+      }
+      const pool = db().$client as unknown as { query: (...args: unknown[]) => unknown }
+      const original = pool.query.bind(pool)
+      let count = 0
+      pool.query = (...args: unknown[]) => {
+        count++
+        return original(...args)
+      }
+      try {
+        await feed(c)
+      } finally {
+        pool.query = original
+      }
+      return count
+    }
+    const few = await statements(2)
+    const many = await statements(10)
+    expect(few).toBeGreaterThan(0)
+    expect(many).toBe(few)
+  })
+})
+
+describe('GET /users/:id/posts and GET /posts/:id', () => {
+  it('lists one person posts newest first with paging, and 404s for an unknown person or post', async () => {
+    const mine = [await insertPost(a.id, 6), await insertPost(a.id, 5), await insertPost(a.id, 4)]
+    await insertPost(b.id, 3)
+    const first = await as(c)<FeedPageWire>('GET', DATA_ROUTES.userPosts(a.id, { limit: 2 }))
+    expect(first.data.items.map((p) => p.id)).toEqual([mine[2]!.id, mine[1]!.id])
+    expect(first.data.hasMore).toBe(true)
+    const second = await as(c)<FeedPageWire>('GET', DATA_ROUTES.userPosts(a.id, { limit: 2, before: first.data.nextCursor! }))
+    expect(second.data.items.map((p) => p.id)).toEqual([mine[0]!.id])
+    expect((await as(c)('GET', DATA_ROUTES.userPosts('nobody'))).status).toBe(404)
+    expect((await as(c)('GET', DATA_ROUTES.post('nope'))).status).toBe(404)
+    expect((await as(c)<Post>('GET', DATA_ROUTES.post(mine[0]!.id))).data).toMatchObject({ id: mine[0]!.id, authorId: a.id })
+  })
+})
+
+describe('POST /posts', () => {
+  it('creates a post by the session person with counters at 0 and returns 201', async () => {
+    const res = await as(a)<Post>('POST', DATA_ROUTES.posts(), {
+      type: 'prompt',
+      caption: 'Hi',
+      prompt: 'Do the thing',
+      model: 'Claude Opus 5.5',
+      repo: { ...REPO, url: 'https://www.github.com/mdn/dom-examples/' },
+    })
+    expect(res.status).toBe(201)
+    expect(res.data).toMatchObject({ type: 'prompt', authorId: a.id, likeCount: 0, commentCount: 0, caption: 'Hi' })
+    // The stored repo url is the canonical one.
+    expect((res.data as unknown as { repo: { url: string } }).repo.url).toBe('https://github.com/mdn/dom-examples')
+    const [row] = await db().select().from(posts).where(eq(posts.id, res.data.id))
+    expect(row).toMatchObject({ hasRepo: true, likeCount: 0, commentCount: 0, isSeed: false, editedAt: null })
+    expect(res.data).not.toHaveProperty('editedAt')
+  })
+
+  it('takes the author from the session: a body naming another author or counters is refused', async () => {
+    for (const extra of [{ authorId: b.id }, { likeCount: 99 }, { id: 'mine' }, { isSeed: true }]) {
+      expect((await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x', ...extra })).status).toBe(400)
+    }
+    expect(await db().select().from(posts)).toHaveLength(0)
+  })
+
+  it('refuses an image post, a 5,001-character caption, a text post with no caption and bad links; accepts 5,000 code points', async () => {
+    const bad: unknown[] = [
+      { type: 'image', caption: 'x' },
+      { type: 'text', caption: 'x'.repeat(5001) },
+      { type: 'text', caption: '😀'.repeat(5001) },
+      { type: 'text', caption: '   ' },
+      { type: 'text' },
+      { type: 'video', video: { source: 'youtube', id: 'short', url: 'https://youtu.be/short' } },
+      { type: 'prompt', prompt: '   ' },
+      { type: 'link', url: 'javascript:alert(1)' },
+      { type: 'prompt', prompt: 'x'.repeat(20001) },
+      'not an object',
+    ]
+    for (const body of bad) {
+      const res = await as(a)('POST', DATA_ROUTES.posts(), body)
+      expect(res.status, JSON.stringify(body).slice(0, 50)).toBe(400)
+      expect(res.error?.code).toBe('invalid_input')
+    }
+    expect(await db().select().from(posts)).toHaveLength(0)
+    expect((await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: '😀'.repeat(5000) })).status).toBe(201)
+    expect((await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x'.repeat(5000) })).status).toBe(201)
+  })
+
+  it('answers 400 for a body that is not JSON', async () => {
+    const res = await as(a)('POST', DATA_ROUTES.posts(), '{nope')
+    expect(res.status).toBe(400)
+  })
+
+  it('the 11th post within 10 minutes is 429 rate_limited and nothing is stored for it', async () => {
+    for (let i = 0; i < 10; i++) expect((await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: `n${i}` })).status).toBe(201)
+    const res = await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'one too many' })
+    expect(res.status).toBe(429)
+    expect(res.error?.code).toBe('rate_limited')
+    expect(await db().select().from(posts).where(eq(posts.authorId, a.id))).toHaveLength(10)
+    // The limit is per person.
+    expect((await as(b)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'fine' })).status).toBe(201)
+  })
+
+  it('twelve posts at once by one person: exactly 10 get through (the limit is exact under concurrency)', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: `race ${i}` })),
+    )
+    expect(results.filter((r) => r.status === 201)).toHaveLength(10)
+    expect(results.filter((r) => r.status === 429)).toHaveLength(2)
+    expect(await db().select().from(posts).where(eq(posts.authorId, a.id))).toHaveLength(10)
+  })
+
+  it('posts older than the 10-minute window no longer count', async () => {
+    for (let i = 0; i < 10; i++) await insertPost(a.id, 1, { type: 'text', caption: `old ${i}` })
+    expect((await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'ok now' })).status).toBe(201)
+  })
+
+  it('alerts each friend exactly once: B gets a friend_post alert; C (preference off), the author and strangers none', async () => {
+    await befriend(db(), a.id, b.id)
+    await befriend(db(), a.id, c.id)
+    await db().update(alertPrefs).set({ friendPost: false }).where(eq(alertPrefs.userId, c.id))
+    const res = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'news' })
+    const rows = await db().select().from(notifications)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ recipientId: b.id, type: 'friend_post', actorIds: [a.id], postId: res.data.id, readAt: null, groupKey: null })
+    // The friendship works in the other direction too.
+    await as(b)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'back' })
+    expect(
+      await db().select().from(notifications).where(and(eq(notifications.recipientId, a.id), eq(notifications.type, 'friend_post'))),
+    ).toHaveLength(1)
+  })
+})
+
+describe('PATCH /posts/:id', () => {
+  it('lets the author edit and sets editedAt; the type stays and the counters are untouched', async () => {
+    const created = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'prompt', caption: 'old', prompt: 'p1', model: 'M1', output: 'o1' })
+    await as(b)('PUT', DATA_ROUTES.postLike(created.data.id))
+    const res = await as(a)<Post & { prompt: string; model?: string; output?: string }>('PATCH', DATA_ROUTES.post(created.data.id), {
+      caption: 'new',
+      prompt: 'p2',
+      model: '',
+      output: 'o2',
+    })
+    expect(res.status).toBe(200)
+    expect(res.data).toMatchObject({ type: 'prompt', caption: 'new', prompt: 'p2', output: 'o2', likeCount: 1 })
+    expect(res.data.model).toBeUndefined()
+    expect(res.data.editedAt).toEqual(expect.any(String))
+    const [row] = await db().select().from(posts).where(eq(posts.id, created.data.id))
+    expect(row!.editedAt).not.toBeNull()
+    expect(row!.type).toBe('prompt')
+  })
+
+  it('is 403 for a non-author, 403 for an admin, and the post is unchanged (Review focus 9)', async () => {
+    const created = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'mine' })
+    for (const who of [b, admin]) {
+      const res = await as(who)('PATCH', DATA_ROUTES.post(created.data.id), { caption: 'hijacked' })
+      expect(res.status, who.name).toBe(403)
+      expect(res.error?.code).toBe('forbidden')
+    }
+    const [row] = await db().select().from(posts).where(eq(posts.id, created.data.id))
+    expect(row).toMatchObject({ caption: 'mine', editedAt: null })
+  })
+
+  it('refuses fields the post type does not have, an empty edit, a blank text caption and over-long values; unknown post is 404', async () => {
+    const text = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'keep' })
+    const prompt = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'prompt', prompt: 'p' })
+    const video = await as(a)<Post>('POST', DATA_ROUTES.posts(), {
+      type: 'video',
+      video: { source: 'youtube', id: 'jNQXAC9IVRw', url: 'https://youtu.be/jNQXAC9IVRw' },
+    })
+    const cases: Array<[string, unknown]> = [
+      [text.data.id, { prompt: 'x' }],
+      [text.data.id, { url: 'https://example.com' }],
+      [text.data.id, {}],
+      [text.data.id, { caption: '  ' }],
+      [text.data.id, { caption: 'x'.repeat(5001) }],
+      [prompt.data.id, { url: 'https://example.com' }],
+      [prompt.data.id, { prompt: '' }],
+      [prompt.data.id, { model: 'x'.repeat(61) }],
+      [video.data.id, { url: 'https://example.com' }],
+      [text.data.id, { type: 'prompt' }],
+      [text.data.id, { authorId: b.id }],
+    ]
+    for (const [id, body] of cases) {
+      const res = await as(a)('PATCH', DATA_ROUTES.post(id), body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+    }
+    expect((await as(a)('PATCH', DATA_ROUTES.post('missing'), { caption: 'x' })).status).toBe(404)
+    const [row] = await db().select().from(posts).where(eq(posts.id, text.data.id))
+    expect(row).toMatchObject({ caption: 'keep', editedAt: null })
+  })
+
+  it('clears a caption on a non-text post, drops a stale link preview on a new url, and ignores an edit that changes nothing', async () => {
+    const link = await as(a)<Post>('POST', DATA_ROUTES.posts(), {
+      type: 'link',
+      caption: 'c',
+      url: 'https://example.com/a',
+      preview: { url: 'https://example.com/a', title: 'Old', fetchedAt: '2026-01-01T00:00:00Z' },
+    })
+    const same = await as(a)<Post>('PATCH', DATA_ROUTES.post(link.data.id), { caption: 'c', url: 'https://example.com/a' })
+    expect(same.data.editedAt).toBeUndefined()
+    const changed = await as(a)<Post & { url: string; preview?: unknown }>('PATCH', DATA_ROUTES.post(link.data.id), {
+      caption: '',
+      url: 'https://example.com/b',
+    })
+    expect(changed.data).toMatchObject({ url: 'https://example.com/b' })
+    expect(changed.data.preview).toBeUndefined()
+    expect(changed.data.caption).toBeUndefined()
+    expect(changed.data.editedAt).toEqual(expect.any(String))
+  })
+})
+
+describe('DELETE /posts/:id', () => {
+  it('is 403 for a member who is not the author and the post stays (Review focus 9)', async () => {
+    const created = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'mine' })
+    const res = await as(b)('DELETE', DATA_ROUTES.post(created.data.id))
+    expect(res.status).toBe(403)
+    expect(await db().select().from(posts).where(eq(posts.id, created.data.id))).toHaveLength(1)
+  })
+
+  it('lets the author delete, and an admin delete anyone post (204); a second delete is 404', async () => {
+    const mine = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x' })
+    expect((await as(a)('DELETE', DATA_ROUTES.post(mine.data.id))).status).toBe(204)
+    expect((await as(a)('DELETE', DATA_ROUTES.post(mine.data.id))).status).toBe(404)
+    const theirs = await as(b)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'y' })
+    const res = await as(admin)('DELETE', DATA_ROUTES.post(theirs.data.id))
+    expect(res.status).toBe(204)
+    expect(res.text).toBe('')
+    expect(await db().select().from(posts)).toHaveLength(0)
+  })
+
+  it('removes the comments, likes and alerts of the post, and leaves other posts alone', async () => {
+    const doomed = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'doomed' })
+    const kept = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'kept' })
+    for (const post of [doomed, kept]) {
+      await as(b)('PUT', DATA_ROUTES.postLike(post.data.id))
+      await as(c)('POST', DATA_ROUTES.postComments(post.data.id), { body: 'hi' })
+    }
+    expect(await db().select().from(notifications).where(eq(notifications.postId, doomed.data.id))).toHaveLength(2)
+    await as(a)('DELETE', DATA_ROUTES.post(doomed.data.id))
+    expect(await db().select().from(comments).where(eq(comments.postId, doomed.data.id))).toHaveLength(0)
+    expect(await db().select().from(likes).where(eq(likes.postId, doomed.data.id))).toHaveLength(0)
+    expect(await db().select().from(notifications).where(eq(notifications.postId, doomed.data.id))).toHaveLength(0)
+    expect(await db().select().from(comments).where(eq(comments.postId, kept.data.id))).toHaveLength(1)
+    expect(await db().select().from(notifications).where(eq(notifications.postId, kept.data.id))).toHaveLength(2)
+  })
+
+  it('removes the friend_post alerts of the post too', async () => {
+    await befriend(db(), a.id, b.id)
+    const created = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x' })
+    expect(await db().select().from(notifications)).toHaveLength(1)
+    await as(a)('DELETE', DATA_ROUTES.post(created.data.id))
+    expect(await db().select().from(notifications)).toHaveLength(0)
+  })
+})
+
+describe('PUT /posts/:id/repo', () => {
+  const snapshot = {
+    description: 'fresh',
+    language: 'JavaScript',
+    stars: 99,
+    pushedAt: '2026-12-01T00:00:00Z',
+    defaultBranch: 'main',
+    fetchedAt: '2026-12-07T00:00:00Z',
+  }
+  type WithRepo = Post & { repo: { liveUrl?: string; liveUrlSource?: string; snapshot?: { stars: number; description: string } } }
+
+  async function repoPost() {
+    const created = await as(a)<Post>('POST', DATA_ROUTES.posts(), {
+      type: 'prompt',
+      prompt: 'p',
+      repo: { ...REPO, liveUrl: 'https://mdn.github.io/dom-examples/', liveUrlSource: 'author', snapshot: { ...snapshot, stars: 1, description: 'old' } },
+    })
+    return created.data
+  }
+
+  it('lets another person refresh the snapshot of the same repo; editedAt and liveUrl do not move, even when the body carries another liveUrl', async () => {
+    const post = await repoPost()
+    const res = await as(b)('PUT', DATA_ROUTES.postRepo(post.id), { ...REPO, liveUrl: 'https://evil.example/', liveUrlSource: 'pages', snapshot })
+    expect(res.status).toBe(204)
+    const after = (await as(c)<WithRepo>('GET', DATA_ROUTES.post(post.id))).data
+    expect(after.repo.snapshot).toMatchObject({ stars: 99, description: 'fresh' })
+    expect(after.repo.liveUrl).toBe('https://mdn.github.io/dom-examples/')
+    expect(after.repo.liveUrlSource).toBe('author')
+    expect(after.editedAt).toBeUndefined()
+  })
+
+  it('compares owner and name case-insensitively, but is 400 for another repo or a post with no repo, 404 for no post', async () => {
+    const post = await repoPost()
+    expect(
+      (await as(b)('PUT', DATA_ROUTES.postRepo(post.id), { ...REPO, owner: 'MDN', url: 'https://github.com/MDN/dom-examples', snapshot })).status,
+    ).toBe(204)
+    for (const other of [
+      { owner: 'someone', name: 'dom-examples' },
+      { owner: 'mdn', name: 'webaudio-examples' },
+    ]) {
+      const res = await as(b)('PUT', DATA_ROUTES.postRepo(post.id), { ...other, url: `https://github.com/${other.owner}/${other.name}`, snapshot })
+      expect(res.status).toBe(400)
+    }
+    const plain = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x' })
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo(plain.data.id), { ...REPO, snapshot })).status).toBe(400)
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo('nope'), { ...REPO, snapshot })).status).toBe(404)
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), { ...REPO, url: 'https://example.com/x' })).status).toBe(400)
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), { ...REPO, bogus: true })).status).toBe(400)
+  })
+})
+
+describe('GET /models', () => {
+  it('lists the distinct models of prompt posts, most recently used first, without blanks', async () => {
+    await insertPost(a.id, 9, { type: 'prompt', prompt: 'p', model: 'Claude Haiku 5.5' })
+    await insertPost(a.id, 8, { type: 'prompt', prompt: 'p', model: 'Claude Opus 5.5' })
+    await insertPost(b.id, 7, { type: 'prompt', prompt: 'p', model: 'Claude Haiku 5.5' }) // used again, most recently
+    await insertPost(b.id, 6, { type: 'prompt', prompt: 'p' })
+    await insertPost(b.id, 5, { type: 'prompt', prompt: 'p', model: '  ' })
+    const res = await as(c)<string[]>('GET', DATA_ROUTES.models())
+    expect(res.data).toEqual(['Claude Haiku 5.5', 'Claude Opus 5.5'])
+    await clearContent(db())
+    expect((await as(c)<string[]>('GET', DATA_ROUTES.models())).data).toEqual([])
+  })
+})
