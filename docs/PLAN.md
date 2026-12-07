@@ -300,6 +300,19 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
   - **Files:** copy `favicon.svg` (replacing the current one), `favicon.ico` and `apple-touch-icon.png` to `public/` (strip the embedded `<metadata>` content-credentials block from the SVG copies if it adds weight; keep the drawing identical); `index.html` gets `<link rel="icon" href="/favicon.svg" type="image/svg+xml">`, `<link rel="icon" href="/favicon.ico" sizes="48x48">` (or `any`) and `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`; new `src/components/LogoMark.tsx`: inline SVG from the README geometry (`currentColor` for the P, `--brand-text` for the dot, `aria-hidden`, never mirrored: `dir="ltr"` and no `rtl:` flip), used before the text in `src/app/layouts/Wordmark.tsx` (and the auth layout header if it shows the wordmark); keep `docs/design/icons/app-icon.svg` noted as the M9.2 PWA source (PLAN M9.2 `public/pwa-icon.svg` = that file).
   - **Tests:** LogoMark renders with `currentColor` and a token class for the dot, has no hex literal, and stays LTR in a Hebrew page; `index.html` references the three icon files and they exist in `public/`; the wordmark's accessible name is still "PromptPit".
 
+## CP: Clean pass and Shelves (owner decision 2026-12-08)
+
+`docs/design/CLEAN-PASS.md` (SPEC §6, §7, §9 as amended) with mockups `docs/design/clean-pass-shelves.html` and the approved preview `.verify/feed-preview.html` (screenshots `.verify/clean-pass/`). CP.1 to CP.3 need no data and run now; the home screen and post page themselves are M3 (they need M2.9 to M2.11). Routes, query params, data and fonts do not change.
+
+- [ ] **CP.1 Tokens, type scale, radii, colour roles, text direction** (§7.1–§7.3, §9)
+  - `--brand-line`; dark tints and dark `--on-tint`; the §7.2 type roles only; radii pill / 16 (`card`) / 12 (`panel`), removing `bubble`, `tile`, `input`, `cover`, `tail`; secondary Button neutral; Avatar: current user on their own tint (drop the `brand` and `onTint` variants if unused), no initials below 28 px; chips (current = `--ink` fill); update `utils.ts` lists, contrast tests (all new pairs in both themes) and component tests.
+  - `shared/rules/direction.ts`: `textDirection(text: string, uiDir: 'ltr' | 'rtl'): 'ltr' | 'rtl'` per CLEAN-PASS §7, tests first, including `"No date" במקום לנחש, זה השינוי הכי חכם פה` → rtl.
+- [ ] **CP.2 Shell** (§6.1)
+  - One `TopBar` from 640 px (logo, Home, People, Alerts with badge, primary New post, own avatar to Profile); phone top bar with the logo only; Profile tab with a 28 px avatar; remove `SideNav`, `IconRail`, `RightRail` and the 1024 px column layout; content max 1184 px; tapping Home/Feed on home scrolls to top. i18n `nav.home` for the top-bar link (tab stays "Feed"). e2e `shell.spec.ts`, en and he.
+- [ ] **CP.3 Post forms (presentational) and gallery** (§6.4.3, §6.5.3)
+  - `src/features/post-card/`: `PromptBlock` (replaces `PromptBubble`; clamp prop 3 | 5 | none; Copy → Copied 2 s; failure toast), `OutputBlock` (replaces `OutputBubble`), `PromptCard`, `PostRow`, `LikersLine` (plurals en and he); `src/features/github/RepoCard`; `src/features/live/LargeTile` (replaces `LiveTile`). Props are plain data; no data hooks. i18n for every string. Gallery shows each in light/dark, LTR/RTL. Sanitized Markdown with tables is M3.3.
+  - Gate for CP: `npm run verify`, then ui-verifier on `/dev/ui` and the shell.
+
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
 **Done when:** a local Postgres runs in Docker with versioned migrations and an idempotent seed (`is_seed` rows, removable with `db:unseed`); create account (invite code, welcome package), sign in, sign out and onboarding work end to end; change password and admin password reset work through the data layer (their Settings UI is M8.2); every §8.3 repository runs over HTTP against session-checked server routes, with tests for every domain rule and every Review focus case owned here; Dexie is gone; no test or local run can touch the shared database; demo tools work in local development only.
@@ -958,6 +971,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - `linkify('see https://a.com/x, ok')` → `[text 'see ', link 'https://a.com/x', text ', ok']`.
     - `formatRelative` for 2 hours ago: `en` gives `'2 hours ago'`; `he` equals `new Intl.RelativeTimeFormat('he',{numeric:'auto'}).format(-2,'hour')`.
 - [ ] **M3.2 Post card shell and text posts** (§6.4.3, §9; Review focus 1)
+  - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** no generic post card. Build the post page card shell (header, caption, "more" only with an action) and use `textDirection` for user text. Text posts also appear as compact rows (`PostRow`, CP.3).
   - **Files:** `src/features/post-card/{PostCard,PostHeader,PostMenu,Caption}.tsx`, `src/features/post-card/bodies/index.ts`. Test: `PostCard.test.tsx`.
   - **Produces:**
     ```ts
@@ -976,6 +990,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - The menu shows Edit + Delete for the author, only Delete for an admin, and nothing for anyone else.
     - **A Hebrew caption containing an English URL keeps `dir="auto"`, and the link carries `dir="ltr"`** (Review focus 1).
 - [ ] **M3.3 Prompt posts and the static repo card** (§6.4.3, §6.5.3, §7.1)
+  - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** use `PromptBlock`, `OutputBlock` and `RepoCard` from CP.3; this task adds sanitized Markdown with tables (react-markdown, remark-gfm, rehype-sanitize). No bubbles, no clamp on the post page.
   - **Files:** `src/features/post-card/{PromptBubble,OutputMarkdown}.tsx`, `bodies/PromptBody.tsx`, `src/features/github/RepoCard.tsx`, with tests. Deps: react-markdown, remark-gfm, rehype-sanitize.
   - **Produces:**
     ```ts
@@ -992,6 +1007,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - OutputMarkdown drops `<script>` and `javascript:` hrefs.
     - RepoCard shows the full name, stars and language. "Open live app" renders only when `liveUrl` is set.
 - [ ] **M3.4 Video and link bodies** (§6.4.3, §6.4.1, §6.6)
+  - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** video before play shows the preview image if stored, the title or "<Provider> video", the provider logo and a play button.
   - **Files:**
     - `bodies/{VideoBody,LinkBody}.tsx`.
     - `src/features/post-card/VideoEmbed.tsx`.
@@ -1011,6 +1027,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - A GitHub link post renders RepoCard, not LinkCard.
     - A link without a preview shows its domain.
 - [ ] **M3.5 Feed page** (§6.3; Review focus 1, 2)
+  - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** the home screen is Shelves (CLEAN-PASS §4): `HomePage` with first row (tabs, chips/pill), Live this week (`LargeTile`, `liveTiles` rule), New prompts (`PromptCard`), Latest posts (`PostRow`, excluding the prompts shown), the two filtered grids, infinite scroll and the "New posts" pill. No composer card, no `LiveRow` circles. e2e `home.spec.ts`: en and he, first shelf heading at most 120 px at 390 x 844, and every button and link at least 44 x 44 px.
   - **Files:** `src/features/feed/{FeedPage,FeedTabs,FeedFilter,NewPostsPill,PostSkeleton}.tsx`, `src/features/live/{LiveRow,LiveTile}.tsx` and a pure `liveTiles(posts, now, { days?, max })` in `shared/rules/feed.ts`, with tests. e2e: `tests/e2e/feed.spec.ts`. (No `ComposerRow`: removed by Show and Tell, §6.3.)
   - **Behavior:**
     - **Live this week** (§6.3, owner decision 2026-12-07): `LiveRow` above the tabs from `liveTiles(posts, now, { days: 7, max: 10 })`: posts whose repo has a live URL, newest first, one tile per repo; a tile opens the live-app viewer; hidden when empty. Tiles per §7.4 (136 × 68 px, the repo's tint).
@@ -1094,6 +1111,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 **Done when:** the §6.4.3 footer, §6.7 and `/p/:postId` are complete.
 
 - [ ] **M4.1 Like button, likers line, likers list, friend button** (§6.7, §6.8)
+  - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** actions row without stacked liker avatars (`LikersLine`); a zero count is hidden.
   - **Files:** `src/features/engagement/{LikeButton,LikersLine,LikersDialog}.tsx` (LikersDialog registers the overlay `likers`), `src/features/people/FriendButton.tsx`, tests. e2e: `tests/e2e/engagement.spec.ts`.
   - **Produces:**
     ```ts
@@ -1113,6 +1131,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - FriendButton renders each of the 5 states with the right actions (fake layer).
     - e2e (en + he): like and unlike update the count; the likers dialog opens from the line and closes with Back.
 - [ ] **M4.2 Comments and post detail** (§6.4.3, §6.12)
+  - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** the post page is CLEAN-PASS §5: Back link, one card up to 720 px, whole prompt, every comment. e2e `post.spec.ts` in en and he.
   - **Files:** `src/features/engagement/{CommentList,CommentItem,CommentComposer}.tsx`, `src/features/post-detail/PostDetailPage.tsx`, tests. Extend `engagement.spec.ts`.
   - **Behavior:**
     - In the feed: the 2 latest comments (primed from the feed page, M2.10), plus "View all N comments" linking to `/p/:postId` (hidden when N ≤ 2).
@@ -1142,6 +1161,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - Pending incoming requests are listed. Accept changes that person to `friends`.
     - e2e (en + he; Act as is a dev-only tool, available in the e2e dev server, M2.12): the e2e member sends Omar a request → Act as Omar → accept on People → Act as the e2e member → the Friends tab shows Omar's posts. The welcome-package request is listed at the top of People.
 - [ ] **M5.2 Profile page and profile editing** (§6.9, §6.12)
+  - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** Live apps are large tiles; the posts list is compact rows; comment/bio direction from `textDirection`.
   - **Files:** `src/features/profile/{ProfilePage,ProfileHeader,ProfileEditForm}.tsx`, tests.
   - **Behavior:**
     - **Header:** a large round `Avatar` (76 px), the name, `@handle` (LTR), the bio (`dir="auto"`), GitHub (`https://github.com/<username>`) and website links, and the friend count.
@@ -1157,7 +1177,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - The form rejects a 161-character bio, `ftp://x` as a website and `ab` as a handle.
     - Saving updates the header; `users.update` rejecting with `handle_taken` shows the message.
     - Avatar: with `githubUsername` set, the `<img>` src is `https://github.com/<u>.png?size=192`; firing `error` on it shows the initials.
-- [ ] **M5.3 Desktop right rail** (§6.1, §6.8)
+- [x] **M5.3 Desktop right rail** — **dropped 2026-12-08** (clean pass: no right rail; friend requests and suggestions live on People and in Alerts).
   - **Files:** `src/app/layouts/RightRail.tsx`, test.
   - **Behavior:**
     - Friend requests: at most 3, with inline Accept/Decline, plus "See all" linking to `/people`.
@@ -1595,6 +1615,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **One database per test file:** `createTestDb()` in `beforeAll`; reset state between tests with the `resetTestDb` helper (TRUNCATE every public table except `_migrations`, `RESTART IDENTITY CASCADE`) in `beforeEach`. Never create a database per test (each create/drop forces a checkpoint and costs seconds). `createTestDb({ migrated: false })` gives an empty database for migration tests.
   - The migration runner applies everything in one transaction. Files may not contain `BEGIN`/`COMMIT`; use `SET LOCAL`. `CREATE INDEX CONCURRENTLY`, `VACUUM`, and `ALTER TYPE … ADD VALUE` followed by use of the new value are not supported yet.
   - The local container runs with `fsync=off`, `synchronous_commit=off` and `full_page_writes=off` (set in `docker-compose.yml` by the 2026-12-04 fix round; the first version of this note was written before the flags existed; local throwaway data only; recover with `docker compose down -v` and re-migrate and re-seed).
+- **2026-12-08 Clean pass and Shelves** (owner decision; preview approved with the calls reported: post page follows the text not the fourth mockup figure; 640–1023 px as in the preview; repo tints stay `tintFor`; videos show "<Provider> video" without a stored title; Hebrew strings in the preview are the starting wording). SPEC §6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7, §9, §13.1, CLAUDE.md and the ui-verifier amended. New milestone CP; M3.2–M3.5, M4.1, M4.2, M5.2 re-planned; M5.3 dropped; MC visual gate superseded by the CP gate.
 - **2026-12-07 M2.7 passed review** (75b59dd, 348409c, fix round d7eb2a7; `npm run check` 1024/1024). Fixed: sign-up name validated like displayName (and `image` refused); rate limits sign-up 30/hour/IP and sign-in 20/min/IP plus 5 failed sign-ins per 15 min per email (orchestrator call; owner may override); trimmed get-session body; `requireMember` for data routes from M2.8 on; admin cannot reset their own password; data router uses `trustedOriginsFor`; no secrets in logs on the concurrent sign-up path.
 - **2026-12-07 M2.6 passed review** (3c8f5da, fix round 1d38a21; `npm run check` 923/923). Fixed: HEAD on data routes, single decoding of params in both URL shapes, the dev bridge now refuses non-local hosts (DNS rebinding; probed: `Host: evil.com` → 403), `.`/`..` segments → 404, the first `__path` wins, 204/304 with no body. **Open for M10.2:** whether Vercel passes the original or the rewritten URL, and which `__path` it sends.
 - **2026-12-07 MR.3 and MR.4 passed review; milestone MR done.** MR.3 (62b0b21, fix round 3f28fe2) and MR.4 (40aae8a, fix round 5869afa) were built in parallel, MR.4 in a git worktree, and merged in 5da3e69. Gate: `npm run verify` exit 0 (unit 807/807 in 52 files, deps:check green, e2e 50 passed / 20 skipped, build OK); ui-verifier PASS on `/dev/ui`, `/`, `/people`, `/alerts`, `/settings` at 390 and 1280 px, light/dark, en/he, plus 1024 px, compose on phone and desktop, and focus (screenshots in `.verify/MR/`). **For M3.3/M4.1 (actions row):** the 20 px stacked liker avatars read cramped (initials overlap, tiny text); in the real row prefer 22-24 px with a 2 px `--bg` ring and at most three, as the mockup does.
