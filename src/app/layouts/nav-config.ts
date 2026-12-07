@@ -10,6 +10,8 @@ export interface NavConfigItem {
   end?: boolean
   /** Lucide has no filled variants: the active icon is filled with `currentColor` (SPEC §7.4). Icons made of open strokes get a heavier stroke instead. */
   fillWhenActive: boolean
+  /** The last SVG path is a detached stroke (the bell's clapper): fill the rest, leave that one open. */
+  openLastPath?: boolean
 }
 
 /** The signed-in user's own profile until the data layer exists (M2): `/u/me`. */
@@ -19,6 +21,6 @@ export const MY_PROFILE_PATH = '/u/me'
 export const NAV_ITEMS: readonly NavConfigItem[] = [
   { id: 'feed', to: '/', icon: HouseIcon, end: true, fillWhenActive: true },
   { id: 'people', to: '/people', icon: UsersIcon, fillWhenActive: false },
-  { id: 'alerts', to: '/alerts', icon: BellIcon, fillWhenActive: true },
+  { id: 'alerts', to: '/alerts', icon: BellIcon, fillWhenActive: true, openLastPath: true },
   { id: 'profile', to: MY_PROFILE_PATH, icon: UserIcon, fillWhenActive: true },
 ]

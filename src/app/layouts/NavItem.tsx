@@ -67,6 +67,7 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
               className={cn(
                 ICON[variant],
                 isActive && (item.fillWhenActive ? 'fill-current' : 'stroke-[2.75]'),
+                isActive && item.openLastPath && '[&>path:last-child]:fill-none',
               )}
               aria-hidden
             />

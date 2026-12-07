@@ -86,6 +86,16 @@ describe('NavItem variants (SPEC §7.4)', () => {
     expect(active.querySelector('svg')).not.toHaveClass('fill-current')
   })
 
+  it('the active bell is filled but its clapper stays an open stroke', () => {
+    const active = renderItem(alerts, 'bottom', '/alerts')
+    expect(active.querySelector('svg')).toHaveClass('fill-current', '[&>path:last-child]:fill-none')
+  })
+
+  it('other filled icons keep every path filled', () => {
+    const active = renderItem(feed, 'bottom', '/')
+    expect(active.querySelector('svg')).not.toHaveClass('[&>path:last-child]:fill-none')
+  })
+
   it('desktop row: a 46 px pill, the active one on --surface in ink at 600, with the badge at the inline-end', () => {
     const active = renderItem(alerts, 'side', '/alerts', 3)
     expect(active).toHaveClass('h-[46px]', 'rounded-pill', 'bg-surface', 'text-nav-on', 'font-semibold', 'text-name')

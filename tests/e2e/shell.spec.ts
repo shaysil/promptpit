@@ -69,6 +69,37 @@ test.describe('app shell (English)', () => {
     }
   })
 
+  test('on phones the last row of a long page scrolls clear of the floating New post', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'the floating button is the phone layout')
+    await page.goto('/people')
+    await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
+    // The screens are placeholders until M3-M5, so stand in for a long page: a tall block ending in a 44 px control.
+    await page.evaluate(() => {
+      const main = document.querySelector('main')!
+      const filler = document.createElement('div')
+      filler.style.height = '2000px'
+      const last = document.createElement('button')
+      last.id = 'last-row'
+      last.style.cssText = 'display:block;margin-inline-start:auto;width:44px;height:44px'
+      last.textContent = 'x'
+      filler.append(last)
+      main.firstElementChild!.append(filler)
+    })
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const fab = (await page.getByRole('link', { name: 'New post' }).boundingBox())!
+    await expect
+      .poll(async () => {
+        const last = (await page.locator('#last-row').boundingBox())!
+        const apart =
+          last.x + last.width <= fab.x || fab.x + fab.width <= last.x || last.y + last.height <= fab.y || fab.y + fab.height <= last.y
+        return apart
+      })
+      .toBe(true)
+    // And the page padding covers the stack: 64 tab bar + 4 gap + 56 button + 16 inset.
+    const pb = await page.locator('main').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))
+    expect(pb).toBeGreaterThanOrEqual(140)
+  })
+
   test('nav items navigate and mark the current page', async ({ page }) => {
     await page.goto('/')
     const nav = page.getByRole('navigation', { name: 'Main' })
@@ -124,11 +155,17 @@ test.describe('app shell (English)', () => {
     }
   })
 
-  test('the floating New post hides behind a viewer overlay on phones', async ({ page }, testInfo) => {
+  test('the floating New post hides behind an open overlay on phones, and an unknown view does not hide it', async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'the floating button is the phone layout')
+    // `compose` is the only registered overlay until the viewers land (M4.x, M6.x), so it stands in for them.
+    await page.goto('/people?view=compose')
+    await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'New post', includeHidden: true })).toHaveCount(0)
     await page.goto('/people?view=likers')
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'New post' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'New post' })).toBeVisible()
   })
 
   test('an unknown route shows the not-found page with a link to the feed', async ({ page }) => {
@@ -181,7 +218,7 @@ test.describe('app shell (English)', () => {
     expect(y).toBeGreaterThan(100)
     await trigger.click()
     await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
-    expect(await page.evaluate(() => window.scrollY)).toBe(y)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
     await page.goBack()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
@@ -192,7 +229,7 @@ test.describe('app shell (English)', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(/\/dev\/ui$/)
-    expect(await page.evaluate(() => window.scrollY)).toBe(y)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
   })
 
   test('a direct load with overlay params opens it, and closing stays in the app', async ({ page }) => {

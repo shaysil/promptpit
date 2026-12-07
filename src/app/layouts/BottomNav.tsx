@@ -12,8 +12,8 @@ export function BottomNav() {
       aria-label={t('app.mainNavigation')}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
     >
-      {/* 63 px of items plus the 1 px border make the 64 px bar. */}
-      <ul className="grid h-[63px] grid-cols-4">
+      {/* The items plus the 1 px border make the 64 px bar (--tabbar-h). */}
+      <ul className="grid h-[calc(var(--tabbar-h)-1px)] grid-cols-4">
         {NAV_ITEMS.map((item) => (
           <li key={item.id} className="contents">
             <NavItem item={item} variant="bottom" badge={item.id === 'alerts' ? unread : 0} />

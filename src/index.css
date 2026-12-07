@@ -6,6 +6,26 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Phone shell geometry (SPEC §6.1, §7.4), shared by the tab bar, the floating New post button, the page's bottom
+   padding and the toasts, so they cannot drift apart. The clearance is everything the shell stacks above the bottom
+   edge: tab bar, gap, button, 16px inset and the home indicator. */
+:root {
+  --tabbar-h: 64px;
+  --fab-size: 56px;
+  --fab-gap: 4px;
+  --fab-inset: 16px;
+  --phone-bottom-clearance: calc(
+    var(--tabbar-h) + var(--fab-gap) + var(--fab-size) + var(--fab-inset) + env(safe-area-inset-bottom)
+  );
+  /* Toasts sit just above the button (tab bar + gap + button + 8px). Tablet and desktop have no tab bar. */
+  --toast-bottom: calc(var(--tabbar-h) + var(--fab-gap) + var(--fab-size) + 8px + env(safe-area-inset-bottom));
+}
+@media (min-width: 640px) {
+  :root {
+    --toast-bottom: 24px;
+  }
+}
+
 /* Minimum 44x44 touch target (§10.1) for a control that is visually smaller: an invisible ::after centred
    on the control, at least 44px square. Percentages resolve from the padding box, so a border never
    shrinks it, and left:50% with translate:-50% is direction-neutral (no RTL flip). The host MUST be

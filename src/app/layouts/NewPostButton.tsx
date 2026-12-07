@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useOverlay } from '../overlay'
+import { overlayRegistry } from '../overlay-registry'
 
 /**
  * `floating`: the phone's 56 px accent circle above the tab bar (SPEC §6.1, §7.4); a link to the full-screen /compose.
@@ -26,14 +27,15 @@ export function NewPostButton({ variant, className }: { variant: NewPostVariant;
 
   if (pathname === COMPOSE_PATH) return null
   if (variant === 'floating') {
-    if (overlay) return null
+    // Only an overlay that renders hides it; an unknown ?view= shows nothing, so the button stays.
+    if (overlay && overlayRegistry[overlay.view]) return null
     return (
       <Link
         to={COMPOSE_PATH}
         aria-label={label}
         className={cn(
           // 16 px from the inline-end edge, 4 px above the 64 px tab bar (the mockup), clear of the home indicator.
-          'fixed end-4 bottom-[calc(4rem+0.25rem+env(safe-area-inset-bottom))] z-40 flex size-14 items-center justify-center rounded-pill bg-brand text-brand-foreground shadow-fab transition-colors hover:bg-brand/90',
+          'fixed end-[var(--fab-inset)] bottom-[calc(var(--tabbar-h)+var(--fab-gap)+env(safe-area-inset-bottom))] z-40 flex size-[var(--fab-size)] items-center justify-center rounded-pill bg-brand text-brand-foreground shadow-fab transition-colors hover:bg-brand/90',
           className,
         )}
       >

@@ -125,10 +125,16 @@ describe('phone layout (< 640 px)', () => {
     unmount()
   })
 
-  it('hides the floating New post behind a viewer or the compose overlay', async () => {
+  it('hides the floating New post behind the compose overlay (and any registered viewer)', async () => {
     setWidth(390)
-    await renderAt('/?view=likers')
+    await renderAt('/?view=compose')
     expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
+  })
+
+  it('pads the page so the last row scrolls clear of the tab bar and the floating button', async () => {
+    setWidth(390)
+    await renderAt('/people')
+    expect(screen.getByRole('main')).toHaveClass('pb-[var(--phone-bottom-clearance)]')
   })
 
   it('opening the composer from the floating button goes to /compose and drops the button', async () => {
@@ -145,7 +151,7 @@ describe('phone layout (< 640 px)', () => {
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav).toHaveClass('border-t', 'border-line', 'bg-panel')
-    expect(within(nav).getByRole('list')).toHaveClass('h-[63px]', 'grid-cols-4')
+    expect(within(nav).getByRole('list')).toHaveClass('h-[calc(var(--tabbar-h)-1px)]', 'grid-cols-4')
     const bar = screen.getByRole('banner')
     expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-wordmark')
   })

@@ -38,7 +38,8 @@ export function AppLayout() {
           tabIndex={-1}
           className={cn(
             'min-w-0 flex-1 outline-none',
-            bp === 'phone' && (chrome ? 'px-2.5 pt-3 pb-24' : 'px-2.5 pt-3 pb-6'),
+            // The last row must scroll clear of the tab bar and the floating button (--phone-bottom-clearance, index.css).
+            bp === 'phone' && (chrome ? 'px-2.5 pt-3 pb-[var(--phone-bottom-clearance)]' : 'px-2.5 pt-3 pb-6'),
             bp === 'tablet' && 'px-4 py-4',
             bp === 'desktop' && 'border-x border-line px-6 py-4',
           )}

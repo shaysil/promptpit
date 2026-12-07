@@ -1,10 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter, useLocation } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import i18n, { initI18n } from '@/i18n'
 import { NewPostButton, type NewPostVariant } from './NewPostButton'
+
+// Only a registered view renders an overlay, so only it hides the floating button. `likers` has no viewer yet (M4.x):
+// register a stand-in so the "behind a viewer" case is real.
+vi.mock('../overlay-registry', () => ({ overlayRegistry: { compose: () => null, likers: () => null } }))
 
 beforeAll(async () => {
   await initI18n('en')
@@ -40,10 +44,10 @@ describe('NewPostButton floating (phone)', () => {
   it('is a 56 px brand circle with a white plus and the one button shadow, on the inline-end edge', () => {
     renderAt('floating', '/')
     const link = screen.getByRole('link', { name: 'New post' })
-    expect(link).toHaveClass('size-14', 'rounded-pill', 'bg-brand', 'text-brand-foreground', 'shadow-fab', 'end-4', 'fixed')
+    expect(link).toHaveClass('size-[var(--fab-size)]', 'rounded-pill', 'bg-brand', 'text-brand-foreground', 'shadow-fab', 'end-[var(--fab-inset)]', 'fixed')
     // Logical edge, so it mirrors in Hebrew; above the tab bar and the home indicator.
     expect(link.className).not.toMatch(/(?:^|\s)(?:left|right|start|inset-x)-/)
-    expect(link.className).toContain('env(safe-area-inset-bottom)')
+    expect(link.className).toContain('bottom-[calc(var(--tabbar-h)+var(--fab-gap)+env(safe-area-inset-bottom))]')
     expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   })
 
@@ -58,9 +62,14 @@ describe('NewPostButton floating (phone)', () => {
     expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
   })
 
-  it.each(['compose', 'likers', 'code', 'live', 'lightbox'])('is absent while the %s overlay is open', (view) => {
+  it.each(['compose', 'likers'])('is absent while the registered %s overlay is open', (view) => {
     renderAt('floating', `/?view=${view}`)
     expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
+  })
+
+  it.each(['code', 'nonsense'])('stays when ?view=%s names no registered overlay (nothing is open)', (view) => {
+    renderAt('floating', `/?view=${view}`)
+    expect(screen.getByRole('link', { name: 'New post' })).toBeInTheDocument()
   })
 
   it('is back once the overlay param is gone', async () => {
