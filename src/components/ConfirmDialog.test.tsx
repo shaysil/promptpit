@@ -44,7 +44,7 @@ describe('ConfirmDialog', () => {
     expect(classes.filter((c) => /^bg-/.test(c))).toEqual([])
   })
 
-  it('the dialog is a 20px-radius panel (on --surface in dark) with the one allowed shadow', () => {
+  it('the dialog is a 16px-radius card (on --surface in dark) with the one allowed shadow', () => {
     setup()
     const cls = screen.getByRole('dialog').className.split(/\s+/)
     expect(cls).toEqual(expect.arrayContaining(['rounded-card', 'bg-panel', 'dark:bg-surface', 'shadow-dialog']))

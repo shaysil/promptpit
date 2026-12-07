@@ -225,7 +225,7 @@ function Overlays() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit caption</DialogTitle>
-            <DialogDescription>Dialogs are 20 px radius with the one dialog shadow.</DialogDescription>
+            <DialogDescription>Dialogs are 16 px radius with the one dialog shadow.</DialogDescription>
           </DialogHeader>
           <Textarea dir="auto" defaultValue="A review prompt that caught three real bugs." />
           <DialogFooter showCloseButton>
@@ -283,7 +283,7 @@ function Overlays() {
   )
 }
 
-/** The card primitive on the page colour: right-rail style, and the same card with a list inside. */
+/** The card primitive on the page colour: a plain panel, and the same card with a list inside. */
 function CardsReference() {
   return (
     <div className="grid gap-3 rounded-card bg-page p-4 sm:grid-cols-2">

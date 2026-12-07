@@ -7,13 +7,13 @@
     "comingSoon": "Coming soon."
   },
   "nav": {
+    "home": "Home",
     "feed": "Feed",
     "people": "People",
     "newPost": "New post",
     "post": "Post",
     "alerts": "Alerts",
     "profile": "Profile",
-    "settings": "Settings",
     "alertsUnread_one": "{{label}}, {{count}} unread alert",
     "alertsUnread_other": "{{label}}, {{count}} unread alerts"
   },
@@ -90,10 +90,5 @@
     "onboarding": {
       "title": "Set up your profile"
     }
-  },
-  "rightRail": {
-    "label": "Sidebar",
-    "friendRequests": "Friend requests",
-    "cohort": "People in your cohort"
   }
 }

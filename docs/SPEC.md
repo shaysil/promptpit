@@ -351,7 +351,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 | `--line-strong` | #D9DEE3 | #3A3A46 | Input borders |
 | `--brand` (violet) | #7C3AED | #7C3AED | Fills that carry white text: primary buttons, Post and New post, prompt bubble, unread badge |
 | `--brand-foreground` | #FFFFFF | #FFFFFF | Text and icons on `--brand` |
-| `--brand-text` | #7C3AED | #A78BFA | Violet as text or an icon: active tab and nav, secondary-button text, liked heart, text buttons, links |
+| `--brand-text` | #7C3AED | #A78BFA | Violet as text or an icon: active tab and nav, liked heart, text buttons, links |
 | `--brand-soft` | #F5F3FF | #2A2340 | Active desktop nav row; unread alert rows |
 | `--brand-line` | #DDD6FE | #453A70 | Border of the prompt block |
 | `--brand-mark` | #7C3AED | = `--brand-text` (#A78BFA) | Violet for **non-text marks** that need 3:1 against the card, page, surface and `--brand-soft`: the active tab underline, the ring of Live circles, the checked switch, the unread dot (M5/M8). `--brand` stays a fill that carries white text (5.70); white on #A78BFA would be 2.72 |

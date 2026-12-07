@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { initI18n } from '@/i18n'
@@ -69,39 +69,46 @@ async function renderAt(path: string) {
 
 const PHONE_ORDER = ['Feed', 'People', 'Post', 'Alerts', 'Profile'] // the phone's five tabs
 
+/** Link names in order (the Profile tab's avatar initials are hidden from assistive tech, so not part of the name). */
+function expectLinkNames(links: HTMLElement[], names: string[]) {
+  expect(links).toHaveLength(names.length)
+  links.forEach((link, i) => expect(link).toHaveAccessibleName(names[i]))
+}
+
 describe('breakpoints', () => {
   it.each([
     [639, 'phone'],
-    [640, 'tablet'],
-    [1023, 'tablet'],
-    [1024, 'desktop'],
-  ])('at %i px only the %s navigation is mounted', async (width, kind) => {
+    [640, 'wide'],
+    [1023, 'wide'],
+    [1024, 'wide'],
+    [1280, 'wide'],
+  ])('at %i px there is one navigation and one top bar: the %s shell', async (width, kind) => {
     setWidth(width)
     await renderAt('/')
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(Boolean(screen.queryByRole('banner'))).toBe(kind === 'phone')
-    expect(Boolean(screen.queryByRole('complementary'))).toBe(kind === 'desktop')
-    // Phones have no New post button at all (their Post tab is in the bar); tablet and desktop have a dialog button
-    // in the rail or side nav. Nothing floats anywhere.
-    expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
-    expect(Boolean(within(nav).queryByRole('button', { name: 'New post' }))).toBe(kind !== 'phone')
+    const bar = screen.getByRole('banner')
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
+    // Phones: the tab bar below, and the top bar has the logo only. From 640 px the links are in the top bar.
+    expect(bar.contains(nav)).toBe(kind === 'wide')
+    expect(Boolean(within(bar).queryByRole('button', { name: 'New post' }))).toBe(kind === 'wide')
+    expect(Boolean(within(bar).queryByRole('link', { name: 'Profile' }))).toBe(kind === 'wide')
     expect(Boolean(within(nav).queryByRole('link', { name: 'Post' }))).toBe(kind === 'phone')
-    // The side nav is the only one with the wordmark and visible labels.
-    expect(Boolean(within(nav).queryByRole('link', { name: 'PromptPit' }))).toBe(kind === 'desktop')
+    expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
   })
 })
 
 describe('phone layout (< 640 px)', () => {
-  it('shows the top bar and a tab bar with the five items in order: Feed, People, Post, Alerts, Profile', async () => {
+  it('shows a logo-only top bar and a tab bar with the five items in order: Feed, People, Post, Alerts, Profile', async () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    const labels = within(nav)
-      .getAllByRole('link')
-      .map((a) => a.textContent)
-    expect(labels).toEqual(PHONE_ORDER)
-    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+    expectLinkNames(within(nav).getAllByRole('link'), PHONE_ORDER)
+    const bar = screen.getByRole('banner')
+    expect(within(bar).getAllByRole('link')).toHaveLength(1)
+    expect(within(bar).queryByRole('button')).toBeNull()
+    expect(bar.querySelector('[data-slot="avatar"]')).toBeNull()
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
   })
 
@@ -144,14 +151,21 @@ describe('phone layout (< 640 px)', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
-  it('is a 64 px tab bar with a 1 px top line, and the top bar has the wordmark and the user', async () => {
+  it('the Profile tab shows the user avatar at 28 px in place of an icon', async () => {
+    setWidth(390)
+    await renderAt('/')
+    const profile = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Profile' })
+    expect(profile).toHaveAttribute('href', '/u/me')
+    expect(profile.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
+    expect(profile.querySelector('svg')).toBeNull()
+  })
+
+  it('is a 64 px tab bar with a 1 px top line under the page', async () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav).toHaveClass('border-t', 'border-line', 'bg-panel', 'shadow-tabbar')
     expect(within(nav).getByRole('list')).toHaveClass('h-[calc(var(--tabbar-h)-1px)]', 'grid-cols-5')
-    const bar = screen.getByRole('banner')
-    expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
   })
 
   it('the active tab is violet (--nav-on), the others muted', async () => {
@@ -180,7 +194,7 @@ describe('full-screen compose', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
-  it('on tablet /compose keeps the rail', async () => {
+  it('from 640 px /compose keeps the top bar', async () => {
     setWidth(800)
     await renderAt('/compose')
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
@@ -242,79 +256,96 @@ describe('phone /compose Close', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('size-11')
   })
 
-  it('is absent where the rail is', async () => {
+  it('is absent where the top bar is', async () => {
     setWidth(800)
     await renderAt('/compose')
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
   })
 })
 
-describe('tablet layout (640-1023 px)', () => {
-  it('shows an icon rail with four named items and opens the compose overlay for New post', async () => {
-    setWidth(800)
+describe.each([800, 1280])('top bar layout at %i px', (width) => {
+  it('has Home, People and Alerts in order, New post, the avatar to Profile, and no side columns', async () => {
+    setWidth(width)
+    await renderAt('/')
+    const bar = screen.getByRole('banner')
+    const nav = within(bar).getByRole('navigation', { name: 'Main' })
+    expectLinkNames(within(nav).getAllByRole('link'), ['Home', 'People', 'Alerts'])
+    const post = within(bar).getByRole('button', { name: 'New post' })
+    expect(post).toHaveClass('bg-brand')
+    expect(post).toHaveTextContent('New post')
+    const me = within(bar).getByRole('link', { name: 'Profile' })
+    expect(me).toHaveAttribute('href', '/u/me')
+    expect(me).toHaveClass('size-11')
+    expect(me.querySelector('[data-slot="avatar"]')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Post' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Feed' })).toBeNull()
+  })
+
+  it('marks the active link on --brand-soft and centres the content at most 1184 px wide', async () => {
+    setWidth(width)
+    await renderAt('/')
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveClass('bg-brand-soft', 'text-nav-on')
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'People' })).not.toHaveClass('bg-brand-soft')
+    expect(screen.getByRole('main')).toHaveClass('mx-auto', 'max-w-[1184px]')
+    expect(screen.getByRole('main').parentElement).toHaveClass('bg-page')
+  })
+
+  it('opens the compose overlay once from New post, keeping the query, and not again while it is open', async () => {
+    setWidth(width)
     const router = await renderAt('/people?tab=x')
-    const nav = screen.getByRole('navigation', { name: 'Main' })
-    for (const name of ['Feed', 'People', 'Alerts', 'Profile', 'Settings']) {
-      expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
-    }
-    expect(within(nav).queryByRole('link', { name: 'Post' })).toBeNull()
-    await userEvent.click(within(nav).getByRole('button', { name: 'New post' }))
+    const post = within(screen.getByRole('banner')).getByRole('button', { name: 'New post' })
+    await userEvent.click(post)
     expect(await screen.findByRole('dialog', { name: 'New post' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/people')
     expect(router.state.location.search).toBe('?tab=x&view=compose')
-  })
-
-  it('has no Post tab or floating New post, and no New post button on /compose', async () => {
-    setWidth(800)
-    const first = await renderUnmountable('/people')
-    expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Post' })).toBeNull()
-    first.unmount()
-    await renderAt('/compose')
-    expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
-  })
-})
-
-describe('desktop layout (>= 1024 px)', () => {
-  it('shows the side nav, the right rail and no bottom bar', async () => {
-    setWidth(1280)
-    await renderAt('/')
-    const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(within(nav).getByRole('link', { name: 'PromptPit' })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: /Demo user/ })).toHaveAttribute('href', '/settings')
-    const rail = screen.getByRole('complementary', { name: 'Sidebar' })
-    expect(within(rail).getByRole('heading', { name: 'Friend requests' })).toBeInTheDocument()
-    expect(within(rail).getByRole('heading', { name: 'People in your cohort' })).toBeInTheDocument()
-    expect(screen.queryByRole('banner')).toBeNull()
-    // Violet New post with its label, between the nav and the user; the rail's cards are white with the card shadow.
-    const post = within(nav).getByRole('button', { name: 'New post' })
-    expect(post).toHaveClass('bg-brand')
-    expect(post).toHaveTextContent('New post')
-    expect(within(rail).getByRole('heading', { name: 'Friend requests' }).closest('section')).toHaveClass(
-      'bg-bg',
-      'rounded-card',
-      'border-line',
-      'shadow-card',
-    )
-    // The active row is on --brand-soft with violet text, and the page sits on --page.
-    expect(within(nav).getByRole('link', { name: 'Feed' })).toHaveClass('bg-brand-soft', 'text-nav-on')
-    expect(screen.getByRole('main').parentElement?.parentElement).toHaveClass('bg-page')
-    expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
-  })
-
-  it('opens the compose overlay once from New post, and not again while it is open', async () => {
-    setWidth(1280)
-    const router = await renderAt('/people')
-    const post = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'New post' })
-    await userEvent.click(post)
-    expect(await screen.findByRole('dialog', { name: 'New post' })).toBeInTheDocument()
-    expect(router.state.location.search).toBe('?view=compose')
     const key = router.state.location.key
     // The dialog is modal, so the user cannot click behind it; a programmatic click must still be a no-op.
     post.click()
     await act(async () => {})
     expect(router.state.location.key).toBe(key)
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
+  it('has no New post button on /compose', async () => {
+    setWidth(width)
+    await renderAt('/compose')
+    expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
+  })
+})
+
+describe('tapping Home or Feed on the home screen (SPEC 6.1)', () => {
+  const scrollTo = vi.fn()
+  beforeEach(() => {
+    scrollTo.mockClear()
+    vi.stubGlobal('scrollTo', scrollTo)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    [390, 'Feed'],
+    [1280, 'Home'],
+  ])('at %i px %s scrolls to the top and keeps the URL', async (width, name) => {
+    setWidth(width)
+    const router = await renderAt('/?tab=friends')
+    const { key } = router.state.location
+    scrollTo.mockClear()
+    await userEvent.click(screen.getByRole('link', { name }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+    expect(router.state.location.key).toBe(key)
+    expect(router.state.location.search).toBe('?tab=friends')
+  })
+
+  it.each([
+    [390, 'Feed'],
+    [1280, 'Home'],
+  ])('at %i px %s from another page just navigates home', async (width, name) => {
+    setWidth(width)
+    const router = await renderAt('/people')
+    await userEvent.click(screen.getByRole('link', { name }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 0 })
   })
 })
 

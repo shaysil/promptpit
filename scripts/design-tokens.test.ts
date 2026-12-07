@@ -271,7 +271,11 @@ describe('type scale and radii (SPEC §7.2, §7.3)', () => {
   })
   it('no source file still uses a removed radius or type role (Tailwind would silently drop the class)', () => {
     const removed =
-      /\brounded(?:-[a-z]{1,2})?-(?:bubble|tile|input|cover|tail)\b|--radius-(?:bubble|tile|input|cover|tail)\b|\btext-(?:wordmark|page-title|profile-name|screen-title|button|tab-label)\b|\btext-\[[\d.]+px\]/
+      /\brounded(?:-[a-z]{1,2})?-(?:bubble|tile|input|cover|tail)\b|--radius-(?:bubble|tile|input|cover|tail)\b|\btext-(?:wordmark|page-title|profile-name|screen-title|button|tab-label)\b|\btext-\[[\d.]+px\]|\brounded(?:-[a-z]{1,2})?-\[(?!inherit\])|\brounded(?:-[a-z]{1,2})?-xs\b|\btext-[4-9]xl\b/
+    for (const sample of ['rounded-[1px]', 'rounded-t-[calc(var(--radius)-5px)]', 'rounded-xs', 'rounded-ss-xs', 'text-4xl', 'text-9xl']) {
+      expect(removed.test(sample), sample).toBe(true)
+    }
+    for (const sample of ['rounded-[inherit]', 'rounded-panel', 'text-3xl']) expect(removed.test(sample), sample).toBe(false)
     const files = (dir: string): string[] =>
       readdirSync(dir).flatMap((name) => {
         const path = join(dir, name)

@@ -248,7 +248,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectHitArea('Toggle sm', page.getByRole('button', { name: 'Chip one', exact: true }))
       await expectHitArea('Toggle sm outline', page.getByRole('button', { name: 'Outline one', exact: true }))
       await expectHitArea('Toggle default', page.getByRole('button', { name: 'Prompt', exact: true }).first())
-      await expectHitArea('Tabs trigger', page.getByRole('tab', { name: 'Friends', exact: true }))
+      await expectHitArea('Tabs trigger', page.getByRole('tab', { name: 'Friends', exact: true }).first())
       // Input-group buttons sit 10px apart (a 34px pitch), next to the text field that paints above their hit
       // areas (z-[1]): probe the vertical points and 1px inside the visible left and right edges.
       const vertical = { axes: 'vertical' } as const

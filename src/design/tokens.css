@@ -28,7 +28,7 @@
   --tint-blush: #fadfd8;
   --on-tint: #212121;
 
-  /* Depth (§7.3): cards and the right rail carry --card-shadow, the phone tab bar the same shadow upward, dialogs their own. */
+  /* Depth (§7.3): cards carry --card-shadow, the phone tab bar the same shadow upward, dialogs their own. */
   --card-shadow: 0 2px 12px rgb(113 128 150 / 0.1);
   --tabbar-shadow: 0 -2px 12px rgb(113 128 150 / 0.1);
   --dialog-shadow: 0 8px 24px rgb(21 23 28 / 0.14);

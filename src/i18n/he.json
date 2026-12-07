@@ -7,13 +7,13 @@
     "comingSoon": "בקרוב."
   },
   "nav": {
+    "home": "בית",
     "feed": "פיד",
     "people": "אנשים",
     "newPost": "פוסט חדש",
     "post": "פרסום",
     "alerts": "התראות",
     "profile": "פרופיל",
-    "settings": "הגדרות",
     "alertsUnread_one": "{{label}}, התראה אחת שלא נקראה",
     "alertsUnread_two": "{{label}}, שתי התראות שלא נקראו",
     "alertsUnread_other": "{{label}}, {{count}} התראות שלא נקראו"
@@ -92,10 +92,5 @@
     "onboarding": {
       "title": "הגדרת הפרופיל"
     }
-  },
-  "rightRail": {
-    "label": "סרגל צד",
-    "friendRequests": "בקשות חברות",
-    "cohort": "אנשים מהמחזור"
   }
 }

@@ -426,7 +426,8 @@ function LiveRowReference({ sample }: { sample: Sample }) {
           {sample.viewAll}
         </a>
       </div>
-      <div className="-mx-3 flex gap-[18px] overflow-x-auto px-4 pt-2 pb-3.5">
+      {/* `relative`: the tiles' sr-only text must be clipped by the row, or it widens the page. */}
+      <div className="relative -mx-3 flex gap-[18px] overflow-x-auto px-4 pt-2 pb-3.5">
         {sample.tiles.map((tile) => (
           <LiveTile key={tile.repo} repo={tile.repo} authorName={tile.author} tint={tile.tint} onOpen={() => {}} />
         ))}

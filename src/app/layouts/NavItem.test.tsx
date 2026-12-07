@@ -3,13 +3,13 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import i18n, { initI18n } from '@/i18n'
 import { NavItem } from './NavItem'
-import { NAV_ITEMS, PHONE_TABS } from './nav-config'
+import { PHONE_TABS, TOP_BAR_ITEMS, type NavConfigItem } from './nav-config'
 
 beforeAll(async () => {
   await initI18n('en')
 })
 
-const alerts = NAV_ITEMS.find((i) => i.id === 'alerts')!
+const alerts = PHONE_TABS.find((i) => i.id === 'alerts')!
 
 function renderAlerts(badge: number) {
   render(
@@ -46,11 +46,13 @@ describe('NavItem Alerts badge', () => {
   })
 })
 
-describe('NavItem variants (SPEC §7.4)', () => {
-  const feed = NAV_ITEMS.find((i) => i.id === 'feed')!
-  const people = NAV_ITEMS.find((i) => i.id === 'people')!
+describe('NavItem variants (SPEC §6.1, §7.4)', () => {
+  const feed = PHONE_TABS.find((i) => i.id === 'feed')!
+  const people = PHONE_TABS.find((i) => i.id === 'people')!
+  const profile = PHONE_TABS.find((i) => i.id === 'profile')!
+  const home = TOP_BAR_ITEMS.find((i) => i.id === 'home')!
 
-  function renderItem(item: (typeof NAV_ITEMS)[number], variant: 'bottom' | 'rail' | 'side', path: string, badge = 0) {
+  function renderItem(item: NavConfigItem, variant: 'bottom' | 'top', path: string, badge = 0) {
     render(
       <MemoryRouter initialEntries={[path]}>
         <NavItem item={item} variant={variant} badge={badge} />
@@ -59,8 +61,9 @@ describe('NavItem variants (SPEC §7.4)', () => {
     return screen.getByRole('link')
   }
 
-  it('is ordered Feed, People, Alerts, Profile, with no Post item', () => {
-    expect(NAV_ITEMS.map((i) => i.id)).toEqual(['feed', 'people', 'alerts', 'profile'])
+  it('the top bar has Home, People and Alerts; Home goes to /', () => {
+    expect(TOP_BAR_ITEMS.map((i) => i.id)).toEqual(['home', 'people', 'alerts'])
+    expect(home.to).toBe('/')
   })
 
   it('the phone tab bar adds Post in the middle: Feed, People, Post, Alerts, Profile, Post linking to /compose', () => {
@@ -68,9 +71,12 @@ describe('NavItem variants (SPEC §7.4)', () => {
     expect(PHONE_TABS.find((i) => i.id === 'post')!.to).toBe('/compose')
   })
 
-  it('the rail: the active item is on --brand-soft in violet', () => {
-    const active = renderItem(feed, 'rail', '/')
-    expect(active).toHaveClass('bg-brand-soft', 'text-nav-on')
+  it('the Profile tab is a 28 px avatar with the label as its name', () => {
+    const link = renderItem(profile, 'bottom', '/u/me')
+    expect(link).toHaveAccessibleName('Profile')
+    expect(link).toHaveClass('text-nav-on', 'font-semibold')
+    expect(link.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
+    expect(link.querySelector('svg')).toBeNull()
   })
 
   it('tab bar: 11.5 label, weight 500, muted; active is violet (--nav-on), 600 and a filled icon', () => {
@@ -106,19 +112,26 @@ describe('NavItem variants (SPEC §7.4)', () => {
     expect(active.querySelector('svg')).not.toHaveClass('[&>path:last-child]:fill-none')
   })
 
-  it('desktop row: a 46 px pill, the active one on --brand-soft in violet (--nav-on) at 600, with the badge at the inline-end', () => {
-    const active = renderItem(alerts, 'side', '/alerts', 3)
-    expect(active).toHaveClass('h-[46px]', 'rounded-pill', 'bg-brand-soft', 'text-nav-on', 'font-semibold', 'text-name')
+  it('top bar link: a 44 px text pill without an icon, 14 px at 500; the active one on --brand-soft in violet at 600', () => {
+    const idle = renderItem(people, 'top', '/')
+    expect(idle).toHaveClass('h-11', 'rounded-pill', 'text-label', 'font-medium', 'text-ink')
+    expect(idle).not.toHaveClass('bg-brand-soft')
+    expect(idle.querySelector('svg')).toBeNull()
+  })
+
+  it('top bar link: the badge follows the label and the name counts the unread alerts', () => {
+    const active = renderItem(alerts, 'top', '/alerts', 3)
+    expect(active).toHaveClass('bg-brand-soft', 'text-nav-on', 'font-semibold')
     const badge = screen.getByText('3').parentElement!
-    expect(badge).toHaveClass('bg-brand', 'ms-auto')
+    expect(badge).toHaveClass('bg-brand')
     expect(badge).not.toHaveClass('absolute')
     expect(active).toHaveAccessibleName('Alerts, 3 unread alerts')
   })
 
-  it('rail: an icon-only 44 px target named by its label', () => {
-    const link = renderItem(feed, 'rail', '/people')
-    expect(link).toHaveClass('size-11', 'rounded-pill')
-    expect(link).toHaveAccessibleName('Feed')
+  it('Home is named in Hebrew too', async () => {
+    await i18n.changeLanguage('he')
+    expect(renderItem(home, 'top', '/')).toHaveAccessibleName('בית')
+    await i18n.changeLanguage('en')
   })
 })
 
