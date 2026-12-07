@@ -100,6 +100,8 @@ Copy in this spec is illustrative English. Every UI string must come from the i1
 
 Tapping Home (or the Feed tab) while on the home screen scrolls to the top.
 
+Settings (§6.11) is reached from a **Settings** button on your own profile.
+
 **Routes**
 
 | Route | Screen |
@@ -250,7 +252,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
   | They sent a request | **Accept** and **Decline** |
   | Friends | **Friends**, with **Unfriend** in a menu and a confirmation dialog |
 
-- Incoming requests appear at the top of `/people`, in Alerts and in the desktop right rail.
+- Incoming requests appear at the top of `/people` and in Alerts.
 - **Friendship effects:** it powers the Friends feed tab and "friend posted" alerts (§6.10). Posts are visible to the whole cohort regardless of friendship (decided by the owner).
 
 ### 6.9 Profile
@@ -691,7 +693,7 @@ Each milestone leaves the app runnable and demoable. Detailed tasks belong in th
 | M2 | Shared database, sign-in, data layer, seed, demo tools | Local Postgres in Docker with migrations and an idempotent seed. Create account (invite code, welcome package), sign in, sign out and onboarding work. Every §8.3 repository runs over HTTP against server routes, with tests for every domain rule. No test or local run touches the shared database. Demo tools work in local development only. |
 | M3 | Feed + post cards + composer | All four post types can be composed (with validation and drafts) and rendered. Tabs, filters and infinite scroll work. Edit and delete work. |
 | M4 | Likes, comments, likers list, post detail | §6.4.3 footer, §6.7 and `/p/:postId` complete. |
-| M5 | People, friends, profiles | §6.8 and §6.9 complete. Friends tab and right rail wired. |
+| M5 | People, friends, profiles | §6.8 and §6.9 complete. Friends tab wired. |
 | M6 | GitHub: API routes, repo card, code viewer, live viewer | §6.5 and the §8.5 GitHub routes complete with real repos (token) and MSW fixtures. Embed check and fallbacks work. |
 | M7 | Link previews and video embeds | §6.6 and the video parts of §6.4 complete. SSRF tests pass. |
 | M8 | Alerts and settings | §6.10 and §6.11 complete, including preferences and grouping. |
@@ -704,7 +706,6 @@ Each milestone leaves the app runnable and demoable. Detailed tasks belong in th
   2. Link-preview cards (plain links remain)
   3. Draft autosave
   4. Alert grouping
-  5. The desktop right rail
 
   Never cut prompt posts, GitHub previews, the feed, likes and comments, friends, profiles, Hebrew/RTL or installability.
 

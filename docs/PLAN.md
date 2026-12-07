@@ -307,7 +307,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 - [x] **CP.1 Tokens, type scale, radii, colour roles, text direction** (§7.1–§7.3, §9)
   - `--brand-line`; dark tints and dark `--on-tint`; the §7.2 type roles only; radii pill / 16 (`card`) / 12 (`panel`), removing `bubble`, `tile`, `input`, `cover`, `tail`; secondary Button neutral; Avatar: current user on their own tint (drop the `brand` and `onTint` variants if unused), no initials below 28 px; chips (current = `--ink` fill); update `utils.ts` lists, contrast tests (all new pairs in both themes) and component tests.
   - `shared/rules/direction.ts`: `textDirection(text: string, uiDir: 'ltr' | 'rtl'): 'ltr' | 'rtl'` per CLEAN-PASS §7, tests first, including `"No date" במקום לנחש, זה השינוי הכי חכם פה` → rtl.
-- [ ] **CP.2 Shell** (§6.1)
+- [x] **CP.2 Shell** (§6.1)
   - One `TopBar` from 640 px (logo, Home, People, Alerts with badge, primary New post, own avatar to Profile); phone top bar with the logo only; Profile tab with a 28 px avatar; remove `SideNav`, `IconRail`, `RightRail` and the 1024 px column layout; content max 1184 px; tapping Home/Feed on home scrolls to top. i18n `nav.home` for the top-bar link (tab stays "Feed"). e2e `shell.spec.ts`, en and he.
 - [ ] **CP.3 Post forms (presentational) and gallery** (§6.4.3, §6.5.3)
   - `src/features/post-card/`: `PromptBlock` (replaces `PromptBubble`; clamp prop 3 | 5 | none; Copy → Copied 2 s; failure toast), `OutputBlock` (replaces `OutputBubble`), `PromptCard`, `PostRow`, `LikersLine` (plurals en and he); `src/features/github/RepoCard`; `src/features/live/LargeTile` (replaces `LiveTile`). Props are plain data; no data hooks. i18n for every string. Gallery shows each in light/dark, LTR/RTL. Sanitized Markdown with tables is M3.3.
@@ -765,7 +765,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - `usedModels`: distinct, most recent first.
     - No response contains an `email` field (search the JSON of a feed page and a likers list).
 
-- [ ] **M2.9 Users, friends, notifications and alert prefs: server repositories and routes** (§6.8, §6.9, §6.10, §6.11; Review focus 5, 9)
+- [x] **M2.9 Users, friends, notifications and alert prefs: server repositories and routes** (§6.8, §6.9, §6.10, §6.11; Review focus 5, 9)
   - **Files:** `api/_data/repos/{users,friends,notifications,prefs}.ts`, `api/_data/routes/{users,friends,notifications,prefs}.ts`, `shared/data-api.ts` (these rows). Tests: one `.test.ts` per route file.
   - **Routes** (binding for M2.10):
 
@@ -898,6 +898,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - Architecture: nothing imports `dexie`/`dexie-react-hooks` or mentions `indexedDB`; outside `src/data/`, no file contains `/api/data`, `/api/auth` or a `fetch(` call (except `src/lib/api-client.ts` from M6.1 and `src/mocks/`); no file in `src/` mentions `process.env`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `INVITE_CODE` or `ADMIN_EMAILS`.
 
 - [ ] **M2.11 Auth screens, route guard, sign out, e2e harness** (§6.1, §6.2, §9; Review focus 3)
+  - **Added 2026-12-08 (CP.2 review; orchestrator call, owner may override):** the own profile (`/u/me`, even while it is a placeholder) gets a **Settings** button; the shell has no other path to `/settings`, where sign out and the language switch live.
   - **Files:** `src/features/auth-ui/{WelcomePage,CreateAccountPage,OnboardingPage,RequireSession,ForgotPasswordNote}.tsx`, `src/features/auth-ui/safe-next.ts`, `src/features/settings/SignOutButton.tsx` (on the `/settings` placeholder until M8.2), router changes (remove `/welcome/check-email` and `/invite`, add `/welcome/create`, wrap app routes in `RequireSession`), i18n keys, tests. e2e: `tests/e2e/global-setup.ts`, `tests/e2e/fixtures.ts` (new `account` option), `playwright.config.ts` (`globalSetup`), `.env.e2e`, `tests/e2e/auth.spec.ts`; existing specs run signed in.
   - **Produces:**
     ```ts
@@ -1620,6 +1621,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - The migration runner applies everything in one transaction. Files may not contain `BEGIN`/`COMMIT`; use `SET LOCAL`. `CREATE INDEX CONCURRENTLY`, `VACUUM`, and `ALTER TYPE … ADD VALUE` followed by use of the new value are not supported yet.
   - The local container runs with `fsync=off`, `synchronous_commit=off` and `full_page_writes=off` (set in `docker-compose.yml` by the 2026-12-04 fix round; the first version of this note was written before the flags existed; local throwaway data only; recover with `docker compose down -v` and re-migrate and re-seed).
 - **2026-12-08 Clean pass and Shelves** (owner decision; preview approved with the calls reported: post page follows the text not the fourth mockup figure; 640–1023 px as in the preview; repo tints stay `tintFor`; videos show "<Provider> video" without a stored title; Hebrew strings in the preview are the starting wording). SPEC §6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7, §9, §13.1, CLAUDE.md and the ui-verifier amended. New milestone CP; M3.2–M3.5, M4.1, M4.2, M5.2 re-planned; M5.3 dropped; MC visual gate superseded by the CP gate.
+- **2026-12-08 M2.9 and CP.2 passed review** (c257e27 + a8c019b, merged 6658308; 978a931; `npm run check` 1277/1277). CP.2 follow-ups for CP.3: render the unread badge in the top-bar tests (e.g. 99) at 640 px en and he; active ring on the top-bar avatar; simplify `useBreakpoint`; logo click on `/` scrolls to top; drop Avatar size 20.
 - **2026-12-08 M2.8 and CP.1 passed review** (bda3128 + d8b47d8; f7f65be, merged a1a576f; `npm run check` 1202/1202; the slow rate-limit test now has a 45 s timeout). CP.1 should-fix items are handed to CP.2.
 - **2026-12-07 M2.7 passed review** (75b59dd, 348409c, fix round d7eb2a7; `npm run check` 1024/1024). Fixed: sign-up name validated like displayName (and `image` refused); rate limits sign-up 30/hour/IP and sign-in 20/min/IP plus 5 failed sign-ins per 15 min per email (orchestrator call; owner may override); trimmed get-session body; `requireMember` for data routes from M2.8 on; admin cannot reset their own password; data router uses `trustedOriginsFor`; no secrets in logs on the concurrent sign-up path.
 - **2026-12-07 M2.6 passed review** (3c8f5da, fix round 1d38a21; `npm run check` 923/923). Fixed: HEAD on data routes, single decoding of params in both URL shapes, the dev bridge now refuses non-local hosts (DNS rebinding; probed: `Host: evil.com` → 403), `.`/`..` segments → 404, the first `__path` wins, 204/304 with no body. **Open for M10.2:** whether Vercel passes the original or the rewritten URL, and which `__path` it sends.
