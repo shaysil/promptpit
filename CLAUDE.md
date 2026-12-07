@@ -1,6 +1,6 @@
 # PromptPit
 
-A private, bilingual (English/Hebrew), Facebook-style PWA where AI-dev course students share prompts and the GitHub projects they built. Phase 1 is a demo: each device keeps its own mock data (Dexie); there is no backend for posts.
+A private, bilingual (English/Hebrew), Facebook-style PWA where AI-dev course students share prompts and the GitHub projects they built. Phase 1 uses a shared Postgres database behind session-checked `api/` routes, seeded with dummy people and posts.
 
 Spec: `docs/SPEC.md` (cite §). Plan and task state: `docs/PLAN.md`. Build orchestration: `PROMPT.md`.
 Visual reference: `docs/design/CLEAN-PASS.md` with mockups `docs/design/clean-pass-shelves.html` (owner decision 2026-12-08), on top of `COMMUNITY-LOOK.md`; SPEC §7.
@@ -26,7 +26,7 @@ Visual reference: `docs/design/CLEAN-PASS.md` with mockups `docs/design/clean-pa
 A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec: `npx playwright test tests/e2e/x.spec.ts --project=phone`.
 
 ## Architecture rules (Phase 2 and the bilingual UI depend on these)
-- **Data-layer boundary (§8.3):** only `src/data/` may import `dexie`, `dexie-react-hooks` or touch `indexedDB`. The UI uses `useData()` and the hooks in `src/data/hooks.ts`. Domain types and schemas live in `shared/domain/`, and the pure domain rules (notification grouping, friend state machine, permissions, feed filters, handles, avatars) in `shared/rules/`. The server applies them (counters, cascades, authorization); components never implement them.
+- **Data-layer boundary (§8.3):** only `src/data/` may call `fetch` for `/api/data/*` or `/api/auth/*`, touch `localStorage` for drafts or session state, or use the TanStack Query client for app data. The UI uses `useData()` and the hooks in `src/data/hooks.ts`. Nothing may import `dexie` or touch `indexedDB`. Domain types and schemas live in `shared/domain/`, and the pure domain rules (notification grouping, friend state machine, permissions, feed filters, handles, avatars, text direction) in `shared/rules/`. The server applies the data rules (counters, cascades, authorization); components never implement them.
 - **i18n only (§9):** every UI string goes through i18next, with matching keys in `src/i18n/en.json` and `src/i18n/he.json`. Hebrew plurals use `_one` / `_two` / `_other`. Hebrew copy is impersonal (no gendered imperatives). The one exception is the dev-only gallery `src/app/dev/`, which is excluded from production builds and may use literal English demo labels; shared components rendered there still use i18n.
 - **Tokens only (§7.1):** colors and radii come from design tokens. No hex literals in `.tsx` outside `src/design/` and `src/app/dev/`. Solid violet `--brand` is only for the one primary action of a view, card, tile or row, and the unread badge; secondary buttons are neutral. Three radii (pill, 16, 12). Shadows only on white cards, the phone tab bar and dialogs. lucide icons only, no emoji or text arrows. No gradients, no ALL-CAPS labels.
 - **Logical CSS (§9):** `ms`/`me`, `ps`/`pe`, `start`/`end`, `text-start`. Never `ml`/`mr`/`pl`/`pr`/`left`/`right`/`text-left`. Direction icons flip with `rtl:-scale-x-100`; logos, media controls, code and the prompt board never mirror.
@@ -46,11 +46,11 @@ vite/           dev-only Vite plugin that serves api/*.ts during `npm run dev`
 src/app/        router, providers, layouts, overlays, dev gallery (/dev/ui)
 src/design/     tokens.css, fonts, theme
 src/i18n/       i18next setup, en.json, he.json
-src/data/       repository interfaces, Dexie implementation, rules/, seed/
+src/data/       repository interfaces, http/ implementation, hooks, drafts, polling
 src/components/ shadcn ui/ (restyled), shared components
 src/features/   one folder per feature (feed, post-card, composer, github, ...)
 src/lib/        URL parsers, formatting, image processing, api client
-src/test/       jsdom setup (fake-indexeddb, jest-dom, browser API stubs)
+src/test/       jsdom setup (jest-dom, browser API stubs)
 tests/e2e/      Playwright specs
 scripts/        cross-platform Node scripts (lint-changed.mjs hook, checks)
 ```
@@ -79,4 +79,4 @@ The full file map is in `docs/PLAN.md`.
 - Local `npm run dev` refuses a non-local `DATABASE_URL` unless `PP_ALLOW_REMOTE_DB=1`. Only the owner runs `db:*` with `--remote`. Under Neon's pooler (PgBouncer, transaction mode) avoid `SET`, `LISTEN`/`NOTIFY`, SQL-level `PREPARE` and session advisory locks in app code.
 
 ## Secrets
-`GITHUB_TOKEN` and the other server-only variables (`.env.example` lists them) live only in `.env.local` / Vercel (owner-managed, git-ignored). Never ask for it in chat, never print it, never read `.env*` files other than `.env.example` and `.env.e2e`.
+`GITHUB_TOKEN` and the other server-only variables (`.env.example` lists them) live only in `.env.local` / Vercel (owner-managed, git-ignored). Never ask for it in chat, never print it, never read `.env*` files other than `.env.example` and `.env.e2e`. Code in `src/` reads no `process.env` and names no server secret (`src/architecture.test.ts`).
