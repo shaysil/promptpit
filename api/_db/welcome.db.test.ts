@@ -64,6 +64,17 @@ describe('applyWelcomePackage', () => {
     expect((await handle.db.select().from(friendRequests).where(eq(friendRequests.toId, me.id)))[0].status).toBe('declined')
   })
 
+  it('is atomic on its own: a failure part-way leaves no friendships behind', async () => {
+    await seed(handle.db, NOW)
+    const me = await makeUser(handle.db)
+    const before = await count('friendships')
+    // A different pending request from the same person: the welcome request then clashes on the pending-pair index,
+    // after the friendships were inserted.
+    await handle.db.insert(friendRequests).values({ id: 'other', fromId: WELCOME_PACKAGE.requestFrom, toId: me.id, status: 'pending' })
+    await expect(applyWelcomePackage(handle.db, me.id, NOW)).rejects.toThrow()
+    expect(await count('friendships')).toBe(before)
+  })
+
   it('does nothing on an unseeded database', async () => {
     const me = await makeUser(handle.db)
     expect(await applyWelcomePackage(handle.db, me.id, NOW)).toEqual({ friends: 0, requests: 0 })

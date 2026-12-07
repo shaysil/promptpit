@@ -39,6 +39,10 @@ describe('toUser', () => {
     expect(toUser(userRow({ role: null }), profileRow()).role).toBe('member')
     expect(toUser(userRow({ role: 'user' }), profileRow()).role).toBe('member')
     expect(toUser(userRow({ role: 'Admin' }), profileRow()).role).toBe('member')
+    // Better Auth's admin plugin can store several roles, comma-separated.
+    expect(toUser(userRow({ role: 'user,admin' }), profileRow()).role).toBe('admin')
+    expect(toUser(userRow({ role: 'admin, user' }), profileRow()).role).toBe('admin')
+    expect(toUser(userRow({ role: 'administrator,user' }), profileRow()).role).toBe('member')
   })
 
   it('never exposes the email or other account fields', () => {

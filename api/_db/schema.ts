@@ -27,6 +27,7 @@ import type { PostBody } from '../../shared/domain/types.ts'
 
 const ts = (name: string) => timestamp(name, { withTimezone: true })
 const createdAt = () => ts('created_at').notNull().defaultNow()
+// Better Auth tables only: Better Auth expects `updated_at` to move on every update. App tables set theirs explicitly.
 const updatedAt = () =>
   ts('updated_at')
     .notNull()
@@ -253,7 +254,8 @@ export const notifications = pgTable(
     requestId: text('request_id').references(() => friendRequests.id, { onDelete: 'cascade' }),
     groupKey: text('group_key'),
     createdAt: createdAt(),
-    updatedAt: updatedAt(),
+    // Latest-activity time (addActor moves it): not auto-updated, so marking an alert read keeps its place in the list.
+    updatedAt: ts('updated_at').notNull().defaultNow(),
     readAt: ts('read_at'),
     isSeed: isSeed(),
   },

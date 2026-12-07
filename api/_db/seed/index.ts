@@ -1,5 +1,6 @@
-// Seed and unseed (SPEC §8.4, PLAN M2.5). `seed` is deterministic and idempotent: fixed ids and ON CONFLICT DO NOTHING,
-// so a second run inserts nothing. Everything it writes is `is_seed`; `unseed` removes exactly that and whatever
+// Seed and unseed (SPEC §8.4, PLAN M2.5). `seed` is deterministic and idempotent: fixed ids and ON CONFLICT (primary key)
+// DO NOTHING, so a second run inserts nothing. Every other clash (a real person holding a seed handle or email) is an error
+// that rolls the whole transaction back, never a silently skipped row. Everything it writes is `is_seed`; `unseed` removes exactly that and whatever
 // cascades from it, never real people's own rows.
 import { sql } from 'drizzle-orm'
 import { charCount } from '../../../shared/domain/limits.ts'
@@ -20,7 +21,7 @@ export { unseed } from '../unseed.ts'
 export { SEED_VERSION, SEED_VERSION_KEY } from './version.ts'
 
 const HOUR = 3_600_000
-const USER_AGE_HOURS = 24 * 30
+const USER_AGE_HOURS = 24 * 21
 
 type Insert<T extends { $inferInsert: unknown }> = T['$inferInsert']
 
@@ -86,14 +87,14 @@ export async function seed(db: Db, now: Date): Promise<{ inserted: number }> {
   return db.transaction(async (tx) => {
     let inserted = 0
     // Parents before children.
-    inserted += await chunks(rows.users, async (v) => (await tx.insert(user).values(v).onConflictDoNothing().returning({ id: user.id })).length)
-    inserted += await chunks(rows.profiles, async (v) => (await tx.insert(profiles).values(v).onConflictDoNothing().returning({ id: profiles.userId })).length)
-    inserted += await chunks(rows.posts, async (v) => (await tx.insert(posts).values(v).onConflictDoNothing().returning({ id: posts.id })).length)
-    inserted += await chunks(rows.comments, async (v) => (await tx.insert(comments).values(v).onConflictDoNothing().returning({ id: comments.id })).length)
-    inserted += await chunks(rows.likes, async (v) => (await tx.insert(likes).values(v).onConflictDoNothing().returning({ id: likes.postId })).length)
-    inserted += await chunks(rows.friendRequests, async (v) => (await tx.insert(friendRequests).values(v).onConflictDoNothing().returning({ id: friendRequests.id })).length)
-    inserted += await chunks(rows.friendships, async (v) => (await tx.insert(friendships).values(v).onConflictDoNothing().returning({ id: friendships.userA })).length)
-    inserted += await chunks(rows.notifications, async (v) => (await tx.insert(notifications).values(v).onConflictDoNothing().returning({ id: notifications.id })).length)
+    inserted += await chunks(rows.users, async (v) => (await tx.insert(user).values(v).onConflictDoNothing({ target: user.id }).returning({ id: user.id })).length)
+    inserted += await chunks(rows.profiles, async (v) => (await tx.insert(profiles).values(v).onConflictDoNothing({ target: profiles.userId }).returning({ id: profiles.userId })).length)
+    inserted += await chunks(rows.posts, async (v) => (await tx.insert(posts).values(v).onConflictDoNothing({ target: posts.id }).returning({ id: posts.id })).length)
+    inserted += await chunks(rows.comments, async (v) => (await tx.insert(comments).values(v).onConflictDoNothing({ target: comments.id }).returning({ id: comments.id })).length)
+    inserted += await chunks(rows.likes, async (v) => (await tx.insert(likes).values(v).onConflictDoNothing({ target: [likes.postId, likes.userId] }).returning({ id: likes.postId })).length)
+    inserted += await chunks(rows.friendRequests, async (v) => (await tx.insert(friendRequests).values(v).onConflictDoNothing({ target: friendRequests.id }).returning({ id: friendRequests.id })).length)
+    inserted += await chunks(rows.friendships, async (v) => (await tx.insert(friendships).values(v).onConflictDoNothing({ target: [friendships.userA, friendships.userB] }).returning({ id: friendships.userA })).length)
+    inserted += await chunks(rows.notifications, async (v) => (await tx.insert(notifications).values(v).onConflictDoNothing({ target: notifications.id }).returning({ id: notifications.id })).length)
     await tx
       .insert(appMeta)
       .values({ key: SEED_VERSION_KEY, value: String(SEED_VERSION) })

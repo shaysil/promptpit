@@ -3,7 +3,7 @@
 import { groupKeyFor } from '../../../shared/rules/notifications.ts'
 import { pairOf } from '../../../shared/rules/friends.ts'
 import type { comments, friendRequests, friendships, likes, notifications } from '../schema.ts'
-import { DANA_ALERT_POST } from './posts.ts'
+import { DANA_ALERT_POST, SEED_POSTS } from './posts.ts'
 import { DEMO_USER_ID } from './users.ts'
 
 type Insert<T extends { $inferInsert: unknown }> = T['$inferInsert']
@@ -232,6 +232,27 @@ export function buildSocial(postTimes: ReadonlyMap<string, Date>, now: Date): So
     if (!row) throw new Error(`Unknown seed request ${id}`)
     return row
   }
+  // Dana's other posts (p-09, p-14) have likes and comments too: already-read alerts, so nothing new shows as unread.
+  const readAlerts = SEED_POSTS.filter((p) => p.authorId === DEMO_USER_ID && p.id !== DANA_ALERT_POST).flatMap((p, i) =>
+    (['like', 'comment'] as const).flatMap((type) => {
+      const actors = type === 'like' ? (SEED_LIKES[p.id] ?? []) : SEED_COMMENTS.filter(([, postId]) => postId === p.id).map(([, , authorId]) => authorId)
+      if (actors.length === 0) return []
+      const times = (type === 'like' ? likeTimes : commentTimes).get(p.id) ?? []
+      const row: Insert<typeof notifications> = {
+        id: `n-dana-${7 + i * 2 + (type === 'like' ? 0 : 1)}`,
+        recipientId: DEMO_USER_ID,
+        type,
+        actorIds: newestFirst(actors),
+        postId: p.id,
+        groupKey: groupKeyFor(type, p.id),
+        createdAt: times[0] ?? now,
+        updatedAt: latest(times),
+        readAt: new Date(Math.min(latest(times).getTime() + 45 * MINUTE, now.getTime())),
+        isSeed: true,
+      }
+      return [row]
+    }),
+  )
   const notificationRows: Insert<typeof notifications>[] = [
     {
       id: 'n-dana-1',
@@ -298,6 +319,7 @@ export function buildSocial(postTimes: ReadonlyMap<string, Date>, now: Date): So
       readAt: after('p-19', 180),
       isSeed: true,
     },
+    ...readAlerts,
   ]
 
   return {

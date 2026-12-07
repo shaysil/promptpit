@@ -14,14 +14,15 @@ const iso = (d: Date) => d.toISOString()
 
 /**
  * The public profile of a person: `profiles` plus the Better Auth `user` row. Never includes the email. Only the
- * exact role 'admin' makes an admin; null (no role set) or anything else is a member.
+ * role 'admin' makes an admin, alone or in Better Auth's comma-separated role list ('user,admin'); null (no role set) or
+ * anything else is a member.
  */
 export function toUser(u: UserRow, p: ProfileRow): User {
   return {
     id: u.id,
     handle: p.handle,
     displayName: u.name,
-    role: u.role === 'admin' ? 'admin' : 'member',
+    role: u.role?.split(',').some((r) => r.trim() === 'admin') ? 'admin' : 'member',
     ...(p.bio ? { bio: p.bio } : {}),
     ...(p.githubUsername ? { githubUsername: p.githubUsername } : {}),
     ...(p.website ? { website: p.website } : {}),

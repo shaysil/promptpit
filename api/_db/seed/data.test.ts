@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { charCount } from '../../../shared/domain/limits.ts'
 import { handleSchema, newPostInputSchema } from '../../../shared/domain/schemas.ts'
 import { buildSeedRows, longestSeedContent } from './index.ts'
-import { SEED_POSTS, longPrompt, longUrl } from './posts.ts'
+import { DANA_ALERT_POST, SEED_POSTS, longPrompt, longUrl } from './posts.ts'
 import { SEED_REPOS } from './repos.ts'
 import { SEED_COMMENTS, SEED_LIKES } from './social.ts'
 import { DEMO_USER_ID, SEED_USERS } from './users.ts'
@@ -160,13 +160,46 @@ describe('the seed social graph', () => {
   })
 
   it("derives Dana's like and comment alerts from the rows (same actors, newest first)", () => {
-    const like = rows.notifications.find((n) => n.type === 'like')
-    const comment = rows.notifications.find((n) => n.type === 'comment')
-    const postId = like?.postId as string
-    expect(like?.groupKey).toBe(`like:${postId}`)
-    expect(like?.actorIds).toEqual(rows.likes.filter((l) => l.postId === postId).map((l) => l.userId).reverse())
-    expect(comment?.groupKey).toBe(`comment:${postId}`)
-    expect(comment?.actorIds).toEqual(rows.comments.filter((c) => c.postId === postId).map((c) => c.authorId).reverse())
+    const alerts = rows.notifications.filter((n) => n.type === 'like' || n.type === 'comment')
+    expect(alerts.length).toBeGreaterThanOrEqual(2)
+    for (const n of alerts) {
+      const postId = n.postId as string
+      expect(n.groupKey).toBe(`${n.type}:${postId}`)
+      const actors = n.type === 'like' ? rows.likes.filter((l) => l.postId === postId).map((l) => l.userId) : rows.comments.filter((c) => c.postId === postId).map((c) => c.authorId)
+      expect(n.actorIds).toEqual(actors.reverse())
+    }
+  })
+
+  it("gives every like and comment on Dana's posts an alert, and only the newest post's alerts are unread", () => {
+    const danaPosts = rows.posts.filter((p) => p.authorId === DEMO_USER_ID).map((p) => p.id)
+    expect(danaPosts.length).toBeGreaterThanOrEqual(3)
+    for (const type of ['like', 'comment'] as const) {
+      const source = type === 'like' ? rows.likes : rows.comments
+      for (const postId of danaPosts) {
+        const hasRows = source.some((r) => r.postId === postId)
+        const alert = rows.notifications.find((n) => n.recipientId === DEMO_USER_ID && n.type === type && n.postId === postId)
+        expect(alert !== undefined, `${type} alert for ${postId}`).toBe(hasRows)
+        if (alert && postId !== DANA_ALERT_POST) expect(alert.readAt).toBeInstanceOf(Date)
+        if (alert) expect((alert.readAt as Date | undefined ?? new Date(0)).getTime()).toBeLessThanOrEqual(NOW.getTime())
+      }
+    }
+  })
+
+  it('has no pending friend request between two people who are already friends', () => {
+    const friends = new Set(rows.friendships.map((f) => `${f.userA}|${f.userB}`))
+    for (const r of rows.friendRequests.filter((r) => r.status === 'pending')) {
+      const [a, b] = [r.fromId, r.toId].sort((x, y) => (x < y ? -1 : 1))
+      expect(friends.has(`${a}|${b}`), `request ${r.id}`).toBe(false)
+    }
+  })
+
+  it('creates every person inside the 21 days before now and before any of their content', () => {
+    const oldestPost = Math.min(...rows.posts.map((p) => (p.createdAt as Date).getTime()))
+    for (const u of rows.users) {
+      const joined = (u.createdAt as Date).getTime()
+      expect(joined).toBeGreaterThanOrEqual(NOW.getTime() - 21 * DAY)
+      expect(joined).toBeLessThanOrEqual(oldestPost)
+    }
   })
 })
 

@@ -1,6 +1,6 @@
 // Constraints and cascades of the M2.5 schema, against a real database. (That schema.ts matches the applied SQL
 // column by column is checked for every table in migrate.db.test.ts.)
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createTestDb, resetTestDb } from '../test/db.ts'
 import { befriend, makePost, makeUser } from '../test/factories.ts'
@@ -64,6 +64,17 @@ describe('Better Auth tables (researched against Better Auth 1.7.30, 2026-12-07)
     )
     expect(rows.filter((r) => r.column_name !== 'last_request').every((r) => r.data_type === 'timestamp with time zone')).toBe(true)
     expect(rows.find((r) => r.column_name === 'last_request')?.data_type).toBe('bigint')
+  })
+})
+
+describe('updated_at', () => {
+  it('moves on its own for a Better Auth table (user), which Better Auth relies on', async () => {
+    const a = await makeUser(handle.db)
+    const [before] = await handle.db.select().from(user).where(eq(user.id, a.id))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await handle.db.update(user).set({ name: 'Renamed' }).where(eq(user.id, a.id))
+    const [after] = await handle.db.select().from(user).where(eq(user.id, a.id))
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime())
   })
 })
 
@@ -145,6 +156,16 @@ describe('notifications', () => {
     await handle.db.insert(notifications).values(notification('n4', a.id, { type: 'friend_request' }))
     await handle.db.insert(notifications).values(notification('n5', a.id, { type: 'friend_request' }))
     expect(await count('notifications')).toBe(5)
+  })
+
+  it('keeps updated_at (the latest-activity time) when an alert is marked read', async () => {
+    const a = await makeUser(handle.db)
+    const at = new Date('2026-12-01T10:00:00.000Z')
+    await handle.db.insert(notifications).values(notification('n1', a.id, { createdAt: at, updatedAt: at }))
+    await handle.db.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, 'n1'))
+    const [row] = await handle.db.select().from(notifications)
+    expect(row.readAt).not.toBeNull()
+    expect(row.updatedAt).toEqual(at)
   })
 
   it('stores actor ids as an array and rejects an unknown type', async () => {

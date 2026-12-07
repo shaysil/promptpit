@@ -38,6 +38,21 @@ describe('seed', () => {
     expect(await counts()).toEqual(before)
   })
 
+  it('rejects, and leaves nothing behind, when a real person already holds a seed handle', async () => {
+    const real = await makeUser(handle.db, { handle: 'maya-rosen' })
+    await expect(seed(handle.db, NOW)).rejects.toThrow()
+    expect(await count('user')).toBe(1)
+    expect((await handle.db.select().from(user))[0].id).toBe(real.id)
+    expect(await count('profiles')).toBe(1)
+    expect(await count('posts')).toBe(0)
+  })
+
+  it('rejects when a real person already holds a seed email', async () => {
+    await makeUser(handle.db, { email: 'maya-rosen@seed.promptpit.invalid' })
+    await expect(seed(handle.db, NOW)).rejects.toThrow()
+    expect(await count('user')).toBe(1)
+  })
+
   it('records the seed version in app_meta', async () => {
     await seed(handle.db, NOW)
     const [row] = await handle.db.select().from(appMeta).where(eq(appMeta.key, 'seed_version'))
