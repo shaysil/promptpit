@@ -1,0 +1,1 @@
+CREATE INDEX "comments_author_created_at_idx" ON "comments" USING btree ("author_id","created_at");

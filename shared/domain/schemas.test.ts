@@ -369,6 +369,25 @@ describe('link posts', () => {
       expect(ok({ type: 'prompt', prompt: 'p', repo: { ...repo, stars: 3 } })).toBe(false)
     })
   })
+  describe('repo snapshot limits and dates', () => {
+    const repo = { owner: 'o', name: 'r', url: 'https://github.com/o/r' }
+    const base = { stars: 3, pushedAt: '2026-01-01T00:00:00Z', defaultBranch: 'main', fetchedAt: '2026-01-02T00:00:00.000Z' }
+    const withSnapshot = (extra: object) => ok({ type: 'link', url: 'https://github.com/o/r', repo: { ...repo, snapshot: { ...base, ...extra } } })
+    it.each([
+      ['description', 500],
+      ['language', 60],
+      ['defaultBranch', 255],
+    ])('%s holds at most %i code points', (key, max) => {
+      expect(withSnapshot({ [key]: '\u{1F600}'.repeat(max) })).toBe(true)
+      expect(withSnapshot({ [key]: 'x'.repeat(max + 1) })).toBe(false)
+    })
+    it.each(['pushedAt', 'fetchedAt'])('%s is an ISO datetime', (key) => {
+      expect(withSnapshot({ [key]: '2026-12-07T15:20:00Z' })).toBe(true)
+      for (const bad of ['', 'yesterday', '2026-12-07', '2026-02-30T00:00:00Z', 'x'.repeat(10_000)]) {
+        expect(withSnapshot({ [key]: bad }), bad.slice(0, 20)).toBe(false)
+      }
+    })
+  })
   describe('repo url must equal https://github.com/<owner>/<name>', () => {
     const repoOk = (repo: object) => ok({ type: 'link', url: 'https://github.com/o/r', repo })
     const withUrl = (url: string, owner = 'o', name = 'r') => repoOk({ owner, name, url })
@@ -544,6 +563,9 @@ describe('LIMITS', () => {
       passwordMin: 8,
       feedPageMax: 50,
       cursorMax: 300,
+      repoDescription: 500,
+      repoLanguage: 60,
+      repoBranch: 255,
     })
     expect(RESERVED_HANDLES).toEqual(['me', 'admin', 'api', 'settings', 'welcome', 'onboarding'])
   })

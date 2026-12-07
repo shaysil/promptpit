@@ -1,5 +1,6 @@
 // Comments on the server (PLAN M2.8, SPEC §6.4.3, §6.10, §6.12). Server-only; takes an injected Db.
-import { and, asc, desc, eq, gt, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, ne, sql } from 'drizzle-orm'
+import { LIST_MAX } from '../../../shared/data-api.ts'
 import { commentBodySchema } from '../../../shared/domain/schemas.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -22,21 +23,17 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
   const now = () => opts.now?.() ?? new Date()
 
   return {
-    /** Oldest first; with `latest`, only the newest N (still oldest first). An unknown post is `not_found`. */
-    async list(postId: string, latest?: number): Promise<Comment[]> {
+    /** The newest `latest` comments (default and most: `LIST_MAX`), oldest first. An unknown post is `not_found`. */
+    async list(postId: string, latest: number = LIST_MAX): Promise<Comment[]> {
       const [post] = await db.select({ id: posts.id }).from(posts).where(eq(posts.id, postId))
       if (!post) throw new DataError('not_found', 'Post not found')
-      if (latest === undefined) {
-        const rows = await db.select().from(comments).where(eq(comments.postId, postId)).orderBy(asc(comments.createdAt), asc(comments.id))
-        return rows.map(toComment)
-      }
       if (!Number.isInteger(latest) || latest < 1) throw new DataError('invalid', 'Invalid count')
       const rows = await db
         .select()
         .from(comments)
         .where(eq(comments.postId, postId))
         .orderBy(desc(comments.createdAt), desc(comments.id))
-        .limit(latest)
+        .limit(Math.min(latest, LIST_MAX))
       return rows.reverse().map(toComment)
     },
 
@@ -64,12 +61,13 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
       })
     },
 
-    /** Author only (not even an admin). Sets `edited_at`. */
+    /** Author only (not even an admin). Sets `edited_at`, unless the trimmed body is the stored one. */
     async edit(me: SessionUser, id: string, body: string): Promise<Comment> {
       const text = parseBody(body)
       const [row] = await db.select().from(comments).where(eq(comments.id, id))
       if (!row) throw new DataError('not_found', 'Comment not found')
       if (!canEditComment({ id: me.userId, role: me.role }, toComment(row))) throw new DataError('forbidden', 'Only the author can edit a comment')
+      if (text === row.body) return toComment(row)
       const [updated] = await db
         .update(comments)
         .set({ body: text, editedAt: now() })

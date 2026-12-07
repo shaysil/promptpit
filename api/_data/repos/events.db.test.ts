@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { alertPrefs, notifications } from '../../_db/schema.ts'
 import { createTestDb, resetTestDb } from '../../test/db.ts'
@@ -100,6 +100,23 @@ describe('notify', () => {
     const rows = await all()
     expect(rows).toHaveLength(1)
     expect([...rows[0]!.actorIds].sort()).toEqual(actors.map((a) => a.id).sort())
+  })
+
+  it('only swallows the unread-group conflict: any other unique violation surfaces', async () => {
+    const { owner, x, y, post } = await world()
+    await db().execute(sql`create unique index test_one_alert_per_post on notifications (post_id)`)
+    try {
+      await db().transaction((tx) => notify(tx, { recipientId: owner.id, type: 'like', actorId: x.id, postId: post.id }, T0))
+      const error = await db()
+        .transaction((tx) => notify(tx, { recipientId: y.id, type: 'like', actorId: x.id, postId: post.id }, T0))
+        .then(
+          () => undefined,
+          (e: unknown) => e as { cause?: { code?: string; constraint?: string } },
+        )
+      expect(error?.cause).toMatchObject({ code: '23505', constraint: 'test_one_alert_per_post' })
+    } finally {
+      await db().execute(sql`drop index test_one_alert_per_post`)
+    }
   })
 
   it('writes in the caller transaction: a rollback leaves no alert', async () => {

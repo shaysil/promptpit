@@ -1,5 +1,6 @@
 // Likes on the server (PLAN M2.8, SPEC §6.7, §6.10). Liking and unliking are idempotent. Server-only; takes an injected Db.
 import { and, desc, eq } from 'drizzle-orm'
+import { LIST_MAX } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { User } from '../../../shared/domain/types.ts'
 import type { SessionUser } from '../../_auth/session.ts'
@@ -53,7 +54,7 @@ export function createLikesServer(db: Db, opts: { now?: () => Date } = {}) {
       return row !== undefined
     },
 
-    /** Everyone who likes the post, newest like first. */
+    /** Who likes the post, newest like first, at most `LIST_MAX`. */
     async likers(postId: string): Promise<User[]> {
       const [post] = await db.select({ id: posts.id }).from(posts).where(eq(posts.id, postId))
       if (!post) throw new DataError('not_found', 'Post not found')
@@ -64,6 +65,7 @@ export function createLikesServer(db: Db, opts: { now?: () => Date } = {}) {
         .innerJoin(profiles, eq(profiles.userId, likes.userId))
         .where(eq(likes.postId, postId))
         .orderBy(desc(likes.createdAt), desc(likes.userId))
+        .limit(LIST_MAX)
       return rows.map((r) => toUser(r.u, r.p))
     },
   }

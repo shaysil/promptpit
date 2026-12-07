@@ -89,12 +89,12 @@ const repoRef = z
     liveUrlSource: z.enum(['pages', 'homepage', 'author']).optional(),
     snapshot: z
       .strictObject({
-        description: z.string().optional(),
-        language: z.string().optional(),
+        description: z.string().superRefine(maxChars(LIMITS.repoDescription)).optional(),
+        language: z.string().superRefine(maxChars(LIMITS.repoLanguage)).optional(),
         stars: z.number().int().nonnegative(),
-        pushedAt: z.string(),
-        defaultBranch: z.string(),
-        fetchedAt: z.string(),
+        pushedAt: z.iso.datetime(),
+        defaultBranch: z.string().superRefine(maxChars(LIMITS.repoBranch)),
+        fetchedAt: z.iso.datetime(),
       })
       .optional(),
   })

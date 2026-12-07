@@ -15,6 +15,10 @@ export const LIMITS = {
   feedPageMax: 50,
   /** Longest opaque feed cursor (encodeCursor output); used by feedQuerySchema and decodeCursor. */
   cursorMax: 300,
+  /** The GitHub facts a client may store on a post (`RepoRef.snapshot`). */
+  repoDescription: 500,
+  repoLanguage: 60,
+  repoBranch: 255,
 } as const
 
 /** Handles that would shadow a route (`/u/me`, `/settings`, ...) or look official. */

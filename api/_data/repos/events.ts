@@ -1,6 +1,6 @@
 // Alerts caused by posts, comments and likes (PLAN M2.8, SPEC §6.10). Every function takes the caller's transaction, so
 // an alert is written, grouped or retracted in the same transaction as the change that caused it. Server-only.
-import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import type { NotificationType } from '../../../shared/domain/types.ts'
@@ -71,7 +71,15 @@ export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<void> {
       await tx.update(notifications).set({ actorIds: next.actorIds, updatedAt: now }).where(eq(notifications.id, row.id))
       return
     }
-    const inserted = await tx.insert(notifications).values(fresh).onConflictDoNothing().returning({ id: notifications.id })
+    const inserted = await tx
+      .insert(notifications)
+      .values(fresh)
+      // Only the unread-group index (its columns and predicate, schema.ts); any other unique violation is an error.
+      .onConflictDoNothing({
+        target: [notifications.recipientId, notifications.groupKey],
+        where: sql`${notifications.readAt} is null and ${notifications.groupKey} is not null`,
+      })
+      .returning({ id: notifications.id })
     if (inserted.length > 0) return
   }
   throw new DataError('conflict', 'Please try again')

@@ -141,6 +141,19 @@ describe('GET /posts/:id/comments', () => {
   })
 })
 
+describe('GET /posts/:id/comments row cap', () => {
+  it('returns at most 500 comments without latest: the newest ones, still oldest first', async () => {
+    const start = Date.now() - 3_600_000
+    await db()
+      .insert(comments)
+      .values(Array.from({ length: 502 }, (_, i) => ({ id: `cap-${i}`, postId, authorId: b.id, body: `n${i}`, createdAt: new Date(start + i * 1000) })))
+    const res = await as(c)<Comment[]>('GET', DATA_ROUTES.postComments(postId))
+    expect(res.data).toHaveLength(500)
+    expect(res.data[0]!.body).toBe('n2')
+    expect(res.data[499]!.body).toBe('n501')
+  })
+})
+
 describe('PATCH /comments/:id', () => {
   it('lets the author edit, trims, and sets editedAt', async () => {
     const made = await say(b, 'first')
@@ -151,6 +164,16 @@ describe('PATCH /comments/:id', () => {
     expect((await as(b)('PATCH', DATA_ROUTES.comment(made.data.id), { body: 'x'.repeat(2001) })).status).toBe(400)
     expect((await as(b)('PATCH', DATA_ROUTES.comment('nope'), { body: 'x' })).status).toBe(404)
     expect((await rows())[0]!.body).toBe('second')
+  })
+
+  it('does not set editedAt when the trimmed body is unchanged', async () => {
+    const made = await say(b, 'same')
+    const res = await as(b)<Comment>('PATCH', DATA_ROUTES.comment(made.data.id), { body: '  same \n' })
+    expect(res.status).toBe(200)
+    expect(res.data).toMatchObject({ id: made.data.id, body: 'same' })
+    expect(res.data).not.toHaveProperty('editedAt')
+    expect((await rows())[0]!.editedAt).toBeNull()
+    expect((await as(c)('PATCH', DATA_ROUTES.comment(made.data.id), { body: 'same' })).status).toBe(403)
   })
 
   it('is 403 for a non-author, for the post author and for an admin, and the body is unchanged (Review focus 9)', async () => {

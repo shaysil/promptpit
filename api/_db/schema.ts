@@ -179,7 +179,10 @@ export const comments = pgTable(
     editedAt: ts('edited_at'),
     isSeed: isSeed(),
   },
-  (t) => [index('comments_post_created_at_idx').on(t.postId, t.createdAt)],
+  (t) => [
+    index('comments_post_created_at_idx').on(t.postId, t.createdAt),
+    index('comments_author_created_at_idx').on(t.authorId, t.createdAt),
+  ],
 )
 
 export const likes = pgTable(

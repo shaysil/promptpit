@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { DATA_ROUTES, type FeedPageWire } from '../../../shared/data-api.ts'
+import { DATA_ROUTES, type FeedPageWire, type PostWire } from '../../../shared/data-api.ts'
 import type { Comment, NewPostInput, Post } from '../../../shared/domain/types.ts'
 import { encodeCursor, matchesFilter } from '../../../shared/rules/feed.ts'
 import { postRow, toPost } from '../../_db/mappers.ts'
@@ -63,7 +63,7 @@ describe('GET /feed', () => {
     const res = await feed(d)
     expect(res.status).toBe(200)
     expect(res.data.items.map((p) => p.id)).toEqual([fresh.id, mid.id, old.id])
-    expect(res.data).toMatchObject({ hasMore: false, nextCursor: null, likedIds: [], latestComments: {} })
+    expect(res.data).toMatchObject({ hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {} })
     expect(res.data.items[0]).toMatchObject({ likeCount: 0, commentCount: 0, authorId: c.id })
     expect(res.text).not.toMatch(/"email"|@x\.io/)
   })
@@ -207,6 +207,33 @@ describe('GET /feed', () => {
     expect((await feed(c)).data.likedIds).toEqual([p2.id])
   })
 
+  it('latestLiker holds the newest liker of each liked post, as a user without email, on both feeds and the single post', async () => {
+    const p1 = await insertPost(a.id, 5)
+    const p2 = await insertPost(a.id, 4)
+    const quiet = await insertPost(a.id, 3)
+    const at = (minutes: number) => new Date(Date.now() - minutes * 60_000)
+    await db()
+      .insert(likes)
+      .values([
+        { postId: p1.id, userId: b.id, createdAt: at(30) },
+        { postId: p1.id, userId: d.id, createdAt: at(10) }, // newest on p1
+        { postId: p1.id, userId: c.id, createdAt: at(20) },
+        { postId: p2.id, userId: c.id, createdAt: at(1) },
+      ])
+    for (const res of [await feed(b), await as(b)<FeedPageWire>('GET', DATA_ROUTES.userPosts(a.id))]) {
+      expect(Object.keys(res.data.latestLiker).sort()).toEqual([p1.id, p2.id].sort())
+      expect(res.data.latestLiker[p1.id]).toMatchObject({ id: d.id, displayName: 'Dee Reader', role: 'member' })
+      expect(res.data.latestLiker[p2.id]!.id).toBe(c.id)
+      expect(res.text).not.toMatch(/"email"|@x\.io/)
+    }
+    const one = await as(b)<PostWire>('GET', DATA_ROUTES.post(p1.id))
+    expect(one.data).toMatchObject({ id: p1.id, authorId: a.id })
+    expect(Object.keys(one.data.latestLiker)).toEqual([p1.id])
+    expect(one.data.latestLiker[p1.id]!.id).toBe(d.id)
+    expect(one.text).not.toMatch(/"email"|@x\.io/)
+    expect((await as(b)<PostWire>('GET', DATA_ROUTES.post(quiet.id))).data.latestLiker).toEqual({})
+  })
+
   it('runs the same number of statements for 2 posts as for 10 (no query per post)', async () => {
     const statements = async (n: number) => {
       await clearContent(db())
@@ -222,11 +249,13 @@ describe('GET /feed', () => {
         count++
         return original(...args)
       }
+      let page: Awaited<ReturnType<typeof feed>>
       try {
-        await feed(c)
+        page = await feed(c)
       } finally {
         pool.query = original
       }
+      expect(Object.keys(page.data.latestLiker)).toHaveLength(n)
       return count
     }
     const few = await statements(2)
@@ -515,6 +544,32 @@ describe('PUT /posts/:id/repo', () => {
     expect((await as(b)('PUT', DATA_ROUTES.postRepo('nope'), { ...REPO, snapshot })).status).toBe(404)
     expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), { ...REPO, url: 'https://example.com/x' })).status).toBe(400)
     expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), { ...REPO, bogus: true })).status).toBe(400)
+  })
+})
+
+describe('PUT /posts/:id/repo with an old or future snapshot', () => {
+  const at = (fetchedAt: string, stars: number) => ({
+    ...REPO,
+    snapshot: { stars, pushedAt: '2026-01-01T00:00:00Z', defaultBranch: 'main', fetchedAt },
+  })
+  const starsOf = async (id: string) => (await as(c)<Post & { repo: { snapshot: { stars: number } } }>('GET', DATA_ROUTES.post(id))).data.repo.snapshot.stars
+
+  it('ignores a snapshot fetched before the stored one, applies an equal or newer one', async () => {
+    const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: at('2026-06-01T00:00:00Z', 1) })
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), at('2026-05-31T23:59:59.999Z', 2))).status).toBe(204)
+    expect(await starsOf(post.id)).toBe(1)
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), at('2026-06-01T00:00:00.000Z', 3))).status).toBe(204)
+    expect(await starsOf(post.id)).toBe(3)
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), at('2026-06-02T00:00:00Z', 4))).status).toBe(204)
+    expect(await starsOf(post.id)).toBe(4)
+  })
+
+  it('ignores a snapshot dated in the future, which would otherwise block every later refresh', async () => {
+    const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: at('2026-06-01T00:00:00Z', 1) })
+    expect((await as(b)('PUT', DATA_ROUTES.postRepo(post.id), at('9999-01-01T00:00:00Z', 2))).status).toBe(204)
+    expect(await starsOf(post.id)).toBe(1)
+    await as(b)('PUT', DATA_ROUTES.postRepo(post.id), at(new Date(Date.now() + 60_000).toISOString(), 3)) // a slightly fast clock is fine
+    expect(await starsOf(post.id)).toBe(3)
   })
 })
 

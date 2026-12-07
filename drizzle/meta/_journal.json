@@ -15,6 +15,13 @@
       "when": 1796657058903,
       "tag": "0001_schema_core",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796681730805,
+      "tag": "0002_comments_author_idx",
+      "breakpoints": true
     }
   ]
 }

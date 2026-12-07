@@ -1,8 +1,8 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES, type LikeResult } from '../../../shared/data-api.ts'
 import type { Post, User } from '../../../shared/domain/types.ts'
-import { alertPrefs, likes, notifications, posts } from '../../_db/schema.ts'
+import { alertPrefs, likes, notifications, posts, profiles, user } from '../../_db/schema.ts'
 import { clearContent, client, signInAgain, signUpCast, type Person } from '../../test/cast.ts'
 import { createTestDb } from '../../test/db.ts'
 import { createTestApp, type TestApp } from '../../test/request.ts'
@@ -194,6 +194,22 @@ describe('GET /posts/:id/like and /likers', () => {
     await as(b)('PUT', DATA_ROUTES.postLike(postId))
     expect((await as(b)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: true })
     expect((await as(c)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false })
+  })
+
+  it('returns at most 500 likers, the newest ones', async () => {
+    const start = Date.now() - 3_600_000
+    const ids = Array.from({ length: 502 }, (_, i) => `u-cap-${i}`)
+    await db().insert(user).values(ids.map((id) => ({ id, name: id, email: `${id}@test.invalid` })))
+    try {
+      await db().insert(profiles).values(ids.map((userId) => ({ userId, handle: userId })))
+      await db().insert(likes).values(ids.map((userId, i) => ({ postId, userId, createdAt: new Date(start + i * 1000) })))
+      const res = await as(a)<User[]>('GET', DATA_ROUTES.postLikers(postId))
+      expect(res.data).toHaveLength(500)
+      expect(res.data[0]!.id).toBe('u-cap-501')
+      expect(res.data[499]!.id).toBe('u-cap-2')
+    } finally {
+      await db().delete(user).where(inArray(user.id, ids))
+    }
   })
 
   it('lists likers newest first as users, with no email', async () => {

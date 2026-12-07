@@ -1,7 +1,7 @@
 // Posts on the server (PLAN M2.8, SPEC §6.3, §6.4, §6.12). Each function takes the acting person from the route's
 // `requireMember`, never from input, and checks permission with the shared rules. Server-only; takes an injected Db.
 import { and, desc, eq, gt, inArray, isNotNull, lte, max, or, sql, type SQL, getTableColumns } from 'drizzle-orm'
-import type { FeedPageWire } from '../../../shared/data-api.ts'
+import type { FeedPageWire, PostWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import {
   feedQuerySchema,
@@ -9,14 +9,14 @@ import {
   postPatchSchema,
   repoRefSchema,
 } from '../../../shared/domain/schemas.ts'
-import type { Comment, FeedQuery, NewPostInput, Post, PostPatch, RepoRef } from '../../../shared/domain/types.ts'
+import type { Comment, FeedQuery, NewPostInput, Post, PostPatch, RepoRef, User } from '../../../shared/domain/types.ts'
 import { LIMITS } from '../../../shared/domain/limits.ts'
 import { canDeletePost, canEditPost } from '../../../shared/rules/permissions.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, Tx } from '../../_db/client.ts'
-import { postRow, toComment, toPost } from '../../_db/mappers.ts'
-import { comments, friendships, likes, posts, profiles, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
+import { postRow, toComment, toPost, toUser } from '../../_db/mappers.ts'
+import { comments, friendships, likes, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
 import { notifyFriendsOfPost, RATE } from './events.ts'
 import { lockPerson } from './locks.ts'
 
@@ -24,6 +24,9 @@ import { lockPerson } from './locks.ts'
 const MODELS_MAX = 50
 /** The comments a feed card shows (SPEC §6.4.3). */
 const LATEST_PER_POST = 2
+
+/** How far ahead of the server clock a client's `fetchedAt` may be. */
+const CLOCK_SKEW_MS = 5 * 60_000
 
 const actorOf = (me: SessionUser) => ({ id: me.userId, role: me.role })
 
@@ -38,7 +41,19 @@ function readCursor(before: string | undefined): { createdAt: string; id: string
 export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
   const now = () => opts.now?.() ?? new Date()
 
-  /** One page of `where`, newest first, with the viewer's likes and the 2 latest comments per post (3 queries, any page size). */
+  /** The newest liker of each of `ids` that has one, in one query whatever the number of posts. */
+  async function latestLikers(ids: string[]): Promise<Record<string, User>> {
+    const rows = await db
+      .selectDistinctOn([likes.postId], { postId: likes.postId, u: user, p: profiles })
+      .from(likes)
+      .innerJoin(user, eq(user.id, likes.userId))
+      .innerJoin(profiles, eq(profiles.userId, likes.userId))
+      .where(inArray(likes.postId, ids))
+      .orderBy(likes.postId, desc(likes.createdAt), desc(likes.userId))
+    return Object.fromEntries(rows.map((r) => [r.postId, toUser(r.u, r.p)]))
+  }
+
+  /** One page of `where`, newest first, with the viewer's likes, the 2 latest comments and the newest liker per post (4 queries, any page size). */
   async function page(me: SessionUser, where: SQL | undefined, q: { limit: number; before?: string }): Promise<FeedPageWire> {
     if (!Number.isInteger(q.limit) || q.limit < 1 || q.limit > LIMITS.feedPageMax) throw new DataError('invalid', 'Invalid page size')
     const cursor = readCursor(q.before)
@@ -63,7 +78,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
     const items = shown.map((r) => toPost(r.post))
     const last = shown[shown.length - 1]
     const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.cursorAt, id: last.post.id }) : null
-    if (items.length === 0) return { items, hasMore: false, nextCursor: null, likedIds: [], latestComments: {} }
+    if (items.length === 0) return { items, hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {} }
 
     const ids = items.map((p) => p.id)
     const liked = await db
@@ -86,7 +101,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
 
     const latestComments: Record<string, Comment[]> = {}
     for (const { rank: _rank, ...row } of latest) (latestComments[row.postId] ??= []).push(toComment(row))
-    return { items, hasMore, nextCursor, likedIds: liked.map((r) => r.postId), latestComments }
+    return { items, hasMore, nextCursor, likedIds: liked.map((r) => r.postId), latestComments, latestLiker: await latestLikers(ids) }
   }
 
   /** The post rows with `FOR NO KEY UPDATE`: edits of one post run one at a time. */
@@ -122,9 +137,9 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
       return page(me, eq(posts.authorId, authorId), q)
     },
 
-    async get(id: string): Promise<Post | undefined> {
+    async get(id: string): Promise<PostWire | undefined> {
       const [row] = await db.select().from(posts).where(eq(posts.id, id))
-      return row ? toPost(row) : undefined
+      return row ? { ...toPost(row), latestLiker: await latestLikers([id]) } : undefined
     },
 
     /** Validates, rate-limits per person, inserts with counters at 0 and alerts the friends, in one transaction. */
@@ -212,7 +227,8 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
     /**
      * Any signed-in person may refresh the GitHub facts of a post's repo (the feed does it when a card is stale), only
      * when `repo` names the same owner and name. Applies the `snapshot` only: `liveUrl` and `liveUrlSource` in the body
-     * are ignored (M6.3 resolves them on the server) and `edited_at` never moves.
+     * are ignored (M6.3 resolves them on the server) and `edited_at` never moves. A snapshot fetched before the stored
+     * one, or dated in the future (it would block every later refresh), is ignored.
      */
     async refreshRepo(_me: SessionUser, id: string, repo: RepoRef): Promise<void> {
       const parsed = repoRefSchema.safeParse(repo)
@@ -225,6 +241,9 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           throw new DataError('invalid', 'That is not this post’s repo')
         }
         if (!incoming.snapshot) return
+        const fetched = Date.parse(incoming.snapshot.fetchedAt)
+        if (fetched > now().getTime() + CLOCK_SKEW_MS) return
+        if (current.snapshot && fetched < Date.parse(current.snapshot.fetchedAt)) return
         const body = { ...row.body, repo: { ...current, snapshot: incoming.snapshot } }
         await tx.update(posts).set({ body: body as PostBodyJson }).where(eq(posts.id, id))
       })

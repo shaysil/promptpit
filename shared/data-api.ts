@@ -2,7 +2,7 @@
 // (which calls them). Relative imports with extensions: api/ is type-checked with nodenext. M2.7 adds the first part;
 // M2.9 and M2.12 append theirs.
 import { z } from 'zod'
-import type { Comment, FeedPage, FeedQuery, User } from './domain/types.ts'
+import type { Comment, FeedPage, FeedQuery, Post, User } from './domain/types.ts'
 import { LIMITS } from './domain/limits.ts'
 import { commentBodySchema } from './domain/schemas.ts'
 
@@ -38,7 +38,12 @@ export interface FeedPageWire extends FeedPage {
   likedIds: string[]
   /** The 2 latest comments per post (oldest first), by post id; a post with none is absent. */
   latestComments: Record<string, Comment[]>
+  /** The newest liker per post, by post id (the likers line, SPEC §6.4.3); a post with no likes is absent. */
+  latestLiker: Record<string, User>
 }
+
+/** `GET /posts/:id`: the post, with its newest liker in the same shape as the feed page. */
+export type PostWire = Post & Pick<FeedPageWire, 'latestLiker'>
 
 /** `PUT` and `DELETE /posts/:id/like`. */
 export interface LikeResult {
@@ -49,6 +54,8 @@ export interface LikeResult {
 export const FEED_PAGE_SIZE = 10
 /** Most comments one `GET /posts/:id/comments?latest=N` returns. */
 export const LATEST_COMMENTS_MAX = 50
+/** Most rows `GET /posts/:id/comments` (without `latest`) and `GET /posts/:id/likers` return: the newest ones. */
+export const LIST_MAX = 500
 
 /** A query-string integer: digits only, then a range check. */
 const intParam = (min: number, max: number) =>

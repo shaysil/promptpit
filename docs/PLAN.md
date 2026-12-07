@@ -698,7 +698,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     |---|---|---|---|
     | GET | `/feed` | query `tab, filter, limit, before` | `FeedPageWire` |
     | GET | `/users/:id/posts` | query `limit, before` | `FeedPageWire` |
-    | GET | `/posts/:id` | | `Post` |
+    | GET | `/posts/:id` | | `PostWire` |
     | POST | `/posts` | `NewPostInput` | `Post` (201) |
     | PATCH | `/posts/:id` | `PostPatch` | `Post` |
     | DELETE | `/posts/:id` | | 204 |
@@ -715,12 +715,13 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
   - **Produces:**
     ```ts
     // shared/data-api.ts
-    export interface FeedPageWire extends FeedPage { likedIds: string[]; latestComments: Record<string, Comment[]> }   // 2 latest per post, oldest first
+    export interface FeedPageWire extends FeedPage { likedIds: string[]; latestComments: Record<string, Comment[]>; latestLiker: Record<string, User> }   // 2 latest per post, oldest first; newest liker per post
+    export type PostWire = Post & { latestLiker: Record<string, User> }
     // api/_data/repos/*.ts (each takes the acting user from the route's requireSession, never from input)
     export function createPostsServer(db: Db, opts?: { now?: () => Date }): {
       feed(me: SessionUser, q: FeedQuery): Promise<FeedPageWire>
       byAuthor(me: SessionUser, authorId: string, q: { limit: number; before?: string }): Promise<FeedPageWire>
-      get(id: string): Promise<Post | undefined>
+      get(id: string): Promise<PostWire | undefined>
       create(me: SessionUser, input: NewPostInput): Promise<Post>
       update(me: SessionUser, id: string, patch: PostPatch): Promise<Post>
       remove(me: SessionUser, id: string): Promise<void>
@@ -925,6 +926,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 
 - [ ] **M2.12 Dev-only demo tools** (§6.11; Review focus 9)
   - **Files:** `api/_data/repos/demo.ts`, `api/_data/routes/dev.ts`, `src/data/http/demo.ts` (filled in), `src/features/settings/DemoTools.tsx` (a minimal panel on the `/settings` placeholder, rendered only when `useData().demo.enabled`), tests. e2e: `tests/e2e/demo.spec.ts`.
+  - **Counters (M2.8 review):** deleting an account removes its likes and comments by FK cascade, which does not touch `posts.like_count` / `comment_count`. Account deletion (`reset`/unseed here, and any other) must recount both on the affected posts (`recountLikes` / `recountComments`, `api/_data/repos/locks.ts`) in the same transaction, with a test.
   - **Routes:** `POST /api/data/dev/act-as` `{ userId }` (sets the session cookie for that person), `POST /api/data/dev/simulate` `{ targetUserId? }` (default: the caller) → `{ actions: number }`, `POST /api/data/dev/reset` → `{ inserted: number }`. All answer **404 unless `serverEnv().devTools`**, checked before the session.
   - **Produces:**
     ```ts
@@ -1069,6 +1071,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - On success: the toast "Posted", the composer closes, and the feed scrolls to the top via the window event `pp:posted`.
     - Errors from `posts.create`: `offline` → "You're offline. Your draft is saved."; `rate_limited` → "You're posting fast. Wait a few minutes and try again."; `unauthenticated` → the M2.11 guard takes over (the draft stays).
     - **`/compose` hand-off (Notes, 2026-12-03 M1 code review):** on ≥ 640 px, loading `/compose` redirects to the current page with the `compose` overlay open, and the New post button (MR.3) doesn't call `open()` again when the overlay is already open. Add the phone `/compose` Close e2e that M1.4 left to unit tests.
+  - **Double-submit (M2.8 review):** the server does not deduplicate `POST /posts` or comments, so the client guard is the only one: M3.6 must test double-submit (double click and Enter twice send one request).
   - **Tests:**
     - Switching type keeps the caption.
     - A Vimeo URL with a hash is accepted; `https://example.com/v.mp4` shows the video-link message.
@@ -1270,6 +1273,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - `Authorization` is sent only when `GITHUB_TOKEN` is set.
     - Owner `../x` → 400.
     - No session → 401 and GitHub isn't called (§13.2).
+    - **Server-fetched snapshot (M2.8 review):** until now the snapshot comes from the client (length-limited, never older than the stored one, never future-dated). `PUT /api/data/posts/:id/repo` now fetches it from GitHub itself, and a test shows a client-sent snapshot is ignored.
     - **Server-resolved live URL (M2.8 hand-off):** `PUT /api/data/posts/:id/repo` now resolves `liveUrl`/`liveUrlSource` itself with `resolveLiveUrl` (keeping an existing `author` URL when nothing is found) instead of ignoring them; a test shows a client-sent `liveUrl` is still ignored.
 - [ ] **M6.4 Tree, file, README routes** (§6.5.4, §8.5)
   - **Files:** `api/github/{tree,file,readme}.ts`, `api/_lib/readme-html.ts`, tests. Deps: unified, rehype-parse, rehype-sanitize, rehype-stringify, unist-util-visit.
@@ -1733,6 +1737,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **For M2.9:** register `/users/by-handle/:handle` **before** `postsRoutes` in `createDataRoutes` (or the handle `posts` would match `/users/:id/posts` with id `by-handle`); `RESERVED_HANDLES` doesn't list `posts` or `friends`. `notify` takes a `Tx`, so the friend routes can call it in their own transactions (`friend_request`, `friend_accept` insert one row each; the pending-request FK cascade deletes them).
   - **Dev smoke** (dev server started for it on :5173, local database only): signed up a throwaway user (invite `local-invite`), `GET /feed?limit=3` gave 3 seed posts with a cursor and `likedIds`, the next page continued without overlap, `before=zzz!` gave 400 `invalid_input`, PUT like twice gave count 2 then 2, DELETE twice gave 1 then 1 (the seed post had 1), POST post 201, POST comment 201 (`commentCount` 1), DELETE 204 then GET 404, DELETE of a seed post as a member 403, no cookie 401. The throwaway user (cascade), its posts and the `rate_limit` rows were deleted; the local database is back to 16 users, 28 friendships, 10 notifications, 36 posts. The server was stopped afterwards.
   - **Gate:** `npm run check` exit 0: Test Files 75 passed (75), Tests 1161 passed (1161), db project included; `npm run build` OK. No new dependencies. One earlier run that was cut off by a 580 s shell timeout showed the existing M2.7 auth test "no trusted IP header ... 10 times the limit" over its 15 s limit under load (it passed in the full run); worth watching on this machine.
+- **2026-12-08 M2.8 review fix round (not ticked).** Snapshot strings are limited (`LIMITS.repoDescription` 500, `repoLanguage` 60, `repoBranch` 255) and `pushedAt` / `fetchedAt` are ISO datetimes (UTC `Z`). `refreshRepo` ignores (204) a snapshot older than the stored one, and also one dated more than 5 minutes ahead of the server (added beyond the review item: a future date would block every later refresh); M6.3 makes the server fetch snapshots itself. **For M2.10:** `FeedPageWire.latestLiker` and `GET /posts/:id` (`PostWire`) carry the newest liker for the likers line; `GET /posts/:id/comments` without `latest` and `/likers` return the newest `LIST_MAX` = 500 (with more, the line's count comes from `likeCount`). An unchanged comment edit keeps `edited_at`. Migration `0002_comments_author_idx`. `notify` swallows only the unread-group conflict.
 - **2026-12-07 MC.1 built (not ticked).** Community look: tokens, components, five-tab shell, gallery. Choices:
   - **Tokens:** every SPEC §7.1 value in both themes; new `--page`, `--brand-soft`, `--card-shadow`, `--tabbar-shadow` (the same colour, `0 -2px 12px`), `--radius-card` (16 px, `rounded-card`), `shadow-card`, `shadow-tabbar`; `--unread` = `--brand-soft`, `--nav-on` = `--like` = `--brand-text`, `--focus` literal violet; shadcn `--primary` now `--brand`. `--fab-*`, `--shadow-fab` and the phone FAB clearance are gone (`--phone-bottom-clearance` = tab bar + 16 px + safe area; `--toast-bottom` = tab bar + 8 px). `html`/`body` paint `--page`. `utils.ts` `RADII` gains `card`, `SHADOWS` is `dialog, card, tabbar`. `index.html` dark theme-colour is `#121216`. `src/architecture.test.ts` no longer bans `rounded-card` (it is the new 16 px radius); `rounded-control` and `rounded-plate` stay banned.
   - **Components:** Button `primary` = violet fill, `secondary` = violet outline, `accent` removed (3 call sites migrated); Tabs underlined (42 px, `before:` bar so `hit-area` keeps `::after`); Toggle pressed and Switch checked are violet too (one accent for every active state; not named in the plan, say if the owner wants ink back); Avatar `ink` renamed `brand` (violet, white initials), `onTint` kept; new `Card` (`src/components/ui/card.tsx`, `as` prop, 16 px padding, overridable) used by the right rail and the gallery; new `FilterPill` (`src/components/FilterPill.tsx`, trigger only, M3.5 wraps it in the menu).

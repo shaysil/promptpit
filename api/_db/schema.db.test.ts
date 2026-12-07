@@ -218,6 +218,11 @@ describe('posts, comments and likes', () => {
     expect(await count('posts')).toBe(0)
   })
 
+  it('indexes comments by author and time (the per-person rate limit counts them)', async () => {
+    const res = await handle.db.execute(sql`select indexdef from pg_indexes where indexname = 'comments_author_created_at_idx'`)
+    expect(res.rows).toEqual([{ indexdef: expect.stringMatching(/ON public\.comments USING btree \(author_id, created_at\)$/) }])
+  })
+
   it('stores jsonb bodies', async () => {
     const a = await makeUser(handle.db)
     const post = await makePost(handle.db, a.id, { type: 'prompt', prompt: 'Do the thing', model: 'M' })
