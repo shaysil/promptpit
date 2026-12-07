@@ -962,7 +962,7 @@ Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SH
   - **Files:** `src/features/post-card/{PromptBubble,OutputMarkdown}.tsx`, `bodies/PromptBody.tsx`, `src/features/github/RepoCard.tsx`, with tests. Deps: react-markdown, remark-gfm, rehype-sanitize.
   - **Produces:**
     ```ts
-    export function PromptBubble(p: { prompt: string; clampLines?: number }): JSX.Element   // vermilion bubble (§6.4.3, §7.4; static reference in the MR.4 gallery); clamp 5 on phones / 8 on desktop unless the owner chose otherwise; dir="ltr"; white "Copy prompt" pill → "Copied" for 2000 ms; aria-live polite. The model name sits above the output bubble, not in this bubble
+    export function PromptBubble(p: { prompt: string; clampLines?: number }): JSX.Element   // vermilion bubble (§6.4.3, §7.4; static reference in the MR.4 gallery); clamp 5 on phones / 8 on desktop per §6.4.3; dir="ltr"; white "Copy prompt" pill → "Copied" for 2000 ms; aria-live polite. The model name sits above the output bubble, not in this bubble
     export function OutputMarkdown(p: { markdown: string; clampLines?: number }): JSX.Element               // default 6; sanitized; links open in a new tab; no Shiki
     export function RepoCard(p: { repo: RepoRef; postId?: string; mode?: 'static' | 'live' }): JSX.Element
     ```
@@ -994,8 +994,10 @@ Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SH
     - A GitHub link post renders RepoCard, not LinkCard.
     - A link without a preview shows its domain.
 - [ ] **M3.5 Feed page** (§6.3; Review focus 1, 2)
-  - **Files:** `src/features/feed/{FeedPage,FeedTabs,FilterChips,NewPostsPill,ComposerRow,PostSkeleton}.tsx`, with tests. e2e: `tests/e2e/feed.spec.ts`.
+  - **Files:** `src/features/feed/{FeedPage,FeedTabs,FeedFilter,NewPostsPill,PostSkeleton}.tsx`, `src/features/live/{LiveRow,LiveTile}.tsx` and a pure `liveTiles(posts, now, { days?, max })` in `shared/rules/feed.ts`, with tests. e2e: `tests/e2e/feed.spec.ts`. (No `ComposerRow`: removed by Show and Tell, §6.3.)
   - **Behavior:**
+    - **Live this week** (§6.3, owner decision 2026-12-07): `LiveRow` above the tabs from `liveTiles(posts, now, { days: 7, max: 10 })`: posts whose repo has a live URL, newest first, one tile per repo; a tile opens the live-app viewer; hidden when empty. Tiles per §7.4 (136 × 68 px, the repo's tint).
+    - **FeedFilter:** one pill control with a menu on phones; three pills at ≥ 640 px (§7.4).
     - URL state `?tab=everyone|friends&filter=all|prompts|projects` (defaults `everyone` / `all`).
     - An IntersectionObserver sentinel calls `loadMore`. Skeletons show while loading.
     - **NewPostsPill:** `useFeed` polls the first page every 30 s while the tab is visible (M2.10). Posts by others created after the page's anchor time stay hidden behind "New posts (n)". Clicking the pill reveals them and scrolls to the top. The viewer's own new posts appear immediately.
@@ -1005,6 +1007,8 @@ Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SH
     - Switching tabs updates the URL.
     - The `prompts` filter renders only prompt posts (fake DataLayer).
     - An empty Friends tab shows the People link.
+    - `liveTiles`: drops posts older than 7 days and posts without a live URL, keeps one tile per repo (the newest), caps at 10, newest first; with no `days` (profile use) keeps any age.
+    - `LiveRow` renders nothing for an empty list; in Hebrew the row scrolls from the inline-start edge.
     - A polled page that brings a post by someone else shows the pill and doesn't shift the list; the viewer's own new post shows at once.
     - `status: 'offline'` shows the offline state and no cards.
     - e2e (phone + desktop × en + he):
@@ -1125,6 +1129,7 @@ Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SH
   - **Behavior:**
     - **Header:** a large round `Avatar` (76 px), the name, `@handle` (LTR), the bio (`dir="auto"`), GitHub (`https://github.com/<username>`) and website links, and the friend count.
     - **Avatars (§6.9):** `Avatar` gets `src={avatarSrc(user)}` everywhere (post header, people, likers, nav, right rail); it falls back to initials when the image fails to load (`onError`). Nothing is uploaded.
+    - **Live apps** (§6.9, owner decision 2026-12-07): the shared `LiveRow` above the tabs with `liveTiles(thisPersonsPosts, now, { max: 10 })` (any age); hidden when empty. Test: a person with no live repos shows no row.
     - Admins get an "Admin" label.
     - Your own profile shows **Edit profile** (to `/settings#profile`); other profiles show FriendButton.
     - **Tabs:** Posts (`useUserPosts`, with a load-more button) and Friends (a grid of PersonCard).
@@ -1396,7 +1401,7 @@ Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SH
 - **M9.1 (removed 2026-12-04):** sign-in, create account and onboarding are real now and built in **M2.11**. The ID stays unused.
 - [ ] **M9.2 PWA manifest, icons, service worker, update toast, offline** (§6.13)
   - **Files:**
-    - `vite.config.ts` (VitePWA), `public/pwa-icon.svg` (per §6.13 as amended 2026-12-07: a vermilion rounded square with a heavy white "P" whose corner forms a bubble tail, unless the owner chose otherwise), `pwa-assets.config.ts`.
+    - `vite.config.ts` (VitePWA), `public/pwa-icon.svg` (per §6.13 as amended 2026-12-07: a vermilion rounded square with a heavy white "P" whose corner forms a bubble tail), `pwa-assets.config.ts`.
     - `src/features/pwa/UpdateToast.tsx`, `src/components/OfflineState.tsx` (one shared "You're offline" state used by every data screen), offline states in RepoCard, LinkCard and the viewers.
     - `vite/api-dev-plugin.ts` (also serves `api/` under `vite preview` via `configurePreviewServer`, for e2e-pwa).
     - `playwright.pwa.config.ts`, `tests/e2e-pwa/pwa.spec.ts`, tests.
@@ -1573,7 +1578,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - **One database per test file:** `createTestDb()` in `beforeAll`; reset state between tests with the `resetTestDb` helper (TRUNCATE every public table except `_migrations`, `RESTART IDENTITY CASCADE`) in `beforeEach`. Never create a database per test (each create/drop forces a checkpoint and costs seconds). `createTestDb({ migrated: false })` gives an empty database for migration tests.
   - The migration runner applies everything in one transaction. Files may not contain `BEGIN`/`COMMIT`; use `SET LOCAL`. `CREATE INDEX CONCURRENTLY`, `VACUUM`, and `ALTER TYPE … ADD VALUE` followed by use of the new value are not supported yet.
   - The local container runs with `fsync=off`, `synchronous_commit=off` and `full_page_writes=off` (set in `docker-compose.yml` by the 2026-12-04 fix round; the first version of this note was written before the flags existed; local throwaway data only; recover with `docker compose down -v` and re-migrate and re-seed).
-- **2026-12-07 Visual direction changed to Show and Tell** (owner decision; `docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`). SPEC §7 replaced; §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10, §6.13 and §13.1 amended; CLAUDE.md, PROMPT.md and the ui-verifier updated. New milestone **MR** (MR.1–MR.4) runs next, before M2.6, and before M2.11 and M3. M1 tasks stay ticked: MR re-skins what they built. Later UI tasks (M2.11, M3–M9) follow §7 as amended: the post card has no container, the prompt is a vermilion bubble, avatars are round, the phone has four tabs plus the floating New post button, and the feed has no composer row. Open points (SHOW-AND-TELL.md §9) await the owner.
+- **2026-12-07 Visual direction changed to Show and Tell** (owner decision; `docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`). SPEC §7 replaced; §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10, §6.13 and §13.1 amended; CLAUDE.md, PROMPT.md and the ui-verifier updated. New milestone **MR** (MR.1–MR.4) runs next, before M2.6, and before M2.11 and M3. M1 tasks stay ticked: MR re-skins what they built. Later UI tasks (M2.11, M3–M9) follow §7 as amended: the post card has no container, the prompt is a vermilion bubble, avatars are round, the phone has four tabs plus the floating New post button, and the feed has no composer row. **Owner answers to SHOW-AND-TELL.md §9 (2026-12-07):** all recommendations accepted (SPEC §13.1 lists them). Both live rows are kept: the feed's Live this week (M3.5) and the profile's Live apps (M5.2) share one tile component; the MR.4 gallery shows a static tile row.
 - **2026-12-07 M2.5 passed review** (3eee7ed, fix round bbfd03c; `npm run check` 609/609). Should-fix items fixed: seed inserts target their primary keys (a clashing handle or email now fails the seed instead of leaving an orphan user), and `notifications.updated_at` no longer moves when an alert is marked read. `SEED_VERSION` stays 2: nothing is deployed yet, so no seeded database needs to be treated as outdated.
 - **2026-12-04 M2.3 and M2.4 passed review** (fix round b9fb382, 6e0c786; `npm run check` 517/517 after recreating the container, which now reports `fsync`, `synchronous_commit` and `full_page_writes` off). M2.4 passed with nits only, all fixed. M2.3's should-fix items (fsync never applied, unguarded `server` project, a racy marker test, `getDb()` falling back to the dev database) are fixed. Skipped: the hex rule still flags `href={'#x'}` and `to="/x#y"`; widen it if that ever bites.
 - **2026-12-04 M2.3 and M2.4 review fix round:**
