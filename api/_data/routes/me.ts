@@ -1,0 +1,43 @@
+// GET /me and POST /me/onboarding (PLAN M2.7, SPEC §6.2). Server-only.
+import { z } from 'zod'
+import { profilePatchSchema } from '../../../shared/domain/schemas.ts'
+import { json, InvalidInputError, parseBody } from '../../_lib/http.ts'
+import { requireSession } from '../../_auth/session.ts'
+import { getSessionInfo, updateProfile } from '../repos/profile.ts'
+import type { Route } from '../router.ts'
+import type { RouteDeps } from './deps.ts'
+
+/** Onboarding is a profile patch whose handle is required (the person confirms or edits the generated one). */
+const onboardingSchema = profilePatchSchema.pipe(
+  z.custom<z.infer<typeof profilePatchSchema>>((patch) => (patch as { handle?: unknown }).handle !== undefined, {
+    message: 'handle is required',
+  }),
+)
+
+export function meRoutes(deps: RouteDeps): Route[] {
+  const now = () => deps.now?.() ?? new Date()
+  return [
+    {
+      method: 'GET',
+      path: '/me',
+      async handler({ request }) {
+        const me = await requireSession(request, deps.auth())
+        return json(await getSessionInfo(deps.db(), me.userId, now()))
+      },
+    },
+    {
+      method: 'POST',
+      path: '/me/onboarding',
+      async handler({ request }) {
+        const me = await requireSession(request, deps.auth())
+        const patch = await parseBody(request, onboardingSchema)
+        if (patch.handle === undefined) throw new InvalidInputError('handle is required')
+        const db = deps.db()
+        await getSessionInfo(db, me.userId, now()) // creates a missing profile first
+        await updateProfile(db, me.userId, patch, { onboard: true, now: now() })
+        return json(await getSessionInfo(db, me.userId, now()))
+      },
+    },
+  ]
+}
+

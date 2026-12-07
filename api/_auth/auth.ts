@@ -1,0 +1,131 @@
+// The Better Auth instance (PLAN M2.7, SPEC §6.2, §6.12, §8.6). Server-only; takes an injected Db and ServerEnv, and only
+// `getAuth()` reads the process environment.
+import { betterAuth } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { admin } from 'better-auth/plugins'
+import { eq } from 'drizzle-orm'
+import { newId } from '../../shared/domain/ids.ts'
+import { type Db, getDb } from '../_db/client.ts'
+import { account, rateLimit, session, user, verification } from '../_db/schema.ts'
+import { ensureProfile } from '../_data/repos/profile.ts'
+import { DEV_AUTH_URL, type ServerEnv, serverEnv } from '../_lib/env.ts'
+import { isAdminEmail } from './admin-emails.ts'
+import { inviteCodeMatches } from './invite.ts'
+
+export const AUTH_BASE_PATH = '/api/auth'
+
+/** Dev and e2e origins besides `DEV_AUTH_URL`: the e2e server (:5174) and the same servers reached by IP. Local database only. */
+const DEV_EXTRA_ORIGINS = ['http://localhost:5174', 'http://127.0.0.1:5173', 'http://127.0.0.1:5174']
+
+/** Origins that may send writes to the auth and data routes. */
+export function trustedOriginsFor(env: ServerEnv): string[] {
+  const origins = new Set([new URL(env.authUrl).origin])
+  if (env.devTools) for (const origin of [DEV_AUTH_URL, ...DEV_EXTRA_ORIGINS]) origins.add(origin)
+  return [...origins]
+}
+
+/** Better Auth's rate-limit counters live in Postgres (`rate_limit`), so they hold across serverless instances. */
+export const RATE_LIMIT_RULES = {
+  '/sign-in/email': { window: 60, max: 5 },
+  '/sign-up/email': { window: 3600, max: 5 },
+} as const
+
+function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
+  const { db, env, now } = opts
+  const roleFor = (email: string): 'admin' | 'user' => (isAdminEmail(email, env.adminEmails) ? 'admin' : 'user')
+
+  return betterAuth({
+    appName: 'PromptPit',
+    baseURL: env.authUrl,
+    basePath: AUTH_BASE_PATH,
+    secret: env.authSecret,
+    trustedOrigins: trustedOriginsFor(env),
+    // Transactions on: a sign-up writes `user` and `account` together, or neither.
+    database: drizzleAdapter(db, { provider: 'pg', transaction: true, schema: { user, session, account, verification, rateLimit } }),
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: true,
+      requireEmailVerification: false,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+    },
+    plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] })],
+    rateLimit: { enabled: true, storage: 'database', customRules: { ...RATE_LIMIT_RULES } },
+    advanced: {
+      database: { generateId: () => newId() },
+      useSecureCookies: env.authUrl.startsWith('https://'),
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', path: '/' },
+      // Never `x-forwarded-for` (a client can forge it). Vercel's own headers come first.
+      ipAddress: { ipAddressHeaders: ['x-vercel-forwarded-for', 'x-real-ip'] },
+    },
+    // Only the message: error objects carry SQL parameters (emails, hashes) that must not reach the logs.
+    logger: {
+      level: 'warn',
+      log: (level, message) => {
+        if (level === 'error') console.error(`[auth] ${message}`)
+        else if (level === 'warn') console.warn(`[auth] ${message}`)
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/sign-up/email') return
+        const body = ctx.body as { inviteCode?: unknown } | undefined
+        // Before any row is written. The message never repeats the code.
+        if (!inviteCodeMatches(body?.inviteCode, env.inviteCode)) {
+          throw APIError.from('FORBIDDEN', { message: 'Invalid invite code', code: 'BAD_INVITE' })
+        }
+      }),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (created) => ({ data: { ...created, role: roleFor(created.email) } }),
+          // Runs after the sign-up transaction commits (Better Auth queues it), so it cannot be part of it. The profile,
+          // the alert preferences and the welcome package go in one transaction of their own and are idempotent: a
+          // failure here is logged by name and repaired on the next sign-in or `GET /me` (ensureProfile).
+          after: async (created) => {
+            try {
+              await ensureProfile(db, created, now())
+            } catch (error) {
+              console.error(`[auth] profile setup failed (${error instanceof Error ? error.name : typeof error})`)
+            }
+          },
+        },
+      },
+      session: {
+        create: {
+          // Sign-in: the ADMIN_EMAILS list decides the role (promotes and demotes) and a missing profile is repaired.
+          // Sign-up is skipped: the new user row is not committed yet (its transaction is still open), and a second
+          // pooled connection here could deadlock a busy pool.
+          before: async (created, ctx) => {
+            if (ctx?.path === '/sign-up/email') return
+            const [row] = await db.select({ id: user.id, name: user.name, email: user.email, role: user.role }).from(user).where(eq(user.id, created.userId))
+            if (!row) return
+            const wanted = roleFor(row.email)
+            if (row.role !== wanted) await db.update(user).set({ role: wanted }).where(eq(user.id, row.id))
+            try {
+              await ensureProfile(db, row, now())
+            } catch (error) {
+              console.error(`[auth] profile repair failed (${error instanceof Error ? error.name : typeof error})`)
+            }
+          },
+        },
+      },
+    },
+  })
+}
+
+export type Auth = ReturnType<typeof configure>
+
+export function createAuth(opts: { db: Db; env: ServerEnv; now?: () => Date }): Auth {
+  return configure({ db: opts.db, env: opts.env, now: opts.now ?? (() => new Date()) })
+}
+
+let memo: Auth | undefined
+
+/** One instance per process, from the real environment and database. Throws under Vitest (inject a Db and use createAuth). */
+export function getAuth(): Auth {
+  memo ??= createAuth({ db: getDb(), env: serverEnv() })
+  return memo
+}

@@ -19,32 +19,37 @@ export interface Route {
 export const DATA_PREFIX = '/api/data'
 
 /**
- * Where the route path comes from. Two shapes reach the function:
+ * Where the route path comes from, for a function mounted at `prefix` (`/api/data`, `/api/auth`). Two shapes reach it:
  * - direct: `/api/data/posts/abc` (the dev bridge, or a platform that keeps the original URL). The pathname wins, and a
  *   client-supplied `__path` is ignored.
  * - rewritten: `vercel.json` sends `/api/data/:path*` to `/api/data?__path=:path*`; the pathname is then exactly
  *   `/api/data` and the route path is in `__path`.
- * Returns undefined when the URL is not under /api/data.
+ * Returns undefined when the URL is not under `prefix`. `url` is the input without `__path`.
  */
-export function resolveRoutePath(input: URL): { path: string; url: URL } | undefined {
+export function resolvePrefixedPath(input: URL, prefix: string): { path: string; url: URL } | undefined {
   const url = new URL(input)
   const rewritten = url.searchParams.getAll(REWRITE_PARAM)
   url.searchParams.delete(REWRITE_PARAM)
 
   let path: string
-  if (url.pathname === DATA_PREFIX && rewritten.length > 0) {
+  if (url.pathname === prefix && rewritten.length > 0) {
     // searchParams already decoded the value once; encode each segment again so match() decodes it exactly once, as in
     // the direct shape. Several values: the first is the rewrite's (M10.2 verifies what Vercel sends).
     path = '/' + rewritten[0]!.split('/').map(encodeURIComponent).join('/')
-  } else if (url.pathname === DATA_PREFIX) {
+  } else if (url.pathname === prefix) {
     path = '/'
-  } else if (url.pathname.startsWith(DATA_PREFIX + '/')) {
-    path = url.pathname.slice(DATA_PREFIX.length)
+  } else if (url.pathname.startsWith(prefix + '/')) {
+    path = url.pathname.slice(prefix.length)
   } else {
     return undefined
   }
   if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
   return { path, url }
+}
+
+/** The data router's view of {@link resolvePrefixedPath}. */
+export function resolveRoutePath(input: URL): { path: string; url: URL } | undefined {
+  return resolvePrefixedPath(input, DATA_PREFIX)
 }
 
 interface Compiled {
@@ -62,7 +67,7 @@ function split(path: string): string[] {
  * The request's segments, each decoded once. Undefined when one is empty, `.` or `..` (in either URL shape, also when
  * percent-encoded); a malformed escape is a 400.
  */
-function decodeSegments(path: string): string[] | undefined {
+export function decodeSegments(path: string): string[] | undefined {
   const decoded = split(path).map((segment) => {
     try {
       return decodeURIComponent(segment)

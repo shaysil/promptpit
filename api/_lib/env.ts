@@ -6,6 +6,8 @@ export const LOCAL_DB_URL = 'postgres://promptpit:promptpit@127.0.0.1:5432/promp
 // Fixed, non-secret values used only for local and e2e databases (SPEC §8.6).
 const DEV_AUTH_SECRET = 'promptpit-local-dev-secret-not-for-production-0123456789'
 const DEV_INVITE_CODE = 'local-invite'
+/** The Vite dev server's origin: the default public origin off Vercel with a local database. */
+export const DEV_AUTH_URL = 'http://localhost:5173'
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
@@ -35,7 +37,8 @@ export class ConfigError extends Error {
 export interface ServerEnv {
   databaseUrl: string
   authSecret: string
-  authUrl: string | undefined
+  /** The app's public origin (SPEC §8.6): required on Vercel (https), `http://localhost:5173` by default off Vercel with a local database. */
+  authUrl: string
   inviteCode: string | undefined
   adminEmails: string[]
   githubToken: string | undefined
@@ -72,10 +75,27 @@ function parse(source: Source): ServerEnv {
     throw new ConfigError('BETTER_AUTH_SECRET must be at least 32 characters')
   }
 
+  // The public origin: Better Auth builds its cookies, origin checks and links from it, so it is always explicit.
+  const configuredAuthUrl = read(source, 'BETTER_AUTH_URL')
+  const authUrl = configuredAuthUrl ?? (devDefaults ? DEV_AUTH_URL : undefined)
+  if (authUrl === undefined) throw new ConfigError('BETTER_AUTH_URL is not set')
+  if (configuredAuthUrl !== undefined) {
+    let parsedUrl: URL | undefined
+    try {
+      parsedUrl = new URL(configuredAuthUrl)
+    } catch {
+      parsedUrl = undefined
+    }
+    if (parsedUrl?.protocol !== 'https:' && parsedUrl?.protocol !== 'http:') {
+      throw new ConfigError('BETTER_AUTH_URL must be an absolute http(s) URL')
+    }
+    if (onVercel && parsedUrl.protocol !== 'https:') throw new ConfigError('BETTER_AUTH_URL must be https on Vercel')
+  }
+
   return {
     databaseUrl,
     authSecret: secret,
-    authUrl: read(source, 'BETTER_AUTH_URL'),
+    authUrl,
     inviteCode: read(source, 'INVITE_CODE') ?? (devDefaults ? DEV_INVITE_CODE : undefined),
     adminEmails: (source.ADMIN_EMAILS ?? '')
       .split(',')

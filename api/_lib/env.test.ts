@@ -43,6 +43,7 @@ describe('serverEnv off Vercel', () => {
     expect(env.authSecret.length).toBeGreaterThanOrEqual(32)
     expect(env.adminEmails).toEqual([])
     expect(env.githubToken).toBeUndefined()
+    expect(env.authUrl).toBe('http://localhost:5173')
   })
 
   it('refuses a non-local DATABASE_URL, naming the opt-in but not the password', () => {
@@ -61,7 +62,8 @@ describe('serverEnv off Vercel', () => {
   it('allows a non-local URL with PP_ALLOW_REMOTE_DB=1 but then needs a real secret and no default invite', () => {
     const base = { DATABASE_URL: NEON, PP_ALLOW_REMOTE_DB: '1' }
     expect(() => serverEnv(base)).toThrow('BETTER_AUTH_SECRET is not set')
-    const env = serverEnv({ ...base, BETTER_AUTH_SECRET: 's'.repeat(32) })
+    expect(() => serverEnv({ ...base, BETTER_AUTH_SECRET: 's'.repeat(32) })).toThrow('BETTER_AUTH_URL is not set')
+    const env = serverEnv({ ...base, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://x.test' })
     expect(env.inviteCode).toBeUndefined()
     expect(env.devTools).toBe(false)
   })
@@ -82,6 +84,11 @@ describe('serverEnv off Vercel', () => {
       'owner@x.io',
       'b@y.io',
     ])
+  })
+
+  it('rejects a malformed BETTER_AUTH_URL even off Vercel', () => {
+    expect(() => serverEnv({ BETTER_AUTH_URL: 'localhost:5173' })).toThrow('absolute http(s) URL')
+    expect(() => serverEnv({ BETTER_AUTH_URL: 'ftp://x.test' })).toThrow('absolute http(s) URL')
   })
 
   it('passes optional values through', () => {
@@ -108,11 +115,20 @@ describe('serverEnv on Vercel', () => {
     ).toThrow('BETTER_AUTH_SECRET')
   })
 
+  it('requires BETTER_AUTH_URL, as an https origin (Better Auth must never infer it from the Host header)', () => {
+    const base = { VERCEL: '1', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32) }
+    expect(() => serverEnv(base)).toThrow('BETTER_AUTH_URL is not set')
+    expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'http://app.test' })).toThrow('must be https')
+    expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'not a url' })).toThrow('absolute http(s) URL')
+    expect(serverEnv({ ...base, BETTER_AUTH_URL: 'https://app.test' }).authUrl).toBe('https://app.test')
+  })
+
   it('accepts a full configuration and turns dev tools off', () => {
     const env = serverEnv({
       VERCEL: '1',
       DATABASE_URL: NEON,
       BETTER_AUTH_SECRET: 's'.repeat(32),
+      BETTER_AUTH_URL: 'https://app.test',
     })
     expect(env.onVercel).toBe(true)
     expect(env.devTools).toBe(false)
@@ -124,6 +140,7 @@ describe('serverEnv on Vercel', () => {
       VERCEL: '1',
       DATABASE_URL: LOCAL_DB_URL,
       BETTER_AUTH_SECRET: 's'.repeat(32),
+      BETTER_AUTH_URL: 'https://app.test',
     })
     expect(env.inviteCode).toBeUndefined()
     expect(env.devTools).toBe(false)

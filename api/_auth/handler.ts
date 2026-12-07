@@ -1,0 +1,151 @@
+// The HTTP face of Better Auth (PLAN M2.7, SPEC §8.5): URL normalisation for the Vercel rewrite, an allow-list of the
+// endpoints the app uses, the origin check, and Better Auth's error bodies turned into the project's `{ error }` envelope.
+// Server-only.
+import { eq } from 'drizzle-orm'
+import { DataError } from '../../shared/domain/errors.ts'
+import type { ApiErrorCode } from '../../shared/http.ts'
+import { decodeSegments, resolvePrefixedPath } from '../_data/router.ts'
+import type { Db } from '../_db/client.ts'
+import { user } from '../_db/schema.ts'
+import { apiError, handle, sameOrigin } from '../_lib/http.ts'
+import { AUTH_BASE_PATH, type Auth } from './auth.ts'
+
+/**
+ * The Better Auth endpoints the app uses; everything else (update-user, the admin plugin's own routes, list-sessions,
+ * password reset, ...) answers 404 here. The admin plugin is used server-side only (`auth.api.*`), never over HTTP.
+ */
+const ALLOWED: Record<string, 'GET' | 'POST'> = {
+  '/get-session': 'GET',
+  '/sign-up/email': 'POST',
+  '/sign-in/email': 'POST',
+  '/sign-out': 'POST',
+  '/change-password': 'POST',
+}
+
+/**
+ * The request Better Auth should see, or a response to send instead. Two URL shapes reach the function (the same two as
+ * the data router): the original `/api/auth/sign-in/email`, or, behind `vercel.json`'s rewrite, `/api/auth?__path=sign-in/email`.
+ * Better Auth matches routes on the pathname against its basePath, so the second shape is turned back into the first
+ * (other query parameters kept, `__path` dropped). The path is rebuilt from the allow-list entry, never from the input.
+ */
+export function normalizeAuthRequest(request: Request): { request: Request; path: string } | Response {
+  const resolved = resolvePrefixedPath(new URL(request.url), AUTH_BASE_PATH)
+  if (!resolved) return apiError('not_found', 'Not found', 404)
+  const segments = decodeSegments(resolved.path)
+  if (!segments) return apiError('not_found', 'Not found', 404)
+  const path = '/' + segments.join('/')
+  const method = ALLOWED[path]
+  if (!method) return apiError('not_found', 'Not found', 404)
+  if (request.method.toUpperCase() !== method) {
+    const response = apiError('not_found', 'Method not allowed', 405)
+    response.headers.set('Allow', method)
+    return response
+  }
+  const url = new URL(resolved.url)
+  url.pathname = AUTH_BASE_PATH + path
+  const init: RequestInit & { duplex?: 'half' } = { method: request.method, headers: request.headers }
+  if (request.method !== 'GET') {
+    init.body = request.body
+    init.duplex = 'half'
+  }
+  return { request: new Request(url, init), path }
+}
+
+interface Mapped {
+  status: number
+  code: ApiErrorCode
+  message: string
+  reason?: 'bad_credentials' | 'bad_invite' | 'email_taken' | 'weak_password'
+}
+
+function map(status: number, code: string | undefined): Mapped {
+  switch (code) {
+    case 'BAD_INVITE':
+      return { status: 403, code: 'forbidden', message: 'Invalid invite code', reason: 'bad_invite' }
+    case 'PASSWORD_TOO_SHORT':
+    case 'PASSWORD_TOO_LONG':
+      return { status: 400, code: 'invalid_input', message: 'Password length is not allowed', reason: 'weak_password' }
+    case 'USER_ALREADY_EXISTS':
+    case 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
+      return { status: 409, code: 'conflict', message: 'That email is already registered', reason: 'email_taken' }
+    case 'INVALID_EMAIL_OR_PASSWORD':
+      return { status: 401, code: 'unauthenticated', message: 'Wrong email or password', reason: 'bad_credentials' }
+    case 'INVALID_PASSWORD':
+      return { status: 400, code: 'invalid_input', message: 'Wrong password', reason: 'bad_credentials' }
+  }
+  if (status === 429) return { status, code: 'rate_limited', message: 'Too many attempts. Try again later.' }
+  if (status === 401) return { status, code: 'unauthenticated', message: 'Sign in first' }
+  if (status === 403) return { status, code: 'forbidden', message: 'Not allowed' }
+  if (status === 404) return { status, code: 'not_found', message: 'Not found' }
+  if (status === 409) return { status, code: 'conflict', message: 'Conflict' }
+  if (status >= 400 && status < 500) return { status: 400, code: 'invalid_input', message: 'Invalid input' }
+  return { status: 500, code: 'server_error', message: 'Something went wrong' }
+}
+
+async function errorResponse(response: Response, ctx: { path: string; db: Db; request: Request }): Promise<Response> {
+  let code: string | undefined
+  try {
+    const body = (await response.clone().json()) as { code?: unknown }
+    if (typeof body.code === 'string') code = body.code
+  } catch {
+    // not JSON (the rate limiter and 404s answer plain text or `{ message }`)
+  }
+  let mapped = map(response.status, code)
+  // Two sign-ups for one email at once: both pass the "is it taken" lookup and the loser hits the unique index, which
+  // Better Auth reports as a generic failure. Say what happened when the email now exists.
+  if (ctx.path === '/sign-up/email' && code === 'FAILED_TO_CREATE_USER' && (await emailExists(ctx.db, ctx.request))) {
+    mapped = map(409, 'USER_ALREADY_EXISTS')
+  }
+  const result = apiError(mapped.code, mapped.message, mapped.status, mapped.reason)
+  const retry = response.headers.get('x-retry-after')
+  if (retry && /^\d+$/.test(retry)) result.headers.set('Retry-After', retry)
+  return result
+}
+
+async function emailExists(db: Db, request: Request): Promise<boolean> {
+  try {
+    const body = (await request.json()) as { email?: unknown }
+    if (typeof body.email !== 'string') return false
+    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, body.email.trim().toLowerCase()))
+    return row !== undefined
+  } catch {
+    return false
+  }
+}
+
+/**
+ * `(request) => Response` for the `GET` and `POST` exports of `api/auth/index.ts`. Writes need a same-origin `Origin`
+ * (403 `bad_origin`). Success responses (including `Set-Cookie`) pass through unchanged and get `Cache-Control: no-store`.
+ */
+export function createAuthHandler(opts: {
+  /** Thunks, so that importing `api/auth/index.ts` opens no pool and reads no secret (`getDb()` throws under Vitest). */
+  auth: () => Auth
+  db: () => Db
+  trustedOrigins: () => string[]
+}): (request: Request) => Promise<Response> {
+  return handle(async (request) => {
+    if (request.method.toUpperCase() !== 'GET' && !sameOrigin(request, opts.trustedOrigins())) {
+      return apiError('bad_origin', 'Cross-origin requests are not allowed', 403, 'bad_origin')
+    }
+    const normalized = normalizeAuthRequest(request)
+    if (normalized instanceof Response) return normalized
+    // Keep a copy for the duplicate-email check: the handler consumes the body.
+    const spare = normalized.path === '/sign-up/email' ? normalized.request.clone() : undefined
+
+    let response: Response
+    try {
+      response = await opts.auth().handler(normalized.request)
+    } catch (error) {
+      if (error instanceof DataError) throw error
+      console.error(`[auth] unhandled ${error instanceof Error ? error.name : typeof error}`)
+      return apiError('server_error', 'Something went wrong', 500)
+    }
+    if (response.status < 400) {
+      if (response.headers.has('Cache-Control')) return response
+      const headers = new Headers(response.headers)
+      headers.set('Cache-Control', 'no-store')
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    }
+    return errorResponse(response, { path: normalized.path, db: opts.db(), request: spare ?? normalized.request })
+  })
+}
