@@ -18,9 +18,10 @@ interface PromptBubbleProps {
 }
 
 /**
- * The prompt as a vermilion chat bubble (SPEC §6.4.3, §7.3, §7.4; static reference in the dev gallery).
+ * The prompt as a violet chat bubble (SPEC §6.4.3, §7.3, §7.4; static reference in the dev gallery).
  *
- * - The text is DM Mono and always `dir="ltr"`. The bubble itself follows the page direction, so its indent and its
+ * - The text sits on an inner panel (`--bg` with `--ink` text, 12 px radius; in dark it is the dark card colour, not a
+ *   white box) inside the violet frame. The text is DM Mono and always `dir="ltr"`. The bubble itself follows the page direction, so its indent and its
  *   6 px tail corner (block-end / inline-end) mirror in Hebrew.
  * - Indent 28 px from the inline-start edge, 56 px once the nearest `@container` ancestor (the post card) is at
  *   least 33.75rem wide (`@post:`, src/index.css). With no container ancestor it keeps the phone layout.
@@ -101,20 +102,24 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
           {copied ? t('postCard.prompt.copied') : ''}
         </span>
       </div>
-      <p
-        ref={textRef}
-        dir="ltr"
-        style={clampStyle}
-        className={cn(
-          'm-0 pe-2 font-mono text-code break-words whitespace-pre-wrap',
-          expanded
-            ? 'line-clamp-none'
-            : cn('line-clamp-(--prompt-clamp)', clampLines === undefined && '[--prompt-clamp:5] @post:[--prompt-clamp:8]'),
-          !showToggle && 'mb-3.5',
-        )}
+      <div
+        data-slot="prompt-panel"
+        className={cn('mt-2 me-2 rounded-panel bg-bg px-3 py-2.5 text-ink', !showToggle && 'mb-3.5')}
       >
-        {prompt}
-      </p>
+        <p
+          ref={textRef}
+          dir="ltr"
+          style={clampStyle}
+          className={cn(
+            'm-0 font-mono text-code break-words whitespace-pre-wrap',
+            expanded
+              ? 'line-clamp-none'
+              : cn('line-clamp-(--prompt-clamp)', clampLines === undefined && '[--prompt-clamp:5] @post:[--prompt-clamp:8]'),
+          )}
+        >
+          {prompt}
+        </p>
+      </div>
       {showToggle ? (
         <button
           type="button"

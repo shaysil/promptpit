@@ -172,7 +172,7 @@ Every post has an optional **caption** (plain text, max 5,000 characters, URLs a
 - **Post cards:** each post is a white card (16 px radius, 1 px `--line`, the card shadow), 12 px apart on the `--page` background.
 - Header: round avatar, name (links to profile), post kind and relative time ("Shared a prompt, 2 h ago"; bilingual, via `Intl.RelativeTimeFormat`), an "edited" marker if edited, and a **⋯** menu (Edit and Delete for the author; Delete for the admin).
 - **Prompt post** (the signature design element, §7): it reads like a chat.
-  - The prompt is a **violet bubble** (`--brand`, white DM Mono text, always LTR) on the author's side, indented 28 px from the inline-start edge on phones and 56 px on desktop, with its 6 px tail corner at block-end / inline-end. Its top row holds a "Prompt" label and a white **Copy prompt** pill, which changes to **Copied** for 2 s. Clamped to 5 lines on phones and 8 on desktop (owner decision 2026-12-07; the earlier rule was 8 everywhere), with **Show full prompt** as an underlined white link inside the bubble.
+  - The prompt is a **violet bubble** (`--brand` frame; the prompt text, DM Mono and always LTR, sits on an inner `--bg` panel with `--ink` text and a 12 px radius, 8 px below the top row and 8 px from the inline-end edge; in dark the panel is `--bg` #1C1C22, not white) on the author's side, indented 28 px from the inline-start edge on phones and 56 px on desktop, with its 6 px tail corner at block-end / inline-end. Its top row holds a "Prompt" label and a white **Copy prompt** pill, which changes to **Copied** for 2 s. Clamped to 5 lines on phones and 8 on desktop (owner decision 2026-12-07; the earlier rule was 8 everywhere), with **Show full prompt** as an underlined white link inside the bubble.
   - The output is a **grey bubble** (`--surface`) under the model's name (a small ink dot, then the name), indented 28 px from the inline-end edge, tail at block-end / inline-start. Sanitized Markdown, clamped to 6 lines with **Show more**.
   - The repo card (§6.5.3, styled per §7.4), if a repo is attached.
 - Video posts: YouTube embeds use `youtube-nocookie.com/embed/ID`; Vimeo embeds use `player.vimeo.com/video/ID?dnt=1`. Embeds use `referrerpolicy="strict-origin-when-cross-origin"`.
@@ -339,10 +339,11 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 | `--muted` | #5B7083 | #A2A9B8 | Secondary text, inactive tabs, nav and icons |
 | `--line` | #EBEEF0 | #2E2E38 | Card borders, dividers, the line under tab rows, tab-bar top border |
 | `--line-strong` | #D9DEE3 | #3A3A46 | Input borders |
-| `--brand` (violet) | #7C3AED | #7C3AED | Fills: primary buttons, Post and New post, prompt bubble, unread badge and dot, the active tab bar, the ring of Live circles |
+| `--brand` (violet) | #7C3AED | #7C3AED | Fills that carry white text: primary buttons, Post and New post, prompt bubble, unread badge |
 | `--brand-foreground` | #FFFFFF | #FFFFFF | Text and icons on `--brand` |
 | `--brand-text` | #7C3AED | #A78BFA | Violet as text or an icon: active tab and nav, secondary-button text, liked heart, text buttons, links |
 | `--brand-soft` | #F5F3FF | #2A2340 | Active desktop nav row; unread alert rows |
+| `--brand-mark` | #7C3AED | = `--brand-text` (#A78BFA) | Violet for **non-text marks** that need 3:1 against the card, page, surface and `--brand-soft`: the active tab underline, the ring of Live circles, the checked switch, the unread dot (M5/M8). `--brand` stays a fill that carries white text (5.70); white on #A78BFA would be 2.72 |
 | `--like` | = `--brand-text` | = `--brand-text` | Liked state |
 | `--nav-on` | = `--brand-text` | = `--brand-text` | Active nav item |
 | `--unread` | = `--brand-soft` | = `--brand-soft` | Background of unread alert rows |
@@ -352,9 +353,9 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 | `--danger` | #B3261E | #FF8A80 | Destructive actions and errors, as text or outline only: a destructive button is never filled, and it sits behind the existing confirm dialog |
 
 - **Tints** (same in both themes; text on a tint is always `--on-tint` #212121): `--tint-butter` #FBEDC4, `--tint-sky` #DCEBFB, `--tint-mint` #D9F2E3, `--tint-blush` #FADFD8. Each person and each repo gets one tint, chosen deterministically from the handle or repo name (`shared/rules/avatar.ts`), so the same person is always the same colour.
-- **Contrast:** every text/background pair meets WCAG 2.2 AA. Computed 2026-12-07: white on `--brand` 5.70; `--brand-text` on white 5.70, on `--brand-soft` 5.20; ink on white 16.1, on `--brand-soft` 14.68; `--muted` on white 5.13, on `--surface` 4.83, on `--brand-soft` 4.68; dark `--brand-text` on `--page` 6.87, on `--bg` 6.23; dark `--muted` on `--page` 7.92, on `--bg` 7.19; dark ink on `--page` 15.99; ink (#212121) on every tint above 13; `--danger` 6.54 on white, dark `--danger` above 7 on dark backgrounds. Check any new pair.
+- **Contrast:** every text/background pair meets WCAG 2.2 AA. Computed 2026-12-07: white on `--brand` 5.70; `--brand-text` on white 5.70, on `--brand-soft` 5.20; ink on white 16.1, on `--brand-soft` 14.68; `--muted` on white 5.13, on `--surface` 4.83, on `--brand-soft` 4.68; dark `--brand-text` on `--page` 6.87, on `--bg` 6.23; dark `--muted` on `--page` 7.92, on `--bg` 7.19; dark ink on `--page` 15.99; ink (#212121) on every tint above 12.7; `--brand-mark` on `--bg`, `--page`, `--surface` and `--brand-soft` at least 3:1 in both themes (non-text, WCAG 1.4.11; dark `--brand` itself is 2.98 on `--bg` and 2.61 on the unread row, which is why marks use `--brand-mark`); `--danger` 6.54 on white, dark `--danger` above 7 on dark backgrounds. Check any new pair.
 - Removed: from Pit Board `--signal`, `--signal-foreground`, `--plate`, `--plate-foreground`; from Show and Tell the floating-button shadow and geometry tokens (no floating button).
-- Never pure black, gradients or glass effects. Map these tokens onto shadcn's CSS variables (`--primary` = ink, `--background`, etc.). **Replace the default shadcn theme entirely.**
+- Never pure black, gradients or glass effects. Map these tokens onto shadcn's CSS variables (`--primary` = `--brand`, `--background`, etc.). **Replace the default shadcn theme entirely.**
 
 ### 7.2 Typography
 - **Rubik** (variable weight 300–900) for all UI text in English and Hebrew: one family covers both scripts, so there is no separate Hebrew companion font and no width axis.
@@ -397,7 +398,7 @@ Use shadcn/ui components (current CLI default primitives), restyled with §7.1 t
 | Tabs | Underlined tabs, 42 px tall: active `--brand-text`, weight 600, 3 px `--brand` bar under it; inactive `--muted`, weight 500; a 1 px `--line` under the row. |
 | Feed filter | One pill control (1 px `--line-strong`) showing the current filter, opening a menu with All, Prompts, Projects, at every width. |
 | Post | A white card: 16 px radius, 1 px `--line`, `--card-shadow`, 16 px padding, 12 px apart (12 px from the screen edge on phones). Header, caption, the type-specific body, then the actions row under a 1 px `--line`. |
-| Prompt bubble | §6.4.3: `--brand` (violet) fill, white DM Mono, always LTR, white Copy prompt pill, Show full prompt link. |
+| Prompt bubble | §6.4.3: `--brand` (violet) frame with the "Prompt" label and a white Copy prompt pill; the prompt text (DM Mono, always LTR) sits on an inner `--bg` panel with `--ink` text, 12 px radius; the Show full prompt link is white and underlined in the frame under the panel. |
 | Output bubble | §6.4.3: model name with a small ink dot, then a `--surface` bubble. |
 | Repo card | `--surface` card: square initials cover on the repo's tint, repo name in DM Mono (LTR), description, then language, stars and last update in `--muted`. Buttons: **View code** (secondary) and **Open live app** (primary, only when a live URL exists). On desktop the buttons sit on the same row as the text. |
 | Actions row | §6.4.3, under a 1 px `--line` inside the card. |

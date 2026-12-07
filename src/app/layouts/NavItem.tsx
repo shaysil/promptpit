@@ -6,7 +6,7 @@ import type { NavConfigItem } from './nav-config'
 
 export type NavVariant = 'bottom' | 'rail' | 'side'
 
-// SPEC §7.4. Tab bar: 11.5 labels, 500 (active 600), muted to ink. Desktop rows: 46 px pills, 15.5, 500 (active 600) on `--surface`.
+// SPEC §7.4. Tab bar: 11.5 labels, 500 (active 600), muted to violet. Desktop rows: 46 px pills, 15.5, 500 (active 600) on `--brand-soft`.
 const BASE = 'relative flex items-center transition-colors'
 const VARIANT: Record<NavVariant, string> = {
   bottom: 'h-full flex-col justify-center gap-[3px] text-tab-label font-medium text-muted-foreground',
@@ -15,8 +15,8 @@ const VARIANT: Record<NavVariant, string> = {
 }
 const ACTIVE: Record<NavVariant, string> = {
   bottom: 'font-semibold text-nav-on',
-  rail: 'bg-surface text-nav-on',
-  side: 'bg-surface font-semibold text-nav-on',
+  rail: 'bg-brand-soft text-nav-on hover:bg-brand-soft',
+  side: 'bg-brand-soft font-semibold text-nav-on hover:bg-brand-soft',
 }
 const ICON: Record<NavVariant, string> = {
   bottom: 'size-[23px]',

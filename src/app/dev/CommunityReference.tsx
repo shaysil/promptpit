@@ -1,14 +1,18 @@
-// Dev-gallery reference pieces for the Show and Tell direction (SPEC §7, docs/design/show-and-tell.html): token swatches
-// with contrast labels, both fonts, the avatar grid, and the static post pieces (prompt bubble, output bubble, repo card,
-// Live tiles row, actions row) in light and dark, LTR and RTL, at phone and desktop width. This is the reference the M3
-// post card implements. Literal English demo labels are allowed here (SPEC §9 exception for src/app/dev); the shared
+// Dev-gallery reference pieces for the Community look (SPEC §7, docs/design/COMMUNITY-LOOK.md, static preview
+// .verify/feed-preview-community.html): token swatches with contrast labels, both fonts, the avatar grid, and the static
+// pieces (the post card with its violet prompt bubble, output bubble, repo card and actions row; the composer card;
+// underlined tabs with the filter pill; the Live story circles) in light and dark, LTR and RTL, at phone and desktop
+// width. This is the reference the M3 post card and feed implement. Literal English demo labels are allowed here (SPEC §9 exception for src/app/dev); the shared
 // components rendered here (PromptBubble) still use i18n, and each RTL frame renders them in Hebrew.
 import { useMemo, type ReactNode } from 'react'
-import { HeartIcon, MessageCircleIcon, StarIcon } from 'lucide-react'
+import { ChevronDownIcon, HeartIcon, MessageCircleIcon, StarIcon } from 'lucide-react'
 import { I18nextProvider } from 'react-i18next'
 import { TINTS, tintFor, type Tint } from '@shared/rules/avatar.ts'
 import { Avatar } from '@/components/Avatar'
+import { FilterPill } from '@/components/FilterPill'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { LiveTile } from '@/features/live/LiveTile'
 import { OutputBubble } from '@/features/post-card/OutputBubble'
 import { PromptBubble } from '@/features/post-card/PromptBubble'
@@ -35,6 +39,7 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 type TokenKey =
+  | 'page'
   | 'bg'
   | 'panel'
   | 'surface'
@@ -45,6 +50,7 @@ type TokenKey =
   | 'brand'
   | 'brand-foreground'
   | 'brand-text'
+  | 'brand-soft'
   | 'unread'
   | 'success'
   | 'danger'
@@ -82,25 +88,27 @@ const TEXT_ON_PAGE: Check[] = [
 
 /** The values of SPEC §7.1 (src/design/tokens.css); UiGallery.test.tsx checks them against the stylesheet. */
 export const TOKENS: TokenRow[] = [
-  { key: 'bg', light: '#ffffff', dark: '#111318', use: 'Page background', on: TEXT_ON_PAGE },
-  { key: 'panel', light: '#ffffff', dark: '#111318', use: 'Bars, tab bar, sheets' },
-  { key: 'surface', light: '#f3f5f9', dark: '#1b1e26', use: 'Output bubble, repo card, rail cards', on: [{ fg: 'ink' }, { fg: 'muted' }] },
-  { key: 'ink', light: '#15171c', dark: '#f1f2f5', use: 'Text, primary buttons, active pill' },
-  { key: 'muted', light: '#5f6675', dark: '#a2a9b8', use: 'Secondary text and icons' },
-  { key: 'line', light: '#e6e9ef', dark: '#2a2e39', use: 'Dividers' },
-  { key: 'line-strong', light: '#d5dae3', dark: '#3a3f4c', use: 'Input and secondary-button borders' },
-  { key: 'brand', light: '#cc3d18', dark: '#cc3d18', use: 'Fills only: prompt bubble, Post, New post, badge', on: [{ fg: 'brand-foreground' }] },
+  { key: 'page', light: '#f7f8fa', dark: '#121216', use: 'Page behind the cards', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }, { fg: 'danger' }, { fg: 'focus', min: 3 }] },
+  { key: 'bg', light: '#ffffff', dark: '#1c1c22', use: 'Cards, inputs, sheets', on: TEXT_ON_PAGE },
+  { key: 'panel', light: '#ffffff', dark: '#1c1c22', use: 'Bars, tab bar' },
+  { key: 'surface', light: '#f7f8fa', dark: '#24242c', use: 'Output bubble, repo card, inactive chips', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
+  { key: 'ink', light: '#212121', dark: '#ededf0', use: 'Text' },
+  { key: 'muted', light: '#5b7083', dark: '#a2a9b8', use: 'Secondary text, inactive tabs and icons' },
+  { key: 'line', light: '#ebeef0', dark: '#2e2e38', use: 'Card borders, dividers, the line under tabs' },
+  { key: 'line-strong', light: '#d9dee3', dark: '#3a3a46', use: 'Input and filter-pill borders' },
+  { key: 'brand', light: '#7c3aed', dark: '#7c3aed', use: 'Fills: Post, primary buttons, prompt bubble, badge, Live ring', on: [{ fg: 'brand-foreground' }] },
   { key: 'brand-foreground', light: '#ffffff', dark: '#ffffff', use: 'Text on brand' },
-  { key: 'brand-text', light: '#cc3d18', dark: '#ff7a52', use: 'Accent as text or icon: liked heart, links' },
-  { key: 'unread', light: '#fef4f0', dark: '#2a1c18', use: 'Unread alert rows', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
+  { key: 'brand-text', light: '#7c3aed', dark: '#a78bfa', use: 'Violet as text or icon: active tab and nav, liked heart, links' },
+  { key: 'brand-soft', light: '#f5f3ff', dark: '#2a2340', use: 'Active desktop nav row, unread alert rows', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
+  { key: 'unread', light: '#f5f3ff', dark: '#2a2340', use: 'Unread alert rows (= brand-soft)', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
   { key: 'success', light: '#1e7b4a', dark: '#4cc38a', use: 'Live site found' },
   { key: 'danger', light: '#b3261e', dark: '#ff8a80', use: 'Destructive text and errors' },
-  { key: 'focus', light: '#15171c', dark: '#f1f2f5', use: '2 px focus ring' },
+  { key: 'focus', light: '#7c3aed', dark: '#a78bfa', use: '2 px focus ring' },
   { key: 'tint-butter', light: '#fbedc4', dark: '#fbedc4', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
   { key: 'tint-sky', light: '#dcebfb', dark: '#dcebfb', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
   { key: 'tint-mint', light: '#d9f2e3', dark: '#d9f2e3', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
   { key: 'tint-blush', light: '#fadfd8', dark: '#fadfd8', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
-  { key: 'on-tint', light: '#15171c', dark: '#15171c', use: 'Text on any tint' },
+  { key: 'on-tint', light: '#212121', dark: '#212121', use: 'Text on any tint' },
 ]
 
 function colorOf(key: TokenKey, theme: 'light' | 'dark'): string {
@@ -242,7 +250,7 @@ export function AvatarGrid() {
           {TINTS.map((tint) => (
             <Avatar key={tint} name="Maya Rosen" handle={handleForTint(tint)} size={size} />
           ))}
-          <Avatar name="Dana Levi" size={size} variant="ink" />
+          <Avatar name="Dana Levi" size={size} variant="brand" />
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-3">
@@ -273,7 +281,14 @@ interface Sample {
   likersShort: string
   likersLong: string
   liveHeading: string
+  viewAll: string
   projectLabel: string
+  composerPlaceholder: string
+  composerType: string
+  composerPost: string
+  tabEveryone: string
+  tabFriends: string
+  filterAll: string
   tiles: { repo: string; author: string; tint: Tint }[]
 }
 
@@ -304,7 +319,14 @@ const SAMPLES: Record<'en' | 'he', Sample> = {
     likersShort: 'Omar, Tal +22',
     likersLong: 'Omar Haddad, Tal Mizrahi and 22 others like this',
     liveHeading: 'Live this week',
+    viewAll: 'View all',
     projectLabel: 'Project',
+    composerPlaceholder: 'Share a prompt, a project or a thought',
+    composerType: 'Prompt',
+    composerPost: 'Post',
+    tabEveryone: 'Everyone',
+    tabFriends: 'Friends',
+    filterAll: 'All posts',
     tiles: [
       { repo: 'habit-heatmap', author: 'Maya Rosen', tint: 'butter' },
       { repo: 'shiur-bot', author: 'Tal Mizrahi', tint: 'sky' },
@@ -328,7 +350,14 @@ const SAMPLES: Record<'en' | 'he', Sample> = {
     likersShort: 'עומר, טל ועוד 22',
     likersLong: 'עומר חדאד, טל מזרחי ועוד 22 אהבו את זה',
     liveHeading: 'פעיל השבוע',
+    viewAll: 'הצגת הכול',
     projectLabel: 'פרויקט',
+    composerPlaceholder: 'לשתף פרומפט, פרויקט או מחשבה',
+    composerType: 'פרומפט',
+    composerPost: 'פרסום',
+    tabEveryone: 'כולם',
+    tabFriends: 'חברים',
+    filterAll: 'כל הפוסטים',
     tiles: [
       { repo: 'habit-heatmap', author: 'יעל כהן', tint: 'butter' },
       { repo: 'shiur-bot', author: 'טל מזרחי', tint: 'sky' },
@@ -359,7 +388,7 @@ function Frame({ theme, dir, width, children }: FrameProps) {
         lang={lng}
         data-frame={`${theme}-${dir}-${width}`}
         className={cn(
-          '@container flex max-w-full flex-col rounded-bubble border border-line bg-bg p-4 text-ink',
+          '@container flex max-w-full flex-col gap-3 rounded-card border border-line bg-page p-3 text-ink',
           // `light` re-scopes the tokens, so a light frame stays light on a page whose <html> is dark.
           theme === 'dark' ? 'dark' : 'light',
           width === 'phone' ? 'w-[390px]' : 'w-[640px]',
@@ -389,17 +418,60 @@ function FrameSet({ width, children }: { width: FrameProps['width']; children: F
 // ---------------------------------------------------------------------------------------------------------------------
 // The pieces
 
-/** The Live row (SPEC §6.3): a heading, then 136 x 68 tiles that scroll sideways. */
+/** The Live row (SPEC §6.3): a heading with "View all" at its end, then story circles that scroll sideways. */
 function LiveRowReference({ sample }: { sample: Sample }) {
   return (
     <section aria-label={sample.liveHeading} className="flex flex-col">
-      <h3 className="flex h-7 items-center text-small font-semibold text-muted">{sample.liveHeading}</h3>
-      <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1">
+      <div className="flex h-9 items-center justify-between px-1">
+        <h3 className="text-[16px] font-medium">{sample.liveHeading}</h3>
+        <a href="#view-all" className="flex min-h-11 items-center text-small text-ink">
+          {sample.viewAll}
+        </a>
+      </div>
+      <div className="-mx-3 flex gap-[18px] overflow-x-auto px-4 pt-2 pb-3.5">
         {sample.tiles.map((tile) => (
           <LiveTile key={tile.repo} repo={tile.repo} authorName={tile.author} tint={tile.tint} onOpen={() => {}} />
         ))}
       </div>
     </section>
+  )
+}
+
+/** The composer card (SPEC §6.3, §7.4): the user's avatar and the placeholder, a divider, then the type menu and the primary Post button. Static here; M3.5 makes it live. */
+function ComposerCardReference({ sample }: { sample: Sample }) {
+  return (
+    <Card data-slot="composer-card" aria-label={sample.composerPlaceholder} role="group" className="px-3.5 py-3">
+      <div className="flex items-center gap-2.5 border-b border-line pb-3">
+        <Avatar name="Dana Levi" handle="dana-levi" size={38} variant="brand" decorative />
+        <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center text-start text-muted">
+          <span dir="auto" className="truncate">
+            {sample.composerPlaceholder}
+          </span>
+        </button>
+      </div>
+      <div className="flex items-center justify-between pt-2.5">
+        <button type="button" className="flex min-h-11 items-center gap-1 text-small text-muted">
+          {sample.composerType}
+          <ChevronDownIcon aria-hidden className="size-4" />
+        </button>
+        <Button size="sm">{sample.composerPost}</Button>
+      </div>
+    </Card>
+  )
+}
+
+/** Underlined tabs with the one filter pill at the end of the row (SPEC §7.4). */
+function TabsRowReference({ sample }: { sample: Sample }) {
+  return (
+    <Tabs defaultValue="everyone" className="gap-0">
+      <div className="flex items-end border-b border-line px-1">
+        <TabsList className="w-auto flex-1 border-b-0">
+          <TabsTrigger value="everyone">{sample.tabEveryone}</TabsTrigger>
+          <TabsTrigger value="friends">{sample.tabFriends}</TabsTrigger>
+        </TabsList>
+        <FilterPill className="mb-1.5 ms-auto">{sample.filterAll}</FilterPill>
+      </div>
+    </Tabs>
   )
 }
 
@@ -410,7 +482,7 @@ function RepoCardReference({ sample }: { sample: Sample }) {
       role="group"
       aria-label={sample.projectLabel}
       data-slot="repo-card"
-      className="mt-2.5 flex flex-col gap-2.5 rounded-bubble bg-surface p-3 @post:flex-row @post:flex-wrap @post:items-center @post:gap-3 @post:p-3.5"
+      className="mt-2.5 flex flex-col gap-2.5 rounded-card border border-line bg-surface p-3 @post:flex-row @post:flex-wrap @post:items-center @post:gap-3 @post:p-3.5"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3 @post:basis-[220px]">
         <span
@@ -455,7 +527,7 @@ function RepoCardReference({ sample }: { sample: Sample }) {
 /** The actions row (SPEC §6.4.3): Like and Comment with counts, three small avatars and the likers line; 90 px stays clear at the inline-end on phones. */
 function ActionsRowReference({ sample }: { sample: Sample }) {
   return (
-    <div className="-mx-2.5 mt-0.5 flex h-11 items-center gap-0.5 pe-[90px] @post:pe-0">
+    <div className="-mx-2.5 mt-3 flex h-11 items-center gap-0.5 border-t border-line pe-[90px] @post:pe-0">
       <button type="button" aria-pressed="true" aria-label={sample.like} className="flex h-11 items-center gap-[7px] px-2.5 text-button font-semibold text-brand-text">
         <HeartIcon aria-hidden className="size-[21px] fill-current" />
         <span className="text-ink">24</span>
@@ -488,10 +560,10 @@ function ActionsRowReference({ sample }: { sample: Sample }) {
   )
 }
 
-/** A whole prompt post with no container: header, caption, prompt bubble, output bubble, repo card, actions row. */
+/** A whole prompt post as a card (`@container`, so `@post:` layouts work): header, caption, prompt bubble, output bubble, repo card, actions row. */
 function PostReference({ sample }: { sample: Sample }) {
   return (
-    <article className="flex flex-col">
+    <Card as="article" className="@container flex flex-col">
       <header className="flex items-center gap-2.5">
         <Avatar name={sample.author} handle="maya-rosen" size={44} decorative />
         <div className="flex min-w-0 flex-col leading-tight">
@@ -508,7 +580,7 @@ function PostReference({ sample }: { sample: Sample }) {
       <OutputBubble model={sample.model}>{sample.output}</OutputBubble>
       <RepoCardReference sample={sample} />
       <ActionsRowReference sample={sample} />
-    </article>
+    </Card>
   )
 }
 
@@ -522,7 +594,21 @@ export function PostPiecesReference() {
   )
 }
 
-/** The Live tiles row (136 x 68 tiles, horizontal scroll) in the four theme and direction combinations. */
+/** The Live story circles row (64 px circles, horizontal scroll) in the four theme and direction combinations. */
 export function LiveRowReferenceSet() {
   return <FrameSet width="phone">{(sample) => <LiveRowReference sample={sample} />}</FrameSet>
+}
+
+/** The feed top under the Live row: the composer card, then underlined tabs with the filter pill. */
+export function FeedTopReference() {
+  return (
+    <FrameSet width="phone">
+      {(sample) => (
+        <>
+          <ComposerCardReference sample={sample} />
+          <TabsRowReference sample={sample} />
+        </>
+      )}
+    </FrameSet>
+  )
 }

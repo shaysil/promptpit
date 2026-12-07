@@ -257,7 +257,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expectHitArea('InputGroupButton icon-sm', page.getByRole('button', { name: 'Add (sm)', exact: true }), vertical)
     })
 
-    test('the Copy prompt pill stands out from the vermilion bubble and sits in a 44 px tall button', async ({ page }) => {
+    test('the Copy prompt pill stands out from the violet bubble and sits in a 44 px tall button', async ({ page }) => {
       const bubble = page.locator('[data-slot=prompt-bubble]').first()
       await bubble.scrollIntoViewIfNeeded()
       const pill = bubble.locator('[data-slot=copy-pill]')

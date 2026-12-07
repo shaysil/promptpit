@@ -31,8 +31,8 @@ interface AvatarProps {
   /** The GitHub avatar URL; the initials show when it is missing or fails to load. */
   src?: string
   size?: AvatarSize
-  /** `tint` (default): initials on the person's tint. `ink`: an ink circle with `--bg` initials, the current user in the top bar. `onTint`: the fixed dark ink (`--on-tint`) with white initials, for a mini avatar on a tint (Live tiles), which must not flip in dark. */
-  variant?: 'tint' | 'ink' | 'onTint'
+  /** `tint` (default): initials on the person's tint. `brand`: a violet (`--brand`) circle with white initials, the current user (top bar, nav, composer card). `onTint`: the fixed dark ink (`--on-tint`) with white initials, for a mini avatar on a tint (Live tiles), which must not flip in dark. */
+  variant?: 'tint' | 'brand' | 'onTint'
   className?: string
   /** Use next to a visible name: the image gets `alt=""` and the initials are hidden from assistive tech. */
   decorative?: boolean
@@ -50,8 +50,8 @@ export function Avatar({ name, handle, src, size = 38, variant = 'tint', classNa
       className={cn(
         'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-pill font-semibold select-none',
         SIZE_CLASS[size],
-        variant === 'ink'
-          ? 'bg-ink text-bg'
+        variant === 'brand'
+          ? 'bg-brand text-brand-foreground'
           : variant === 'onTint'
             ? 'bg-on-tint text-brand-foreground'
             : `${TINT_BG[tintFor(handle ?? name)]} text-on-tint`,

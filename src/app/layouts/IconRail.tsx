@@ -5,7 +5,7 @@ import { NewPostButton } from './NewPostButton'
 import { NAV_ITEMS } from './nav-config'
 import { useUnreadAlerts } from './useUnreadAlerts'
 
-/** Tablet navigation (640-1023 px): a start-edge rail with the four items and an accent New post button. */
+/** Tablet navigation (640-1023 px): a start-edge rail with the four items and a violet New post button. */
 export function IconRail() {
   const { t } = useTranslation()
   const unread = useUnreadAlerts()

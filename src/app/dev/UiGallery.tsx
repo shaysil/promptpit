@@ -9,6 +9,7 @@ import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import {
   Command,
   CommandEmpty,
@@ -79,11 +80,12 @@ import { detectLanguage, setLanguage, type Lang } from '@/i18n'
 import { cn } from '@/lib/utils'
 import {
   AvatarGrid,
+  FeedTopReference,
   FontSpecimens,
   LiveRowReferenceSet,
   PostPiecesReference,
   TokenSwatches,
-} from './ShowAndTellReference'
+} from './CommunityReference'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -100,12 +102,12 @@ function Row({ children, className }: { children: ReactNode; className?: string 
 
 const MODELS = ['Claude Sonnet', 'Claude Opus', 'GPT-5', 'Gemini 3 Pro', 'Llama 4']
 
-function ThemeAndLanguage() {
+export function ThemeAndLanguage() {
   const { pref, setPref } = useTheme()
   const { i18n } = useTranslation()
   const language = detectLanguage([i18n.language])
   return (
-    <Row className="justify-between rounded-bubble border border-line bg-panel p-3">
+    <Row className="justify-between rounded-card border border-line bg-panel p-3 shadow-card">
       <ToggleGroup
         aria-label="Theme"
         value={[pref]}
@@ -173,8 +175,8 @@ function Buttons() {
     <div className="flex flex-col gap-3">
       <Row>
         <Button>Open live app</Button>
-        <Button variant="accent">Post</Button>
-        <Button variant="secondary">Cancel</Button>
+        <Button>Post</Button>
+        <Button variant="secondary">View code</Button>
         <Button variant="text">Mark all as read</Button>
         <Button variant="ghost">Skip</Button>
         <Button variant="destructive">Delete post</Button>
@@ -223,7 +225,7 @@ function Overlays() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit caption</DialogTitle>
-            <DialogDescription>Dialogs are 6 px radius with one subtle shadow.</DialogDescription>
+            <DialogDescription>Dialogs are 20 px radius with the one dialog shadow.</DialogDescription>
           </DialogHeader>
           <Textarea dir="auto" defaultValue="A review prompt that caught three real bugs." />
           <DialogFooter showCloseButton>
@@ -278,6 +280,29 @@ function Overlays() {
         onConfirm={() => void toast.success('Request sent')}
       />
     </Row>
+  )
+}
+
+/** The card primitive on the page colour: right-rail style, and the same card with a list inside. */
+function CardsReference() {
+  return (
+    <div className="grid gap-3 rounded-card bg-page p-4 sm:grid-cols-2">
+      <Card as="section" aria-label="Friend requests" className="p-3.5">
+        <h3 className="text-button font-semibold">Friend requests</h3>
+        <p className="mt-1 text-small text-muted">Card: --bg, 16 px radius, 1 px --line, --card-shadow.</p>
+      </Card>
+      <Card as="section" aria-label="People in your cohort" className="p-3.5">
+        <h3 className="text-button font-semibold">People in your cohort</h3>
+        <ul className="mt-2 flex flex-col gap-2">
+          {['Maya Rosen', 'Omar Haddad'].map((name) => (
+            <li key={name} className="flex items-center gap-2.5">
+              <Avatar name={name} size={38} decorative />
+              <span className="text-small font-semibold">{name}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
   )
 }
 
@@ -355,7 +380,7 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="Pill tabs and chips">
+      <Section title="Underlined tabs and chips">
         <Tabs defaultValue="friends">
           <TabsList>
             <TabsTrigger value="friends">Friends</TabsTrigger>
@@ -423,14 +448,14 @@ function Gallery() {
             <TooltipContent>Copies the prompt to your clipboard</TooltipContent>
           </Tooltip>
         </Row>
-        <div className="flex max-w-md flex-col gap-2 rounded-bubble bg-panel p-3.5">
+        <Card className="flex max-w-md flex-col gap-2 p-3.5">
           <Row>
             <Skeleton className="size-8 rounded-pill" />
             <Skeleton className="h-4 w-40" />
           </Row>
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-2/3" />
-        </div>
+        </Card>
       </Section>
 
       <Section title="Scroll area">
@@ -488,8 +513,16 @@ function Gallery() {
         <PostPiecesReference />
       </Section>
 
-      <Section title="Live tiles row">
+      <Section title="Live story circles">
         <LiveRowReferenceSet />
+      </Section>
+
+      <Section title="Composer card and underlined tabs with the filter pill">
+        <FeedTopReference />
+      </Section>
+
+      <Section title="Cards">
+        <CardsReference />
       </Section>
     </div>
   )
@@ -498,14 +531,14 @@ function Gallery() {
 export default function UiGallery() {
   return (
     <TooltipProvider>
-      <main className="mx-auto flex max-w-4xl flex-col gap-8 bg-bg p-4 pb-16 text-ink">
+      <main className="mx-auto flex max-w-4xl flex-col gap-8 bg-page p-4 pb-16 text-ink">
         <h1 className="text-3xl font-extrabold">UI gallery</h1>
         <ThemeAndLanguage />
         <Gallery />
 
         <section className="flex flex-col gap-3">
           <h2 className="text-xl font-bold">Dark panel (always dark)</h2>
-          <div className="dark flex flex-col gap-4 rounded-bubble bg-bg p-4 text-ink">
+          <div className="dark flex flex-col gap-4 rounded-card bg-page p-4 text-ink">
             <Buttons />
             <Row>
               <Badge variant="brand">3</Badge>

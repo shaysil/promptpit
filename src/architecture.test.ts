@@ -53,10 +53,11 @@ const RULES: Rule[] = [
   },
   {
     // §7.3: MR.1 kept `rounded-control`, `rounded-card` and `rounded-plate` as stop-gap aliases; MR.2 migrated every use
-    // to the §7.3 radii (rounded-pill, -bubble, -tile, -input, -cover) and deleted them.
-    name: 'no Pit Board radius aliases (rounded-control, rounded-card, rounded-plate)',
+    // to the §7.3 radii and deleted them. MC.1 (Community look) gave `rounded-card` its own meaning, the 16 px card
+    // radius, so only the Pit Board names that stay gone are flagged.
+    name: 'no Pit Board radius aliases (rounded-control, rounded-plate)',
     applies: (file) => file !== THIS_FILE,
-    pattern: /\brounded-(?:[a-z]+-)?(?:control|card|plate)\b|--radius-(?:control|card|plate)\b/,
+    pattern: /\brounded-(?:[a-z]+-)?(?:control|plate)\b|--radius-(?:control|plate)\b/,
   },
   {
     // §7.2: the stock `cn` reads `text-meta` as a colour and drops one of `text-meta text-muted`. src/lib/utils.ts builds
@@ -260,13 +261,13 @@ describe('architecture', () => {
       ).toEqual(['src/a.tsx'])
     })
 
-    it('radius alias rule flags the Pit Board radius classes and variables, not the §7.3 radii', () => {
+    it('radius alias rule flags the Pit Board radius classes and variables, not the §7.3 radii (the 16 px rounded-card included)', () => {
       expect(
         findViolations(radiusAlias, {
           'src/a.tsx': '<i className="rounded-control" />',
-          'src/b.tsx': '<i className="rounded-t-card" />',
+          'src/b.tsx': '<i className="rounded-t-plate" />',
           'src/c.css': '--radius-plate: 9999px;',
-          'src/d.tsx': '<i className="rounded-pill rounded-input rounded-bubble rounded-tile rounded-cover" />',
+          'src/d.tsx': '<i className="rounded-pill rounded-input rounded-bubble rounded-tile rounded-cover rounded-card" />',
           'src/e.tsx': '<i className="rounded-md" />',
         }),
       ).toEqual(['src/a.tsx', 'src/b.tsx', 'src/c.css'])

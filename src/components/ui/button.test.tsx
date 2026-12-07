@@ -1,4 +1,4 @@
-// Show and Tell button variants (SPEC §7.4): each carries its token classes, and every size reaches a 44px hit area.
+// Community look button variants (SPEC §7.4): each carries its token classes, and every size reaches a 44px hit area.
 import { render } from '@testing-library/react'
 import type { VariantProps } from 'class-variance-authority'
 import { describe, expect, it } from 'vitest'
@@ -19,7 +19,7 @@ const fills = (classes: string[]) => classes.filter((c) => /^bg-/.test(c))
 
 describe('Button variants', () => {
   it('every variant is a pill with a 1px border', () => {
-    for (const variant of ['primary', 'secondary', 'accent', 'text', 'destructive', 'ghost'] as const) {
+    for (const variant of ['primary', 'secondary', 'text', 'destructive', 'ghost'] as const) {
       const classes = classesOf(variant)
       expect(classes, variant).toContain('rounded-pill')
       expect(classes, variant).toContain('border')
@@ -27,24 +27,24 @@ describe('Button variants', () => {
       expect(classes, variant).toContain('text-button')
     }
   })
-  it('primary: ink fill with --bg text', () => {
+  it('primary: --brand (violet) fill with --brand-foreground text', () => {
     const classes = classesOf('primary')
-    expect(classes).toContain('bg-ink')
-    expect(classes).toContain('text-bg')
-  })
-  it('secondary: --bg fill, 1px --line-strong border, ink text', () => {
-    const classes = classesOf('secondary')
-    expect(classes).toContain('bg-bg')
-    expect(classes).toContain('border-line-strong')
-    expect(classes).toContain('text-ink')
-  })
-  it('accent: --brand fill with --brand-foreground text', () => {
-    const classes = classesOf('accent')
     expect(classes).toContain('bg-brand')
     expect(classes).toContain('text-brand-foreground')
+    expect(classes).not.toContain('bg-ink')
   })
-  it('only accent uses the brand fill', () => {
-    for (const variant of ['primary', 'secondary', 'text', 'destructive', 'ghost'] as const) {
+  it('secondary: --bg fill, 1px violet border, --brand-text text', () => {
+    const classes = classesOf('secondary')
+    expect(classes).toContain('bg-bg')
+    expect(classes).toContain('border-brand')
+    expect(classes).toContain('text-brand-text')
+    expect(classes).not.toContain('border-line-strong')
+  })
+  it('there is no accent variant any more: it merged into primary', () => {
+    expect(buttonVariants({ variant: 'accent' as never })).not.toContain('bg-brand')
+  })
+  it('only primary uses the brand fill', () => {
+    for (const variant of ['secondary', 'text', 'destructive', 'ghost'] as const) {
       expect(classesOf(variant), variant).not.toContain('bg-brand')
     }
   })
@@ -78,7 +78,7 @@ describe('Button sizes keep a 44px hit area', () => {
     expect(classes).toContain('relative')
     expect(classes.some((c) => c === 'h-[34px]' || c === 'size-[34px]'), size).toBe(true)
   })
-  it.each(['primary', 'secondary', 'accent', 'text', 'destructive', 'ghost'] as const)(
+  it.each(['primary', 'secondary', 'text', 'destructive', 'ghost'] as const)(
     '%s at the compact size keeps the hit area',
     (variant) => {
       const classes = classesOfProps({ variant, size: 'sm' })

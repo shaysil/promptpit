@@ -1,8 +1,8 @@
 import { createCn } from "cn/config"
 
-// The Show and Tell scale (SPEC §7.2, §7.3) lives in src/design/tokens.css as Tailwind theme names. Unknown to the
+// The Community look scale (SPEC §7.2, §7.3) lives in src/design/tokens.css as Tailwind theme names. Unknown to the
 // merger, `text-meta` would be read as a colour (and dropped next to `text-muted`), and `rounded-pill` or
-// `shadow-dialog` would never replace a stock radius or shadow. Keep these lists in step with tokens.css
+// `shadow-dialog` or `shadow-card` would never replace a stock radius or shadow. Keep these lists in step with tokens.css
 // (src/lib/utils.test.ts checks them against it).
 export const TYPE_ROLES = [
   "wordmark",
@@ -17,8 +17,8 @@ export const TYPE_ROLES = [
   "code",
   "body",
 ]
-export const RADII = ["pill", "bubble", "tile", "input", "cover", "tail"]
-export const SHADOWS = ["dialog", "fab"]
+export const RADII = ["pill", "bubble", "card", "panel", "tile", "input", "cover", "tail"]
+export const SHADOWS = ["dialog", "card", "tabbar"]
 
 /**
  * The only `cn` the app may use: import it from `@/lib/utils`, never from "cn" (src/architecture.test.ts).

@@ -9,12 +9,13 @@ import {
   AvatarGrid,
   contrastLabel,
   contrastRatio,
+  FeedTopReference,
   LiveRowReferenceSet,
   PostPiecesReference,
   TokenSwatches,
   TOKENS,
-} from './ShowAndTellReference'
-import UiGallery from './UiGallery'
+} from './CommunityReference'
+import UiGallery, { ThemeAndLanguage } from './UiGallery'
 
 beforeAll(async () => {
   await initI18n('en')
@@ -25,6 +26,18 @@ afterEach(async () => {
   localStorage.clear()
   await initI18n('en')
 })
+
+// The toggles are tested on their own, not through the whole page (about a dozen themed frames), so they do not
+// depend on how fast the machine renders it.
+function renderToggles() {
+  return render(
+    <MemoryRouter>
+      <ThemeProvider>
+        <ThemeAndLanguage />
+      </ThemeProvider>
+    </MemoryRouter>,
+  )
+}
 
 function renderGallery() {
   return render(
@@ -37,15 +50,15 @@ function renderGallery() {
 }
 
 // The reference sections are rendered on their own, so these tests stay fast and need no page-wide queries.
-describe('Show and Tell reference sections', () => {
-  it('Avatars: every size, every tint, the ink variant and Hebrew initials', () => {
+describe('Community look reference sections', () => {
+  it('Avatars: every size, every tint, the violet current-user variant and Hebrew initials', () => {
     const { container } = render(<AvatarGrid />)
     expect(screen.getAllByText('יכ').length).toBeGreaterThan(0)
     const avatars = [...container.querySelectorAll('[data-slot="avatar"]')]
     for (const size of ['size-5', 'size-[38px]', 'size-11', 'size-[76px]']) {
       expect(avatars.some((el) => el.classList.contains(size)), size).toBe(true)
     }
-    for (const tint of ['bg-tint-butter', 'bg-tint-sky', 'bg-tint-mint', 'bg-tint-blush', 'bg-ink']) {
+    for (const tint of ['bg-tint-butter', 'bg-tint-sky', 'bg-tint-mint', 'bg-tint-blush', 'bg-brand']) {
       expect(avatars.some((el) => el.classList.contains(tint)), tint).toBe(true)
     }
   })
@@ -60,7 +73,7 @@ describe('Show and Tell reference sections', () => {
       const rtl = frame.dir === 'rtl'
       const copy = within(frame).getAllByRole('button', { name: rtl ? 'העתקת הפרומפט' : 'Copy prompt' })
       expect(copy).toHaveLength(1)
-      // A white pill on the vermilion bubble, so the control has a visible edge (not brand on brand).
+      // A white pill on the violet bubble, so the control has a visible edge (not brand on brand).
       expect(copy[0]!.querySelector('[data-slot="copy-pill"]')).toHaveClass('bg-brand-foreground')
       // The prompt text is LTR even in an RTL frame; the bubble follows the frame, so its tail mirrors.
       const bubble = frame.querySelector('[data-slot="prompt-bubble"]')!
@@ -68,7 +81,11 @@ describe('Show and Tell reference sections', () => {
       expect(bubble).not.toHaveAttribute('dir')
       expect(bubble).toHaveClass('rounded-ee-tail')
       expect(frame.querySelector('[data-slot="output-bubble"] .rounded-es-tail')).not.toBeNull()
-      expect(frame.querySelector('[data-slot="repo-card"]')).not.toBeNull()
+      expect(bubble).toHaveClass('bg-brand')
+      // The post is a white card (16 px radius, 1 px line, card shadow) that is the @post: container.
+      const card = frame.querySelector('article[data-slot="card"]')!
+      expect(card).toHaveClass('bg-bg', 'rounded-card', 'border-line', 'shadow-card', '@container')
+      expect(card.querySelector('[data-slot="repo-card"]')).toHaveClass('bg-surface', 'border-line', 'rounded-card')
       const repoName = within(frame).getByText('maya-rosen/habit-heatmap')
       expect(repoName).toHaveAttribute('dir', 'ltr')
       expect(repoName).toHaveClass('font-mono')
@@ -85,15 +102,36 @@ describe('Show and Tell reference sections', () => {
     }
   })
 
-  it('Live tiles row: 136 x 68 tiles that scroll sideways, with a dark mini avatar on the tint', () => {
+  it('Live story circles: 64 px circles with a violet ring that scroll sideways, "View all" at the heading end', () => {
     const { container } = render(<LiveRowReferenceSet />)
     const tiles = container.querySelectorAll('[data-slot="live-tile"]')
     expect(tiles.length).toBeGreaterThanOrEqual(4)
     for (const tile of tiles) {
-      expect(tile).toHaveClass('h-[68px]', 'w-[136px]', 'rounded-tile')
-      expect(tile.querySelector('[data-slot="avatar"]')).toHaveClass('bg-on-tint')
+      expect(tile.querySelector('[data-slot="live-circle"]')).toHaveClass('size-16', 'rounded-pill', 'ring-brand-mark', 'text-on-tint')
+      expect(tile.querySelector('[data-slot="avatar"]')).toBeNull()
     }
     expect(tiles[0]!.parentElement).toHaveClass('overflow-x-auto')
+    expect(screen.getAllByRole('link', { name: 'View all' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'הצגת הכול' }).length).toBeGreaterThan(0)
+  })
+
+  it('Feed top: a composer card (violet avatar, placeholder, type menu, primary Post) and underlined tabs with the filter pill', () => {
+    const { container } = render(<FeedTopReference />)
+    const cards = [...container.querySelectorAll('[data-slot="composer-card"]')]
+    expect(cards).toHaveLength(4)
+    for (const card of cards) {
+      expect(card).toHaveClass('bg-bg', 'rounded-card', 'shadow-card')
+      expect(card.querySelector('[data-slot="avatar"]')).toHaveClass('bg-brand', 'text-brand-foreground')
+      const post = within(card as HTMLElement).getByRole('button', { name: /^(Post|פרסום)$/ })
+      expect(post).toHaveClass('bg-brand', 'text-brand-foreground', 'rounded-pill')
+    }
+    const tabs = screen.getAllByRole('tab', { name: /^(Everyone|כולם)$/ })
+    expect(tabs).toHaveLength(4)
+    for (const tab of tabs) {
+      expect(tab).toHaveAttribute('aria-selected', 'true')
+      expect(tab).toHaveClass('h-[42px]', 'data-active:text-brand-text', 'data-active:before:bg-brand-mark')
+    }
+    expect(container.querySelectorAll('[data-slot="filter-pill"]')).toHaveLength(4)
   })
 
   it('Color tokens: every swatch has its contrast labels, and the values match src/design/tokens.css', () => {
@@ -112,7 +150,7 @@ describe('Show and Tell reference sections', () => {
       return tokensCss.slice(index, tokensCss.indexOf('}', index))
     }
     // A token's colour in one theme: its #hex in that theme's block, else the stylesheet's (an unchanged or aliased
-    // token, e.g. `--focus: var(--ink)`), following one `var(--other)` indirection within the theme.
+    // token, e.g. `--unread: var(--brand-soft)`), following one `var(--other)` indirection within the theme.
     const resolve = (themeBlock: string, key: string): string | undefined => {
       const find = (css: string) => new RegExp(String.raw`--${key}:\s*(#[0-9a-fA-F]{6}|var\(--([a-z-]+)\))`).exec(css)
       const m = find(themeBlock) ?? find(tokensCss)
@@ -130,11 +168,13 @@ describe('Show and Tell reference sections', () => {
 
   it('contrast labels match the ratios in SPEC §7.1', () => {
     const row = (key: string) => TOKENS.find((t) => t.key === key)!
-    expect(contrastRatio('#ffffff', '#cc3d18')).toBeCloseTo(4.94, 2)
-    expect(contrastLabel(row('brand'), { fg: 'brand-foreground' }, 'light')).toBe('brand-foreground on --brand 4.94:1 AA')
-    expect(contrastLabel(row('surface'), { fg: 'muted' }, 'light')).toMatch(/^muted on --surface 5\.28:1 AA$/)
-    expect(contrastLabel(row('bg'), { fg: 'muted' }, 'dark')).toMatch(/^muted on --bg 7\.88:1 AAA$/)
+    expect(contrastRatio('#ffffff', '#7c3aed')).toBeCloseTo(5.7, 1)
+    expect(contrastLabel(row('brand'), { fg: 'brand-foreground' }, 'light')).toBe('brand-foreground on --brand 5.70:1 AA')
+    expect(contrastLabel(row('surface'), { fg: 'muted' }, 'light')).toMatch(/^muted on --surface 4\.83:1 AA$/)
+    expect(contrastLabel(row('bg'), { fg: 'muted' }, 'dark')).toMatch(/^muted on --bg 7\.19:1 AAA$/)
     expect(contrastLabel(row('bg'), { fg: 'focus', min: 3 }, 'light')).toMatch(/passes 3:1$/)
+    expect(contrastLabel(row('brand-soft'), { fg: 'brand-text' }, 'light')).toBe('brand-text on --brand-soft 5.20:1 AA')
+    expect(contrastLabel(row('page'), { fg: 'brand-text' }, 'dark')).toBe('brand-text on --page 6.87:1 AA')
     expect(contrastLabel(row('bg'), { fg: 'bg' as never }, 'light')).toMatch(/fails$/)
   })
 })
@@ -152,13 +192,15 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
       'Inputs',
       'Overlays',
       'Menus and pickers',
-      'Pill tabs and chips',
+      'Underlined tabs and chips',
       'Badges, switch, tooltip, skeleton',
       'Scroll area',
       'Toasts',
       'Avatars',
       'Post pieces: prompt bubble, output bubble, repo card, actions row',
-      'Live tiles row',
+      'Live story circles',
+      'Composer card and underlined tabs with the filter pill',
+      'Cards',
     ]) {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
     }
@@ -167,19 +209,19 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
   })
 
   it('the theme toggle switches <html> to dark', async () => {
-    renderGallery()
+    renderToggles()
     await userEvent.click(screen.getByRole('button', { name: 'Dark' }))
     await waitFor(() => expect(document.documentElement).toHaveClass('dark'))
   })
 
   it('the language toggle switches <html> to rtl', async () => {
-    renderGallery()
+    renderToggles()
     await userEvent.click(screen.getByRole('button', { name: 'עברית' }))
     await waitFor(() => expect(document.documentElement.dir).toBe('rtl'))
   })
 
   it('the language toggle follows the current language, including external changes', async () => {
-    renderGallery()
+    renderToggles()
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
     await act(() => i18n.changeLanguage('he'))
     expect(screen.getByRole('button', { name: 'עברית' })).toHaveAttribute('aria-pressed', 'true')

@@ -1,20 +1,20 @@
 import { useTranslation } from 'react-i18next'
 import { NavItem } from './NavItem'
-import { NAV_ITEMS } from './nav-config'
+import { PHONE_TABS } from './nav-config'
 import { useUnreadAlerts } from './useUnreadAlerts'
 
-/** Phone tab bar (< 640 px, SPEC §7.4): 64 px `--panel`, 1 px top `--line`, four labelled items. */
+/** Phone tab bar (< 640 px, SPEC §7.4): 64 px `--panel`, 1 px top `--line`, five labelled items, an upward card shadow. */
 export function BottomNav() {
   const { t } = useTranslation()
   const unread = useUnreadAlerts()
   return (
     <nav
       aria-label={t('app.mainNavigation')}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel shadow-tabbar pb-[env(safe-area-inset-bottom)]"
     >
       {/* The items plus the 1 px border make the 64 px bar (--tabbar-h). */}
-      <ul className="grid h-[calc(var(--tabbar-h)-1px)] grid-cols-4">
-        {NAV_ITEMS.map((item) => (
+      <ul className="grid h-[calc(var(--tabbar-h)-1px)] grid-cols-5">
+        {PHONE_TABS.map((item) => (
           <li key={item.id} className="contents">
             <NavItem item={item} variant="bottom" badge={item.id === 'alerts' ? unread : 0} />
           </li>

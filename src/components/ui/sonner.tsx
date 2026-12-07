@@ -22,7 +22,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
       theme={resolved}
       dir={i18n.dir()}
       className="toaster group"
-      // Above the phone tab bar and the floating New post button (--toast-bottom, src/index.css).
+      // Above the phone tab bar (--toast-bottom, src/index.css).
       offset={{ bottom: "var(--toast-bottom)" }}
       mobileOffset={{ bottom: "var(--toast-bottom)" }}
       customAriaLabel={t("toast.region")}
