@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptPit visual direction: Show and Tell</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..800&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+  /* Reference frame only. Everything inside a .shot is the mockup itself, styled inline. */
+  body { margin: 0; background: #E7E8EB; color: #1E2126; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5; }
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 36px 20px 72px; }
+  .intro h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.01em; }
+  .intro p { margin: 0 0 6px; max-width: 76ch; color: #4A4F58; }
+  .intro code { font-size: 0.92em; }
+  .row { display: flex; flex-wrap: wrap; gap: 44px 28px; align-items: flex-start; margin-top: 32px; }
+  .fig { margin: 0; display: flex; flex-direction: column; gap: 10px; max-width: 100%; }
+  .fig figcaption { font-size: 14.5px; font-weight: 600; color: #30343B; }
+  .shot.phone { width: 390px; height: 844px; border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 1px #C4C9D2; }
+  .shot.desktop { width: 1280px; max-width: 100%; overflow: auto; border-radius: 12px; box-shadow: 0 0 0 1px #C4C9D2; }
+  .shot a { color: #CC3D18; } .shot a:hover { color: #A93012; }
+  .shot.dark a { color: #FF7A52; } .shot.dark a:hover { color: #FF9A7A; }
+  .footnote { margin-top: 40px; font-size: 13px; color: #5A5F69; max-width: 76ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>PromptPit visual direction: Show and Tell</h1>
+    <p>Chosen by the owner on 2026-12-07. It replaces direction A (Pit Board) in <code>visual-directions.html</code>. The written rules (tokens, type, shapes, components and what changes in the spec) are in <code>SHOW-AND-TELL.md</code> next to this file.</p>
+    <p>One idea carries the look: a prompt post reads like a chat. The prompt is a vermilion bubble, the model's output is a grey bubble under the model's name, and the project is a tile with a live-app button.</p>
+  </div>
+
+  <div class="row">
+<figure id="feed" class="fig phone">
+<figcaption>Feed</figcaption>
+<div class="shot phone ">
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #FFFFFF; color: #15171C; font-family: 'Rubik', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+
+<header style="flex: none; height: 52px; box-sizing: border-box; padding: 0 10px 0 16px; display: flex; align-items: center; justify-content: space-between">
+<h1 style="margin: 0; font-size: 23px; line-height: 1; font-weight: 800; letter-spacing: -0.025em">PromptPit</h1>
+<a href="#profile" aria-label="Your profile" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; text-decoration: none">
+<span style="width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 12.5px; font-weight: 600">DL</span>
+</a>
+</header>
+
+<section aria-label="Live this week" style="flex: none; display: flex; flex-direction: column; padding-bottom: 12px">
+<h2 style="margin: 0; height: 28px; padding: 0 16px; display: flex; align-items: center; font-size: 13.5px; font-weight: 600; color: #5F6675">Live this week</h2>
+<div style="display: flex; gap: 10px; padding: 0 16px; overflow: hidden">
+<a href="#habit-heatmap" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding: 9px 10px 9px 12px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #FBEDC4; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">habit-heatmap</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">M</span>
+<span style="flex: 1">Maya</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+<a href="#shiur-bot" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding: 9px 10px 9px 12px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #DCEBFB; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">shiur-bot</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" lang="he" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">ט</span>
+<span lang="he" style="flex: 1">טל</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+<a href="#recipe-scaler" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding: 9px 10px 9px 12px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #D9F2E3; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">recipe-scaler</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">O</span>
+<span style="flex: 1">Omar</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+</div>
+</section>
+
+<div style="flex: none; height: 48px; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; justify-content: space-between">
+<nav aria-label="Feed" style="display: flex; gap: 4px">
+<a href="#everyone" aria-current="page" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600">Everyone</span>
+</a>
+<a href="#friends" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; color: #5F6675; font-size: 14px; font-weight: 600">Friends</span>
+</a>
+</nav>
+<button type="button" aria-label="Filter: all posts" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 34px; padding: 0 12px 0 14px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #F3F5F9; color: #15171C; font-size: 14px; font-weight: 500">
+All
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+</span>
+</button>
+</div>
+
+<main style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+<article style="flex: none; display: flex; flex-direction: column; padding: 4px 16px 0 16px">
+<header style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 13.5px; font-weight: 600">MR</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#maya-rosen" style="color: #15171C; font-size: 15.5px; font-weight: 600; text-decoration: none">Maya Rosen</a>
+<span style="font-size: 12.5px; color: #5F6675">Shared a prompt, 2 h ago</span>
+</div>
+<button type="button" aria-label="More options" style="flex: none; width: 44px; height: 44px; margin-inline-end: -12px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #5F6675; cursor: pointer">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+</button>
+</header>
+
+<p dir="auto" style="margin: 6px 0 0 0">First thing I've built that I use every day. The heatmap took one prompt.</p>
+
+<section aria-label="Prompt" style="margin-top: 8px; margin-inline-start: 28px; display: flex; flex-direction: column; padding: 0 6px 0 14px; border-radius: 20px; border-end-end-radius: 6px; background: #CC3D18; color: #FFFFFF">
+<div style="height: 44px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 12.5px; font-weight: 600">Prompt</span>
+<button type="button" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 30px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #FFFFFF; color: #15171C; font-size: 12.5px; font-weight: 600">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+Copy prompt
+</span>
+</button>
+</div>
+<p dir="ltr" style="margin: 0; padding-inline-end: 8px; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">Build a habit tracker as a single-page React + Vite app. Store everything in localStorage. Show a 12-week heatmap like GitHub's contribution graph, one row per habit. Make it installable as a PWA and keep every component under 150 lines.</p>
+<a href="#full-prompt" style="align-self: flex-start; height: 44px; display: flex; align-items: center; color: #FFFFFF; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px">Show full prompt</a>
+</section>
+
+<div style="margin-top: 8px; height: 22px; display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #5F6675">
+<span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: #15171C"></span>
+Claude Opus 5.5
+</div>
+<p dir="auto" style="margin: 4px 0 0 0; margin-inline-end: 28px; padding: 10px 14px; border-radius: 20px; border-end-start-radius: 6px; background: #F3F5F9; font-size: 14px">Created 9 files. HabitGrid renders 84 day cells per habit.</p>
+
+<section aria-label="Project" style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 20px; background: #F3F5F9">
+<div style="display: flex; align-items: center; gap: 12px">
+<span aria-hidden="true" style="flex: none; width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 19px; font-weight: 800; letter-spacing: -0.02em">HH</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35">
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500">maya-rosen/habit-heatmap</span>
+<span style="font-size: 13px; color: #5F6675">A 12-week habit heatmap for your phone</span>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 12px; color: #5F6675">
+<span style="display: flex; align-items: center; gap: 5px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2F6FD6"></span>TypeScript</span>
+<span style="display: flex; align-items: center; gap: 3px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"></path></svg>14</span>
+<span>Updated yesterday</span>
+</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<a href="#view-code" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font-size: 14px; font-weight: 600; text-decoration: none">View code</a>
+<a href="#open-live-app" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 22px; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none">Open live app</a>
+</div>
+</section>
+
+<footer style="margin: 2px -10px 0 -10px; height: 44px; display: flex; align-items: center; gap: 2px">
+<button type="button" aria-pressed="true" aria-label="Like, 24 likes" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #CC3D18; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+<span style="color: #15171C">24</span>
+</button>
+<button type="button" aria-label="Comment, 6 comments" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #5F6675; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+<span style="color: #15171C">6</span>
+</button>
+<a href="#likers" aria-label="Liked by Omar, Tal and 22 others" style="height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 8px; color: #5F6675; font-size: 12.5px; text-decoration: none">
+<span aria-hidden="true" style="display: flex">
+<span style="width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #FFFFFF; border-radius: 50%; background: #D9F2E3"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #FFFFFF; border-radius: 50%; background: #DCEBFB"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #FFFFFF; border-radius: 50%; background: #FADFD8"></span>
+</span>
+Omar, Tal +22
+</a>
+</footer>
+</article>
+</main>
+
+<a href="#compose" aria-label="New post" style="position: absolute; inset-inline-end: 16px; bottom: 68px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; box-shadow: 0 8px 20px rgba(204, 61, 24, 0.35)">
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</a>
+
+<nav aria-label="Main" style="flex: none; height: 64px; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #FFFFFF; border-top: 1px solid #E6E9EF">
+<a href="#feed" aria-current="page" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #15171C; font-size: 11.5px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+Feed
+</a>
+<a href="#people" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+People
+</a>
+<a href="#alerts" aria-label="Alerts, 3 unread" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<span style="position: relative; display: flex">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+<span style="position: absolute; top: -6px; inset-inline-start: 12px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; font-size: 11.5px; font-weight: 700; line-height: 1">3</span>
+</span>
+Alerts
+</a>
+<a href="#profile" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+Profile
+</a>
+</nav>
+
+</div>
+</div>
+</figure>
+
+<figure id="new-post" class="fig phone">
+<figcaption>New post (prompt)</figcaption>
+<div class="shot phone ">
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #FFFFFF; color: #15171C; font-family: 'Rubik', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+
+<header style="flex: none; height: 56px; box-sizing: border-box; padding-inline: 4px 12px; display: flex; align-items: center; gap: 4px">
+<a href="#feed" aria-label="Close" style="flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #15171C">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+</a>
+<h1 style="flex: 1; margin: 0; font-size: 17px; font-weight: 600">New post</h1>
+<button type="button" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 36px; padding: 0 20px; border-radius: 999px; display: flex; align-items: center; background: #CC3D18; color: #FFFFFF; font-size: 14.5px; font-weight: 600">Post</span>
+</button>
+</header>
+
+<div role="group" aria-label="Post type" style="flex: none; display: flex; gap: 6px; padding: 0 16px 6px 16px">
+<button type="button" aria-pressed="false" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #F3F5F9; color: #15171C; font-size: 14px; font-weight: 500">Text</span>
+</button>
+<button type="button" aria-pressed="false" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #F3F5F9; color: #15171C; font-size: 14px; font-weight: 500">Video</span>
+</button>
+<button type="button" aria-pressed="false" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #F3F5F9; color: #15171C; font-size: 14px; font-weight: 500">Link</span>
+</button>
+<button type="button" aria-pressed="true" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600">Prompt</span>
+</button>
+</div>
+
+<form style="flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 0 16px">
+
+<div style="display: flex; align-items: flex-start; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 13px; font-weight: 600">DL</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<label for="caption" style="font-size: 12.5px; font-weight: 600; color: #5F6675">Caption</label>
+<textarea id="caption" rows="2" dir="auto" style="box-sizing: border-box; width: 100%; height: 44px; padding: 0; border: 0; resize: none; background: none; color: #15171C; font: inherit">Tiny tool for splitting the bill after class dinners. One prompt, no backend.</textarea>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<label for="prompt" style="font-size: 12.5px; font-weight: 600; color: #5F6675">Prompt</label>
+<span style="font-size: 12px; color: #5F6675">205 / 20,000</span>
+</div>
+<textarea id="prompt" rows="7" dir="ltr" style="box-sizing: border-box; width: 100%; height: 168px; padding: 12px 14px; border: 2px solid #CC3D18; border-radius: 20px; border-end-end-radius: 6px; resize: none; background: #FFFFFF; color: #15171C; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.6">Build a bill splitter as a single-page React app. Let me add people and items, assign items to people, and show what each person owes including tip. No backend: keep the state in the URL so I can share it.</textarea>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="model" style="font-size: 12.5px; font-weight: 600; color: #5F6675">Model</label>
+<div style="position: relative; display: flex">
+<input id="model" type="text" value="Claude Sonnet 5.5" style="flex: 1; min-width: 0; box-sizing: border-box; height: 48px; padding-block: 0; padding-inline: 14px 44px; border: 1px solid #D5DAE3; border-radius: 14px; background: #FFFFFF; color: #15171C; font: inherit">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5F6675" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; top: 15px; inset-inline-end: 14px"><path d="M6 9l6 6 6-6"></path></svg>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<label for="output" style="font-size: 12.5px; font-weight: 600; color: #5F6675">Output</label>
+<span style="font-size: 12px; color: #5F6675">Optional</span>
+</div>
+<textarea id="output" rows="2" dir="auto" style="box-sizing: border-box; width: 100%; height: 62px; padding: 10px 14px; border: 0; border-radius: 20px; border-end-start-radius: 6px; resize: none; background: #F3F5F9; color: #15171C; font: inherit; font-size: 14px">Created 6 files. State lives in the URL hash, so sharing the link shares the bill.</textarea>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<label for="repo" style="font-size: 12.5px; font-weight: 600; color: #5F6675">GitHub project</label>
+<span style="font-size: 12px; color: #5F6675">Optional</span>
+</div>
+<input id="repo" type="url" dir="ltr" value="https://github.com/dana-levi/split-the-bill" style="box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border: 1px solid #D5DAE3; border-radius: 14px; background: #FFFFFF; color: #15171C; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; background: #F3F5F9">
+<span aria-hidden="true" style="flex: none; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #D9F2E3; color: #15171C; font-size: 15px; font-weight: 800; letter-spacing: -0.02em">SB</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35">
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500">dana-levi/split-the-bill</span>
+<span style="display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: #1E7B4A">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+Live site found on GitHub Pages
+</span>
+</div>
+</div>
+</div>
+
+</form>
+
+<p style="flex: none; margin: 0; height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #5F6675">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+Draft saved on this device
+</p>
+
+</div>
+</div>
+</figure>
+
+<figure id="profile" class="fig phone">
+<figcaption>Profile</figcaption>
+<div class="shot phone ">
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #FFFFFF; color: #15171C; font-family: 'Rubik', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+
+<header style="flex: none; height: 52px; box-sizing: border-box; padding: 0 4px; display: flex; align-items: center; justify-content: space-between">
+<a href="#feed" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #15171C">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+</a>
+<button type="button" aria-label="More options" style="width: 44px; height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #5F6675; cursor: pointer">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+</button>
+</header>
+
+<section aria-label="Profile" style="flex: none; display: flex; flex-direction: column; gap: 10px; padding: 0 16px 14px 16px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span aria-hidden="true" style="flex: none; width: 76px; height: 76px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 26px; font-weight: 700; letter-spacing: -0.02em">MR</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.25">
+<h1 style="margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -0.015em">Maya Rosen</h1>
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; color: #5F6675">@maya-rosen</span>
+</div>
+</div>
+<p dir="auto" style="margin: 0">Building small tools I actually use. Second-year design student, first-year prompt writer.</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 13.5px">
+<a href="#friends" style="height: 44px; display: flex; align-items: center; color: #15171C; font-weight: 600; text-decoration: none">14 friends</a>
+<a href="#github" dir="ltr" style="height: 44px; display: flex; align-items: center; gap: 6px; color: #5F6675; text-decoration: none">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+maya-rosen
+</a>
+<a href="#website" dir="ltr" style="height: 44px; display: flex; align-items: center; gap: 6px; color: #5F6675; text-decoration: none">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></svg>
+maya.dev
+</a>
+</div>
+<button type="button" style="height: 44px; padding: 0 18px; border: 0; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #15171C; color: #FFFFFF; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><path d="M19 8v6M16 11h6"></path></svg>
+Add friend
+</button>
+</section>
+
+<nav aria-label="Profile sections" style="flex: none; height: 48px; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; gap: 4px">
+<a href="#posts" aria-current="page" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600">Posts</span>
+</a>
+<a href="#friends" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; color: #5F6675; font-size: 14px; font-weight: 600">Friends</span>
+</a>
+</nav>
+
+<main style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+
+<section aria-label="Live apps" style="flex: none; display: flex; flex-direction: column; padding: 0 16px 12px 16px">
+<h2 style="margin: 0; height: 28px; display: flex; align-items: center; font-size: 13.5px; font-weight: 600; color: #5F6675">Live apps</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<a href="#habit-heatmap" style="height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #FBEDC4; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2">habit-heatmap</span>
+<span style="display: flex; align-items: center; justify-content: space-between; font-size: 12.5px">TypeScript<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg></span>
+</a>
+<a href="#focus-timer" style="height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #DCEBFB; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2">focus-timer</span>
+<span style="display: flex; align-items: center; justify-content: space-between; font-size: 12.5px">JavaScript<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg></span>
+</a>
+</div>
+</section>
+
+<article style="flex: none; display: flex; flex-direction: column; padding: 2px 16px 0 16px">
+<span style="height: 24px; display: flex; align-items: center; font-size: 12.5px; color: #5F6675">Shared a prompt, 2 h ago</span>
+<p dir="auto" style="margin: 4px 0 0 0">First thing I've built that I use every day. The heatmap took one prompt.</p>
+
+<section aria-label="Prompt" style="margin-top: 8px; margin-inline-start: 28px; display: flex; flex-direction: column; padding-block: 0; padding-inline: 14px 6px; border-radius: 20px; border-end-end-radius: 6px; background: #CC3D18; color: #FFFFFF">
+<div style="height: 44px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 12.5px; font-weight: 600">Prompt</span>
+<button type="button" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 30px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #FFFFFF; color: #15171C; font-size: 12.5px; font-weight: 600">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+Copy prompt
+</span>
+</button>
+</div>
+<p dir="ltr" style="margin: 0; padding-inline-end: 8px; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden">Build a habit tracker as a single-page React + Vite app. Store everything in localStorage. Show a 12-week heatmap like GitHub's contribution graph, one row per habit. Make it installable as a PWA and keep every component under 150 lines.</p>
+<a href="#full-prompt" style="align-self: flex-start; height: 44px; display: flex; align-items: center; color: #FFFFFF; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px">Show full prompt</a>
+</section>
+
+<footer style="margin: 2px -10px 0 -10px; height: 44px; display: flex; align-items: center; gap: 2px">
+<button type="button" aria-pressed="false" aria-label="Like, 24 likes" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #5F6675; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+<span style="color: #15171C">24</span>
+</button>
+<button type="button" aria-label="Comment, 6 comments" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #5F6675; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+<span style="color: #15171C">6</span>
+</button>
+</footer>
+</article>
+
+</main>
+
+<a href="#new-post" aria-label="New post" style="position: absolute; inset-inline-end: 16px; bottom: 68px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; box-shadow: 0 8px 20px rgba(204, 61, 24, 0.35)">
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</a>
+
+<nav aria-label="Main" style="flex: none; height: 64px; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #FFFFFF; border-top: 1px solid #E6E9EF">
+<a href="#feed" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M9 21v-8h6v8"></path></svg>
+Feed
+</a>
+<a href="#people" aria-current="page" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #15171C; font-size: 11.5px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+People
+</a>
+<a href="#alerts" aria-label="Alerts, 3 unread" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<span style="position: relative; display: flex">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+<span style="position: absolute; top: -6px; inset-inline-start: 12px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; font-size: 11.5px; font-weight: 700; line-height: 1">3</span>
+</span>
+Alerts
+</a>
+<a href="#profile" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+Profile
+</a>
+</nav>
+
+</div>
+</div>
+</figure>
+
+<figure id="alerts" class="fig phone">
+<figcaption>Alerts</figcaption>
+<div class="shot phone ">
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #FFFFFF; color: #15171C; font-family: 'Rubik', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+
+<header style="flex: none; height: 56px; box-sizing: border-box; padding-block: 0; padding-inline: 16px 6px; display: flex; align-items: center; justify-content: space-between">
+<h1 style="margin: 0; font-size: 26px; line-height: 1; font-weight: 800; letter-spacing: -0.025em">Alerts</h1>
+<button type="button" style="height: 44px; padding: 0 10px; border: 0; background: none; color: #CC3D18; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Mark all as read</button>
+</header>
+
+<main style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+
+<h2 style="flex: none; margin: 0; height: 32px; padding: 0 16px; display: flex; align-items: center; font-size: 13.5px; font-weight: 600; color: #5F6675">New</h2>
+
+<a href="#feed" style="flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #FFFFFF; background: #FDF1ED; color: #15171C; text-decoration: none">
+<span aria-hidden="true" style="flex: none; position: relative; width: 60px; height: 44px">
+<span style="position: absolute; top: 0; inset-inline-start: 0; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #D9F2E3; font-size: 12.5px; font-weight: 600">OH</span>
+<span lang="he" style="position: absolute; top: 10px; inset-inline-start: 26px; width: 34px; height: 34px; box-sizing: border-box; border: 2px solid #FDF1ED; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #DCEBFB; font-size: 12.5px; font-weight: 600">טמ</span>
+</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14.5px"><strong style="font-weight: 600">Omar Haddad</strong> and 3 others liked your post</span>
+<span style="font-size: 12.5px; color: #5F6675">12 min ago</span>
+</span>
+<span aria-hidden="true" style="flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: #CC3D18"></span>
+</a>
+
+<div style="flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #FFFFFF; background: #FDF1ED">
+<span aria-hidden="true" style="flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FADFD8; font-size: 14px; font-weight: 600">NP</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14.5px"><a href="#profile" style="color: #15171C; font-weight: 600; text-decoration: none">Noa Peretz</a> sent you a friend request</span>
+<span style="font-size: 12.5px; color: #5F6675">40 min ago</span>
+<div style="margin-top: 8px; display: flex; gap: 8px">
+<button type="button" style="height: 44px; padding: 0 22px; border: 0; border-radius: 22px; background: #15171C; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Accept</button>
+<button type="button" style="height: 44px; padding: 0 22px; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Decline</button>
+</div>
+</div>
+<span aria-hidden="true" style="flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: #CC3D18"></span>
+</div>
+
+<a href="#feed" style="flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; background: #FDF1ED; color: #15171C; text-decoration: none">
+<span aria-hidden="true" lang="he" style="flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #DCEBFB; font-size: 14px; font-weight: 600">טמ</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14.5px"><strong lang="he" style="font-weight: 600">טל מזרחי</strong> commented on your post</span>
+<span lang="he" dir="rtl" style="margin: 4px 0; padding: 8px 12px; border-radius: 14px; border-start-end-radius: 4px; background: #FFFFFF; font-size: 14px">אהבתי את מפת החום. אפשר להוסיף יעד שבועי?</span>
+<span style="font-size: 12.5px; color: #5F6675">1 h ago</span>
+</span>
+<span aria-hidden="true" style="flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: #CC3D18"></span>
+</a>
+
+<h2 style="flex: none; margin: 8px 0 0 0; height: 32px; padding: 0 16px; display: flex; align-items: center; font-size: 13.5px; font-weight: 600; color: #5F6675">Earlier</h2>
+
+<a href="#profile" style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px; color: #15171C; text-decoration: none">
+<span aria-hidden="true" style="flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #D9F2E3; font-size: 14px; font-weight: 600">OH</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14.5px">You and <strong style="font-weight: 600">Omar Haddad</strong> are now friends</span>
+<span style="font-size: 12.5px; color: #5F6675">Yesterday</span>
+</span>
+</a>
+
+<a href="#feed" style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px; color: #15171C; text-decoration: none">
+<span aria-hidden="true" style="flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FBEDC4; font-size: 14px; font-weight: 600">YC</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14.5px"><strong style="font-weight: 600">Yael Cohen</strong> shared a prompt</span>
+<span style="font-size: 12.5px; color: #5F6675">Yesterday</span>
+</span>
+</a>
+
+<a href="#feed" style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px; color: #15171C; text-decoration: none">
+<span aria-hidden="true" style="flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #DCEBFB; font-size: 14px; font-weight: 600">AK</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 14.5px"><strong style="font-weight: 600">Amir Katz</strong> liked your post</span>
+<span style="font-size: 12.5px; color: #5F6675">2 days ago</span>
+</span>
+</a>
+
+</main>
+
+<a href="#new-post" aria-label="New post" style="position: absolute; inset-inline-end: 16px; bottom: 68px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; box-shadow: 0 8px 20px rgba(204, 61, 24, 0.35)">
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</a>
+
+<nav aria-label="Main" style="flex: none; height: 64px; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #FFFFFF; border-top: 1px solid #E6E9EF">
+<a href="#feed" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M9 21v-8h6v8"></path></svg>
+Feed
+</a>
+<a href="#profile" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+People
+</a>
+<a href="#alerts" aria-current="page" aria-label="Alerts, 3 unread" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #15171C; font-size: 11.5px; font-weight: 600; text-decoration: none">
+<span style="position: relative; display: flex">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none"></path></svg>
+<span style="position: absolute; top: -6px; inset-inline-start: 12px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; font-size: 11.5px; font-weight: 700; line-height: 1">3</span>
+</span>
+Alerts
+</a>
+<a href="#profile" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+Profile
+</a>
+</nav>
+
+</div>
+</div>
+</figure>
+
+<figure id="feed-dark" class="fig phone">
+<figcaption>Feed, dark theme</figcaption>
+<div class="shot phone dark">
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #111318; color: #F1F2F5; font-family: 'Rubik', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+
+<header style="flex: none; height: 52px; box-sizing: border-box; padding: 0 10px 0 16px; display: flex; align-items: center; justify-content: space-between">
+<h1 style="margin: 0; font-size: 23px; line-height: 1; font-weight: 800; letter-spacing: -0.025em">PromptPit</h1>
+<a href="#profile" aria-label="Your profile" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; text-decoration: none">
+<span style="width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #F1F2F5; color: #111318; font-size: 12.5px; font-weight: 600">DL</span>
+</a>
+</header>
+
+<section aria-label="Live this week" style="flex: none; display: flex; flex-direction: column; padding-bottom: 12px">
+<h2 style="margin: 0; height: 28px; padding: 0 16px; display: flex; align-items: center; font-size: 13.5px; font-weight: 600; color: #A2A9B8">Live this week</h2>
+<div style="display: flex; gap: 10px; padding: 0 16px; overflow: hidden">
+<a href="#habit-heatmap" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding: 9px 10px 9px 12px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #FBEDC4; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">habit-heatmap</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">M</span>
+<span style="flex: 1">Maya</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+<a href="#shiur-bot" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding: 9px 10px 9px 12px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #DCEBFB; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">shiur-bot</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" lang="he" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">ט</span>
+<span lang="he" style="flex: 1">טל</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+<a href="#recipe-scaler" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding: 9px 10px 9px 12px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #D9F2E3; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">recipe-scaler</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">O</span>
+<span style="flex: 1">Omar</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+</div>
+</section>
+
+<div style="flex: none; height: 48px; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; justify-content: space-between">
+<nav aria-label="Feed" style="display: flex; gap: 4px">
+<a href="#everyone" aria-current="page" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #F1F2F5; color: #111318; font-size: 14px; font-weight: 600">Everyone</span>
+</a>
+<a href="#friends" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; color: #A2A9B8; font-size: 14px; font-weight: 600">Friends</span>
+</a>
+</nav>
+<button type="button" aria-label="Filter: all posts" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 34px; padding: 0 12px 0 14px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #1B1E26; color: #F1F2F5; font-size: 14px; font-weight: 500">
+All
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+</span>
+</button>
+</div>
+
+<main style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+<article style="flex: none; display: flex; flex-direction: column; padding: 4px 16px 0 16px">
+<header style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 13.5px; font-weight: 600">MR</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#maya-rosen" style="color: #F1F2F5; font-size: 15.5px; font-weight: 600; text-decoration: none">Maya Rosen</a>
+<span style="font-size: 12.5px; color: #A2A9B8">Shared a prompt, 2 h ago</span>
+</div>
+<button type="button" aria-label="More options" style="flex: none; width: 44px; height: 44px; margin-inline-end: -12px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #A2A9B8; cursor: pointer">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+</button>
+</header>
+
+<p dir="auto" style="margin: 6px 0 0 0">First thing I've built that I use every day. The heatmap took one prompt.</p>
+
+<section aria-label="Prompt" style="margin-top: 8px; margin-inline-start: 28px; display: flex; flex-direction: column; padding: 0 6px 0 14px; border-radius: 20px; border-end-end-radius: 6px; background: #CC3D18; color: #FFFFFF">
+<div style="height: 44px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 12.5px; font-weight: 600">Prompt</span>
+<button type="button" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 30px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #FFFFFF; color: #15171C; font-size: 12.5px; font-weight: 600">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+Copy prompt
+</span>
+</button>
+</div>
+<p dir="ltr" style="margin: 0; padding-inline-end: 8px; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">Build a habit tracker as a single-page React + Vite app. Store everything in localStorage. Show a 12-week heatmap like GitHub's contribution graph, one row per habit. Make it installable as a PWA and keep every component under 150 lines.</p>
+<a href="#full-prompt" style="align-self: flex-start; height: 44px; display: flex; align-items: center; color: #FFFFFF; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px">Show full prompt</a>
+</section>
+
+<div style="margin-top: 8px; height: 22px; display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #A2A9B8">
+<span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: #F1F2F5"></span>
+Claude Opus 5.5
+</div>
+<p dir="auto" style="margin: 4px 0 0 0; margin-inline-end: 28px; padding: 10px 14px; border-radius: 20px; border-end-start-radius: 6px; background: #1B1E26; font-size: 14px">Created 9 files. HabitGrid renders 84 day cells per habit.</p>
+
+<section aria-label="Project" style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 20px; background: #1B1E26">
+<div style="display: flex; align-items: center; gap: 12px">
+<span aria-hidden="true" style="flex: none; width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 19px; font-weight: 800; letter-spacing: -0.02em">HH</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35">
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500">maya-rosen/habit-heatmap</span>
+<span style="font-size: 13px; color: #A2A9B8">A 12-week habit heatmap for your phone</span>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 12px; color: #A2A9B8">
+<span style="display: flex; align-items: center; gap: 5px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2F6FD6"></span>TypeScript</span>
+<span style="display: flex; align-items: center; gap: 3px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"></path></svg>14</span>
+<span>Updated yesterday</span>
+</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<a href="#view-code" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid #3A3F4C; border-radius: 22px; background: #111318; color: #F1F2F5; font-size: 14px; font-weight: 600; text-decoration: none">View code</a>
+<a href="#open-live-app" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 22px; background: #F1F2F5; color: #111318; font-size: 14px; font-weight: 600; text-decoration: none">Open live app</a>
+</div>
+</section>
+
+<footer style="margin: 2px -10px 0 -10px; height: 44px; display: flex; align-items: center; gap: 2px">
+<button type="button" aria-pressed="true" aria-label="Like, 24 likes" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #FF7A52; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+<span style="color: #F1F2F5">24</span>
+</button>
+<button type="button" aria-label="Comment, 6 comments" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #A2A9B8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+<span style="color: #F1F2F5">6</span>
+</button>
+<a href="#likers" aria-label="Liked by Omar, Tal and 22 others" style="height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 8px; color: #A2A9B8; font-size: 12.5px; text-decoration: none">
+<span aria-hidden="true" style="display: flex">
+<span style="width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #111318; border-radius: 50%; background: #D9F2E3"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #111318; border-radius: 50%; background: #DCEBFB"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #111318; border-radius: 50%; background: #FADFD8"></span>
+</span>
+Omar, Tal +22
+</a>
+</footer>
+</article>
+</main>
+
+<a href="#compose" aria-label="New post" style="position: absolute; inset-inline-end: 16px; bottom: 68px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5)">
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</a>
+
+<nav aria-label="Main" style="flex: none; height: 64px; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #111318; border-top: 1px solid #2A2E39">
+<a href="#feed" aria-current="page" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #F1F2F5; font-size: 11.5px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+Feed
+</a>
+<a href="#people" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #A2A9B8; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+People
+</a>
+<a href="#alerts" aria-label="Alerts, 3 unread" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #A2A9B8; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<span style="position: relative; display: flex">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+<span style="position: absolute; top: -6px; inset-inline-start: 12px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; font-size: 11.5px; font-weight: 700; line-height: 1">3</span>
+</span>
+Alerts
+</a>
+<a href="#profile" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #A2A9B8; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+Profile
+</a>
+</nav>
+
+</div>
+</div>
+</figure>
+
+<figure id="feed-hebrew" class="fig phone">
+<figcaption>Feed, Hebrew (right to left)</figcaption>
+<div class="shot phone ">
+<div dir="rtl" lang="he" style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #FFFFFF; color: #15171C; font-family: 'Rubik', system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+
+<header style="flex: none; height: 52px; box-sizing: border-box; padding-block: 0; padding-inline: 16px 10px; display: flex; align-items: center; justify-content: space-between">
+<h1 dir="ltr" lang="en" style="margin: 0; font-size: 23px; line-height: 1; font-weight: 800; letter-spacing: -0.025em">PromptPit</h1>
+<a href="#profile" aria-label="הפרופיל שלך" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; text-decoration: none">
+<span style="width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 12.5px; font-weight: 600">דל</span>
+</a>
+</header>
+
+<section aria-label="עלו לאוויר השבוע" style="flex: none; display: flex; flex-direction: column; padding-bottom: 12px">
+<h2 style="margin: 0; height: 28px; padding: 0 16px; display: flex; align-items: center; font-size: 13.5px; font-weight: 600; color: #5F6675">עלו לאוויר השבוע</h2>
+<div style="display: flex; gap: 10px; padding: 0 16px; overflow: hidden">
+<a href="#habit-heatmap" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #FBEDC4; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">habit-heatmap</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">מ</span>
+<span style="flex: 1">מאיה</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+<a href="#shiur-bot" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #DCEBFB; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">shiur-bot</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" lang="he" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">ט</span>
+<span lang="he" style="flex: 1">טל</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+<a href="#recipe-scaler" style="flex: none; width: 136px; height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #D9F2E3; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2; text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">recipe-scaler</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+<span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">ע</span>
+<span style="flex: 1">עומר</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg>
+</span>
+</a>
+</div>
+</section>
+
+<div style="flex: none; height: 48px; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; justify-content: space-between">
+<nav aria-label="פיד" style="display: flex; gap: 4px">
+<a href="#everyone" aria-current="page" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600">כולם</span>
+</a>
+<a href="#friends" style="height: 44px; display: flex; align-items: center; text-decoration: none">
+<span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; color: #5F6675; font-size: 14px; font-weight: 600">חברים</span>
+</a>
+</nav>
+<button type="button" aria-label="סינון: כל הפוסטים" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 34px; padding-block: 0; padding-inline: 14px 12px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #F3F5F9; color: #15171C; font-size: 14px; font-weight: 500">
+הכול
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+</span>
+</button>
+</div>
+
+<main style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+<article style="flex: none; display: flex; flex-direction: column; padding: 4px 16px 0 16px">
+<header style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 13.5px; font-weight: 600">מר</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#maya-rosen" style="color: #15171C; font-size: 15.5px; font-weight: 600; text-decoration: none">מאיה רוזן</a>
+<span style="font-size: 12.5px; color: #5F6675">שיתוף פרומפט, לפני שעתיים</span>
+</div>
+<button type="button" aria-label="אפשרויות נוספות" style="flex: none; width: 44px; height: 44px; margin-inline-end: -12px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #5F6675; cursor: pointer">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+</button>
+</header>
+
+<p dir="auto" style="margin: 6px 0 0 0">הדבר הראשון שבניתי שאני באמת משתמשת בו כל יום. מפת החום לקחה פרומפט אחד.</p>
+
+<section aria-label="פרומפט" style="margin-top: 8px; margin-inline-start: 28px; display: flex; flex-direction: column; padding-block: 0; padding-inline: 14px 6px; border-radius: 20px; border-end-end-radius: 6px; background: #CC3D18; color: #FFFFFF">
+<div style="height: 44px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 12.5px; font-weight: 600">פרומפט</span>
+<button type="button" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 30px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #FFFFFF; color: #15171C; font-size: 12.5px; font-weight: 600">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+העתקת פרומפט
+</span>
+</button>
+</div>
+<p dir="ltr" style="margin: 0; padding-inline-end: 8px; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden">Build a habit tracker as a single-page React + Vite app. Store everything in localStorage. Show a 12-week heatmap like GitHub's contribution graph, one row per habit. Make it installable as a PWA and keep every component under 150 lines.</p>
+<a href="#full-prompt" style="align-self: flex-start; height: 44px; display: flex; align-items: center; color: #FFFFFF; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px">הצגת הפרומפט המלא</a>
+</section>
+
+<div style="margin-top: 8px; height: 22px; display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #5F6675">
+<span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: #15171C"></span>
+<span dir="ltr">Claude Opus 5.5</span>
+</div>
+<p dir="auto" style="margin: 4px 0 0 0; margin-inline-end: 28px; padding: 10px 14px; border-radius: 20px; border-end-start-radius: 6px; background: #F3F5F9; font-size: 14px">Created 9 files. HabitGrid renders 84 day cells per habit.</p>
+
+<section aria-label="פרויקט" style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 20px; background: #F3F5F9">
+<div style="display: flex; align-items: center; gap: 12px">
+<span aria-hidden="true" style="flex: none; width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 19px; font-weight: 800; letter-spacing: -0.02em">HH</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35">
+<span dir="ltr" style="text-align: end; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500">maya-rosen/habit-heatmap</span>
+<span dir="ltr" lang="en" style="text-align: end; font-size: 13px; color: #5F6675">A 12-week habit heatmap for your phone</span>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 12px; color: #5F6675">
+<span style="display: flex; align-items: center; gap: 5px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2F6FD6"></span>TypeScript</span>
+<span style="display: flex; align-items: center; gap: 3px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"></path></svg>14</span>
+<span>עודכן אתמול</span>
+</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<a href="#view-code" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font-size: 14px; font-weight: 600; text-decoration: none">הצגת הקוד</a>
+<a href="#open-live-app" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 22px; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none">פתיחת האפליקציה</a>
+</div>
+</section>
+
+<footer style="margin: 2px -10px 0 -10px; height: 44px; display: flex; align-items: center; gap: 2px">
+<button type="button" aria-pressed="true" aria-label="לייק, 24 לייקים" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #CC3D18; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+<span style="color: #15171C">24</span>
+</button>
+<button type="button" aria-label="תגובה, 6 תגובות" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #5F6675; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+<span style="color: #15171C">6</span>
+</button>
+<a href="#likers" aria-label="עומר, טל ועוד 22 אהבו את זה" style="height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 8px; color: #5F6675; font-size: 12.5px; text-decoration: none">
+<span aria-hidden="true" style="display: flex">
+<span style="width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #FFFFFF; border-radius: 50%; background: #D9F2E3"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #FFFFFF; border-radius: 50%; background: #DCEBFB"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #FFFFFF; border-radius: 50%; background: #FADFD8"></span>
+</span>
+עומר, טל ועוד 22
+</a>
+</footer>
+</article>
+</main>
+
+<a href="#compose" aria-label="פוסט חדש" style="position: absolute; inset-inline-end: 16px; bottom: 68px; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; box-shadow: 0 8px 20px rgba(204, 61, 24, 0.35)">
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+</a>
+
+<nav aria-label="ראשי" style="flex: none; height: 64px; box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #FFFFFF; border-top: 1px solid #E6E9EF">
+<a href="#feed" aria-current="page" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #15171C; font-size: 11.5px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+פיד
+</a>
+<a href="#people" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+אנשים
+</a>
+<a href="#alerts" aria-label="התראות, 3 שלא נקראו" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<span style="position: relative; display: flex">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+<span style="position: absolute; top: -6px; inset-inline-start: 12px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; font-size: 11.5px; font-weight: 700; line-height: 1">3</span>
+</span>
+התראות
+</a>
+<a href="#profile" style="height: 63px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5F6675; font-size: 11.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+פרופיל
+</a>
+</nav>
+
+</div>
+</div>
+</figure>
+  </div>
+
+  <div class="row">
+<figure id="desktop" class="fig desktop">
+<figcaption>Desktop feed (1280 px)</figcaption>
+<div class="shot desktop ">
+<div style="min-height: 800px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: stretch; background: #FFFFFF; color: #15171C; font-family: 'Rubik', system-ui, sans-serif; font-size: 16px; line-height: 1.45">
+
+<aside style="flex: 0 0 232px; box-sizing: border-box; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0 0 16px 0; padding: 0 10px; font-size: 25px; line-height: 1; font-weight: 800; letter-spacing: -0.025em">PromptPit</h1>
+<nav aria-label="Main" style="display: flex; flex-direction: column; gap: 4px">
+<a href="#feed" aria-current="page" style="height: 46px; padding: 0 14px; border-radius: 23px; display: flex; align-items: center; gap: 12px; background: #F3F5F9; color: #15171C; font-size: 15.5px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+Feed
+</a>
+<a href="#people" style="height: 46px; padding: 0 14px; border-radius: 23px; display: flex; align-items: center; gap: 12px; color: #15171C; font-size: 15.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+People
+</a>
+<a href="#alerts" style="height: 46px; padding: 0 14px; border-radius: 23px; display: flex; align-items: center; gap: 12px; color: #15171C; font-size: 15.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+<span style="flex: 1">Alerts</span>
+<span aria-label="3 unread" style="min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 6px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #CC3D18; color: #FFFFFF; font-size: 12px; font-weight: 700; line-height: 1">3</span>
+</a>
+<a href="#profile" style="height: 46px; padding: 0 14px; border-radius: 23px; display: flex; align-items: center; gap: 12px; color: #15171C; font-size: 15.5px; font-weight: 500; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+Profile
+</a>
+</nav>
+<a href="#new-post" style="margin-top: 14px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #CC3D18; color: #FFFFFF; font-size: 15px; font-weight: 600; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+New post
+</a>
+<a href="#settings" style="margin-top: 18px; padding: 8px 10px; border-radius: 16px; display: flex; align-items: center; gap: 10px; color: #15171C; text-decoration: none">
+<span aria-hidden="true" style="flex: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 13px; font-weight: 600">DL</span>
+<span style="display: flex; flex-direction: column; line-height: 1.25">
+<span style="font-size: 14.5px; font-weight: 600">Dana Levi</span>
+<span style="font-size: 12.5px; color: #5F6675">Settings</span>
+</span>
+</a>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 16px 24px 40px 24px; border-inline: 1px solid #E6E9EF">
+<div style="max-width: 640px; margin: 0 auto; display: flex; flex-direction: column">
+
+<section aria-label="Live this week" style="display: flex; flex-direction: column; padding-bottom: 12px">
+<h2 style="margin: 0; height: 28px; display: flex; align-items: center; font-size: 13.5px; font-weight: 600; color: #5F6675">Live this week</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); gap: 10px">
+<a href="#habit-heatmap" style="height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #FBEDC4; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2">habit-heatmap</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px"><span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">M</span><span style="flex: 1">Maya</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg></span>
+</a>
+<a href="#shiur-bot" style="height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #DCEBFB; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2">shiur-bot</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px"><span aria-hidden="true" lang="he" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">ט</span><span lang="he" style="flex: 1">טל</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg></span>
+</a>
+<a href="#recipe-scaler" style="height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #D9F2E3; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2">recipe-scaler</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px"><span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">O</span><span style="flex: 1">Omar</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg></span>
+</a>
+<a href="#split-the-bill" style="height: 68px; box-sizing: border-box; padding-block: 9px; padding-inline: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; justify-content: space-between; background: #FADFD8; color: #15171C; text-decoration: none">
+<span dir="ltr" style="font-size: 13.5px; font-weight: 600; line-height: 1.2">split-the-bill</span>
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12.5px"><span aria-hidden="true" style="width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #15171C; color: #FFFFFF; font-size: 10.5px; font-weight: 600">D</span><span style="flex: 1">Dana</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg></span>
+</a>
+</div>
+</section>
+
+<div style="min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px">
+<nav aria-label="Feed" style="display: flex; gap: 4px">
+<a href="#everyone" aria-current="page" style="height: 44px; display: flex; align-items: center; text-decoration: none"><span style="height: 34px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600">Everyone</span></a>
+<a href="#friends" style="height: 44px; display: flex; align-items: center; text-decoration: none"><span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; color: #5F6675; font-size: 14px; font-weight: 600">Friends</span></a>
+</nav>
+<div role="group" aria-label="Filter posts" style="display: flex; gap: 4px">
+<button type="button" aria-pressed="true" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer"><span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; background: #F3F5F9; color: #15171C; font-size: 14px; font-weight: 600">All</span></button>
+<button type="button" aria-pressed="false" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer"><span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; color: #5F6675; font-size: 14px; font-weight: 500">Prompts</span></button>
+<button type="button" aria-pressed="false" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer"><span style="height: 34px; padding: 0 14px; border-radius: 999px; display: flex; align-items: center; color: #5F6675; font-size: 14px; font-weight: 500">Projects</span></button>
+</div>
+</div>
+
+<article style="display: flex; flex-direction: column; padding-top: 4px">
+<header style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 14px; font-weight: 600">MR</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#profile" style="color: #15171C; font-size: 15.5px; font-weight: 600; text-decoration: none">Maya Rosen</a>
+<span style="font-size: 12.5px; color: #5F6675">Shared a prompt, 2 h ago</span>
+</div>
+<button type="button" aria-label="More options" style="flex: none; width: 44px; height: 44px; margin-inline-end: -12px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; color: #5F6675; cursor: pointer">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+</button>
+</header>
+
+<p dir="auto" style="margin: 6px 0 0 0">First thing I've built that I use every day. The heatmap took one prompt.</p>
+
+<section aria-label="Prompt" style="margin-top: 8px; margin-inline-start: min(56px, 8%); display: flex; flex-direction: column; padding-block: 0 14px; padding-inline: 16px 8px; border-radius: 20px; border-end-end-radius: 6px; background: #CC3D18; color: #FFFFFF">
+<div style="height: 44px; display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 12.5px; font-weight: 600">Prompt</span>
+<button type="button" style="height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; font: inherit; cursor: pointer">
+<span style="height: 30px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; gap: 6px; background: #FFFFFF; color: #15171C; font-size: 12.5px; font-weight: 600">
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+Copy prompt
+</span>
+</button>
+</div>
+<p dir="ltr" style="margin: 0; padding-inline-end: 8px; font-family: 'DM Mono', ui-monospace, monospace; font-size: 13.5px; line-height: 1.6">Build a habit tracker as a single-page React + Vite app. Store everything in localStorage. Show a 12-week heatmap like GitHub's contribution graph, one row per habit. Make it installable as a PWA and keep every component under 150 lines.</p>
+</section>
+
+<div style="margin-top: 8px; height: 22px; display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: #5F6675">
+<span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: #15171C"></span>
+Claude Opus 5.5
+</div>
+<p dir="auto" style="margin: 4px 0 0 0; margin-inline-end: min(56px, 8%); padding: 10px 16px; border-radius: 20px; border-end-start-radius: 6px; background: #F3F5F9; font-size: 15px">Created 9 files. HabitGrid renders 84 day cells per habit.</p>
+
+<section aria-label="Project" style="margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; border-radius: 20px; background: #F3F5F9">
+<span aria-hidden="true" style="flex: none; width: 64px; height: 64px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: #FBEDC4; color: #15171C; font-size: 21px; font-weight: 800; letter-spacing: -0.02em">HH</span>
+<div style="flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; line-height: 1.4">
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 13.5px; font-weight: 500">maya-rosen/habit-heatmap</span>
+<span style="font-size: 13.5px; color: #5F6675">A 12-week habit heatmap for your phone</span>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 12.5px; color: #5F6675">
+<span style="display: flex; align-items: center; gap: 5px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2F6FD6"></span>TypeScript</span>
+<span style="display: flex; align-items: center; gap: 3px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"></path></svg>14</span>
+<span>Updated yesterday</span>
+</div>
+</div>
+<div style="display: flex; gap: 8px">
+<a href="#view-code" style="height: 44px; box-sizing: border-box; padding: 0 18px; display: flex; align-items: center; justify-content: center; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font-size: 14px; font-weight: 600; text-decoration: none">View code</a>
+<a href="#open-live-app" style="height: 44px; box-sizing: border-box; padding: 0 18px; display: flex; align-items: center; justify-content: center; border-radius: 22px; background: #15171C; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none">Open live app</a>
+</div>
+</section>
+
+<footer style="margin: 2px -10px 0 -10px; height: 44px; display: flex; align-items: center; gap: 2px">
+<button type="button" aria-pressed="true" aria-label="Like, 24 likes" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #CC3D18; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+<span style="color: #15171C">24</span>
+</button>
+<button type="button" aria-label="Comment, 6 comments" style="height: 44px; padding: 0 10px; border: 0; background: none; display: flex; align-items: center; gap: 7px; color: #5F6675; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>
+<span style="color: #15171C">6</span>
+</button>
+<a href="#likers" style="height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 8px; color: #5F6675; font-size: 13px; text-decoration: none">
+<span aria-hidden="true" style="display: flex">
+<span style="width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #FFFFFF; border-radius: 50%; background: #D9F2E3"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #FFFFFF; border-radius: 50%; background: #DCEBFB"></span>
+<span style="width: 22px; height: 22px; box-sizing: border-box; margin-inline-start: -7px; border: 2px solid #FFFFFF; border-radius: 50%; background: #FADFD8"></span>
+</span>
+Omar Haddad, Tal Mizrahi and 22 others like this
+</a>
+</footer>
+</article>
+
+</div>
+</main>
+
+<aside aria-label="People" style="flex: 1 1 280px; min-width: 0; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+
+<section style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 20px; background: #F3F5F9">
+<h2 style="margin: 0; font-size: 14.5px; font-weight: 600">Friend requests</h2>
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FADFD8; font-size: 13.5px; font-weight: 600">NP</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#profile" style="color: #15171C; font-size: 14.5px; font-weight: 600; text-decoration: none">Noa Peretz</a>
+<span style="font-size: 12.5px; color: #5F6675">40 min ago</span>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="height: 44px; border: 0; border-radius: 22px; background: #15171C; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Accept</button>
+<button type="button" style="height: 44px; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Decline</button>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 20px; background: #F3F5F9">
+<h2 style="margin: 0; font-size: 14.5px; font-weight: 600">People in your cohort</h2>
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #FBEDC4; font-size: 13.5px; font-weight: 600">YC</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#profile" style="color: #15171C; font-size: 14.5px; font-weight: 600; text-decoration: none">Yael Cohen</a>
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 12px; color: #5F6675">@yael-cohen</span>
+</div>
+<button type="button" aria-label="Add Yael Cohen as a friend" style="flex: none; height: 44px; padding: 0 16px; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer">Add</button>
+</div>
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #DCEBFB; font-size: 13.5px; font-weight: 600">AK</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#profile" style="color: #15171C; font-size: 14.5px; font-weight: 600; text-decoration: none">Amir Katz</a>
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 12px; color: #5F6675">@amir-katz</span>
+</div>
+<button type="button" aria-label="Add Amir Katz as a friend" style="flex: none; height: 44px; padding: 0 16px; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer">Add</button>
+</div>
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" lang="he" style="flex: none; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #D9F2E3; font-size: 13.5px; font-weight: 600">אב</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25">
+<a href="#profile" lang="he" style="color: #15171C; font-size: 14.5px; font-weight: 600; text-decoration: none">אורי בן דוד</a>
+<span dir="ltr" style="font-family: 'DM Mono', ui-monospace, monospace; font-size: 12px; color: #5F6675">@uri-bd</span>
+</div>
+<button type="button" aria-label="Add Uri Ben David as a friend" style="flex: none; height: 44px; padding: 0 16px; border: 1px solid #D5DAE3; border-radius: 22px; background: #FFFFFF; color: #15171C; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer">Add</button>
+</div>
+</section>
+
+</aside>
+
+</div>
+</div>
+</figure>
+  </div>
+
+  <p class="footnote">Static mockups with sample content. Each phone frame is 390 by 844 px; content that runs past the frame is cut off, as it would be before scrolling. Fonts load from Google Fonts here, so this page needs an internet connection; the app itself must self-host them (SPEC 7.2). The floating button, tab bar and back links jump between the frames on this page.</p>
+</div>
+</body>
+</html>
