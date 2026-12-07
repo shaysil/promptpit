@@ -1,10 +1,10 @@
-import type { MouseEvent } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { MyAvatar } from './MyAvatar'
 import type { NavConfigItem } from './nav-config'
+import { scrollTopIfHome } from './scrollHome'
 
 export type NavVariant = 'bottom' | 'top'
 
@@ -34,15 +34,6 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
   const bottom = variant === 'bottom'
   const srLabel = badge > 0 ? t('nav.alertsUnread', { label, count: badge }) : undefined
 
-  // SPEC §6.1: Home (the Feed tab) on the home screen scrolls to the top and leaves the URL (tab, filter) alone.
-  const onClick = (e: MouseEvent) => {
-    if (item.to !== '/' || pathname !== '/') return
-    // A modified click opens a new tab or window, as on any link.
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    e.preventDefault()
-    window.scrollTo({ top: 0 })
-  }
-
   // The tab bar pins the badge to the icon; the top bar has it after the label.
   const badgeEl =
     badge > 0 ? (
@@ -58,7 +49,7 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
     <NavLink
       to={item.to}
       end={item.end}
-      onClick={onClick}
+      onClick={item.to === '/' ? (e) => scrollTopIfHome(e, pathname) : undefined}
       className={({ isActive }) => cn(BASE, VARIANT[variant], isActive && ACTIVE[variant])}
     >
       {({ isActive }) => (

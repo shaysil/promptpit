@@ -35,8 +35,38 @@
       "label": "פרומפט",
       "copy": "העתקת הפרומפט",
       "copied": "הועתק",
-      "showFull": "הצגת הפרומפט המלא",
-      "copyFailed": "לא ניתן היה להעתיק את הפרומפט. אפשר לנסות שוב."
+      "copyFailed": "לא ניתן היה להעתיק את הפרומפט. אפשר לנסות שוב.",
+      "copyShort": "העתקה"
+    },
+    "output": "פלט",
+    "openPost": "פתיחת הפוסט מאת {{name}}",
+    "by": "מאת {{name}}",
+    "like": "לייק",
+    "comment": "תגובה",
+    "likeLabel_one": "לייק, לייק אחד",
+    "likeLabel_two": "לייק, שני לייקים",
+    "likeLabel_other": "לייק, {{count}} לייקים",
+    "commentLabel_one": "תגובה, תגובה אחת",
+    "commentLabel_two": "תגובה, שתי תגובות",
+    "commentLabel_other": "תגובה, {{count}} תגובות",
+    "likes_one": "לייק אחד",
+    "likes_two": "שני לייקים",
+    "likes_other": "{{count}} לייקים",
+    "comments_one": "תגובה אחת",
+    "comments_two": "שתי תגובות",
+    "comments_other": "{{count}} תגובות",
+    "chip": {
+      "prompt": "פרומפט",
+      "project": "פרויקט",
+      "note": "פתק",
+      "link": "קישור",
+      "video": "וידאו"
+    },
+    "likers": {
+      "solo": "לייק מאת {{name}}",
+      "others_one": "לייק מאת {{name}} ועוד אדם אחד",
+      "others_two": "לייק מאת {{name}} ועוד שני אנשים",
+      "others_other": "לייק מאת {{name}} ועוד {{count}} אנשים"
     }
   },
   "notFound": {
@@ -92,5 +122,23 @@
     "onboarding": {
       "title": "הגדרת הפרופיל"
     }
+  },
+  "repo": {
+    "viewCode": "לצפייה בקוד",
+    "openLive": "לאפליקציה החיה",
+    "openOnGitHub": "לפתיחה ב-GitHub",
+    "updated": "עודכן {{when}}",
+    "stars_one": "כוכב אחד",
+    "stars_two": "שני כוכבים",
+    "stars_other": "{{formatted}} כוכבים",
+    "loading": "התצוגה המקדימה בטעינה",
+    "unavailable": "התצוגה המקדימה אינה זמינה",
+    "rateLimited": "התצוגות המקדימות אינן זמינות כרגע."
+  },
+  "time": {
+    "now": "עכשיו",
+    "minutes": "{{n}} דק׳",
+    "hours": "{{n}} ש׳",
+    "days": "{{n}} י׳"
   }
 }

@@ -14,20 +14,17 @@ export function initialsOf(name: string): string {
     .join('')
 }
 
-/** The sizes in px (SPEC §7.4): 20 stacked, 28 in a card footer or tab, 38 and 44 in rows, 76 on a profile. */
-export type AvatarSize = 20 | 28 | 38 | 44 | 76
+/** The sizes in px (SPEC §7.4): 28 in a card footer or tab, 36 in a compact row, 38 and 44 in rows, 76 on a profile. */
+export type AvatarSize = 28 | 36 | 38 | 44 | 76
 
 /** Box and initials role per size; the weight is always 600 (font-semibold wins over the role's own). */
 const SIZE_CLASS: Record<AvatarSize, string> = {
-  20: 'size-5',
   28: 'size-7 text-small',
+  36: 'size-9 text-meta',
   38: 'size-[38px] text-meta',
   44: 'size-11 text-name',
   76: 'size-[76px] text-title',
 }
-
-/** Smaller circles show no initials (§7.4). */
-const MIN_INITIALS_SIZE = 28
 
 interface AvatarProps {
   name: string
@@ -72,9 +69,8 @@ export function Avatar({ name, handle, src, size = 38, className, decorative = f
         <span
           {...(decorative || !initials ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
           dir="auto"
-          className={size < MIN_INITIALS_SIZE ? 'size-full' : undefined}
         >
-          {size < MIN_INITIALS_SIZE ? null : initials}
+          {initials}
         </span>
       )}
     </span>

@@ -1,49 +1,28 @@
 import { useSyncExternalStore } from 'react'
 
-export type Breakpoint = 'phone' | 'tablet' | 'desktop'
+export type Breakpoint = 'phone' | 'wide'
 
-// SPEC §6.1: < 640 phone, 640-1023 tablet, >= 1024 desktop.
-const TABLET_QUERY = '(min-width: 640px)'
-const DESKTOP_QUERY = '(min-width: 1024px)'
+// SPEC §6.1: below 640 px is the phone shell; the wide one has the top bar.
+const WIDE_QUERY = '(min-width: 640px)'
 
-interface Lists {
-  source: typeof window.matchMedia
-  tablet: MediaQueryList
-  desktop: MediaQueryList
-}
+let cached: { source: typeof window.matchMedia; wide: MediaQueryList } | null = null
 
-let cached: Lists | null = null
-
-/** The two MediaQueryLists, created once (lazily). Rebuilt only if `window.matchMedia` is replaced, as tests do. */
-function lists(): Lists | null {
+/** The MediaQueryList, created once (lazily). Rebuilt only if `window.matchMedia` is replaced, as tests do. */
+function wideList(): MediaQueryList | null {
   if (typeof window.matchMedia !== 'function') return null
   if (!cached || cached.source !== window.matchMedia) {
-    cached = {
-      source: window.matchMedia,
-      tablet: window.matchMedia(TABLET_QUERY),
-      desktop: window.matchMedia(DESKTOP_QUERY),
-    }
+    cached = { source: window.matchMedia, wide: window.matchMedia(WIDE_QUERY) }
   }
-  return cached
+  return cached.wide
 }
 
 function subscribe(onChange: () => void): () => void {
-  const l = lists()
-  if (!l) return () => {}
-  l.tablet.addEventListener('change', onChange)
-  l.desktop.addEventListener('change', onChange)
-  return () => {
-    l.tablet.removeEventListener('change', onChange)
-    l.desktop.removeEventListener('change', onChange)
-  }
+  const list = wideList()
+  list?.addEventListener('change', onChange)
+  return () => list?.removeEventListener('change', onChange)
 }
 
-function snapshot(): Breakpoint {
-  const l = lists()
-  if (l?.desktop.matches) return 'desktop'
-  if (l?.tablet.matches) return 'tablet'
-  return 'phone'
-}
+const snapshot = (): Breakpoint => (wideList()?.matches ? 'wide' : 'phone')
 
 /** The active layout width class. Only one layout's navigation is ever in the DOM. */
 export function useBreakpoint(): Breakpoint {

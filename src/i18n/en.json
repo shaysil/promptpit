@@ -34,8 +34,33 @@
       "label": "Prompt",
       "copy": "Copy prompt",
       "copied": "Copied",
-      "showFull": "Show full prompt",
-      "copyFailed": "Couldn't copy the prompt. Try again."
+      "copyFailed": "Couldn't copy the prompt. Try again.",
+      "copyShort": "Copy"
+    },
+    "output": "Output",
+    "openPost": "Open the post by {{name}}",
+    "by": "by {{name}}",
+    "like": "Like",
+    "comment": "Comment",
+    "likeLabel_one": "Like, {{count}} like",
+    "likeLabel_other": "Like, {{count}} likes",
+    "commentLabel_one": "Comment, {{count}} comment",
+    "commentLabel_other": "Comment, {{count}} comments",
+    "likes_one": "{{count}} like",
+    "likes_other": "{{count}} likes",
+    "comments_one": "{{count}} comment",
+    "comments_other": "{{count}} comments",
+    "chip": {
+      "prompt": "Prompt",
+      "project": "Project",
+      "note": "Note",
+      "link": "Link",
+      "video": "Video"
+    },
+    "likers": {
+      "solo": "{{name}} likes this",
+      "others_one": "{{name}} and {{count}} other like this",
+      "others_other": "{{name}} and {{count}} others like this"
     }
   },
   "notFound": {
@@ -90,5 +115,22 @@
     "onboarding": {
       "title": "Set up your profile"
     }
+  },
+  "repo": {
+    "viewCode": "View code",
+    "openLive": "Open live app",
+    "openOnGitHub": "Open on GitHub",
+    "updated": "Updated {{when}}",
+    "stars_one": "{{formatted}} star",
+    "stars_other": "{{formatted}} stars",
+    "loading": "Loading the preview",
+    "unavailable": "Preview unavailable",
+    "rateLimited": "Previews are temporarily unavailable."
+  },
+  "time": {
+    "now": "now",
+    "minutes": "{{n}} min",
+    "hours": "{{n}} h",
+    "days": "{{n}} d"
   }
 }

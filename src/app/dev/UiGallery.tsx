@@ -82,7 +82,7 @@ import {
   AvatarGrid,
   FeedTopReference,
   FontSpecimens,
-  LiveRowReferenceSet,
+  LargeTilesReference,
   PostPiecesReference,
   TokenSwatches,
 } from './CommunityReference'
@@ -509,15 +509,15 @@ function Gallery() {
         <AvatarGrid />
       </Section>
 
-      <Section title="Post pieces: prompt bubble, output bubble, repo card, actions row">
+      <Section title="Post forms: prompt card, rows, blocks, repo card, likers line">
         <PostPiecesReference />
       </Section>
 
-      <Section title="Live story circles">
-        <LiveRowReferenceSet />
+      <Section title="Large tiles">
+        <LargeTilesReference />
       </Section>
 
-      <Section title="Composer card and underlined tabs with the filter pill">
+      <Section title="Underlined tabs with the filter pill">
         <FeedTopReference />
       </Section>
 
