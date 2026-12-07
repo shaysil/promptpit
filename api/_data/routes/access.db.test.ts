@@ -1,4 +1,4 @@
-// Every M2.8 route needs a session, and every changing one a same-origin request (PLAN M2.8 tests, Review focus 3 and 9).
+// Every M2.8 and M2.9 route needs a session, and every changing one a same-origin request (PLAN M2.8 tests, Review focus 3 and 9).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DATA_ROUTES } from '../../../shared/data-api.ts'
 import { createTestDb } from '../../test/db.ts'
@@ -40,9 +40,30 @@ const ROUTES: Row[] = [
   { method: 'PUT', path: DATA_ROUTES.postLike('p1'), pattern: '/posts/:id/like' },
   { method: 'DELETE', path: DATA_ROUTES.postLike('p1'), pattern: '/posts/:id/like' },
   { method: 'GET', path: DATA_ROUTES.postLikers('p1'), pattern: '/posts/:id/likers' },
+  // M2.9
+  { method: 'GET', path: DATA_ROUTES.users(), pattern: '/users' },
+  { method: 'GET', path: DATA_ROUTES.user('u1'), pattern: '/users/:id' },
+  { method: 'GET', path: DATA_ROUTES.userByHandle('maya'), pattern: '/users/by-handle/:handle' },
+  { method: 'PATCH', path: DATA_ROUTES.user('u1'), pattern: '/users/:id', body: { bio: 'x' } },
+  { method: 'GET', path: DATA_ROUTES.userFriends('u1'), pattern: '/users/:id/friends' },
+  { method: 'GET', path: DATA_ROUTES.userFriendIds('u1'), pattern: '/users/:id/friend-ids' },
+  { method: 'GET', path: DATA_ROUTES.friendState('u1'), pattern: '/friends/state/:otherId' },
+  { method: 'POST', path: DATA_ROUTES.friendRequests(), pattern: '/friends/requests', body: { toId: 'u1' } },
+  { method: 'DELETE', path: DATA_ROUTES.friendRequestTo('u1'), pattern: '/friends/requests/to/:toId' },
+  { method: 'POST', path: DATA_ROUTES.friendRequestAccept('r1'), pattern: '/friends/requests/:id/accept' },
+  { method: 'POST', path: DATA_ROUTES.friendRequestDecline('r1'), pattern: '/friends/requests/:id/decline' },
+  { method: 'DELETE', path: DATA_ROUTES.friend('u1'), pattern: '/friends/:otherId' },
+  { method: 'GET', path: DATA_ROUTES.incomingRequests(), pattern: '/friends/incoming' },
+  { method: 'GET', path: DATA_ROUTES.friendSuggestions(), pattern: '/friends/suggestions' },
+  { method: 'GET', path: DATA_ROUTES.notifications(), pattern: '/notifications' },
+  { method: 'GET', path: DATA_ROUTES.unreadCount(), pattern: '/notifications/unread-count' },
+  { method: 'POST', path: DATA_ROUTES.notificationRead('n1'), pattern: '/notifications/:id/read' },
+  { method: 'POST', path: DATA_ROUTES.notificationsReadAll(), pattern: '/notifications/read-all' },
+  { method: 'GET', path: DATA_ROUTES.alertPrefs(), pattern: '/prefs/alerts' },
+  { method: 'PATCH', path: DATA_ROUTES.alertPrefs(), pattern: '/prefs/alerts', body: { like: false } },
 ]
 
-describe('M2.8 routes', () => {
+describe('M2.8 and M2.9 routes', () => {
   it('are all registered (method and path) in createDataRoutes', () => {
     const registered = createDataRoutes({ db: () => handle.db, auth: () => app.auth }).map((r) => `${r.method} ${r.path}`)
     for (const row of ROUTES) expect(registered, `${row.method} ${row.pattern}`).toContain(`${row.method} ${row.pattern}`)

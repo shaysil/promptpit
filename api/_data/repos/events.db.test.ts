@@ -29,8 +29,8 @@ async function world() {
 const all = () => db().select().from(notifications)
 
 describe('RATE', () => {
-  it('is 10 posts and 30 comments per 10 minutes', () => {
-    expect(RATE).toEqual({ posts: { max: 10, windowMin: 10 }, comments: { max: 30, windowMin: 10 } })
+  it('is 10 posts, 30 comments and 20 friend requests per 10 minutes', () => {
+    expect(RATE).toEqual({ posts: { max: 10, windowMin: 10 }, comments: { max: 30, windowMin: 10 }, friendRequests: { max: 20, windowMin: 10 } })
   })
 })
 

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   adminPasswordBodySchema,
+  alertPrefsPatchSchema,
+  friendRequestInputSchema,
+  notificationsQueryParamsSchema,
+  suggestionsQueryParamsSchema,
   commentInputSchema,
   commentsQueryParamsSchema,
   DATA_ROUTES,
@@ -10,6 +14,21 @@ import {
 } from './data-api.ts'
 
 describe('data-api', () => {
+  it('builds the M2.9 paths and checks their inputs', () => {
+    expect(DATA_ROUTES.userByHandle('a/b')).toBe('/api/data/users/by-handle/a%2Fb')
+    expect(DATA_ROUTES.userFriendIds('u')).toBe('/api/data/users/u/friend-ids')
+    expect(DATA_ROUTES.friendRequestTo('u 1')).toBe('/api/data/friends/requests/to/u%201')
+    expect(DATA_ROUTES.friendSuggestions()).toBe('/api/data/friends/suggestions')
+    expect(DATA_ROUTES.notifications(5)).toBe('/api/data/notifications?limit=5')
+    expect(notificationsQueryParamsSchema.parse({})).toEqual({ limit: 50 })
+    expect(notificationsQueryParamsSchema.safeParse({ limit: '101' }).success).toBe(false)
+    expect(suggestionsQueryParamsSchema.parse({})).toEqual({ limit: 5 })
+    expect(suggestionsQueryParamsSchema.safeParse({ limit: '51' }).success).toBe(false)
+    expect(friendRequestInputSchema.safeParse({ toId: 'u', fromId: 'x' }).success).toBe(false)
+    expect(alertPrefsPatchSchema.parse({ like: false })).toEqual({ like: false })
+    expect(alertPrefsPatchSchema.safeParse({ userId: 'x' }).success).toBe(false)
+  })
+
   it('builds the M2.7 paths under /api/data', () => {
     expect(DATA_ROUTES.me()).toBe('/api/data/me')
     expect(DATA_ROUTES.onboarding()).toBe('/api/data/me/onboarding')

@@ -9,8 +9,15 @@ import type { Tx } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
 import { alertPrefs, friendships, notifications } from '../../_db/schema.ts'
 
-/** Per-person creation limits (SPEC §6.4.4): at most `max` new rows in any `windowMin` minutes. */
-export const RATE = { posts: { max: 10, windowMin: 10 }, comments: { max: 30, windowMin: 10 } } as const
+/**
+ * Per-person creation limits: at most `max` new rows in any `windowMin` minutes. Posts and comments are SPEC §6.4.4;
+ * the friend-request limit is the orchestrator's call (PLAN Notes, M2.9), which the owner may override.
+ */
+export const RATE = {
+  posts: { max: 10, windowMin: 10 },
+  comments: { max: 30, windowMin: 10 },
+  friendRequests: { max: 20, windowMin: 10 },
+} as const
 
 const PREF_COLUMN = {
   like: alertPrefs.like,

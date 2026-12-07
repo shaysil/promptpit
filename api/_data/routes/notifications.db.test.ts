@@ -1,0 +1,143 @@
+// Alert and alert-preference routes (PLAN M2.9, SPEC §6.10, §6.11; Review focus 9).
+import { eq } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { DATA_ROUTES, type NotificationWire, type UnreadCount } from '../../../shared/data-api.ts'
+import type { AlertPrefs, FriendRequest, Post } from '../../../shared/domain/types.ts'
+import { alertPrefs, notifications } from '../../_db/schema.ts'
+import { clearContent, client, signUpCast, type Person } from '../../test/cast.ts'
+import { createTestDb } from '../../test/db.ts'
+import { createTestApp, type TestApp } from '../../test/request.ts'
+
+type Handle = Awaited<ReturnType<typeof createTestDb>>
+let handle: Handle
+let app: TestApp
+let a: Person, b: Person, c: Person
+let as: (p: Person) => ReturnType<typeof client>
+let postId: string
+
+beforeAll(async () => {
+  handle = await createTestDb()
+  app = createTestApp(handle.db)
+  ;[a, b, c] = (await signUpCast(app, ['Ann One', 'Bob Two', 'Cat Three'])) as [Person, Person, Person]
+  as = (p) => client(app, p.cookie)
+})
+afterAll(async () => {
+  await handle.drop()
+})
+beforeEach(async () => {
+  await clearContent(handle.db)
+  postId = (await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'hello' })).data.id
+})
+
+const list = (p: Person, limit?: number) => as(p)<NotificationWire[]>('GET', DATA_ROUTES.notifications(limit))
+const unread = async (p: Person) => (await as(p)<UnreadCount>('GET', DATA_ROUTES.unreadCount())).data.count
+const rowOf = async (id: string) => (await handle.db.select().from(notifications).where(eq(notifications.id, id)))[0]!
+
+/** B and C like A's post (one group), then B sends A a request (a second, newer alert). */
+async function twoAlerts() {
+  await as(b)('PUT', DATA_ROUTES.postLike(postId))
+  await as(c)('PUT', DATA_ROUTES.postLike(postId))
+  await new Promise((r) => setTimeout(r, 10))
+  await as(b)('POST', DATA_ROUTES.friendRequests(), { toId: a.id })
+}
+
+describe('notifications', () => {
+  it('lists only the caller’s, newest first, and counts a group once', async () => {
+    await twoAlerts()
+    const mine = await list(a)
+    expect(mine.status).toBe(200)
+    expect(mine.data.map((n) => n.type)).toEqual(['friend_request', 'like'])
+    expect(mine.data.every((n) => n.recipientId === a.id)).toBe(true)
+    expect(mine.data[1]!.actorIds).toEqual([c.id, b.id])
+    expect(mine.text).not.toMatch(/email|@x\.io/)
+    expect(await unread(a)).toBe(2)
+    expect((await list(b)).data).toEqual([])
+    expect(await unread(b)).toBe(0)
+    expect((await list(a, 1)).data.map((n) => n.type)).toEqual(['friend_request'])
+    expect((await list(a, 101)).status).toBe(400)
+  })
+
+  it('marks one read, keeping its place and its first read time', async () => {
+    await twoAlerts()
+    const like = (await list(a)).data[1]!
+    expect((await as(a)('POST', DATA_ROUTES.notificationRead(like.id))).status).toBe(204)
+    const first = await rowOf(like.id)
+    expect(first.readAt).not.toBeNull()
+    expect(first.updatedAt.toISOString()).toBe(like.updatedAt)
+    expect((await as(a)('POST', DATA_ROUTES.notificationRead(like.id))).status).toBe(204)
+    expect((await rowOf(like.id)).readAt).toEqual(first.readAt)
+    expect(await unread(a)).toBe(1)
+  })
+
+  it('somebody else’s alert is 404 to mark and stays unread', async () => {
+    await twoAlerts()
+    const id = (await list(a)).data[0]!.id
+    for (const actor of [b, c]) {
+      expect((await as(actor)('POST', DATA_ROUTES.notificationRead(id))).status).toBe(404)
+    }
+    expect((await rowOf(id)).readAt).toBeNull()
+    expect((await as(a)('POST', DATA_ROUTES.notificationRead('nope'))).status).toBe(404)
+  })
+
+  it('read-all clears the caller’s count and nobody else’s', async () => {
+    await twoAlerts()
+    await as(a)('POST', DATA_ROUTES.friendRequests(), { toId: c.id })
+    expect((await as(a)('POST', DATA_ROUTES.notificationsReadAll())).status).toBe(204)
+    expect(await unread(a)).toBe(0)
+    expect(await unread(c)).toBe(1)
+  })
+})
+
+describe('request status on alerts', () => {
+  const statuses = async (p: Person) => (await list(p)).data.map((n) => [n.type, n.requestStatus])
+  const sendTo = async (from: Person, to: Person) =>
+    (await as(from)<FriendRequest>('POST', DATA_ROUTES.friendRequests(), { toId: to.id })).data
+
+  it('is pending while the request waits and accepted afterwards, also after an unfriend', async () => {
+    const request = await sendTo(b, a)
+    expect(await statuses(a)).toEqual([['friend_request', 'pending']])
+    await as(a)('POST', DATA_ROUTES.friendRequestAccept(request.id))
+    expect(await statuses(a)).toEqual([['friend_request', 'accepted']])
+    expect(await statuses(b)).toEqual([['friend_accept', 'accepted']])
+    await as(b)('DELETE', DATA_ROUTES.friend(a.id))
+    // Only `pending` offers Accept.
+    expect(await statuses(a)).toEqual([['friend_request', 'accepted']])
+  })
+
+  it('is absent on alerts that have no request', async () => {
+    await as(b)('PUT', DATA_ROUTES.postLike(postId))
+    const [like] = (await list(a)).data
+    expect(like!.type).toBe('like')
+    expect(like).not.toHaveProperty('requestStatus')
+  })
+})
+
+describe('alert preferences', () => {
+  const allOn = () => ({ userId: a.id, like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true })
+
+  it('reads all on, also without a row', async () => {
+    expect((await as(a)<AlertPrefs>('GET', DATA_ROUTES.alertPrefs())).data).toEqual(allOn())
+    await handle.db.delete(alertPrefs).where(eq(alertPrefs.userId, a.id))
+    expect((await as(a)<AlertPrefs>('GET', DATA_ROUTES.alertPrefs())).data).toEqual(allOn())
+    // PATCH works without a row too.
+    const patched = await as(a)<AlertPrefs>('PATCH', DATA_ROUTES.alertPrefs(), { friend_post: false })
+    expect(patched.data).toEqual({ ...allOn(), friend_post: false })
+  })
+
+  it('PATCH merges, and a type that is off creates no alert', async () => {
+    const res = await as(a)<AlertPrefs>('PATCH', DATA_ROUTES.alertPrefs(), { like: false })
+    expect(res.status).toBe(200)
+    expect(res.data).toEqual({ ...allOn(), like: false })
+    const next = await as(a)<AlertPrefs>('PATCH', DATA_ROUTES.alertPrefs(), { comment: false })
+    expect(next.data).toEqual({ ...allOn(), like: false, comment: false })
+    expect((await as(a)<AlertPrefs>('PATCH', DATA_ROUTES.alertPrefs(), {})).data).toEqual(next.data)
+    await as(b)('PUT', DATA_ROUTES.postLike(postId))
+    expect((await list(a)).data).toEqual([])
+    expect((await as(b)<AlertPrefs>('GET', DATA_ROUTES.alertPrefs())).data.like).toBe(true)
+  })
+
+  it('refuses another person’s id or a non-boolean', async () => {
+    expect((await as(a)('PATCH', DATA_ROUTES.alertPrefs(), { userId: b.id, like: false })).status).toBe(400)
+    expect((await as(a)('PATCH', DATA_ROUTES.alertPrefs(), { like: 'no' })).status).toBe(400)
+  })
+})
