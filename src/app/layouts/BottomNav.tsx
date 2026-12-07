@@ -3,7 +3,7 @@ import { NavItem } from './NavItem'
 import { NAV_ITEMS } from './nav-config'
 import { useUnreadAlerts } from './useUnreadAlerts'
 
-/** Phone navigation (< 640 px): five equal items, Post goes to the full-screen /compose. */
+/** Phone tab bar (< 640 px, SPEC §7.4): 64 px `--panel`, 1 px top `--line`, four labelled items. */
 export function BottomNav() {
   const { t } = useTranslation()
   const unread = useUnreadAlerts()
@@ -12,7 +12,8 @@ export function BottomNav() {
       aria-label={t('app.mainNavigation')}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="grid grid-cols-5">
+      {/* 63 px of items plus the 1 px border make the 64 px bar. */}
+      <ul className="grid h-[63px] grid-cols-4">
         {NAV_ITEMS.map((item) => (
           <li key={item.id} className="contents">
             <NavItem item={item} variant="bottom" badge={item.id === 'alerts' ? unread : 0} />

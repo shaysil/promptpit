@@ -46,6 +46,62 @@ describe('NavItem Alerts badge', () => {
   })
 })
 
+describe('NavItem variants (SPEC §7.4)', () => {
+  const feed = NAV_ITEMS.find((i) => i.id === 'feed')!
+  const people = NAV_ITEMS.find((i) => i.id === 'people')!
+
+  function renderItem(item: (typeof NAV_ITEMS)[number], variant: 'bottom' | 'rail' | 'side', path: string, badge = 0) {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <NavItem item={item} variant={variant} badge={badge} />
+      </MemoryRouter>,
+    )
+    return screen.getByRole('link')
+  }
+
+  it('is ordered Feed, People, Alerts, Profile, with no Post item', () => {
+    expect(NAV_ITEMS.map((i) => i.id)).toEqual(['feed', 'people', 'alerts', 'profile'])
+  })
+
+  it('tab bar: 11.5 label, weight 500, muted; active is ink, 600 and a filled icon', () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/people']}>
+        <NavItem item={feed} variant="bottom" />
+      </MemoryRouter>,
+    )
+    const idle = screen.getByRole('link')
+    expect(idle).toHaveClass('text-tab-label', 'font-medium', 'text-muted-foreground')
+    expect(idle).not.toHaveAttribute('aria-current')
+    expect(idle.querySelector('svg')).not.toHaveClass('fill-current')
+    unmount()
+    const active = renderItem(feed, 'bottom', '/')
+    expect(active).toHaveAttribute('aria-current', 'page')
+    expect(active).toHaveClass('text-nav-on', 'font-semibold')
+    expect(active.querySelector('svg')).toHaveClass('fill-current')
+  })
+
+  it('an open-stroke icon gets a heavier stroke instead of a fill', () => {
+    const active = renderItem(people, 'bottom', '/people')
+    expect(active.querySelector('svg')).toHaveClass('stroke-[2.75]')
+    expect(active.querySelector('svg')).not.toHaveClass('fill-current')
+  })
+
+  it('desktop row: a 46 px pill, the active one on --surface in ink at 600, with the badge at the inline-end', () => {
+    const active = renderItem(alerts, 'side', '/alerts', 3)
+    expect(active).toHaveClass('h-[46px]', 'rounded-pill', 'bg-surface', 'text-nav-on', 'font-semibold', 'text-name')
+    const badge = screen.getByText('3').parentElement!
+    expect(badge).toHaveClass('bg-brand', 'ms-auto')
+    expect(badge).not.toHaveClass('absolute')
+    expect(active).toHaveAccessibleName('Alerts, 3 unread alerts')
+  })
+
+  it('rail: an icon-only 44 px target named by its label', () => {
+    const link = renderItem(feed, 'rail', '/people')
+    expect(link).toHaveClass('size-11', 'rounded-pill')
+    expect(link).toHaveAccessibleName('Feed')
+  })
+})
+
 describe('NavItem Alerts badge in Hebrew', () => {
   afterEach(async () => {
     await i18n.changeLanguage('en')

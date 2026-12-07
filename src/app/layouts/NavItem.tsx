@@ -6,16 +6,22 @@ import type { NavConfigItem } from './nav-config'
 
 export type NavVariant = 'bottom' | 'rail' | 'side'
 
-const BASE = 'relative flex items-center font-semibold text-muted-foreground transition-colors'
+// SPEC §7.4. Tab bar: 11.5 labels, 500 (active 600), muted to ink. Desktop rows: 46 px pills, 15.5, 500 (active 600) on `--surface`.
+const BASE = 'relative flex items-center transition-colors'
 const VARIANT: Record<NavVariant, string> = {
-  bottom: 'min-h-14 flex-col justify-center gap-0.5 text-xs',
-  rail: 'size-11 justify-center rounded-pill hover:bg-line/50',
-  side: 'min-h-11 gap-3 rounded-pill px-3 text-base hover:bg-line/50',
+  bottom: 'h-full flex-col justify-center gap-[3px] text-tab-label font-medium text-muted-foreground',
+  rail: 'size-11 justify-center rounded-pill text-muted-foreground hover:bg-surface',
+  side: 'h-[46px] gap-3 rounded-pill px-3.5 text-name font-medium text-ink hover:bg-surface',
 }
 const ACTIVE: Record<NavVariant, string> = {
-  bottom: 'text-nav-on',
-  rail: 'bg-line/50 text-nav-on',
-  side: 'bg-line/50 text-nav-on',
+  bottom: 'font-semibold text-nav-on',
+  rail: 'bg-surface text-nav-on',
+  side: 'bg-surface font-semibold text-nav-on',
+}
+const ICON: Record<NavVariant, string> = {
+  bottom: 'size-[23px]',
+  rail: 'size-[22px]',
+  side: 'size-[22px]',
 }
 
 interface NavItemProps {
@@ -23,49 +29,29 @@ interface NavItemProps {
   variant: NavVariant
   /** Unread count for the badge (brand). 0 or undefined hides it. */
   badge?: number
-  /** When set, the item is a button (Post opens the compose overlay on tablet and desktop). */
-  onActivate?: () => void
 }
 
-export function NavItem({ item, variant, badge = 0, onActivate }: NavItemProps) {
+export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
   const { t } = useTranslation()
   const label = t(`nav.${item.id}`)
   const Icon = item.icon
   const showLabel = variant !== 'rail'
   const srLabel = badge > 0 ? t('nav.alertsUnread', { label, count: badge }) : undefined
+  // The desktop row carries the badge at its inline-end; the tab bar and the rail pin it to the icon.
+  const badgeInRow = variant === 'side'
 
-  const content = (
-    <>
-      <span className="relative inline-flex">
-        <Icon className="size-5.5" aria-hidden />
-        {badge > 0 ? (
-          <Badge
-            variant="brand"
-            className="absolute -top-2 start-full -ms-2 h-4.5 min-w-4.5 rounded-full px-1 text-[11px] font-extrabold"
-          >
-            <span aria-hidden>{badge > 99 ? '99+' : badge}</span>
-          </Badge>
-        ) : null}
-      </span>
-      {/* With a badge the whole name is one translated string ("Alerts, 3 unread alerts"). */}
-      {showLabel ? <span aria-hidden={srLabel ? true : undefined}>{label}</span> : null}
-      {!showLabel || srLabel ? <span className="sr-only">{srLabel ?? label}</span> : null}
-    </>
-  )
-
-  if (onActivate) {
-    return (
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        title={variant === 'rail' ? label : undefined}
-        onClick={onActivate}
-        className={cn(BASE, VARIANT[variant], 'cursor-pointer')}
+  const badgeEl =
+    badge > 0 ? (
+      <Badge
+        variant="brand"
+        className={cn(
+          'h-[18px] min-w-[18px] px-[5px] text-tab-label font-bold',
+          badgeInRow ? 'ms-auto h-5 min-w-5 px-1.5 text-meta' : 'absolute -top-1.5 start-3',
+        )}
       >
-        {content}
-      </button>
-    )
-  }
+        <span aria-hidden>{badge > 99 ? '99+' : badge}</span>
+      </Badge>
+    ) : null
 
   return (
     <NavLink
@@ -74,7 +60,24 @@ export function NavItem({ item, variant, badge = 0, onActivate }: NavItemProps) 
       title={variant === 'rail' ? label : undefined}
       className={({ isActive }) => cn(BASE, VARIANT[variant], isActive && ACTIVE[variant])}
     >
-      {content}
+      {({ isActive }) => (
+        <>
+          <span className="relative inline-flex">
+            <Icon
+              className={cn(
+                ICON[variant],
+                isActive && (item.fillWhenActive ? 'fill-current' : 'stroke-[2.75]'),
+              )}
+              aria-hidden
+            />
+            {badgeInRow ? null : badgeEl}
+          </span>
+          {/* With a badge the whole name is one translated string ("Alerts, 3 unread alerts"). */}
+          {showLabel ? <span aria-hidden={srLabel ? true : undefined}>{label}</span> : null}
+          {badgeInRow ? badgeEl : null}
+          {!showLabel || srLabel ? <span className="sr-only">{srLabel ?? label}</span> : null}
+        </>
+      )}
     </NavLink>
   )
 }

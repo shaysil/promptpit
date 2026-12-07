@@ -1,10 +1,10 @@
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
-const NAV_EN = ['Feed', 'People', 'Post', 'Alerts', 'Profile']
+const NAV_EN = ['Feed', 'People', 'Alerts', 'Profile']
 
 test.describe('app shell (English)', () => {
-  test('phone shows five bottom-nav items in order; desktop shows the side nav', async ({ page }, testInfo) => {
+  test('phone shows four tab-bar items in order; desktop shows the side nav', async ({ page }, testInfo) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
     const nav = page.getByRole('navigation', { name: 'Main' })
@@ -13,16 +13,22 @@ test.describe('app shell (English)', () => {
     if (testInfo.project.name === 'phone') {
       await expect(page.getByRole('banner').getByRole('link', { name: 'PromptPit' })).toBeVisible()
       const items = nav.locator('a')
-      await expect(items).toHaveCount(5)
+      await expect(items).toHaveCount(4)
       await expect(items).toHaveText(NAV_EN)
-      // Bottom bar: every item at least 44x44, and the bar sits at the bottom edge.
+      // Tab bar: every item at least 44x44, and the 64 px bar sits at the bottom edge.
       for (const item of await items.all()) {
         const box = (await item.boundingBox())!
         expect(box.width).toBeGreaterThanOrEqual(44)
         expect(box.height).toBeGreaterThanOrEqual(44)
       }
       const bar = (await nav.boundingBox())!
+      expect(Math.round(bar.height)).toBe(64)
       expect(Math.round(bar.y + bar.height)).toBe(844)
+      // The 52 px top bar carries the 38 px current-user avatar.
+      const top = (await page.getByRole('banner').boundingBox())!
+      expect(Math.round(top.height)).toBe(52)
+      const avatar = (await page.getByRole('banner').locator('[data-slot="avatar"]').boundingBox())!
+      expect(Math.round(avatar.width)).toBe(38)
       expect(await page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     } else {
       await expect(page.getByRole('banner')).toHaveCount(0)
@@ -30,9 +36,36 @@ test.describe('app shell (English)', () => {
       for (const label of ['Feed', 'People', 'Alerts', 'Profile']) {
         await expect(nav.getByRole('link', { name: label })).toBeVisible()
       }
-      await expect(nav.getByRole('button', { name: 'Post' })).toBeVisible()
+      await expect(nav.getByRole('link', { name: 'Post' })).toHaveCount(0)
+      await expect(nav.getByRole('button', { name: 'New post' })).toBeVisible()
       await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Friend requests' })).toBeVisible()
+      // The centre column is at most 640 px.
+      const column = (await page.getByRole('heading', { level: 1, name: 'Feed' }).boundingBox())!
+      expect(column.width).toBeLessThanOrEqual(640)
+    }
+  })
+
+  test('the floating New post is a 56 px circle above the tab bar on phones only', async ({ page }, testInfo) => {
+    await page.goto('/')
+    const fab = page.getByRole('link', { name: 'New post' })
+    if (testInfo.project.name === 'phone') {
+      const box = (await fab.boundingBox())!
+      expect(Math.round(box.width)).toBe(56)
+      expect(Math.round(box.height)).toBe(56)
+      // 16 px from the inline-end (right) edge, above the 64 px tab bar.
+      expect(Math.round(page.viewportSize()!.width - (box.x + box.width))).toBe(16)
+      const bar = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y)
+      await expect(fab).toHaveCSS('background-color', 'rgb(204, 61, 24)')
+      expect(await fab.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none')
+      // Every main screen has it.
+      for (const path of ['/people', '/alerts', '/u/me', '/settings']) {
+        await page.goto(path)
+        await expect(page.getByRole('link', { name: 'New post' })).toBeVisible()
+      }
+    } else {
+      await expect(fab).toHaveCount(0)
     }
   })
 
@@ -50,18 +83,23 @@ test.describe('app shell (English)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
   })
 
-  test('Post goes to /compose on phones and opens the compose dialog elsewhere', async ({ page }, testInfo) => {
+  test('New post goes to /compose on phones and opens the compose dialog once elsewhere', async ({ page }, testInfo) => {
     await page.goto('/people')
-    const nav = page.getByRole('navigation', { name: 'Main' })
     if (testInfo.project.name === 'phone') {
-      await nav.getByRole('link', { name: 'Post' }).click()
+      await page.getByRole('link', { name: 'New post' }).click()
       await expect(page).toHaveURL(/\/compose$/)
       await expect(page.getByRole('heading', { level: 1, name: 'New post' })).toBeVisible()
-      // Full screen: no top bar, no bottom nav.
+      // Full screen: no top bar, no tab bar, no New post button.
       await expect(page.getByRole('navigation')).toHaveCount(0)
       await expect(page.getByRole('banner')).toHaveCount(0)
+      await expect(page.getByRole('link', { name: 'New post' })).toHaveCount(0)
+      // Close goes back to where the person was.
+      await page.getByRole('button', { name: 'Close' }).click()
+      await expect(page).toHaveURL(/\/people$/)
+      await expect(page.getByRole('link', { name: 'New post' })).toBeVisible()
     } else {
-      const post = nav.getByRole('button', { name: 'Post' })
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      const post = nav.getByRole('button', { name: 'New post' })
       await post.click()
       await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
       await expect(page).toHaveURL(/\/people\?view=compose$/)
@@ -76,7 +114,21 @@ test.describe('app shell (English)', () => {
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(page).toHaveURL(/\/people$/)
       await expect(post).toBeFocused()
+      // With the dialog already open (a direct load), the button behind it must not stack a second one. The dialog
+      // is modal, so the button is out of the accessibility tree and only a scripted click can reach it.
+      await page.goto('/people?view=compose')
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+      await page.locator('nav[aria-label="Main"]').getByRole('button', { name: 'New post', includeHidden: true }).evaluate((el) => (el as HTMLElement).click())
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+      await expect(page).toHaveURL(/\/people\?view=compose$/)
     }
+  })
+
+  test('the floating New post hides behind a viewer overlay on phones', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'the floating button is the phone layout')
+    await page.goto('/people?view=likers')
+    await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'New post' })).toHaveCount(0)
   })
 
   test('an unknown route shows the not-found page with a link to the feed', async ({ page }) => {
@@ -160,9 +212,12 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
   const profile = (await nav.getByRole('link', { name: 'פרופיל' }).boundingBox())!
   const viewport = page.viewportSize()!
   if (testInfo.project.name === 'phone') {
-    // Bottom bar: Feed is the right-most of the five items, flush with the right edge.
+    // Tab bar: Feed is the right-most of the four items, flush with the right edge.
     expect(feed.x).toBeGreaterThan(profile.x)
     expect(Math.round(feed.x + feed.width)).toBe(viewport.width)
+    // The floating New post mirrors to the inline-end (left) edge, 16 px in.
+    const fab = (await page.getByRole('link', { name: 'פוסט חדש' }).boundingBox())!
+    expect(Math.round(fab.x)).toBe(16)
   } else {
     // Desktop: the side nav is the right-hand column, so Feed sits right of centre.
     expect(feed.x).toBeGreaterThan(viewport.width / 2)

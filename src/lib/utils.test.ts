@@ -44,5 +44,7 @@ describe('cn', () => {
     expect(cn('shadow-md', 'shadow-dialog')).toBe('shadow-dialog')
     expect(cn('shadow-dialog', 'shadow-none')).toBe('shadow-none')
     expect(cn('shadow-dialog', 'shadow-ink')).toBe('shadow-dialog shadow-ink')
+    expect(cn('shadow-md', 'shadow-fab')).toBe('shadow-fab')
+    expect(cn('shadow-fab', 'shadow-dialog')).toBe('shadow-dialog')
   })
 })

@@ -195,6 +195,11 @@ describe('type scale and radii (SPEC §7.2, §7.3)', () => {
     expect(light['--dialog-shadow']).toBeDefined()
     expect(dark['--dialog-shadow']).toBeDefined()
   })
+  it('has the floating New post shadow: the accent at 35% in light, black at 50% in dark (§7.3)', () => {
+    expect(tokensCss).toContain('--shadow-fab: var(--fab-shadow);')
+    expect(light['--fab-shadow']).toBe('0 8px 20px rgb(204 61 24 / 0.35)')
+    expect(dark['--fab-shadow']).toBe('0 8px 20px rgb(0 0 0 / 0.5)')
+  })
   it('uses Rubik for text and DM Mono (then Rubik for Hebrew) for code, with no width-axis utilities', () => {
     expect(tokensCss).toMatch(/--font-sans:\s*'Rubik Variable',\s*system-ui/)
     expect(tokensCss).toMatch(/--font-mono:\s*'DM Mono',\s*'Rubik Variable'/)

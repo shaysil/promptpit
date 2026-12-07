@@ -18,7 +18,7 @@ export const TYPE_ROLES = [
   "body",
 ]
 export const RADII = ["pill", "bubble", "tile", "input", "cover"]
-export const SHADOWS = ["dialog"]
+export const SHADOWS = ["dialog", "fab"]
 
 /**
  * The only `cn` the app may use: import it from `@/lib/utils`, never from "cn" (src/architecture.test.ts).

@@ -25,6 +25,8 @@
 
   /* The one drop shadow, on dialogs, sheets and drawers (§7.3). */
   --dialog-shadow: 0 8px 24px rgb(21 23 28 / 0.14);
+  /* The floating New post button's shadow: the accent at 35% in light, black at 50% in dark (§7.3). */
+  --fab-shadow: 0 8px 20px rgb(204 61 24 / 0.35);
 
   /* Body size is 15px on phones, 16px from 1024px (§7.2). */
   --text-body: 15px;
@@ -42,6 +44,7 @@
   --success: #4cc38a;
   --danger: #ff8a80;
   --dialog-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  --fab-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
 }
 
 /* Aliases and the shadcn variable mapping (§7.1: the default theme is replaced entirely).
@@ -101,6 +104,7 @@
   --color-tint-blush: var(--tint-blush);
   --color-on-tint: var(--on-tint);
   --shadow-dialog: var(--dialog-shadow);
+  --shadow-fab: var(--fab-shadow);
 
   /* shadcn color names */
   --color-background: var(--background);
