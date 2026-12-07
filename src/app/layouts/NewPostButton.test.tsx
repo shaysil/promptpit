@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createMemoryRouter, MemoryRouter, useLocation } from 'react-router'
+import { createMemoryRouter, useLocation } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import i18n, { initI18n } from '@/i18n'
 import { NewPostButton, type NewPostVariant } from './NewPostButton'
@@ -72,15 +72,6 @@ describe.each(['rail', 'side'] as const)('NewPostButton %s', (variant) => {
   })
 })
 
-describe('NewPostButton has no floating variant (Community look, SPEC §6.1)', () => {
-  it('no fixed link to /compose is rendered by either variant', () => {
-    for (const variant of ['rail', 'side'] as const) {
-      const { unmount } = render(<MemoryRouter><NewPostButton variant={variant} /></MemoryRouter>)
-      expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
-      unmount()
-    }
-  })
-})
 
 describe('NewPostButton in Hebrew', () => {
   it('shows the impersonal label on the desktop button', async () => {

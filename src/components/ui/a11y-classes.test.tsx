@@ -86,9 +86,11 @@ describe('token colours', () => {
 })
 
 describe('Community look component classes (SPEC §7.4)', () => {
-  it('Switch: the checked track is violet (--brand), the thumb white', () => {
-    const cls = render(<Switch />).container.querySelector('[data-slot=switch]')!.className
-    expect(cls).toContain('data-checked:bg-brand')
+  it('Switch: the checked track is the non-text violet (--brand-mark), the thumb --bg', () => {
+    const { container } = render(<Switch />)
+    const cls = container.querySelector('[data-slot=switch]')!.className
+    expect(cls).toContain('data-checked:bg-brand-mark')
+    expect(container.querySelector('[data-slot=switch-thumb]')!.className).toContain('data-checked:bg-bg')
     expect(cls).not.toContain('data-checked:bg-ink')
   })
   it('Tabs: underlined, 42px, 15px; active is --brand-text at 600 with a 3px --brand bar, inactive --muted at 500', () => {
@@ -103,7 +105,7 @@ describe('Community look component classes (SPEC §7.4)', () => {
     expect(cls).toEqual(
       expect.arrayContaining([
         'h-[42px]', 'text-[15px]', 'font-medium', 'text-muted', 'hit-area', 'before:h-[3px]', 'before:-bottom-px',
-        'data-active:font-semibold', 'data-active:text-brand-text', 'data-active:before:bg-brand',
+        'data-active:font-semibold', 'data-active:text-brand-text', 'data-active:before:bg-brand-mark',
       ]),
     ) // prettier-ignore
     // Not a pill: no radius, no fill, no ink.
@@ -116,7 +118,7 @@ describe('Community look component classes (SPEC §7.4)', () => {
   it('Toggle: a pill chip, inactive on --surface at weight 500, pressed violet at weight 600', () => {
     const cls = render(<Toggle>x</Toggle>).getByRole('button').className.split(/\s+/)
     expect(cls).toEqual(
-      expect.arrayContaining(['rounded-pill', 'bg-surface', 'font-medium', 'aria-pressed:bg-brand', 'aria-pressed:text-brand-foreground', 'aria-pressed:font-semibold']),
+      expect.arrayContaining(['rounded-pill', 'bg-surface', 'font-medium', 'aria-pressed:bg-brand', 'aria-pressed:ring-brand-mark', 'aria-pressed:text-brand-foreground', 'aria-pressed:font-semibold']),
     )
     expect(cls).not.toContain('aria-pressed:bg-ink')
   })

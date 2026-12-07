@@ -15,6 +15,7 @@
   --brand-foreground: #ffffff;
   --brand-text: #7c3aed;
   --brand-soft: #f5f3ff;
+  --brand-mark: #7c3aed; /* violet for non-text marks (tab underline, Live ring, switch, unread dot) */
   --focus: #7c3aed; /* 2px ring, 2px offset */
   --success: #1e7b4a;
   --danger: #b3261e;
@@ -45,6 +46,7 @@
   --line-strong: #3a3a46;
   --brand-text: #a78bfa;
   --brand-soft: #2a2340;
+  --brand-mark: var(--brand-text); /* #a78bfa: dark --brand is under 3:1 on the dark card and unread row */
   --focus: #a78bfa;
   --success: #4cc38a;
   --danger: #ff8a80;
@@ -101,6 +103,7 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-text: var(--brand-text);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-mark: var(--brand-mark);
   --color-like: var(--like);
   --color-nav-on: var(--nav-on);
   --color-unread: var(--unread);
@@ -139,6 +142,7 @@
   --radius-pill: 9999px;
   --radius-bubble: 20px;
   --radius-card: 16px;
+  --radius-panel: 12px;
   --radius-tile: 18px;
   --radius-input: 14px;
   --radius-cover: 14px;

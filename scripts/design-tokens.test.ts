@@ -57,14 +57,14 @@ function contrast(a: string, b: string): number {
 describe('colour tokens (SPEC §7.1)', () => {
   const lightValues: Tokens = {
     '--page': '#f7f8fa', '--bg': '#ffffff', '--panel': '#ffffff', '--surface': '#f7f8fa', '--ink': '#212121', '--muted': '#5b7083',
-    '--line': '#ebeef0', '--line-strong': '#d9dee3', '--brand': '#7c3aed', '--brand-foreground': '#ffffff',
+    '--line': '#ebeef0', '--brand-mark': '#7c3aed', '--line-strong': '#d9dee3', '--brand': '#7c3aed', '--brand-foreground': '#ffffff',
     '--brand-text': '#7c3aed', '--brand-soft': '#f5f3ff', '--unread': '#f5f3ff', '--success': '#1e7b4a', '--focus': '#7c3aed',
     '--danger': '#b3261e', '--like': '#7c3aed', '--nav-on': '#7c3aed',
     '--card-shadow': '0 2px 12px rgb(113 128 150 / 0.1)',
   } // prettier-ignore
   const darkValues: Tokens = {
     '--page': '#121216', '--bg': '#1c1c22', '--panel': '#1c1c22', '--surface': '#24242c', '--ink': '#ededf0', '--muted': '#a2a9b8',
-    '--line': '#2e2e38', '--line-strong': '#3a3a46', '--brand': '#7c3aed', '--brand-foreground': '#ffffff',
+    '--line': '#2e2e38', '--brand-mark': '#a78bfa', '--line-strong': '#3a3a46', '--brand': '#7c3aed', '--brand-foreground': '#ffffff',
     '--brand-text': '#a78bfa', '--brand-soft': '#2a2340', '--unread': '#2a2340', '--success': '#4cc38a', '--focus': '#a78bfa',
     '--danger': '#ff8a80', '--like': '#a78bfa', '--nav-on': '#a78bfa',
     '--card-shadow': '0 2px 12px rgb(0 0 0 / 0.35)',
@@ -123,7 +123,7 @@ describe('colour tokens (SPEC §7.1)', () => {
     ]) expect(mapping, line).toContain(line) // prettier-ignore
   })
   it('exposes a Tailwind colour for every token', () => {
-    for (const name of ['page', 'brand-soft', 'brand', 'brand-foreground', 'brand-text', 'ink', 'muted', 'bg', 'panel', 'surface', 'line',
+    for (const name of ['page', 'brand-soft', 'brand-mark', 'brand', 'brand-foreground', 'brand-text', 'ink', 'muted', 'bg', 'panel', 'surface', 'line',
       'line-strong', 'like', 'nav-on', 'unread', 'success', 'danger', 'focus', 'tint-butter', 'tint-sky', 'tint-mint', 'tint-blush']) { // prettier-ignore
       expect(tokensCss, name).toContain(`--color-${name}: var(--${name});`)
     }
@@ -133,7 +133,7 @@ describe('colour tokens (SPEC §7.1)', () => {
 describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
   // [foreground token, background token, minimum ratio, where it is used]. 4.5 for text, 3 for non-text marks.
   const pairs: Array<[string, string, number, string]> = [
-    ['--ink', '--bg', 4.5, 'body text'],
+    ['--ink', '--bg', 4.5, 'body text, and the prompt text on its inner panel'],
     ['--ink', '--panel', 4.5, 'bars and sheets'],
     ['--ink', '--surface', 4.5, 'output bubble, cards, dialogs in dark'],
     ['--ink', '--unread', 4.5, 'unread alert row'],
@@ -157,9 +157,14 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
     ['--success', '--bg', 4.5, 'live site found'],
     ['--success', '--surface', 4.5, 'live site found on a card'],
     // Non-text marks (WCAG 1.4.11): 3:1.
-    ['--brand', '--page', 3, 'unread dot, Live ring and active tab bar on the page'],
-    ['--brand', '--bg', 3, 'unread dot on a card (dark: see the pinned exception below)'],
-    ['--brand', '--unread', 3, 'unread dot on an unread row (dark: see the pinned exception below)'],
+    // --brand-mark is the violet for non-text marks (light #7C3AED, dark = --brand-text): the active tab underline,
+    // the Live ring, the checked Switch, the unread dot. --brand itself is a fill that carries white text.
+    ['--brand-mark', '--page', 3, 'Live ring and active tab underline on the page'],
+    ['--brand-mark', '--bg', 3, 'active tab underline, checked switch, unread dot on a card'],
+    ['--brand-mark', '--surface', 3, 'marks on a card inside area'],
+    ['--brand-mark', '--brand-soft', 3, 'unread dot on an unread row, marks on the active nav row'],
+    ['--brand-mark', '--unread', 3, 'unread dot on an unread row'],
+    ['--bg', '--brand-mark', 3, 'checked switch thumb on the violet track'],
     ['--focus', '--bg', 3, 'focus ring'],
     ['--focus', '--surface', 3, 'focus ring on a card'],
     ['--focus', '--page', 3, 'focus ring on the page'],
@@ -168,27 +173,28 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
 
   for (const [themeName, tokens] of [['light', light], ['dark', dark]] as const) {
     describe(themeName, () => {
-      // SPEC §7.1 fixes dark --brand at #7C3AED (the same violet in both themes), which is a hair under 3:1 on the dark
-      // card and 2.6:1 on the dark unread row. Pinned below instead, so the numbers cannot drift unnoticed.
-      const pinned = (fg: string, bg: string) => themeName === 'dark' && fg === '--brand' && (bg === '--bg' || bg === '--unread')
-      it.each(pairs.filter(([fg, bg]) => !pinned(fg, bg)))('%s on %s is at least %s:1 (%s)', (fg, bg, min) => {
+      it.each(pairs)('%s on %s is at least %s:1 (%s)', (fg, bg, min) => {
         const ratio = contrast(tokens[fg] as string, tokens[bg] as string)
         expect(ratio, `${fg} ${tokens[fg]} on ${bg} ${tokens[bg]} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(min)
       })
     })
   }
 
-  it('pins the two dark non-text pairs SPEC §7.1 leaves under 3:1: violet on the dark card (2.98) and on the dark unread row (2.61)', () => {
-    expect(contrast(dark['--brand'] as string, dark['--bg'] as string)).toBeGreaterThanOrEqual(2.9)
-    expect(contrast(dark['--brand'] as string, dark['--unread'] as string)).toBeGreaterThanOrEqual(2.6)
-    // The unread dot is never the only signal: the row is also on --brand-soft, and the violet text (--brand-text) clears 3:1.
-    expect(contrast(dark['--brand-text'] as string, dark['--unread'] as string)).toBeGreaterThanOrEqual(4.5)
+  it('--brand-mark is #7c3aed in light and the --brand-text violet in dark; --brand stays #7c3aed in both (white text on it is 5.7:1)', () => {
+    expect(light['--brand-mark']).toBe('#7c3aed')
+    expect(dark['--brand-mark']).toBe(dark['--brand-text'])
+    expect(dark['--brand-mark']).toBe('#a78bfa')
+    expect(light['--brand']).toBe('#7c3aed')
+    expect(dark['--brand']).toBe('#7c3aed')
+    expect(tokensCss).toContain('--color-brand-mark: var(--brand-mark);')
+    // The reason for the token: dark --brand itself is under 3:1 on the dark card and unread row.
+    expect(contrast(dark['--brand'] as string, dark['--unread'] as string)).toBeLessThan(3)
   })
 
   it.each(['--tint-butter', '--tint-sky', '--tint-mint', '--tint-blush'])(
-    'text on %s is #212121 in both themes and is above 12.5:1 (initials on a tint, SPEC §7.1 says 13; blush is 12.74)',
+    'text on %s is #212121 in both themes and is above 12.7:1 (initials on a tint, SPEC §7.1)',
     (tint) => {
-      for (const tokens of [light, dark]) expect(contrast('#212121', tokens[tint] as string)).toBeGreaterThanOrEqual(12.5)
+      for (const tokens of [light, dark]) expect(contrast('#212121', tokens[tint] as string)).toBeGreaterThanOrEqual(12.7)
     },
   )
 
@@ -198,6 +204,8 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
     expect(c(light, '--brand-text', '--bg')).toBeCloseTo(5.7, 1)
     expect(c(light, '--brand-text', '--brand-soft')).toBeCloseTo(5.2, 1)
     expect(c(light, '--ink', '--bg')).toBeCloseTo(16.1, 1)
+    // The prompt text panel: ink on --bg is the text pair, in both themes (dark is --bg #1c1c22, not a white box).
+    expect(c(dark, '--ink', '--bg')).toBeGreaterThanOrEqual(14.5)
     expect(c(light, '--ink', '--brand-soft')).toBeCloseTo(14.68, 1)
     expect(c(light, '--muted', '--bg')).toBeCloseTo(5.13, 1)
     expect(c(light, '--muted', '--surface')).toBeCloseTo(4.83, 1)
@@ -226,8 +234,8 @@ describe('type scale and radii (SPEC §7.2, §7.3)', () => {
     } // prettier-ignore
     expect(tokensCss).toMatch(/@media \(min-width: 1024px\)\s*\{\s*:root\s*\{\s*--text-body:\s*16px/)
   })
-  it('pins the radii: pill, 20 bubbles, 16 cards, 18 tiles, 14 inputs, a 12-16 cover', () => {
-    for (const decl of ['--radius-pill: 9999px', '--radius-bubble: 20px', '--radius-card: 16px', '--radius-tile: 18px', '--radius-input: 14px', '--radius-tail: 6px']) {
+  it('pins the radii: pill, 20 bubbles, 16 cards, 12 prompt panel, 18 tiles, 14 inputs, a 12-16 cover', () => {
+    for (const decl of ['--radius-pill: 9999px', '--radius-bubble: 20px', '--radius-card: 16px', '--radius-tile: 18px', '--radius-input: 14px', '--radius-tail: 6px', '--radius-panel: 12px']) {
       expect(tokensCss, decl).toContain(decl)
     }
     const cover = /--radius-cover:\s*(\d+)px/.exec(tokensCss)

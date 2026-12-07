@@ -440,7 +440,7 @@ function LiveRowReference({ sample }: { sample: Sample }) {
 /** The composer card (SPEC §6.3, §7.4): the user's avatar and the placeholder, a divider, then the type menu and the primary Post button. Static here; M3.5 makes it live. */
 function ComposerCardReference({ sample }: { sample: Sample }) {
   return (
-    <Card data-slot="composer-card" aria-label={sample.composerPost} role="group" className="px-3.5 py-3">
+    <Card data-slot="composer-card" aria-label={sample.composerPlaceholder} role="group" className="px-3.5 py-3">
       <div className="flex items-center gap-2.5 border-b border-line pb-3">
         <Avatar name="Dana Levi" handle="dana-levi" size={38} variant="brand" decorative />
         <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center text-start text-muted">

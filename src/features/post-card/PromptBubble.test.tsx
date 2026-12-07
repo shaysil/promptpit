@@ -40,6 +40,18 @@ describe('PromptBubble', () => {
     expect(screen.queryByRole('button', { name: 'Show full prompt' })).not.toBeInTheDocument()
   })
 
+  it('the prompt text sits on an inner --bg panel with --ink text and a 12 px radius, inside the violet frame', () => {
+    render(<PromptBubble prompt={PROMPT} />)
+    const text = screen.getByText(/You are a senior reviewer/)
+    const panel = text.closest('[data-slot="prompt-panel"]')!
+    expect(panel).not.toBeNull()
+    expect(panel).toHaveClass('bg-bg', 'text-ink', 'rounded-panel', 'mt-2', 'me-2', 'px-3', 'py-2.5')
+    expect(panel.parentElement).toBe(screen.getByRole('group', { name: 'Prompt' }))
+    // The frame stays violet; the text itself carries no violet or white of its own.
+    expect(text.className).not.toMatch(/text-brand|text-white/)
+    // "Show full prompt" (when the text is clipped) stays outside the panel, in the frame.
+  })
+
   it('the Copy prompt pill is a white pill on the bubble, not brand on brand', () => {
     render(<PromptBubble prompt={PROMPT} />)
     const pill = screen.getByRole('button', { name: 'Copy prompt' }).querySelector('[data-slot="copy-pill"]')
@@ -166,6 +178,7 @@ describe('PromptBubble', () => {
     render(<PromptBubble prompt={PROMPT} clampLines={2} />)
     const show = screen.getByRole('button', { name: 'Show full prompt' })
     expect(show).toHaveClass('underline')
+    expect(show.closest('[data-slot="prompt-panel"]')).toBeNull()
     fireEvent.click(show)
     expect(screen.queryByRole('button', { name: 'Show full prompt' })).not.toBeInTheDocument()
     const text = screen.getByText(/You are a senior reviewer/)

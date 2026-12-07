@@ -44,10 +44,11 @@ Unchanged from Show and Tell: round avatars on the four tints, DM Mono for promp
 | `--muted` | #5B7083 | #A2A9B8 | Secondary text, inactive tabs and icons |
 | `--line` | #EBEEF0 | #2E2E38 | Card borders, dividers, the tab-row line |
 | `--line-strong` | #D9DEE3 | #3A3A46 | Input borders |
-| `--brand` | #7C3AED | #7C3AED | Fills: primary buttons, Post, prompt bubble, unread badge, active tab bar, ring of Live circles |
+| `--brand` | #7C3AED | #7C3AED | Fills that carry white text: primary buttons, Post, prompt bubble, unread badge (non-text marks use `--brand-mark`) |
 | `--brand-foreground` | #FFFFFF | #FFFFFF | Text on `--brand` |
 | `--brand-text` | #7C3AED | #A78BFA | Violet as text or an icon: active tab, active nav, secondary-button text, liked heart, links |
 | `--brand-soft` (new) | #F5F3FF | #2A2340 | Active desktop nav row, unread alert rows |
+| `--brand-mark` (new, review decision 2026-12-07) | #7C3AED | = `--brand-text` (#A78BFA) | Violet for non-text marks (3:1): active tab underline, ring of Live circles, checked switch, unread dot. Dark `--brand` is 2.98:1 on `--bg` and 2.61:1 on the unread row, and white on #A78BFA is 2.72, so fills stay `--brand` and marks use this |
 | `--unread` | = `--brand-soft` | = `--brand-soft` | Unread alert rows |
 | `--like` | = `--brand-text` | = `--brand-text` | Liked state |
 | `--nav-on` | = `--brand-text` | = `--brand-text` | Active nav item |
@@ -66,6 +67,7 @@ Removed: `--fab-shadow` and the floating-button geometry tokens.
 | Buttons | **Primary:** `--brand` fill, white text, pill, 44 px (34 px `sm` inside the 44 px hit area). **Secondary:** `--bg` fill, 1 px `--brand`, `--brand-text`. **Accent** merges into primary. **Text:** `--brand-text`. **Destructive:** unchanged (danger text or outline, never filled). |
 | Tabs | Underlined, as in §2. 42 px tall, 15 px, inactive 500, active 600. |
 | Post card | White `--bg` card, 16 px radius, 1 px `--line`, `--card-shadow`, 16 px padding, 12 px apart, 12 px from the screen edge on phones. The actions row sits under a 1 px `--line`. |
+| Prompt bubble | Violet frame, "Prompt" label and white Copy prompt pill as before; the prompt text sits on an inner `--bg` panel with `--ink` text, 12 px radius (`--radius-panel`), 10 px by 12 px padding. Dark: the panel is `--bg` #1C1C22 (a pure white box would glare). "Show full prompt" stays a white underlined link under the panel. |
 | Composer card | Same card. Row 1: the user's avatar and the placeholder (opens the composer). Divider. Row 2: post-type menu (text, inline-start) and the primary **Post** button (inline-end). Feed only. |
 | Live circles | §2. Up to 10, sideways scroll on every width. |
 | Tab bar (phone) | 64 px, `--panel`, 1 px top `--line` plus the upward shadow, five items with labels; Post in the middle opens the composer (`/compose`). |

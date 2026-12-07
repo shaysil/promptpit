@@ -37,6 +37,7 @@ describe('cn', () => {
     expect(cn('rounded-pill', 'rounded-input')).toBe('rounded-input')
     expect(cn('rounded-bubble', 'rounded-tile')).toBe('rounded-tile')
     expect(cn('rounded-lg', 'rounded-card')).toBe('rounded-card')
+    expect(cn('rounded-lg', 'rounded-panel')).toBe('rounded-panel')
     expect(cn('rounded-card', 'rounded-input')).toBe('rounded-input')
     expect(cn('rounded-cover', 'rounded-md')).toBe('rounded-md')
     expect(cn('rounded-bubble', 'rounded-s-md')).toBe('rounded-bubble rounded-s-md')

@@ -40,11 +40,11 @@ export function LiveTile({ repo, authorName, tint, href, onOpen, className }: Li
         aria-hidden
         data-slot="live-circle"
         className={cn(
-          'grid size-16 place-items-center rounded-pill font-bold text-on-tint ring-2 ring-brand ring-offset-2 ring-offset-bg',
+          'grid size-16 place-items-center rounded-pill font-bold text-on-tint ring-2 ring-brand-mark ring-offset-2 ring-offset-bg',
           TINT_BG[tint ?? tintFor(repo)],
         )}
       >
-        <span dir="auto">{repoInitials(repo)}</span>
+        <span dir="ltr">{repoInitials(repo)}</span>
       </span>
       <span dir="ltr" className="block w-full truncate text-center text-meta font-medium">
         {repo}

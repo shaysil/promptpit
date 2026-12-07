@@ -107,7 +107,7 @@ describe('Community look reference sections', () => {
     const tiles = container.querySelectorAll('[data-slot="live-tile"]')
     expect(tiles.length).toBeGreaterThanOrEqual(4)
     for (const tile of tiles) {
-      expect(tile.querySelector('[data-slot="live-circle"]')).toHaveClass('size-16', 'rounded-pill', 'ring-brand', 'text-on-tint')
+      expect(tile.querySelector('[data-slot="live-circle"]')).toHaveClass('size-16', 'rounded-pill', 'ring-brand-mark', 'text-on-tint')
       expect(tile.querySelector('[data-slot="avatar"]')).toBeNull()
     }
     expect(tiles[0]!.parentElement).toHaveClass('overflow-x-auto')
@@ -129,7 +129,7 @@ describe('Community look reference sections', () => {
     expect(tabs).toHaveLength(4)
     for (const tab of tabs) {
       expect(tab).toHaveAttribute('aria-selected', 'true')
-      expect(tab).toHaveClass('h-[42px]', 'data-active:text-brand-text', 'data-active:before:bg-brand')
+      expect(tab).toHaveClass('h-[42px]', 'data-active:text-brand-text', 'data-active:before:bg-brand-mark')
     }
     expect(container.querySelectorAll('[data-slot="filter-pill"]')).toHaveLength(4)
   })

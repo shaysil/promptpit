@@ -27,7 +27,7 @@ describe('LiveTile (a story circle, SPEC §7.4)', () => {
     const tile = screen.getByRole('button', { name: /habit-heatmap/ })
     expect(tile).toHaveClass('w-[72px]', 'flex-col', 'items-center')
     const circle = container.querySelector('[data-slot="live-circle"]')!
-    expect(circle).toHaveClass('size-16', 'rounded-pill', 'bg-tint-butter', 'text-on-tint', 'ring-2', 'ring-brand', 'ring-offset-2')
+    expect(circle).toHaveClass('size-16', 'rounded-pill', 'bg-tint-butter', 'text-on-tint', 'ring-2', 'ring-brand-mark', 'ring-offset-2')
     expect(circle).toHaveAttribute('aria-hidden', 'true')
     expect(circle).toHaveTextContent('HH')
     const name = screen.getByText('habit-heatmap')
