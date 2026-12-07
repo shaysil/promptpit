@@ -35,7 +35,9 @@ export function TopBar() {
             title={t('nav.profile')}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-pill"
           >
-            <MyAvatar size={38} />
+            {({ isActive }) => (
+              <MyAvatar size={38} className={isActive ? 'ring-2 ring-brand-mark ring-offset-2 ring-offset-panel' : undefined} />
+            )}
           </NavLink>
         </div>
       </div>

@@ -7,6 +7,10 @@ import { initI18n } from '@/i18n'
 import { Providers } from './providers'
 import { routes } from './router'
 
+// The unread count is a placeholder (0) until the notifications repository exists, so tests set it.
+const unread = vi.hoisted(() => ({ count: 0 }))
+vi.mock('./layouts/useUnreadAlerts', () => ({ useUnreadAlerts: () => unread.count }))
+
 beforeAll(async () => {
   await initI18n('en')
   // Warm every lazy chunk (and the compose dialog) once, so no test pays the cold transform
@@ -315,6 +319,40 @@ describe.each([800, 1280])('top bar layout at %i px', (width) => {
   })
 })
 
+describe('the unread badge in the top bar at 640 px', () => {
+  afterEach(async () => {
+    unread.count = 0
+    await initI18n('en')
+  })
+
+  it.each([
+    ['en', 'Alerts, 99 unread alerts'],
+    ['he', 'התראות, 99 התראות שלא נקראו'],
+  ] as const)('shows 99 on the Alerts link (%s) beside New post and the avatar', async (lang, name) => {
+    await initI18n(lang)
+    unread.count = 99
+    setWidth(640)
+    await renderAt('/')
+    const bar = screen.getByRole('banner')
+    const alerts = within(bar).getByRole('link', { name })
+    expect(within(alerts).getByText('99')).toBeVisible()
+    expect(within(alerts).getByText('99').parentElement).toHaveClass('bg-brand')
+    expect(bar.querySelector('[data-slot="avatar"]')).toBeInTheDocument()
+  })
+})
+
+describe('the top-bar avatar', () => {
+  const avatar = () => within(screen.getByRole('banner')).getByRole('link', { name: 'Profile' }).querySelector('[data-slot="avatar"]')
+
+  it('has a --brand-mark ring on the own profile only', async () => {
+    setWidth(1280)
+    const router = await renderAt('/u/me')
+    expect(avatar()).toHaveClass('ring-2', 'ring-brand-mark')
+    await act(() => router.navigate('/people'))
+    await waitFor(() => expect(avatar()).not.toHaveClass('ring-2'))
+  })
+})
+
 describe('tapping Home or Feed on the home screen (SPEC 6.1)', () => {
   const scrollTo = vi.fn()
   beforeEach(() => {
@@ -335,6 +373,25 @@ describe('tapping Home or Feed on the home screen (SPEC 6.1)', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
     expect(router.state.location.key).toBe(key)
     expect(router.state.location.search).toBe('?tab=friends')
+  })
+
+  it.each([390, 1280])('at %i px the logo scrolls to the top and keeps the URL', async (width) => {
+    setWidth(width)
+    const router = await renderAt('/?tab=friends')
+    const { key } = router.state.location
+    scrollTo.mockClear()
+    await userEvent.click(screen.getByRole('link', { name: 'PromptPit' }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+    expect(router.state.location.key).toBe(key)
+    expect(router.state.location.search).toBe('?tab=friends')
+  })
+
+  it('the logo from another page just navigates home', async () => {
+    setWidth(1280)
+    const router = await renderAt('/people')
+    await userEvent.click(screen.getByRole('link', { name: 'PromptPit' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 0 })
   })
 
   it.each([
