@@ -1,0 +1,55 @@
+// The HTTP implementation of the data layer (SPEC §8.3).
+import type { QueryClient } from '@tanstack/react-query'
+import type { z } from 'zod'
+import type { DataLayer } from '../repos'
+import { createAdmin } from './admin'
+import { request, type Method } from './client'
+import { createComments } from './comments'
+import { createContext } from './context'
+import { createDemo } from './demo'
+import { createDevice } from './device'
+import { createDrafts } from './drafts'
+import { createFriends } from './friends'
+import { createLikes } from './likes'
+import { createNotifications } from './notifications'
+import { createPosts } from './posts'
+import { createPrefs } from './prefs'
+import { createSession, type HttpSession } from './session'
+import { createUsers } from './users'
+
+export function createHttpDataLayer(opts: {
+  queryClient: QueryClient
+  fetch?: typeof fetch
+  demoEnabled?: boolean
+}): DataLayer {
+  const { queryClient } = opts
+  const send =
+    (envelope: boolean) =>
+    <T>(method: Method, path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> =>
+      request(method, path, {
+        schema,
+        body,
+        envelope,
+        ...(opts.fetch ? { fetch: opts.fetch } : {}),
+        onUnauthorized: () => session.expire(),
+      })
+
+  const data = send(true)
+  const session: HttpSession = createSession(queryClient, data, send(false))
+  const ctx = createContext(queryClient, session, data)
+
+  return {
+    session,
+    users: createUsers(ctx),
+    posts: createPosts(ctx),
+    comments: createComments(ctx),
+    likes: createLikes(ctx),
+    friends: createFriends(ctx),
+    notifications: createNotifications(ctx),
+    drafts: createDrafts(),
+    prefs: createPrefs(ctx),
+    admin: createAdmin(ctx),
+    demo: createDemo(opts.demoEnabled ?? import.meta.env.DEV),
+    device: createDevice(),
+  }
+}

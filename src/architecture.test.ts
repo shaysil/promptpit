@@ -21,13 +21,11 @@ const THIS_FILE = 'src/architecture.test.ts'
 
 const RULES: Rule[] = [
   {
-    // §8.3: only src/data/ may import Dexie or touch IndexedDB. src/test/setup.ts is not exempt: it only
-    // imports 'fake-indexeddb/auto', which contains neither a quoted 'dexie' nor the identifier `indexedDB`.
-    // This file is exempt because it spells the forbidden strings out. Any quoted specifier counts
-    // (import, import(), require, vi.mock), bare or with a subpath such as 'dexie/addons'.
-    name: "only src/data/ may import 'dexie', 'dexie-react-hooks' or use indexedDB",
-    applies: (file) => !file.startsWith('src/data/') && file !== THIS_FILE,
-    pattern: /['"]dexie(?:-react-hooks)?(?:\/[^'"]*)?['"]|\bindexedDB\b/,
+    // §8.3: Dexie and IndexedDB are gone (M2.10), from src/data/ too. This file is exempt because it spells the
+    // forbidden strings out. Any quoted specifier counts, bare or with a subpath such as 'dexie/addons'.
+    name: "nothing imports 'dexie' or 'dexie-react-hooks', or uses indexedDB",
+    applies: (file) => file !== THIS_FILE,
+    pattern: /['"](?:fake-indexeddb|dexie(?:-react-hooks)?)(?:\/[^'"]*)?['"]|\bindexedDB\b/,
   },
   {
     // §7.1: colors come from tokens. 3, 4, 6 and 8 digit hex; an anchor `href="#add"` is not a color.
@@ -65,6 +63,24 @@ const RULES: Rule[] = [
     name: "no file imports 'cn' except src/lib/utils.ts (use cn from '@/lib/utils')",
     applies: (file) => file !== THIS_FILE && file !== 'src/lib/utils.ts',
     pattern: /(?:\bfrom|\bimport|\brequire|\bmock|\bdoMock)\s*\(?\s*['"]cn(?:\/[^'"]*)?['"]/,
+  },
+  {
+    // §8.3: app data goes through src/data/. `src/lib/api-client.ts` (the proxy routes, M6.1) and `src/mocks/` are the
+    // two other places that may name the routes or call fetch. `refetch(` is not a fetch call.
+    name: 'outside src/data/, no /api/data or /api/auth path and no fetch( call',
+    applies: (file) =>
+      file.startsWith('src/') &&
+      !file.startsWith('src/data/') &&
+      !file.startsWith('src/mocks/') &&
+      file !== 'src/lib/api-client.ts' &&
+      file !== THIS_FILE,
+    pattern: /\/api\/(?:data|auth)\b|\bfetch\(/,
+  },
+  {
+    // §8.3: DataProvider is the one place that chooses the implementation.
+    name: 'create*DataLayer( appears only under src/data/ and in tests',
+    applies: (file) => !file.startsWith('src/data/') && !/\.test\.tsx?$/.test(file),
+    pattern: /\bcreate\w*DataLayer\(/,
   },
 ]
 
@@ -119,7 +135,7 @@ function findSharedViolations(files: Record<string, string>): string[] {
 // src/ ships to the browser, so it must not reach the server's world: api/ (even by relative path), pg, drizzle-orm
 // or a server-only secret. Specifiers are found with the same SPECIFIER pattern as above. This file is exempt: it
 // spells the forbidden strings out.
-const SERVER_ENV = /\bprocess\.env(?:\.|\[\s*['"])(?:GITHUB_TOKEN|DATABASE_URL|DATABASE_URL_UNPOOLED|BETTER_AUTH_SECRET|DEV_AUTH_SECRET)\b/
+const SERVER_ENV = /\bprocess\.env\b|\b(?:GITHUB_TOKEN|DATABASE_URL(?:_UNPOOLED)?|BETTER_AUTH_SECRET|DEV_AUTH_SECRET|INVITE_CODE|ADMIN_EMAILS)\b/
 
 function serverSpecifier(file: string, specifier: string): boolean {
   if (specifier.startsWith('.')) {
@@ -218,16 +234,31 @@ describe('architecture', () => {
     ])('dexie rule flags %s', (file, text) => {
       expect(findViolations(dexie, { [file]: text })).toEqual([file])
     })
-    it('dexie rule allows src/data/ and unrelated text', () => {
+    it('dexie rule flags src/data/ and the test setup too, not unrelated text', () => {
+      expect(findViolations(dexie, { 'src/data/db.ts': `import Dexie from 'dexie'` })).toHaveLength(1)
+      expect(findViolations(dexie, { 'src/test/setup.ts': `import 'fake-indexeddb/auto'` })).toHaveLength(1)
       expect(
         findViolations(dexie, {
-          'src/data/dexie/db.ts': `import Dexie from 'dexie'`,
-          'src/ui/E.ts': `import 'fake-indexeddb/auto'`,
           'src/ui/F.ts': `import { x } from './dexie-like'; const dexieCount = 1`,
           'src/ui/G.ts': `import { y } from 'not-dexie'`,
         }),
       ).toEqual([])
     })
+    it('data route rule flags paths and fetch calls outside src/data/, not refetch or the allowed files', () => {
+      const rule = RULES.find((r) => r.name.startsWith('outside src/data/'))!
+      expect(
+        findViolations(rule, {
+          'src/features/a.tsx': `fetch('/x')`,
+          'src/features/b.tsx': `const u = '/api/data/feed'`,
+          'src/features/c.tsx': `const u = '/api/auth/sign-in'`,
+          'src/features/d.tsx': `state.refetch(); const u = '/api/health'`,
+          'src/data/e.ts': `fetch('/api/data/me')`,
+          'src/lib/api-client.ts': `fetch(url)`,
+          'src/mocks/f.ts': `'/api/data/me'`,
+        }),
+      ).toEqual(['src/features/a.tsx', 'src/features/b.tsx', 'src/features/c.tsx'])
+    })
+
     it('hex rule flags #fff, #FFFF, #a1b2c3 and #a1b2c3d4 in .tsx, not in design/, app/dev/ or .ts', () => {
       expect(
         findViolations(hex, {
@@ -345,6 +376,9 @@ import x from 'cnn'`,
         ['src/a.ts', `const s = process.env.BETTER_AUTH_SECRET`],
         ['src/a.ts', `const s = process.env.DEV_AUTH_SECRET`],
         ['src/a.ts', `const s = process.env['GITHUB_TOKEN']`],
+        ['src/a.ts', `const n = process.env.NODE_ENV`],
+        ['src/a.ts', `const c = import.meta.env.INVITE_CODE`],
+        ['src/a.ts', `const a = 'ADMIN_EMAILS'`],
         ['src/a.ts', `import {\n  x,\n} from '../api/_lib/env.ts'`],
       ])('flags %s: %s', (file, text) => {
         expect(findSrcServerViolations({ [file]: text })).toHaveLength(1)
@@ -360,8 +394,7 @@ import { z } from '@/lib/api'`,
 import { b } from 'drizzle-orm-lookalike'
 import { c } from 'pg-promise'`,
             'src/c.ts': `const m = import.meta.env.MODE
-const n = process.env.NODE_ENV
-const d = process.env.DATABASE_URL_PUBLIC`,
+const body = { inviteCode: 'x', databaseUrl: 'y' }`,
             'src/architecture.test.ts': `import { Pool } from 'pg'`,
             'shared/a.ts': `import { Pool } from 'pg'
 const t = process.env.GITHUB_TOKEN`,

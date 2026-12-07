@@ -1,0 +1,74 @@
+import { DATA_ROUTES, type FeedPageWire } from '@shared/data-api.ts'
+import type { PostsRepo } from '../repos'
+import type { FeedPage } from '../types'
+import { orUndefined, type HttpContext } from './context'
+import { keys } from './keys'
+import * as wire from './wire'
+
+export function createPosts(ctx: HttpContext): PostsRepo {
+  const { queryClient } = ctx
+
+  /** One page request, which also fills the caches the post cards read, so they need no request each. */
+  async function page(path: string): Promise<FeedPage> {
+    const mark = ctx.mark()
+    const epoch = ctx.session.epoch()
+    const body: FeedPageWire = await ctx.call('GET', path, wire.feedPage)
+    if (epoch === ctx.session.epoch()) {
+      const likedIds = new Set(body.likedIds)
+      for (const { id } of body.items) {
+        if (!ctx.touchedSince(`like:${id}`, mark)) {
+          queryClient.setQueryData(keys.hasLiked(id), likedIds.has(id))
+          queryClient.setQueryData(keys.latestLiker(id), body.latestLiker[id] ?? null)
+        }
+        if (!ctx.touchedSince(`comment:${id}`, mark)) {
+          queryClient.setQueryData(keys.comments(id, 2), body.latestComments[id] ?? [])
+        }
+      }
+    }
+    return { items: body.items, hasMore: body.hasMore, nextCursor: body.nextCursor }
+  }
+
+  const changed = () => ctx.invalidate(keys.feeds, keys.userPostsAll, keys.posts, keys.models)
+
+  return {
+    async feed(viewerId, q) {
+      await ctx.me(viewerId)
+      return page(DATA_ROUTES.feed(q))
+    },
+    byAuthor: (authorId, limit, before) => page(DATA_ROUTES.userPosts(authorId, { limit, before })),
+    async get(id) {
+      const mark = ctx.mark()
+      const epoch = ctx.session.epoch()
+      const body = await orUndefined(ctx.call('GET', DATA_ROUTES.post(id), wire.postWire))
+      if (!body) return undefined
+      const { latestLiker, ...post } = body
+      if (epoch === ctx.session.epoch() && !ctx.touchedSince(`like:${id}`, mark)) {
+        queryClient.setQueryData(keys.latestLiker(id), latestLiker[id] ?? null)
+      }
+      return post
+    },
+    async create(authorId, input) {
+      await ctx.me(authorId)
+      const post = await ctx.call('POST', DATA_ROUTES.posts(), wire.post, input)
+      changed()
+      return post
+    },
+    async update(actorId, id, patch) {
+      await ctx.me(actorId)
+      const post = await ctx.call('PATCH', DATA_ROUTES.post(id), wire.post, patch)
+      changed()
+      return post
+    },
+    async remove(actorId, id) {
+      await ctx.me(actorId)
+      await ctx.call('DELETE', DATA_ROUTES.post(id), wire.nothing)
+      queryClient.removeQueries({ queryKey: keys.post(id) })
+      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.models, keys.notifications)
+    },
+    async refreshRepoRef(postId, repo) {
+      await ctx.call('PUT', DATA_ROUTES.postRepo(postId), wire.nothing, repo)
+      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.post(postId))
+    },
+    usedModels: () => ctx.call('GET', DATA_ROUTES.models(), wire.strings),
+  }
+}

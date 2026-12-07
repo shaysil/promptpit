@@ -1,15 +1,16 @@
 // Repository interfaces: the Phase 2 boundary (SPEC §8.3, PLAN M2.2). The UI depends only on these.
-// Session and UI prefs are synchronous (localStorage); everything else is async.
+// UI prefs are synchronous (localStorage); everything else is async. The implementation is src/data/http/.
 
+import type { AccountSummary, NotificationWire, SessionInfo } from '@shared/data-api.ts'
 import type {
   AlertPrefs,
   Comment,
   Draft,
+  FeedPage,
   FeedQuery,
   FriendRequest,
   FriendState,
   NewPostInput,
-  Notification,
   Post,
   PostPatch,
   ProfilePatch,
@@ -18,14 +19,28 @@ import type {
 } from './types'
 import type { UiPrefs } from './ui-prefs'
 
+export interface SignUpInput {
+  name: string
+  email: string
+  password: string
+  inviteCode: string
+}
+
 export interface SessionRepo {
-  getCurrentUserId(): string | null
-  setCurrentUserId(id: string): void
-  clear(): void
-  isWelcomeDone(): boolean
-  setWelcomeDone(done: boolean): void
+  /** Cached; null when signed out. */
+  current(): Promise<SessionInfo | null>
+  /** Rejects `unauthenticated`/`bad_credentials` or `rate_limited`. */
+  signIn(email: string, password: string): Promise<SessionInfo>
+  /** Rejects `forbidden`/`bad_invite`, `conflict`/`email_taken` or `invalid`/`weak_password`. */
+  signUp(input: SignUpInput): Promise<SessionInfo>
+  /** Clears every cached query. */
+  signOut(): Promise<void>
+  /** Signs out the person's other devices. */
+  changePassword(currentPassword: string, newPassword: string): Promise<void>
+  completeOnboarding(patch: ProfilePatch & { handle: string }): Promise<SessionInfo>
+  /** Fires on sign-in, sign-out, onboarding and any 401 that ends the session. */
   subscribe(fn: () => void): () => void
-} // localStorage 'pp.session'
+}
 
 export interface UsersRepo {
   get(id: string): Promise<User | undefined>
@@ -35,8 +50,8 @@ export interface UsersRepo {
 }
 
 export interface PostsRepo {
-  feed(viewerId: string, q: FeedQuery): Promise<{ items: Post[]; hasMore: boolean }>
-  byAuthor(authorId: string, limit: number): Promise<{ items: Post[]; hasMore: boolean }>
+  feed(viewerId: string, q: FeedQuery): Promise<FeedPage>
+  byAuthor(authorId: string, limit: number, before?: string): Promise<FeedPage>
   get(id: string): Promise<Post | undefined>
   create(authorId: string, input: NewPostInput): Promise<Post>
   update(actorId: string, id: string, patch: PostPatch): Promise<Post>
@@ -72,7 +87,7 @@ export interface FriendsRepo {
 }
 
 export interface NotificationsRepo {
-  list(recipientId: string, limit: number): Promise<Notification[]>
+  list(recipientId: string, limit: number): Promise<NotificationWire[]>
   unreadCount(recipientId: string): Promise<number>
   markRead(recipientId: string, id: string): Promise<void>
   markAllRead(recipientId: string): Promise<void>
@@ -91,12 +106,21 @@ export interface PrefsRepo {
   setAlerts(userId: string, patch: Partial<Omit<AlertPrefs, 'userId'>>): Promise<AlertPrefs>
 }
 
+export interface AdminRepo {
+  accounts(): Promise<AccountSummary[]>
+  setPassword(userId: string, newPassword: string): Promise<void>
+}
+
+/** Local development only (SPEC §6.11). While disabled every method rejects `not_found` without a request. */
 export interface DemoRepo {
-  ensureSeeded(): Promise<boolean>
-  reset(): Promise<void>
+  readonly enabled: boolean
+  actAs(userId: string): Promise<void>
   simulateActivity(targetUserId: string): Promise<number>
+  reset(): Promise<void>
+}
+
+export interface DeviceRepo {
   storageEstimate(): Promise<{ usage: number; quota: number } | null>
-  requestPersist(): Promise<boolean>
 }
 
 export interface DataLayer {
@@ -109,5 +133,7 @@ export interface DataLayer {
   notifications: NotificationsRepo
   drafts: DraftsRepo
   prefs: PrefsRepo
+  admin: AdminRepo
   demo: DemoRepo
+  device: DeviceRepo
 }

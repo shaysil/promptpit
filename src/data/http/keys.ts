@@ -1,0 +1,53 @@
+// TanStack Query keys for app data, and the cache edit more than one place makes.
+import type { InfiniteData, QueryClient } from '@tanstack/react-query'
+import type { FeedFilter, FeedPage, FeedTab, Post } from '@shared/domain/types.ts'
+
+export const STALE_MS = 30_000
+
+export const keys = {
+  session: ['session'] as const,
+  feeds: ['feed'] as const,
+  feed: (tab: FeedTab, filter: FeedFilter) => ['feed', tab, filter] as const,
+  feedHeads: ['feedHead'] as const,
+  feedHead: (tab: FeedTab, filter: FeedFilter) => ['feedHead', tab, filter] as const,
+  userPostsAll: ['userPosts'] as const,
+  userPosts: (userId: string) => ['userPosts', userId] as const,
+  posts: ['post'] as const,
+  post: (postId: string) => ['post', postId] as const,
+  latestLiker: (postId: string) => ['latestLiker', postId] as const,
+  models: ['models'] as const,
+  commentsAll: ['comments'] as const,
+  commentsOf: (postId: string) => ['comments', postId] as const,
+  comments: (postId: string, latest?: number) => ['comments', postId, latest ?? 'all'] as const,
+  hasLiked: (postId: string) => ['hasLiked', postId] as const,
+  likers: (postId: string) => ['likers', postId] as const,
+  users: ['users'] as const,
+  userAll: ['user'] as const,
+  user: (userId: string) => ['user', userId] as const,
+  userByHandle: (handle: string) => ['user', 'handle', handle] as const,
+  friendStates: ['friendState'] as const,
+  friendState: (otherId: string) => ['friendState', otherId] as const,
+  friendsAll: ['friends'] as const,
+  friends: (userId: string) => ['friends', userId] as const,
+  incoming: ['incoming'] as const,
+  suggestionsAll: ['suggestions'] as const,
+  suggestions: (limit: number) => ['suggestions', limit] as const,
+  notifications: ['notifications'] as const,
+  notificationList: (limit: number) => ['notifications', 'list', limit] as const,
+  unread: ['notifications', 'unread'] as const,
+  alertPrefs: ['alertPrefs'] as const,
+  accounts: ['accounts'] as const,
+}
+
+/** Applies `patch` to every cached copy of one post: its own query, the feeds and the profile lists. */
+export function patchPost(queryClient: QueryClient, postId: string, patch: (post: Post) => Post): void {
+  queryClient.setQueryData<Post>(keys.post(postId), (post) => post && patch(post))
+  for (const queryKey of [keys.feeds, keys.userPostsAll]) {
+    queryClient.setQueriesData<InfiniteData<FeedPage>>({ queryKey }, (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({ ...page, items: page.items.map((p) => (p.id === postId ? patch(p) : p)) })),
+      },
+    )
+  }
+}

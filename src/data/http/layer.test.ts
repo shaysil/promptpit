@@ -1,0 +1,290 @@
+import { QueryClient, onlineManager } from '@tanstack/react-query'
+import { HttpResponse } from 'msw'
+import { http } from 'msw/http'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import {
+  COMMENT,
+  INFO,
+  ME,
+  OTHER,
+  data,
+  empty,
+  failure,
+  page,
+  post,
+  record,
+  server,
+  sessionHandlers,
+  type Seen,
+} from './test-server'
+import type { DataLayer } from '../repos'
+import { request } from './client'
+import { keys } from './keys'
+import { createHttpDataLayer } from './layer'
+
+const REQUEST = { id: 'r1', fromId: 'me', toId: 'u2', status: 'pending', createdAt: '2026-01-01T00:00:00.000Z' }
+const PREFS = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true }
+
+let queryClient: QueryClient
+let layer: DataLayer
+let seen: Seen[]
+
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+afterAll(() => server.close())
+beforeEach(() => {
+  queryClient = new QueryClient()
+  layer = createHttpDataLayer({ queryClient, demoEnabled: false })
+  server.use(...sessionHandlers())
+  seen = record()
+})
+afterEach(() => {
+  server.resetHandlers()
+  server.events.removeAllListeners()
+  onlineManager.setOnline(true)
+  localStorage.clear()
+})
+
+/** Requests other than the ones that only learn who is signed in. */
+const sent = () => seen.filter((s) => s.path !== '/api/auth/get-session' && s.path !== '/api/data/me')
+
+type Row = [name: string, run: (l: DataLayer) => Promise<unknown>, expected: [string, string, unknown?], reply: () => Response]
+
+const ROWS: Row[] = [
+  ['users.get', (l) => l.users.get('u2'), ['GET', '/api/data/users/u2'], () => data({ ...OTHER })],
+  ['users.getByHandle', (l) => l.users.getByHandle('omar'), ['GET', '/api/data/users/by-handle/omar'], () => data({ ...OTHER })],
+  ['users.list', (l) => l.users.list(), ['GET', '/api/data/users'], () => data([])],
+  ['users.update', (l) => l.users.update('me', { bio: 'x' }), ['PATCH', '/api/data/users/me', { bio: 'x' }], () => data({ ...ME })],
+  [
+    'posts.feed',
+    (l) => l.posts.feed('me', { tab: 'friends', filter: 'prompts', limit: 10, before: 'abc' }),
+    ['GET', '/api/data/feed?tab=friends&filter=prompts&limit=10&before=abc'],
+    () => data(page([]) as never),
+  ],
+  ['posts.byAuthor', (l) => l.posts.byAuthor('u2', 10, 'abc'), ['GET', '/api/data/users/u2/posts?limit=10&before=abc'], () => data(page([]) as never)],
+  ['posts.get', (l) => l.posts.get('p1'), ['GET', '/api/data/posts/p1'], () => data({ ...post('p1'), latestLiker: {} } as never)],
+  [
+    'posts.create',
+    (l) => l.posts.create('me', { type: 'text', caption: 'hi' }),
+    ['POST', '/api/data/posts', { type: 'text', caption: 'hi' }],
+    () => data(post('p1') as never, 201),
+  ],
+  ['posts.update', (l) => l.posts.update('me', 'p1', { caption: 'y' }), ['PATCH', '/api/data/posts/p1', { caption: 'y' }], () => data(post('p1') as never)],
+  ['posts.remove', (l) => l.posts.remove('me', 'p1'), ['DELETE', '/api/data/posts/p1'], empty],
+  [
+    'posts.refreshRepoRef',
+    (l) => l.posts.refreshRepoRef('p1', { owner: 'a', name: 'b', url: 'https://github.com/a/b' }),
+    ['PUT', '/api/data/posts/p1/repo', { owner: 'a', name: 'b', url: 'https://github.com/a/b' }],
+    empty,
+  ],
+  ['posts.usedModels', (l) => l.posts.usedModels(), ['GET', '/api/data/models'], () => data(['m'])],
+  ['comments.list', (l) => l.comments.list('p1', { latest: 2 }), ['GET', '/api/data/posts/p1/comments?latest=2'], () => data([])],
+  ['comments.add', (l) => l.comments.add('me', 'p1', 'Nice'), ['POST', '/api/data/posts/p1/comments', { body: 'Nice' }], () => data({ ...COMMENT }, 201)],
+  ['comments.edit', (l) => l.comments.edit('me', 'c1', 'Better'), ['PATCH', '/api/data/comments/c1', { body: 'Better' }], () => data({ ...COMMENT })],
+  ['comments.remove', (l) => l.comments.remove('me', 'c1'), ['DELETE', '/api/data/comments/c1'], empty],
+  ['likes.hasLiked', (l) => l.likes.hasLiked('me', 'p1'), ['GET', '/api/data/posts/p1/like'], () => data({ liked: true })],
+  ['likes.likers', (l) => l.likes.likers('p1'), ['GET', '/api/data/posts/p1/likers'], () => data([])],
+  ['friends.state', (l) => l.friends.state('me', 'u2'), ['GET', '/api/data/friends/state/u2'], () => data({ state: 'none' })],
+  ['friends.send', (l) => l.friends.send('me', 'u2'), ['POST', '/api/data/friends/requests', { toId: 'u2' }], () => data({ ...REQUEST })],
+  ['friends.cancel', (l) => l.friends.cancel('me', 'u2'), ['DELETE', '/api/data/friends/requests/to/u2'], empty],
+  ['friends.accept', (l) => l.friends.accept('me', 'r1'), ['POST', '/api/data/friends/requests/r1/accept'], empty],
+  ['friends.decline', (l) => l.friends.decline('me', 'r1'), ['POST', '/api/data/friends/requests/r1/decline'], empty],
+  ['friends.unfriend', (l) => l.friends.unfriend('me', 'u2'), ['DELETE', '/api/data/friends/u2'], empty],
+  ['friends.friendsOf', (l) => l.friends.friendsOf('u2'), ['GET', '/api/data/users/u2/friends'], () => data([])],
+  ['friends.friendIds', (l) => l.friends.friendIds('u2'), ['GET', '/api/data/users/u2/friend-ids'], () => data([])],
+  ['friends.incoming', (l) => l.friends.incoming('me'), ['GET', '/api/data/friends/incoming'], () => data([])],
+  ['friends.suggestions', (l) => l.friends.suggestions('me', 3), ['GET', '/api/data/friends/suggestions?limit=3'], () => data([])],
+  ['notifications.list', (l) => l.notifications.list('me', 20), ['GET', '/api/data/notifications?limit=20'], () => data([])],
+  ['notifications.unreadCount', (l) => l.notifications.unreadCount('me'), ['GET', '/api/data/notifications/unread-count'], () => data({ count: 0 })],
+  ['notifications.markRead', (l) => l.notifications.markRead('me', 'n1'), ['POST', '/api/data/notifications/n1/read'], empty],
+  ['notifications.markAllRead', (l) => l.notifications.markAllRead('me'), ['POST', '/api/data/notifications/read-all'], empty],
+  ['prefs.getAlerts', (l) => l.prefs.getAlerts('me'), ['GET', '/api/data/prefs/alerts'], () => data({ ...PREFS })],
+  ['prefs.setAlerts', (l) => l.prefs.setAlerts('me', { like: false }), ['PATCH', '/api/data/prefs/alerts', { like: false }], () => data({ ...PREFS })],
+  ['admin.accounts', (l) => l.admin.accounts(), ['GET', '/api/data/admin/accounts'], () => data([])],
+  ['admin.setPassword', (l) => l.admin.setPassword('u2', 'password1'), ['POST', '/api/data/admin/accounts/u2/password', { newPassword: 'password1' }], empty],
+  [
+    'session.signUp',
+    (l) => l.session.signUp({ name: 'Maya', email: 'm@x.test', password: 'password1', inviteCode: 'code' }),
+    ['POST', '/api/auth/sign-up/email', { name: 'Maya', email: 'm@x.test', password: 'password1', inviteCode: 'code' }],
+    () => HttpResponse.json({ user: { id: 'me' } }),
+  ],
+  [
+    'session.signIn',
+    (l) => l.session.signIn('m@x.test', 'password1'),
+    ['POST', '/api/auth/sign-in/email', { email: 'm@x.test', password: 'password1' }],
+    () => HttpResponse.json({ user: { id: 'me' } }),
+  ],
+  ['session.signOut', (l) => l.session.signOut(), ['POST', '/api/auth/sign-out', {}], () => HttpResponse.json({ success: true })],
+  [
+    'session.changePassword',
+    (l) => l.session.changePassword('old-pass1', 'new-pass1'),
+    ['POST', '/api/auth/change-password', { currentPassword: 'old-pass1', newPassword: 'new-pass1', revokeOtherSessions: true }],
+    () => HttpResponse.json({ user: { id: 'me' } }),
+  ],
+  [
+    'session.completeOnboarding',
+    (l) => l.session.completeOnboarding({ handle: 'maya' }),
+    ['POST', '/api/data/me/onboarding', { handle: 'maya' }],
+    () => data(INFO as never),
+  ],
+]
+
+describe('each method sends the expected request', () => {
+  it.each(ROWS)('%s', async (_name, run, [method, path, body], reply) => {
+    server.use(http.all('*', ({ request: r }) => (r.url.endsWith(path) && r.method === method ? reply() : undefined)))
+    await run(layer)
+    const hit = sent().find((s) => s.method === method && s.path === path)
+    expect(hit, JSON.stringify(sent())).toBeDefined()
+    await vi.waitFor(() => expect(hit!.body).toEqual(body)) // the recorder reads bodies asynchronously
+    expect(sent()).toHaveLength(1)
+  })
+
+  it.each([
+    [false, 'PUT'],
+    [true, 'DELETE'],
+  ])('likes.toggle when liked is %s sends %s', async (liked, method) => {
+    server.use(
+      http.get('*/api/data/posts/p1/like', () => data({ liked })),
+      http.all('*/api/data/posts/p1/like', () => data({ liked: !liked, likeCount: 1 })),
+    )
+    expect(await layer.likes.toggle('me', 'p1')).toEqual({ liked: !liked, likeCount: 1 })
+    expect(sent().map((s) => s.method)).toEqual(['GET', method])
+  })
+})
+
+describe('acting as someone else', () => {
+  it.each<[string, (l: DataLayer) => Promise<unknown>]>([
+    ['posts.create', (l) => l.posts.create('u2', { type: 'text', caption: 'x' })],
+    ['posts.feed', (l) => l.posts.feed('u2', { tab: 'everyone', filter: 'all', limit: 10 })],
+    ['comments.add', (l) => l.comments.add('u2', 'p1', 'x')],
+    ['likes.toggle', (l) => l.likes.toggle('u2', 'p1')],
+    ['friends.send', (l) => l.friends.send('u2', 'u3')],
+    ['notifications.markAllRead', (l) => l.notifications.markAllRead('u2')],
+    ['users.update', (l) => l.users.update('u2', { bio: 'x' })],
+    ['prefs.setAlerts', (l) => l.prefs.setAlerts('u2', { like: false })],
+  ])('%s rejects forbidden without a request', async (_name, run) => {
+    await expect(run(layer)).rejects.toMatchObject({ code: 'forbidden' })
+    expect(sent()).toEqual([])
+  })
+})
+
+describe('session', () => {
+  it('current() asks get-session first, then /me, and caches', async () => {
+    expect(await layer.session.current()).toEqual(INFO)
+    expect(await layer.session.current()).toEqual(INFO)
+    expect(seen.map((s) => s.path)).toEqual(['/api/auth/get-session', '/api/data/me'])
+  })
+
+  it('is null when signed out, without asking /me', async () => {
+    server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)))
+    expect(await layer.session.current()).toBeNull()
+    expect(seen.map((s) => s.path)).toEqual(['/api/auth/get-session'])
+    await expect(layer.posts.create('me', { type: 'text', caption: 'x' })).rejects.toMatchObject({ code: 'unauthenticated' })
+    expect(seen).toHaveLength(1)
+  })
+
+  it('signOut clears every cached query and tells subscribers', async () => {
+    server.use(http.post('*/api/auth/sign-out', () => HttpResponse.json({ success: true })))
+    await layer.session.current()
+    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    const listener = vi.fn()
+    layer.session.subscribe(listener)
+    await layer.session.signOut()
+    expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBeUndefined()
+    expect(await layer.session.current()).toBeNull()
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps bad_invite on a refused sign-up', async () => {
+    server.use(http.post('*/api/auth/sign-up/email', () => failure(403, 'forbidden', 'bad_invite')))
+    await expect(
+      layer.session.signUp({ name: 'a', email: 'a@x.test', password: 'password1', inviteCode: 'no' }),
+    ).rejects.toMatchObject({ code: 'forbidden', reason: 'bad_invite' })
+  })
+
+  it('a wrong password is not a session expiry', async () => {
+    server.use(http.post('*/api/auth/sign-in/email', () => failure(401, 'unauthenticated', 'bad_credentials')))
+    const listener = vi.fn()
+    layer.session.subscribe(listener)
+    await expect(layer.session.signIn('a@x.test', 'wrong-pass')).rejects.toMatchObject({
+      code: 'unauthenticated',
+      reason: 'bad_credentials',
+    })
+    expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+describe('transport', () => {
+  it('offline: a change rejects `offline` and nothing is sent', async () => {
+    await layer.session.current()
+    seen.length = 0
+    onlineManager.setOnline(false)
+    await expect(layer.posts.create('me', { type: 'text', caption: 'x' })).rejects.toMatchObject({ code: 'offline' })
+    expect(seen).toEqual([])
+  })
+
+  it('a network failure is `offline`', async () => {
+    server.use(http.get('*/api/data/models', () => HttpResponse.error()))
+    await expect(layer.posts.usedModels()).rejects.toMatchObject({ code: 'offline' })
+  })
+
+  it('a change answering 503 is rejected after exactly one request', async () => {
+    server.use(http.post('*/api/data/posts', () => failure(503, 'server_error')))
+    await expect(layer.posts.create('me', { type: 'text', caption: 'x' })).rejects.toMatchObject({ code: 'server' })
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('a response that fails its schema is `server`', async () => {
+    server.use(http.get('*/api/data/users', () => data([{ id: 1 }])))
+    await expect(layer.users.list()).rejects.toMatchObject({ code: 'server' })
+  })
+
+  it('a missing user or post is undefined', async () => {
+    server.use(
+      http.get('*/api/data/users/nope', () => failure(404, 'not_found')),
+      http.get('*/api/data/posts/nope', () => failure(404, 'not_found')),
+    )
+    expect(await layer.users.get('nope')).toBeUndefined()
+    expect(await layer.posts.get('nope')).toBeUndefined()
+  })
+
+  it('adds the query option to the path', async () => {
+    server.use(http.get('*/api/data/x', () => data(1)))
+    await request('GET', '/api/data/x', { schema: z.number(), query: { a: 1, b: undefined } })
+    expect(seen.at(-1)!.path).toBe('/api/data/x?a=1')
+  })
+})
+
+describe('device and demo', () => {
+  it('drafts round-trip save, get, clear', async () => {
+    const draft = { type: 'prompt' as const, caption: 'c', fields: { prompt: 'p' }, savedAt: '2026-01-01T00:00:00.000Z' }
+    await layer.drafts.save('me', draft)
+    expect(localStorage.getItem('pp.draft.me')).not.toBeNull()
+    expect(await layer.drafts.get('me')).toEqual(draft)
+    await layer.drafts.clear('me')
+    expect(await layer.drafts.get('me')).toBeUndefined()
+    expect(seen).toEqual([])
+  })
+
+  it('a full storage is `quota`', async () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await expect(layer.drafts.save('me', { type: 'text', caption: '', fields: {}, savedAt: '' })).rejects.toMatchObject({
+      code: 'quota',
+    })
+    set.mockRestore()
+  })
+
+  it('disabled demo tools reject without a request', async () => {
+    expect(layer.demo.enabled).toBe(false)
+    await expect(layer.demo.actAs('u2')).rejects.toMatchObject({ code: 'not_found' })
+    await expect(layer.demo.simulateActivity('u2')).rejects.toMatchObject({ code: 'not_found' })
+    await expect(layer.demo.reset()).rejects.toMatchObject({ code: 'not_found' })
+    expect(seen).toEqual([])
+  })
+
+  it('storageEstimate is null where there is no estimate', async () => {
+    expect(await layer.device.storageEstimate()).toBeNull()
+  })
+})

@@ -103,16 +103,6 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "0.5.2"
     },
-    "dexie": {
-      "repo": "github.com/dexie/dexie.js",
-      "reviewedAt": "2026-11-29",
-      "reviewedVersion": "4.4.7"
-    },
-    "dexie-react-hooks": {
-      "repo": "github.com/dexie/dexie.js",
-      "reviewedAt": "2026-11-29",
-      "reviewedVersion": "4.4.0"
-    },
     "drizzle-kit": {
       "repo": "github.com/drizzle-team/drizzle-orm",
       "reviewedAt": "2026-12-04",
@@ -122,11 +112,6 @@
       "repo": "github.com/drizzle-team/drizzle-orm",
       "reviewedAt": "2026-12-04",
       "reviewedVersion": "0.45.4"
-    },
-    "fake-indexeddb": {
-      "repo": "github.com/dumbmatter/fakeindexeddb",
-      "reviewedAt": "2026-11-29",
-      "reviewedVersion": "6.2.8"
     },
     "i18next": {
       "repo": "github.com/i18next/i18next",

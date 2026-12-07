@@ -1,9 +1,11 @@
-// The public surface of the data layer for the UI (SPEC §8.3). Never re-export Dexie or PromptPitDB.
+// The public surface of the data layer for the UI (SPEC §8.3).
 export { DataError, type DataErrorCode, type DataErrorReason } from './errors'
 export { LIMITS, RESERVED_HANDLES, charCount } from './limits'
 export { newId } from './ids'
 export { DataProvider, useData } from './provider'
-export { createDexieDataLayer } from './dexie/layer'
+export { createHttpDataLayer } from './http/layer'
+export * from './hooks'
+export type { AccountSummary, IncomingRequest, NotificationWire, SessionInfo } from '@shared/data-api.ts'
 export * from './schemas'
 export type * from './repos'
 export type * from './types'

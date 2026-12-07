@@ -1,0 +1,262 @@
+import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { delay, HttpResponse } from 'msw'
+import { http } from 'msw/http'
+import type { ReactNode } from 'react'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COMMENT, OTHER, data, failure, page, post, record, server, sessionHandlers, type Seen } from './http/test-server'
+import {
+  mergeFeedHead,
+  useComments,
+  useFeed,
+  useHasLiked,
+  useLatestLiker,
+  usePost,
+  useSession,
+  useUnreadCount,
+  useUserByHandle,
+} from './hooks'
+import { createHttpDataLayer } from './http/layer'
+import { DataProvider } from './provider'
+import type { DataLayer } from './repos'
+
+let queryClient: QueryClient
+let layer: DataLayer
+let seen: Seen[]
+
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+afterAll(() => server.close())
+beforeEach(() => {
+  queryClient = new QueryClient()
+  layer = createHttpDataLayer({ queryClient })
+  server.use(...sessionHandlers())
+  seen = record()
+})
+afterEach(() => {
+  vi.useRealTimers()
+  queryClient.clear()
+  server.resetHandlers()
+  server.events.removeAllListeners()
+  onlineManager.setOnline(true)
+  focusManager.setFocused(undefined)
+})
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={queryClient}>
+    <DataProvider layer={layer}>{children}</DataProvider>
+  </QueryClientProvider>
+)
+const render = <T,>(hook: () => T) => renderHook(hook, { wrapper })
+const count = (method: string, path: string) => seen.filter((s) => s.method === method && s.path.startsWith(path)).length
+const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const wire = (value: unknown) => data(value as never)
+
+describe('feed', () => {
+  it('pages, and primes liked state, latest comments and the latest liker', async () => {
+    server.use(
+      http.get('*/api/data/feed', ({ request }) =>
+        new URL(request.url).searchParams.has('before')
+          ? wire(page([post('p0', { createdAt: '2026-01-01T00:00:00.000Z' })]))
+          : wire(
+              page([post('p1', { likeCount: 1, commentCount: 1 })], {
+                hasMore: true,
+                nextCursor: 'cur',
+                likedIds: ['p1'],
+                latestComments: { p1: [COMMENT] },
+                latestLiker: { p1: OTHER },
+              }),
+            ),
+      ),
+    )
+    const { result } = render(() => ({ feed: useFeed('everyone', 'all') }))
+    await waitFor(() => expect(result.current.feed.status).toBe('ready'))
+    expect(result.current.feed.hasMore).toBe(true)
+
+    const card = render(() => ({
+      liked: useHasLiked('p1'),
+      comments: useComments('p1', 2),
+      liker: useLatestLiker('p1'),
+    }))
+    await waitFor(() => expect(card.result.current.liked).toBe(true))
+    expect(card.result.current.comments.data).toEqual([COMMENT])
+    expect(card.result.current.liker?.id).toBe('u2')
+    expect(count('GET', '/api/data/posts/')).toBe(0)
+
+    act(() => result.current.feed.loadMore())
+    await waitFor(() => expect(result.current.feed.data?.map((p) => p.id)).toEqual(['p1', 'p0']))
+    expect(result.current.feed.hasMore).toBe(false)
+  })
+
+  it('shows a new post after posts.create without a manual refetch', async () => {
+    const items = [post('p1')]
+    server.use(
+      http.get('*/api/data/feed', () => wire(page(items))),
+      http.post('*/api/data/posts', () => {
+        items.unshift(post('p2', { createdAt: '2026-01-05T00:00:00.000Z' }))
+        return wire(items[0])
+      }),
+    )
+    const { result } = render(() => useFeed('everyone', 'all'))
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+    await act(() => layer.posts.create('me', { type: 'text', caption: 'p2' }))
+    await waitFor(() => expect(result.current.data?.map((p) => p.id)).toEqual(['p2', 'p1']))
+  })
+
+  it('polls the first page every 30 s while visible', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const items = [post('p1')]
+    server.use(http.get('*/api/data/feed', () => wire(page(items))))
+    const { result } = render(() => useFeed('everyone', 'all'))
+    await waitFor(() => expect(result.current.data).toHaveLength(1))
+    items.unshift(post('p2', { createdAt: '2026-01-05T00:00:00.000Z' }))
+    await tick(30_000)
+    await waitFor(() => expect(result.current.data?.map((p) => p.id)).toEqual(['p2', 'p1']))
+    expect(count('GET', '/api/data/feed')).toBe(2)
+  })
+
+  it('merging a polled head keeps older rows and drops deleted ones', () => {
+    const at = (n: number) => post(`p${n}`, { createdAt: `2026-01-0${n}T00:00:00.000Z` })
+    const cached = { pages: [{ items: [at(4), at(3), at(2)], hasMore: true, nextCursor: 'c' }], pageParams: [undefined] }
+    const merged = mergeFeedHead(cached, { items: [at(5), at(4)], hasMore: true, nextCursor: 'n' })
+    expect(merged.pages[0]!.items.map((p) => p.id)).toEqual(['p5', 'p4', 'p3', 'p2'])
+    expect(merged.pages[0]!.nextCursor).toBe('c')
+    const gone = mergeFeedHead(cached, { items: [at(4), at(2)], hasMore: false, nextCursor: null })
+    expect(gone.pages[0]!.items.map((p) => p.id)).toEqual(['p4', 'p2'])
+    const jumped = mergeFeedHead(cached, { items: [at(9), at(8)], hasMore: true, nextCursor: 'n' })
+    expect(jumped.pages).toHaveLength(1)
+    expect(jumped.pages[0]!.items.map((p) => p.id)).toEqual(['p9', 'p8'])
+  })
+
+  it('offline: status offline and no data, even when something was cached', async () => {
+    server.use(http.get('*/api/data/feed', () => wire(page([post('p1')]))))
+    const { result } = render(() => useFeed('everyone', 'all'))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(result.current.status).toBe('offline'))
+    expect(result.current.data).toBeUndefined()
+  })
+})
+
+describe('cold start (Review focus 8)', () => {
+  it('a read answering 503 once ends ready', async () => {
+    let calls = 0
+    server.use(
+      http.get('*/api/data/feed', () => (calls++ === 0 ? failure(503, 'server_error') : wire(page([post('p1')])))),
+    )
+    const { result } = render(() => useFeed('everyone', 'all'))
+    await waitFor(() => expect(result.current.status).toBe('ready'), { timeout: 4000 })
+    expect(calls).toBe(2)
+  })
+
+  it('a read that never answers times out at 15 s and is retried once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    server.use(
+      http.get('*/api/data/feed', async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    const { result } = render(() => useFeed('everyone', 'all'))
+    await waitFor(() => expect(count('GET', '/api/data/feed')).toBe(1))
+    await tick(14_000)
+    expect(result.current.status).toBe('loading')
+    await tick(2_500)
+    await waitFor(() => expect(count('GET', '/api/data/feed')).toBe(2))
+    await tick(15_000)
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    expect(result.current.error).toMatchObject({ code: 'server', reason: 'timeout' })
+    expect(count('GET', '/api/data/feed')).toBe(2)
+  })
+
+  it('a 404 read is not retried', async () => {
+    server.use(http.get('*/api/data/posts/nope', () => failure(404, 'not_found')))
+    const { result } = render(() => usePost('nope'))
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    expect(result.current.error?.code).toBe('not_found')
+    expect(count('GET', '/api/data/posts/nope')).toBe(1)
+  })
+})
+
+describe('session expiry (Review focus 3)', () => {
+  it('a 401 on posts.create ends the session and tells subscribers', async () => {
+    server.use(http.post('*/api/data/posts', () => failure(401, 'unauthenticated')))
+    const listener = vi.fn()
+    layer.session.subscribe(listener)
+    const { result } = render(() => useSession())
+    await waitFor(() => expect(result.current.data?.user.id).toBe('me'))
+    await act(async () => {
+      await expect(layer.posts.create('me', { type: 'text', caption: 'x' })).rejects.toMatchObject({
+        code: 'unauthenticated',
+      })
+    })
+    await waitFor(() => expect(result.current.data).toBeNull())
+    expect(listener).toHaveBeenCalled()
+  })
+
+  it('a 401 on a read empties the data and does not loop', async () => {
+    server.use(http.get('*/api/data/feed', () => failure(401, 'unauthenticated')))
+    const { result } = render(() => ({ session: useSession(), feed: useFeed('everyone', 'all') }))
+    await waitFor(() => expect(result.current.session.data).toBeNull())
+    await delay(100)
+    expect(count('GET', '/api/data/feed')).toBe(1)
+    expect(result.current.feed.data).toBeUndefined()
+  })
+})
+
+describe('likes', () => {
+  it('flips before the PUT resolves and rolls back on a 500', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.get('*/api/data/posts/p1', () => wire({ ...post('p1', { likeCount: 3 }), latestLiker: {} })),
+      http.get('*/api/data/posts/p1/like', () => data({ liked: false })),
+      http.put('*/api/data/posts/p1/like', async () => {
+        await gate
+        return failure(500, 'server_error')
+      }),
+    )
+    const { result } = render(() => ({ liked: useHasLiked('p1'), post: usePost('p1') }))
+    await waitFor(() => expect(result.current.liked).toBe(false))
+    await waitFor(() => expect(result.current.post.status).toBe('ready'))
+    let toggled!: Promise<unknown>
+    act(() => {
+      toggled = layer.likes.toggle('me', 'p1').catch((error: unknown) => error)
+    })
+    await waitFor(() => expect(result.current.liked).toBe(true))
+    expect(result.current.post.data?.likeCount).toBe(4)
+    await act(async () => {
+      release()
+      expect(await toggled).toMatchObject({ code: 'server' })
+    })
+    await waitFor(() => expect(result.current.liked).toBe(false))
+    expect(result.current.post.data?.likeCount).toBe(3)
+    expect(count('PUT', '/api/data/posts/p1/like')).toBe(1)
+  })
+})
+
+describe('polling and lookups', () => {
+  it('useUnreadCount refetches at 30 s while visible and not while hidden', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let unread = 1
+    server.use(http.get('*/api/data/notifications/unread-count', () => data({ count: unread })))
+    const { result } = render(() => useUnreadCount())
+    await waitFor(() => expect(result.current).toBe(1))
+    unread = 2
+    await tick(30_000)
+    await waitFor(() => expect(result.current).toBe(2))
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    const before = count('GET', '/api/data/notifications/unread-count')
+    await tick(90_000)
+    expect(count('GET', '/api/data/notifications/unread-count')).toBe(before)
+    visibility.mockRestore()
+  })
+
+  it('useUserByHandle gives null for nobody', async () => {
+    server.use(http.get('*/api/data/users/by-handle/ghost', () => failure(404, 'not_found')))
+    const { result } = render(() => useUserByHandle('ghost'))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    expect(result.current.data).toBeNull()
+  })
+})

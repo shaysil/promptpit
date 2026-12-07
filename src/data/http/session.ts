@@ -1,0 +1,123 @@
+// The auth session over /api/auth/* and GET /api/data/me. The session itself is an HttpOnly cookie; only the person's
+// details are held here, in memory.
+import type { QueryClient } from '@tanstack/react-query'
+import { DATA_ROUTES, type SessionInfo } from '@shared/data-api.ts'
+import { DataError } from '@shared/domain/errors.ts'
+import type { SessionRepo } from '../repos'
+import type { User } from '../types'
+import type { Call } from './context'
+import { STALE_MS, keys } from './keys'
+import * as wire from './wire'
+
+export interface HttpSession extends SessionRepo {
+  /** The cached session whatever its age; loads only when nothing is known yet. */
+  known(): Promise<SessionInfo | null>
+  /** A 401 arrived: drop everything cached and tell subscribers. */
+  expire(): void
+  /** Changes whenever the signed-in person does. */
+  epoch(): number
+  replaceUser(user: User): void
+}
+
+export function createSession(queryClient: QueryClient, data: Call, auth: Call): HttpSession {
+  let value: SessionInfo | null | undefined
+  let loadedAt = 0
+  let epoch = 0
+  let inflight: Promise<SessionInfo | null> | undefined
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of [...listeners]) listener()
+  }
+
+  const put = (info: SessionInfo | null) => {
+    value = info
+    loadedAt = Date.now()
+  }
+
+  /** The signed-in person changed (or went away): nothing cached for the previous one survives. */
+  const reset = (info: SessionInfo | null) => {
+    epoch += 1
+    inflight = undefined
+    put(info)
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.session[0] })
+    queryClient.setQueryData(keys.session, info)
+    notify()
+  }
+
+  const publish = (info: SessionInfo) => {
+    put(info)
+    queryClient.setQueryData(keys.session, info)
+  }
+
+  const fetchSession = async (): Promise<SessionInfo | null> => {
+    const started = epoch
+    // get-session first: it is the call that extends the cookie's lifetime.
+    const signedIn = await auth('GET', '/api/auth/get-session', wire.authSession)
+    let info: SessionInfo | null = null
+    if (signedIn) {
+      try {
+        info = await data('GET', DATA_ROUTES.me(), wire.sessionInfo)
+      } catch (error) {
+        if (!(error instanceof DataError && error.code === 'unauthenticated')) throw error
+      }
+    }
+    if (started !== epoch) return value ?? null
+    put(info)
+    return info
+  }
+
+  const load = () => {
+    if (inflight) return inflight
+    const next: Promise<SessionInfo | null> = fetchSession().finally(() => {
+      if (inflight === next) inflight = undefined
+    })
+    inflight = next
+    return next
+  }
+
+  const enter = async (path: string, body: unknown): Promise<SessionInfo> => {
+    await auth('POST', path, wire.authResult, body)
+    epoch += 1
+    inflight = undefined
+    value = undefined
+    const info = await data('GET', DATA_ROUTES.me(), wire.sessionInfo)
+    reset(info)
+    return info
+  }
+
+  return {
+    current: async () => (value !== undefined && Date.now() - loadedAt < STALE_MS ? value : load()),
+    known: async () => (value !== undefined ? value : load()),
+    signIn: (email, password) => enter('/api/auth/sign-in/email', { email, password }),
+    signUp: ({ name, email, password, inviteCode }) =>
+      enter('/api/auth/sign-up/email', { name, email, password, inviteCode }),
+    async signOut() {
+      await auth('POST', '/api/auth/sign-out', wire.anything, {})
+      reset(null)
+    },
+    async changePassword(currentPassword, newPassword) {
+      await auth('POST', '/api/auth/change-password', wire.anything, {
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      })
+    },
+    async completeOnboarding(patch) {
+      const info = await data('POST', DATA_ROUTES.onboarding(), wire.sessionInfo, patch)
+      publish(info)
+      void queryClient.invalidateQueries({ queryKey: keys.users })
+      void queryClient.invalidateQueries({ queryKey: keys.userAll })
+      notify()
+      return info
+    },
+    subscribe(fn) {
+      listeners.add(fn)
+      return () => void listeners.delete(fn)
+    },
+    expire: () => reset(null),
+    epoch: () => epoch,
+    replaceUser(user) {
+      if (value) publish({ ...value, user })
+    },
+  }
+}

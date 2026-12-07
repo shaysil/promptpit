@@ -1,0 +1,267 @@
+// Read hooks over the repositories (SPEC §8.3, PLAN M2.10). Changes go through useData(); they invalidate these.
+// Offline, every hook gives `status: 'offline'` and no data, never stale data (SPEC §6.13).
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query'
+import {
+  FEED_PAGE_SIZE,
+  type AccountSummary,
+  type IncomingRequest,
+  type NotificationWire,
+  type SessionInfo,
+} from '@shared/data-api.ts'
+import { DataError } from './errors'
+import { STALE_MS, keys } from './http/keys'
+import { useOnline } from './online'
+import { useData } from './provider'
+import type { AlertPrefs, Comment, FeedFilter, FeedPage, FeedTab, FriendState, Post, User } from './types'
+
+export { useOnline }
+
+export interface DataState<T> {
+  data: T | undefined
+  status: 'loading' | 'ready' | 'offline' | 'error'
+  error?: DataError
+  refetch(): void
+}
+export interface PagedState extends DataState<Post[]> {
+  hasMore: boolean
+  loadMore(): void
+  loadingMore: boolean
+}
+
+export const POLL_MS = 30_000
+
+/** Reads retry once on `server` errors (timeouts included), never on 4xx. */
+const retry = (failures: number, error: Error) =>
+  failures < 1 && error instanceof DataError && error.code === 'server'
+
+const READ = { retry, staleTime: STALE_MS, refetchOnWindowFocus: true } as const
+const POLL = { refetchInterval: POLL_MS, refetchIntervalInBackground: false } as const
+
+interface QueryLike<T> {
+  data: T | undefined
+  error: Error | null
+  refetch(): unknown
+}
+
+function toState<T>(query: QueryLike<T>, online: boolean): DataState<T> {
+  const refetch = () => void query.refetch()
+  const error = query.error ? (query.error instanceof DataError ? query.error : new DataError('server')) : undefined
+  if (!online || error?.code === 'offline') return { data: undefined, status: 'offline', refetch }
+  // A failed background refresh keeps what is on screen; a resource that is gone does not.
+  if (query.data !== undefined && error?.code !== 'not_found') return { data: query.data, status: 'ready', refetch }
+  if (error) return { data: undefined, status: 'error', error, refetch }
+  return { data: undefined, status: 'loading', refetch }
+}
+
+export function useSession(): DataState<SessionInfo | null> {
+  const data = useData()
+  const online = useOnline()
+  const query = useQuery({ ...READ, queryKey: keys.session, queryFn: () => data.session.current() })
+  return toState(query, online)
+}
+
+export function useCurrentUser(): User | undefined {
+  return useSession().data?.user
+}
+
+/** Data hooks wait for the session and report the session's own loading, offline or error state. */
+function behindSession<T>(session: DataState<SessionInfo | null>, state: DataState<T>): DataState<T> {
+  if (session.status === 'ready') return state
+  return { data: undefined, status: session.status, error: session.error, refetch: session.refetch }
+}
+
+function useRead<T>(
+  queryKey: QueryKey,
+  read: (me: string) => Promise<T>,
+  opts: { enabled?: boolean; poll?: boolean } = {},
+): DataState<T> {
+  const online = useOnline()
+  const session = useSession()
+  const me = session.data?.user.id
+  const query = useQuery({
+    ...READ,
+    ...(opts.poll ? POLL : {}),
+    queryKey,
+    queryFn: () => read(me!),
+    enabled: me !== undefined && (opts.enabled ?? true),
+  })
+  return behindSession(session, toState(query, online))
+}
+
+const found = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new DataError('not_found')
+  return value
+}
+
+function usePages(queryKey: QueryKey, read: (me: string, before: string | undefined) => Promise<FeedPage>): PagedState {
+  const online = useOnline()
+  const session = useSession()
+  const me = session.data?.user.id
+  const query = useInfiniteQuery({
+    ...READ,
+    queryKey,
+    queryFn: ({ pageParam }) => read(me!, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.hasMore ? (last.nextCursor ?? undefined) : undefined),
+    enabled: me !== undefined,
+  })
+  // A refresh can move a post across a page boundary, so ids are kept once.
+  const items = query.data && [...new Map(query.data.pages.flatMap((p) => p.items).map((p) => [p.id, p])).values()]
+  const state = behindSession(session, toState({ data: items, error: query.error, refetch: query.refetch }, online))
+  const ready = state.status === 'ready'
+  return {
+    ...state,
+    hasMore: ready && query.hasNextPage,
+    loadingMore: query.isFetchingNextPage,
+    loadMore: () => {
+      if (ready && query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage()
+    },
+  }
+}
+
+const olderThan = (a: Post, b: Post) => a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.id < b.id)
+
+/** The cached pages with a freshly polled first page. Later pages and their cursors stay as they were. */
+export function mergeFeedHead(data: InfiniteData<FeedPage>, head: FeedPage): InfiniteData<FeedPage> {
+  const first = data.pages[0]
+  const fresh = new Set(head.items.map((p) => p.id))
+  // Nothing in common means more than a page arrived; `hasMore: false` means the head is the whole feed.
+  if (!first || !head.hasMore || !first.items.some((p) => fresh.has(p.id))) {
+    return { pages: [head], pageParams: data.pageParams.slice(0, 1) }
+  }
+  const last = head.items.at(-1)!
+  const kept = first.items.filter((p) => !fresh.has(p.id) && olderThan(p, last))
+  const merged: FeedPage = kept.length
+    ? { items: [...head.items, ...kept], hasMore: first.hasMore, nextCursor: first.nextCursor }
+    : head
+  return { pages: [merged, ...data.pages.slice(1)], pageParams: data.pageParams }
+}
+
+/** Pages of 10. Tab and filter are independent; each pair has its own cache. Only the first page is polled. */
+export function useFeed(tab: FeedTab, filter: FeedFilter): PagedState {
+  const data = useData()
+  const queryClient = useQueryClient()
+  const state = usePages(keys.feed(tab, filter), (me, before) =>
+    data.posts.feed(me, { tab, filter, limit: FEED_PAGE_SIZE, before }),
+  )
+  const me = useCurrentUser()?.id
+  useQuery({
+    ...READ,
+    ...POLL,
+    queryKey: keys.feedHead(tab, filter),
+    // The first page was just loaded by the query above, so the first poll is one interval later.
+    initialData: null,
+    initialDataUpdatedAt: () => Date.now(),
+    enabled: me !== undefined && state.status === 'ready',
+    queryFn: async ({ signal }) => {
+      const head = await data.posts.feed(me!, { tab, filter, limit: FEED_PAGE_SIZE })
+      const key = keys.feed(tab, filter)
+      if (!signal.aborted && queryClient.getQueryState(key)?.fetchStatus === 'idle') {
+        queryClient.setQueryData<InfiniteData<FeedPage>>(key, (pages) => pages && mergeFeedHead(pages, head))
+      }
+      return null
+    },
+  })
+  return state
+}
+
+export function useUserPosts(userId: string): PagedState {
+  const data = useData()
+  return usePages(keys.userPosts(userId), (_me, before) => data.posts.byAuthor(userId, FEED_PAGE_SIZE, before))
+}
+
+export function usePost(id: string): DataState<Post> {
+  const data = useData()
+  return useRead(keys.post(id), async () => found(await data.posts.get(id)))
+}
+
+/** The newest liker, for the likers line (SPEC §6.4.3). Feed pages and `usePost` fill it. */
+export function useLatestLiker(postId: string): User | undefined {
+  const data = useData()
+  const queryClient = useQueryClient()
+  const state = useRead<User | null>(keys.latestLiker(postId), async () => {
+    await data.posts.get(postId)
+    return queryClient.getQueryData<User | null>(keys.latestLiker(postId)) ?? null
+  })
+  return state.data ?? undefined
+}
+
+export function useUser(id: string | undefined): DataState<User> {
+  const data = useData()
+  return useRead(keys.user(id ?? ''), async () => found(await data.users.get(id!)), { enabled: id !== undefined })
+}
+
+/** `data: null` means there is no such person. */
+export function useUserByHandle(handle: string): DataState<User | null> {
+  const data = useData()
+  return useRead(keys.userByHandle(handle), async () => (await data.users.getByHandle(handle)) ?? null)
+}
+
+export function useUsers(): DataState<User[]> {
+  const data = useData()
+  return useRead(keys.users, () => data.users.list())
+}
+
+export function useComments(postId: string, latest?: number): DataState<Comment[]> {
+  const data = useData()
+  return useRead(keys.comments(postId, latest), () =>
+    data.comments.list(postId, latest === undefined ? undefined : { latest }),
+  )
+}
+
+export function useHasLiked(postId: string): boolean | undefined {
+  const data = useData()
+  return useRead(keys.hasLiked(postId), (me) => data.likes.hasLiked(me, postId)).data
+}
+
+export function useLikers(postId: string): DataState<User[]> {
+  const data = useData()
+  return useRead(keys.likers(postId), () => data.likes.likers(postId))
+}
+
+export function useFriendState(otherId: string): DataState<FriendState> {
+  const data = useData()
+  return useRead(keys.friendState(otherId), (me) => data.friends.state(me, otherId))
+}
+
+export function useFriends(userId: string): DataState<User[]> {
+  const data = useData()
+  return useRead(keys.friends(userId), () => data.friends.friendsOf(userId))
+}
+
+export function useIncomingRequests(): DataState<IncomingRequest[]> {
+  const data = useData()
+  return useRead(keys.incoming, (me) => data.friends.incoming(me), { poll: true })
+}
+
+export function useSuggestions(limit: number): DataState<User[]> {
+  const data = useData()
+  return useRead(keys.suggestions(limit), (me) => data.friends.suggestions(me, limit))
+}
+
+/** At most 100 rows; there is no cursor. Offer Accept only when `requestStatus` is `pending`. */
+export function useNotifications(limit: number): DataState<NotificationWire[]> {
+  const data = useData()
+  return useRead(keys.notificationList(limit), (me) => data.notifications.list(me, limit), { poll: true })
+}
+
+export function useUnreadCount(): number {
+  const data = useData()
+  return useRead(keys.unread, (me) => data.notifications.unreadCount(me), { poll: true }).data ?? 0
+}
+
+export function useAlertPrefs(): DataState<AlertPrefs> {
+  const data = useData()
+  return useRead(keys.alertPrefs, (me) => data.prefs.getAlerts(me))
+}
+
+export function useUsedModels(): string[] {
+  const data = useData()
+  return useRead(keys.models, () => data.posts.usedModels()).data ?? []
+}
+
+export function useAccounts(): DataState<AccountSummary[]> {
+  const data = useData()
+  const admin = useCurrentUser()?.role === 'admin'
+  return useRead(keys.accounts, () => data.admin.accounts(), { enabled: admin })
+}
