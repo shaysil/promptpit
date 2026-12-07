@@ -93,7 +93,7 @@ describe('Community look component classes (SPEC §7.4)', () => {
     expect(container.querySelector('[data-slot=switch-thumb]')!.className).toContain('data-checked:bg-bg')
     expect(cls).not.toContain('data-checked:bg-ink')
   })
-  it('Tabs: underlined, 42px, 15px; active is --brand-text at 600 with a 3px --brand bar, inactive --muted at 500', () => {
+  it('Tabs: underlined, 42px, 14px; active is --brand-text at 600 with a 3px --brand bar, inactive --muted at 500', () => {
     render(
       <Tabs defaultValue="a">
         <TabsList>
@@ -104,7 +104,7 @@ describe('Community look component classes (SPEC §7.4)', () => {
     const cls = screen.getByRole('tab').className.split(/\s+/)
     expect(cls).toEqual(
       expect.arrayContaining([
-        'h-[42px]', 'text-[15px]', 'font-medium', 'text-muted', 'hit-area', 'before:h-[3px]', 'before:-bottom-px',
+        'h-[42px]', 'text-label', 'font-medium', 'text-muted', 'hit-area', 'before:h-[3px]', 'before:-bottom-px',
         'data-active:font-semibold', 'data-active:text-brand-text', 'data-active:before:bg-brand-mark',
       ]),
     ) // prettier-ignore
@@ -115,39 +115,39 @@ describe('Community look component classes (SPEC §7.4)', () => {
     // A 1px --line under the row.
     expect(screen.getByRole('tablist').className.split(/\s+/)).toEqual(expect.arrayContaining(['border-b', 'border-line']))
   })
-  it('Toggle: a pill chip, inactive on --surface at weight 500, pressed violet at weight 600', () => {
+  it('Toggle: a pill chip, inactive on --surface at weight 500, the current one filled --ink at weight 600', () => {
     const cls = render(<Toggle>x</Toggle>).getByRole('button').className.split(/\s+/)
     expect(cls).toEqual(
-      expect.arrayContaining(['rounded-pill', 'bg-surface', 'font-medium', 'aria-pressed:bg-brand', 'aria-pressed:ring-brand-mark', 'aria-pressed:text-brand-foreground', 'aria-pressed:font-semibold']),
+      expect.arrayContaining(['rounded-pill', 'bg-surface', 'text-label', 'font-medium', 'aria-pressed:bg-ink', 'aria-pressed:text-bg', 'aria-pressed:font-semibold']),
     )
-    expect(cls).not.toContain('aria-pressed:bg-ink')
+    expect(cls.filter((c) => /brand/.test(c))).toEqual([])
   })
-  it('Input and Textarea: 48px, 14px radius, 1px --line-strong border, --bg fill', async () => {
+  it('Input and Textarea: 48px, 12px radius, 1px --line-strong border, --bg fill', async () => {
     const { Input } = await import('./input')
     const { Textarea } = await import('./textarea')
     const input = render(<Input />).container.querySelector('input')!.className.split(/\s+/)
-    expect(input).toEqual(expect.arrayContaining(['h-12', 'rounded-input', 'border', 'border-input', 'bg-bg']))
+    expect(input).toEqual(expect.arrayContaining(['h-12', 'rounded-panel', 'border', 'border-input', 'bg-bg']))
     const textarea = render(<Textarea />).container.querySelector('textarea')!.className.split(/\s+/)
-    expect(textarea).toEqual(expect.arrayContaining(['min-h-12', 'rounded-input', 'border', 'border-input', 'bg-bg']))
+    expect(textarea).toEqual(expect.arrayContaining(['min-h-12', 'rounded-panel', 'border', 'border-input', 'bg-bg']))
   })
 })
 
 describe('command radii (SPEC §7.3)', () => {
-  it('the command root follows the 14px popover (rounded-input), not the 20px bubble', () => {
+  it('the command root follows the 12px popover (rounded-panel), not the 16px dialog', () => {
     const { container } = render(<Command />)
     const cls = container.querySelector('[data-slot=command]')!.className.split(/\s+/)
-    expect(cls).toContain('rounded-input')
-    expect(cls).not.toContain('rounded-bubble!')
+    expect(cls).toContain('rounded-panel')
+    expect(cls).not.toContain('rounded-card!')
   })
-  it('the command dialog keeps the 20px bubble for the command inside it, and on its own content', () => {
+  it('the command dialog keeps the 16px dialog radius for the command inside it, and on its own content', () => {
     render(
       <CommandDialog open title="t" description="d">
         <Command />
       </CommandDialog>,
     )
     const cls = document.querySelector('[data-slot=dialog-content]')!.className.split(/\s+/)
-    expect(cls).toContain('rounded-bubble!')
-    expect(cls).toContain('[&_[data-slot=command]]:rounded-bubble!')
+    expect(cls).toContain('rounded-card!')
+    expect(cls).toContain('[&_[data-slot=command]]:rounded-card!')
   })
 })
 

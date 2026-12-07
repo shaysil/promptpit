@@ -14,7 +14,7 @@ export function FilterPill({ className, children, ...props }: ComponentProps<'bu
       type="button"
       data-slot="filter-pill"
       className={cn(
-        'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-pill border border-line-strong bg-bg px-3 text-small font-medium text-ink transition-colors hit-area hover:bg-surface disabled:pointer-events-none disabled:opacity-50',
+        'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-pill border border-line-strong bg-bg px-3 text-label font-medium text-ink transition-colors hit-area hover:bg-surface disabled:pointer-events-none disabled:opacity-50',
         className,
       )}
       {...props}

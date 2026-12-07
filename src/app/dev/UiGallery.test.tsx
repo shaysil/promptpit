@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { tintFor } from '@shared/rules/avatar.ts'
 import tokensCss from '@/design/tokens.css?raw'
 import { ThemeProvider } from '@/design/theme'
 import { i18n, initI18n } from '@/i18n'
@@ -51,16 +52,17 @@ function renderGallery() {
 
 // The reference sections are rendered on their own, so these tests stay fast and need no page-wide queries.
 describe('Community look reference sections', () => {
-  it('Avatars: every size, every tint, the violet current-user variant and Hebrew initials', () => {
+  it('Avatars: every size, every tint, no violet avatar, and Hebrew initials', () => {
     const { container } = render(<AvatarGrid />)
     expect(screen.getAllByText('יכ').length).toBeGreaterThan(0)
     const avatars = [...container.querySelectorAll('[data-slot="avatar"]')]
-    for (const size of ['size-5', 'size-[38px]', 'size-11', 'size-[76px]']) {
+    for (const size of ['size-5', 'size-7', 'size-[38px]', 'size-11', 'size-[76px]']) {
       expect(avatars.some((el) => el.classList.contains(size)), size).toBe(true)
     }
-    for (const tint of ['bg-tint-butter', 'bg-tint-sky', 'bg-tint-mint', 'bg-tint-blush', 'bg-brand']) {
+    for (const tint of ['bg-tint-butter', 'bg-tint-sky', 'bg-tint-mint', 'bg-tint-blush']) {
       expect(avatars.some((el) => el.classList.contains(tint)), tint).toBe(true)
     }
+    expect(avatars.some((el) => el.classList.contains('bg-brand'))).toBe(false)
   })
 
   it('Post pieces: light and dark, LTR and RTL, at phone and desktop width, each in its own language', () => {
@@ -75,17 +77,17 @@ describe('Community look reference sections', () => {
       expect(copy).toHaveLength(1)
       // A white pill on the violet bubble, so the control has a visible edge (not brand on brand).
       expect(copy[0]!.querySelector('[data-slot="copy-pill"]')).toHaveClass('bg-brand-foreground')
-      // The prompt text is LTR even in an RTL frame; the bubble follows the frame, so its tail mirrors.
+      // The prompt text is LTR even in an RTL frame; the bubble follows the frame.
       const bubble = frame.querySelector('[data-slot="prompt-bubble"]')!
       expect(bubble.querySelector('p')).toHaveAttribute('dir', 'ltr')
       expect(bubble).not.toHaveAttribute('dir')
-      expect(bubble).toHaveClass('rounded-ee-tail')
-      expect(frame.querySelector('[data-slot="output-bubble"] .rounded-es-tail')).not.toBeNull()
+      expect(bubble).toHaveClass('rounded-panel')
+      expect(frame.querySelector('[data-slot="output-bubble"] .rounded-panel')).not.toBeNull()
       expect(bubble).toHaveClass('bg-brand')
       // The post is a white card (16 px radius, 1 px line, card shadow) that is the @post: container.
       const card = frame.querySelector('article[data-slot="card"]')!
       expect(card).toHaveClass('bg-bg', 'rounded-card', 'border-line', 'shadow-card', '@container')
-      expect(card.querySelector('[data-slot="repo-card"]')).toHaveClass('bg-surface', 'border-line', 'rounded-card')
+      expect(card.querySelector('[data-slot="repo-card"]')).toHaveClass('bg-surface', 'border-line', 'rounded-panel')
       const repoName = within(frame).getByText('maya-rosen/habit-heatmap')
       expect(repoName).toHaveAttribute('dir', 'ltr')
       expect(repoName).toHaveClass('font-mono')
@@ -115,13 +117,13 @@ describe('Community look reference sections', () => {
     expect(screen.getAllByRole('link', { name: 'הצגת הכול' }).length).toBeGreaterThan(0)
   })
 
-  it('Feed top: a composer card (violet avatar, placeholder, type menu, primary Post) and underlined tabs with the filter pill', () => {
+  it('Feed top: a composer card (the user on their own tint, placeholder, type menu, primary Post) and underlined tabs with the filter pill', () => {
     const { container } = render(<FeedTopReference />)
     const cards = [...container.querySelectorAll('[data-slot="composer-card"]')]
     expect(cards).toHaveLength(4)
     for (const card of cards) {
       expect(card).toHaveClass('bg-bg', 'rounded-card', 'shadow-card')
-      expect(card.querySelector('[data-slot="avatar"]')).toHaveClass('bg-brand', 'text-brand-foreground')
+      expect(card.querySelector('[data-slot="avatar"]')).toHaveClass(`bg-tint-${tintFor('dana-levi')}`, 'text-on-tint')
       const post = within(card as HTMLElement).getByRole('button', { name: /^(Post|פרסום)$/ })
       expect(post).toHaveClass('bg-brand', 'text-brand-foreground', 'rounded-pill')
     }

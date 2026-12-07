@@ -14,15 +14,20 @@ export function initialsOf(name: string): string {
     .join('')
 }
 
-/** The sizes in px (SPEC §7.4): 20 in tiles, 38 and 44 in rows, 76 on a profile. */
-export type AvatarSize = 20 | 38 | 44 | 76
+/** The sizes in px (SPEC §7.4): 20 stacked, 28 in a card footer or tab, 38 and 44 in rows, 76 on a profile. */
+export type AvatarSize = 20 | 28 | 38 | 44 | 76
 
+/** Box and initials role per size; the weight is always 600 (font-semibold wins over the role's own). */
 const SIZE_CLASS: Record<AvatarSize, string> = {
-  20: 'size-5 text-[10.5px]',
-  38: 'size-[38px] text-[13.5px]',
-  44: 'size-11 text-[15px]',
-  76: 'size-[76px] text-[26px] tracking-[-0.02em]',
+  20: 'size-5',
+  28: 'size-7 text-small',
+  38: 'size-[38px] text-meta',
+  44: 'size-11 text-name',
+  76: 'size-[76px] text-title',
 }
+
+/** Smaller circles show no initials (§7.4). */
+const MIN_INITIALS_SIZE = 28
 
 interface AvatarProps {
   name: string
@@ -31,15 +36,13 @@ interface AvatarProps {
   /** The GitHub avatar URL; the initials show when it is missing or fails to load. */
   src?: string
   size?: AvatarSize
-  /** `tint` (default): initials on the person's tint. `brand`: a violet (`--brand`) circle with white initials, the current user (top bar, nav, composer card). `onTint`: the fixed dark ink (`--on-tint`) with white initials, for a mini avatar on a tint (Live tiles), which must not flip in dark. */
-  variant?: 'tint' | 'brand' | 'onTint'
   className?: string
   /** Use next to a visible name: the image gets `alt=""` and the initials are hidden from assistive tech. */
   decorative?: boolean
 }
 
-/** Round avatar (SPEC §7.4): initials (weight 600) on the person's tint, or the GitHub avatar. */
-export function Avatar({ name, handle, src, size = 38, variant = 'tint', className, decorative = false }: AvatarProps) {
+/** Round avatar (SPEC §7.4): initials (weight 600) on the person's tint (the current user too), or the GitHub avatar. */
+export function Avatar({ name, handle, src, size = 38, className, decorative = false }: AvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const initials = initialsOf(name)
   const showImage = src !== undefined && src !== '' && failedSrc !== src
@@ -50,11 +53,7 @@ export function Avatar({ name, handle, src, size = 38, variant = 'tint', classNa
       className={cn(
         'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-pill font-semibold select-none',
         SIZE_CLASS[size],
-        variant === 'brand'
-          ? 'bg-brand text-brand-foreground'
-          : variant === 'onTint'
-            ? 'bg-on-tint text-brand-foreground'
-            : `${TINT_BG[tintFor(handle ?? name)]} text-on-tint`,
+        `${TINT_BG[tintFor(handle ?? name)]} text-on-tint`,
         className,
       )}
     >
@@ -70,8 +69,12 @@ export function Avatar({ name, handle, src, size = 38, variant = 'tint', classNa
           onError={() => setFailedSrc(src)}
         />
       ) : (
-        <span {...(decorative || !initials ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })} dir="auto">
-          {initials}
+        <span
+          {...(decorative || !initials ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
+          dir="auto"
+          className={size < MIN_INITIALS_SIZE ? 'size-full' : undefined}
+        >
+          {size < MIN_INITIALS_SIZE ? null : initials}
         </span>
       )}
     </span>

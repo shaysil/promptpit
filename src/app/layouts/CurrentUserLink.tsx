@@ -18,23 +18,23 @@ export function CurrentUserLink({ showName = false, className }: { showName?: bo
         title={t('nav.settings')}
         className={cn('inline-flex size-11 items-center justify-center rounded-pill', className)}
       >
-        <Avatar name={name} size={38} variant="brand" />
+        <Avatar name={name} size={38} />
       </Link>
     )
   }
   return (
     <Link
       to="/settings"
-      className={cn('flex min-h-11 items-center gap-2.5 rounded-input px-2.5 py-2 hover:bg-surface', className)}
+      className={cn('flex min-h-11 items-center gap-2.5 rounded-panel px-2.5 py-2 hover:bg-surface', className)}
     >
       <span aria-hidden className="inline-flex">
-        <Avatar name={name} variant="brand" />
+        <Avatar name={name} />
       </span>
       <span className="flex min-w-0 flex-col leading-tight">
-        <span dir="auto" className="truncate text-button font-semibold">
+        <span dir="auto" className="truncate text-label">
           {name}
         </span>
-        <span className="text-meta text-muted-foreground">{t('nav.settings')}</span>
+        <span className="text-small text-muted-foreground">{t('nav.settings')}</span>
       </span>
     </Link>
   )

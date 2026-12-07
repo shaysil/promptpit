@@ -1,4 +1,4 @@
-/* Community look design tokens (SPEC §7.1-§7.3, docs/design/COMMUNITY-LOOK.md). Light values on :root, dark on .dark.
+/* Community look design tokens, clean pass (SPEC §7.1-§7.3, docs/design/CLEAN-PASS.md). Light values on :root, dark on .dark.
    One violet accent: --brand for fills, --brand-text when violet is text or an icon. */
 
 :root,
@@ -15,12 +15,13 @@
   --brand-foreground: #ffffff;
   --brand-text: #7c3aed;
   --brand-soft: #f5f3ff;
+  --brand-line: #ddd6fe; /* border of the prompt block */
   --brand-mark: #7c3aed; /* violet for non-text marks (tab underline, Live ring, switch, unread dot) */
   --focus: #7c3aed; /* 2px ring, 2px offset */
   --success: #1e7b4a;
   --danger: #b3261e;
 
-  /* Tints: the same in both themes; text on a tint is always #212121 (SPEC §7.1). Chosen by tintFor() in shared/rules/avatar.ts. */
+  /* Tints, one per person and repo (tintFor() in shared/rules/avatar.ts); text on a tint is --on-tint (SPEC §7.1). */
   --tint-butter: #fbedc4;
   --tint-sky: #dcebfb;
   --tint-mint: #d9f2e3;
@@ -31,9 +32,6 @@
   --card-shadow: 0 2px 12px rgb(113 128 150 / 0.1);
   --tabbar-shadow: 0 -2px 12px rgb(113 128 150 / 0.1);
   --dialog-shadow: 0 8px 24px rgb(21 23 28 / 0.14);
-
-  /* Body size is 15px on phones, 16px from 1024px (§7.2). */
-  --text-body: 15px;
 }
 .dark {
   --page: #121216;
@@ -46,10 +44,16 @@
   --line-strong: #3a3a46;
   --brand-text: #a78bfa;
   --brand-soft: #2a2340;
+  --brand-line: #453a70;
   --brand-mark: var(--brand-text); /* #a78bfa: dark --brand is under 3:1 on the dark card and unread row */
   --focus: #a78bfa;
   --success: #4cc38a;
   --danger: #ff8a80;
+  --tint-butter: #4a3f1c;
+  --tint-sky: #1e3550;
+  --tint-mint: #1d3f30;
+  --tint-blush: #4d2b24;
+  --on-tint: #ededf0;
   --card-shadow: 0 2px 12px rgb(0 0 0 / 0.35);
   --tabbar-shadow: 0 -2px 12px rgb(0 0 0 / 0.35);
   --dialog-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
@@ -81,13 +85,7 @@
   --input: var(--line-strong);
   --ring: var(--focus);
   --destructive: var(--danger);
-  --radius: 14px;
-}
-
-@media (min-width: 1024px) {
-  :root {
-    --text-body: 16px;
-  }
+  --radius: 12px;
 }
 
 @theme inline {
@@ -103,6 +101,7 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-text: var(--brand-text);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
   --color-brand-mark: var(--brand-mark);
   --color-like: var(--like);
   --color-nav-on: var(--nav-on);
@@ -138,68 +137,64 @@
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
 
-  /* Radii (§7.3): pill, 20 bubbles, 16 cards, 18 Live tiles, 14 inputs, 12-16 square covers. Avatars are round (rounded-pill). */
+  /* Radii (§7.3), three only: pill (buttons, tabs, chips; avatars are round), 16 px (cards, tiles, dialogs, sheets),
+     12 px (everything inside a card, and inputs). */
   --radius-pill: 9999px;
-  --radius-bubble: 20px;
   --radius-card: 16px;
   --radius-panel: 12px;
-  --radius-tile: 18px;
-  --radius-input: 14px;
-  --radius-cover: 14px;
-  --radius-tail: 6px;
-  /* The shadcn scale, pinned so unstyled shadcn parts land on the new shapes. */
-  --radius-sm: 8px;
+  /* The shadcn scale, pinned onto those two so unstyled shadcn parts land on them. */
+  --radius-sm: 12px;
   --radius-md: 12px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --radius-2xl: 20px;
-  --radius-3xl: 20px;
-  --radius-4xl: 20px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 16px;
+  --radius-3xl: 16px;
+  --radius-4xl: 16px;
 
   /* Fonts (§7.2): Rubik for all UI text in both scripts; DM Mono for code, falling back to Rubik for Hebrew. */
   --font-sans: 'Rubik Variable', system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: 'DM Mono', 'Rubik Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  /* Type scale (§7.2). Named roles, then Tailwind's xs..3xl pinned onto them so shadcn components land on the scale. */
-  --text-wordmark: 23px;
-  --text-wordmark--line-height: 1.1;
-  --text-wordmark--font-weight: 800;
-  --text-wordmark--letter-spacing: -0.025em;
-  --text-page-title: 26px;
-  --text-page-title--line-height: 1.15;
-  --text-page-title--font-weight: 800;
-  --text-page-title--letter-spacing: -0.025em;
-  --text-profile-name: 23px;
-  --text-profile-name--line-height: 1.2;
-  --text-profile-name--font-weight: 700;
-  --text-profile-name--letter-spacing: -0.015em;
-  --text-screen-title: 17px;
-  --text-screen-title--line-height: 1.2;
-  --text-name: 15.5px;
+  /* Type scale (§7.2), the only sizes: named roles, then Tailwind's xs..3xl pinned onto them so shadcn parts land on it.
+     `title`: wordmark, page titles, profile name, tile title. `heading`: shelf headings, a screen title in a bar.
+     `name`: names in a post header. `label`: buttons, tabs, chips, names in rows (inactive: font-medium).
+     `meta`: time, repo meta, likers line, row captions. `small`: block labels, type chips, tab-bar labels, badges.
+     `code`: prompts and code, with font-mono. */
+  --text-title: 24px;
+  --text-title--line-height: 1.15;
+  --text-title--font-weight: 800;
+  --text-title--letter-spacing: -0.025em;
+  --text-heading: 18px;
+  --text-heading--line-height: 1.2;
+  --text-heading--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: 1.5;
+  --text-name: 16px;
   --text-name--line-height: 1.3;
-  --text-button: 14.5px;
-  --text-button--line-height: 1.2;
-  --text-small: 13.5px;
-  --text-small--line-height: 1.45;
-  --text-meta: 12.5px;
+  --text-name--font-weight: 600;
+  --text-label: 14px;
+  --text-label--line-height: 1.2;
+  --text-label--font-weight: 600;
+  --text-meta: 14px;
   --text-meta--line-height: 1.45;
-  --text-tab-label: 11.5px;
-  --text-tab-label--line-height: 1.2;
+  --text-small: 12px;
+  --text-small--line-height: 1.35;
+  --text-small--font-weight: 500;
   --text-code: 13px;
   --text-code--line-height: 1.6;
-  --text-xs: var(--text-meta);
-  --text-xs--line-height: 1.45;
-  --text-sm: var(--text-small);
+  --text-xs: var(--text-small);
+  --text-xs--line-height: 1.35;
+  --text-sm: var(--text-meta);
   --text-sm--line-height: 1.45;
   --text-base: var(--text-body);
-  --text-base--line-height: 1.45;
-  --text-lg: var(--text-screen-title);
+  --text-base--line-height: 1.5;
+  --text-lg: var(--text-heading);
   --text-lg--line-height: 1.2;
-  --text-xl: var(--text-wordmark);
-  --text-xl--line-height: 1.2;
-  --text-2xl: var(--text-page-title);
+  --text-xl: var(--text-title);
+  --text-xl--line-height: 1.15;
+  --text-2xl: var(--text-title);
   --text-2xl--line-height: 1.15;
-  --text-3xl: var(--text-page-title);
+  --text-3xl: var(--text-title);
   --text-3xl--line-height: 1.15;
 }

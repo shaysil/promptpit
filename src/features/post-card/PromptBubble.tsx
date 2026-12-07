@@ -83,16 +83,16 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
       aria-label={t('postCard.prompt.label')}
       data-slot="prompt-bubble"
       className={cn(
-        'ms-7 flex flex-col rounded-bubble rounded-ee-tail bg-brand ps-3.5 pe-1.5 text-brand-foreground @post:ms-14 @post:ps-4 @post:pe-2',
+        'ms-7 flex flex-col rounded-panel bg-brand ps-3.5 pe-1.5 text-brand-foreground @post:ms-14 @post:ps-4 @post:pe-2',
         className,
       )}
     >
       <div className="flex h-11 items-center justify-between gap-2">
-        <span className="text-meta font-semibold">{t('postCard.prompt.label')}</span>
+        <span className="text-small font-semibold">{t('postCard.prompt.label')}</span>
         <button type="button" onClick={() => void copy()} className="flex h-11 items-center">
           <span
             data-slot="copy-pill"
-            className="flex h-[30px] items-center gap-1.5 rounded-pill bg-brand-foreground px-3 text-meta font-semibold text-on-tint"
+            className="flex h-[30px] items-center gap-1.5 rounded-pill bg-brand-foreground px-3 text-small font-semibold text-brand"
           >
             {copied ? <CheckIcon className="size-3.5" aria-hidden /> : <CopyIcon className="size-3.5" aria-hidden />}
             {copied ? t('postCard.prompt.copied') : t('postCard.prompt.copy')}
@@ -124,7 +124,7 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
         <button
           type="button"
           onClick={() => setExpanded(true)}
-          className="flex h-11 items-center self-start text-small font-medium underline underline-offset-3"
+          className="flex h-11 items-center self-start text-label font-medium underline underline-offset-3"
         >
           {t('postCard.prompt.showFull')}
         </button>

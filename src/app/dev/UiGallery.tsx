@@ -288,16 +288,16 @@ function CardsReference() {
   return (
     <div className="grid gap-3 rounded-card bg-page p-4 sm:grid-cols-2">
       <Card as="section" aria-label="Friend requests" className="p-3.5">
-        <h3 className="text-button font-semibold">Friend requests</h3>
-        <p className="mt-1 text-small text-muted">Card: --bg, 16 px radius, 1 px --line, --card-shadow.</p>
+        <h3 className="text-label">Friend requests</h3>
+        <p className="mt-1 text-meta text-muted">Card: --bg, 16 px radius, 1 px --line, --card-shadow.</p>
       </Card>
       <Card as="section" aria-label="People in your cohort" className="p-3.5">
-        <h3 className="text-button font-semibold">People in your cohort</h3>
+        <h3 className="text-label">People in your cohort</h3>
         <ul className="mt-2 flex flex-col gap-2">
           {['Maya Rosen', 'Omar Haddad'].map((name) => (
             <li key={name} className="flex items-center gap-2.5">
               <Avatar name={name} size={38} decorative />
-              <span className="text-small font-semibold">{name}</span>
+              <span className="text-label">{name}</span>
             </li>
           ))}
         </ul>
@@ -459,7 +459,7 @@ function Gallery() {
       </Section>
 
       <Section title="Scroll area">
-        <ScrollArea className="h-32 max-w-md rounded-bubble border border-line bg-panel">
+        <ScrollArea className="h-32 max-w-md rounded-card border border-line bg-panel">
           <ul className="flex flex-col gap-2 p-3">
             {Array.from({ length: 14 }, (_, i) => (
               <li key={i} dir="ltr" className="font-mono text-sm">
