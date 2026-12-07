@@ -3,7 +3,7 @@
 // Every write locks both people's profile rows first, in `pairOf` order, so everything that happens between two people
 // (a double tap, two devices, requests crossing in both directions) runs one at a time and can't deadlock. Each
 // statement after the lock sees what the previous holder committed.
-import { and, desc, eq, exists, inArray, ne, not, or, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, gt, inArray, ne, not, or, sql } from 'drizzle-orm'
 import { type IncomingRequest, LIST_MAX } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -13,7 +13,7 @@ import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { toFriendRequest, toUser } from '../../_db/mappers.ts'
 import { type FriendRequestRow, friendRequests, friendships, notifications, profiles, user } from '../../_db/schema.ts'
-import { notify } from './events.ts'
+import { notify, RATE } from './events.ts'
 import { byName, requirePerson, selectPeople } from './people.ts'
 
 /** Locks both profile rows. False when either person does not exist. */
@@ -131,12 +131,24 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date } = {}) {
           if (accepted) return toFriendRequest(accepted)
           // Friends with no request on record (seed and welcome friendships): the same shape, nothing stored.
           const since = friendship.since.toISOString()
-          return { id: newId(), fromId: me.userId, toId, status: 'accepted', createdAt: since, respondedAt: since }
+          const id = `friendship:${friendship.userA}:${friendship.userB}`
+          return { id, fromId: me.userId, toId, status: 'accepted', createdAt: since, respondedAt: since }
         }
         const incoming = rows.find((r) => r.status === 'pending' && r.fromId === toId)
         if (incoming) return toFriendRequest(await acceptPending(tx, incoming, at))
         const outgoing = rows.find((r) => r.status === 'pending')
         if (outgoing) return toFriendRequest(outgoing)
+
+        // `lockPair` holds the sender's profile row (what `lockPerson` locks), so this count is exact. Cancelled and
+        // declined requests count too: send and cancel in a loop would otherwise alert without limit.
+        const since = new Date(at.getTime() - RATE.friendRequests.windowMin * 60_000)
+        const [recent] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(friendRequests)
+          .where(and(eq(friendRequests.fromId, me.userId), gt(friendRequests.createdAt, since)))
+        if ((recent?.n ?? 0) >= RATE.friendRequests.max) {
+          throw new DataError('rate_limited', 'You are sending requests too fast. Try again in a few minutes.')
+        }
 
         const [created] = await tx
           .insert(friendRequests)

@@ -100,8 +100,30 @@ describe('send', () => {
     const res = await send(a, b)
     expect(res.status).toBe(200)
     expect(res.data).toMatchObject({ status: 'accepted' })
+    const [userA, userB] = [a.id, b.id].sort()
+    expect(res.data.id).toBe(`friendship:${userA}:${userB}`)
+    expect((await send(b, a)).data.id).toBe(res.data.id)
     expect(await requests()).toHaveLength(0)
     expect(await db().select().from(notifications)).toHaveLength(0)
+  })
+
+  it('after a decline, sending again makes a new pending request with a new alert', async () => {
+    const first = (await send(a, b)).data
+    await decline(b, first.id)
+    const again = await send(a, b)
+    expect(again.status).toBe(200)
+    expect(again.data).toMatchObject({ status: 'pending' })
+    expect(again.data.id).not.toBe(first.id)
+    expect(await requests()).toHaveLength(2)
+    expect(await alertsOf(b.id)).toEqual([expect.objectContaining({ type: 'friend_request', requestId: again.data.id, readAt: null })])
+  })
+
+  it('creates no friend_accept alert when the sender turned that type off', async () => {
+    await db().update(alertPrefs).set({ friendAccept: false }).where(eq(alertPrefs.userId, a.id))
+    const { data: request } = await send(a, b)
+    expect((await accept(b, request.id)).status).toBe(204)
+    expect(await pairs()).toHaveLength(1)
+    expect(await alertsOf(a.id)).toHaveLength(0)
   })
 
   it('creates no alert when the recipient turned friend requests off', async () => {
@@ -109,6 +131,44 @@ describe('send', () => {
     await send(a, b)
     expect(await requests()).toHaveLength(1)
     expect(await alertsOf(b.id)).toHaveLength(0)
+  })
+})
+
+describe('send rate limit', () => {
+  /** `n` requests from A that count towards the limit (cancelled ones do too), dated `minutesAgo`. */
+  const history = (n: number, minutesAgo: number) =>
+    db()
+      .insert(friendRequests)
+      .values(
+        Array.from({ length: n }, (_, i) => ({
+          id: `old-${minutesAgo}-${i}`,
+          fromId: a.id,
+          toId: c.id,
+          status: 'cancelled',
+          createdAt: new Date(Date.now() - minutesAgo * 60_000),
+        })),
+      )
+
+  it('allows 20 in 10 minutes, then 429 with nothing created; others are not affected', async () => {
+    await history(19, 5)
+    expect((await send(a, b)).status).toBe(200)
+    const over = await send(a, d)
+    expect(over.status).toBe(429)
+    expect(over.error?.code).toBe('rate_limited')
+    expect(await requests()).toHaveLength(20)
+    expect(await alertsOf(d.id)).toHaveLength(0)
+    // Repeating a pending request and accepting by sending create no new request, so they still work.
+    expect((await send(a, b)).status).toBe(200)
+    await send(e, a)
+    expect((await send(a, e)).data).toMatchObject({ status: 'accepted' })
+    expect((await send(b, d)).status).toBe(200)
+  })
+
+  it('holds for sends at the same moment, and forgets requests older than the window', async () => {
+    await history(30, 11)
+    await history(19, 5)
+    const results = await Promise.all([send(a, b), send(a, d), send(a, e)])
+    expect(results.map((r) => r.status).sort()).toEqual([200, 429, 429])
   })
 })
 

@@ -2,7 +2,7 @@
 // (which calls them). Relative imports with extensions: api/ is type-checked with nodenext. M2.7 adds the first part;
 // M2.9 and M2.12 append theirs.
 import { z } from 'zod'
-import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Post, User } from './domain/types.ts'
+import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Notification, Post, User } from './domain/types.ts'
 import { LIMITS } from './domain/limits.ts'
 import { commentBodySchema } from './domain/schemas.ts'
 
@@ -96,6 +96,14 @@ export type CommentInput = z.infer<typeof commentInputSchema>
 export interface IncomingRequest {
   request: FriendRequest
   from: User
+}
+
+/**
+ * One row of `GET /notifications`. `requestStatus` is the linked friend request's status, absent without one. Only
+ * `pending` can be answered; `accepted` stays after a later unfriend.
+ */
+export interface NotificationWire extends Notification {
+  requestStatus?: FriendRequest['status']
 }
 
 /** `GET /notifications/unread-count`: unread rows, so a group counts once (SPEC §6.10). */

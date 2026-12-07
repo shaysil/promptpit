@@ -1,8 +1,8 @@
 // Alert and alert-preference routes (PLAN M2.9, SPEC §6.10, §6.11; Review focus 9).
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { DATA_ROUTES, type UnreadCount } from '../../../shared/data-api.ts'
-import type { AlertPrefs, Notification, Post } from '../../../shared/domain/types.ts'
+import { DATA_ROUTES, type NotificationWire, type UnreadCount } from '../../../shared/data-api.ts'
+import type { AlertPrefs, FriendRequest, Post } from '../../../shared/domain/types.ts'
 import { alertPrefs, notifications } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person } from '../../test/cast.ts'
 import { createTestDb } from '../../test/db.ts'
@@ -29,7 +29,7 @@ beforeEach(async () => {
   postId = (await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'hello' })).data.id
 })
 
-const list = (p: Person, limit?: number) => as(p)<Notification[]>('GET', DATA_ROUTES.notifications(limit))
+const list = (p: Person, limit?: number) => as(p)<NotificationWire[]>('GET', DATA_ROUTES.notifications(limit))
 const unread = async (p: Person) => (await as(p)<UnreadCount>('GET', DATA_ROUTES.unreadCount())).data.count
 const rowOf = async (id: string) => (await handle.db.select().from(notifications).where(eq(notifications.id, id)))[0]!
 
@@ -85,6 +85,30 @@ describe('notifications', () => {
     expect((await as(a)('POST', DATA_ROUTES.notificationsReadAll())).status).toBe(204)
     expect(await unread(a)).toBe(0)
     expect(await unread(c)).toBe(1)
+  })
+})
+
+describe('request status on alerts', () => {
+  const statuses = async (p: Person) => (await list(p)).data.map((n) => [n.type, n.requestStatus])
+  const sendTo = async (from: Person, to: Person) =>
+    (await as(from)<FriendRequest>('POST', DATA_ROUTES.friendRequests(), { toId: to.id })).data
+
+  it('is pending while the request waits and accepted afterwards, also after an unfriend', async () => {
+    const request = await sendTo(b, a)
+    expect(await statuses(a)).toEqual([['friend_request', 'pending']])
+    await as(a)('POST', DATA_ROUTES.friendRequestAccept(request.id))
+    expect(await statuses(a)).toEqual([['friend_request', 'accepted']])
+    expect(await statuses(b)).toEqual([['friend_accept', 'accepted']])
+    await as(b)('DELETE', DATA_ROUTES.friend(a.id))
+    // Only `pending` offers Accept.
+    expect(await statuses(a)).toEqual([['friend_request', 'accepted']])
+  })
+
+  it('is absent on alerts that have no request', async () => {
+    await as(b)('PUT', DATA_ROUTES.postLike(postId))
+    const [like] = (await list(a)).data
+    expect(like!.type).toBe('like')
+    expect(like).not.toHaveProperty('requestStatus')
   })
 })
 
