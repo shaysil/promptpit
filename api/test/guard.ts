@@ -1,9 +1,9 @@
 // Test-process environment guard (PLAN M2.3 fix round 1). Tests never reach a shared database, whatever opt-ins
 // are lying around in the shell or an env file.
 //
-// TODO(M2.6): the dev bridge (vite/) must not trust a `VERCEL` value that came from an env file (`.env*`). A
-// `VERCEL=1` there would switch off serverEnv()'s refusal of a non-local DATABASE_URL (it treats Vercel as the
-// deployed, intended-remote case). Read VERCEL only from the real process environment.
+// The dev bridge (vite/api-dev-plugin.ts, M2.6) never copies `VERCEL` out of an env file: a `VERCEL=1` there would switch
+// off serverEnv()'s refusal of a non-local DATABASE_URL (it treats Vercel as the deployed, intended-remote case).
+// Only the real process environment can say it is on Vercel. Pinned by vite/api-dev-plugin.test.ts.
 import { ConfigError, isLocalDbUrl } from '../_lib/env.ts'
 
 /**

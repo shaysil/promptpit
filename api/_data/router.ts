@@ -1,0 +1,120 @@
+// The small router behind `api/data/index.ts` (PLAN M2.6, SPEC §8.5). One Vercel function serves every data route,
+// so the Hobby plan's 12-function limit is not a concern. Server-only.
+import { apiError, handle, InvalidInputError, REWRITE_PARAM, sameOrigin } from '../_lib/http.ts'
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+export interface RouteCtx {
+  request: Request
+  /** The request URL without the `__path` rewrite parameter. */
+  url: URL
+  params: Record<string, string>
+}
+/** `path` is relative to /api/data, e.g. '/posts/:id/comments'. */
+export interface Route {
+  method: Method
+  path: string
+  handler(ctx: RouteCtx): Promise<Response>
+}
+
+export const DATA_PREFIX = '/api/data'
+
+/**
+ * Where the route path comes from. Two shapes reach the function:
+ * - direct: `/api/data/posts/abc` (the dev bridge, or a platform that keeps the original URL). The pathname wins, and a
+ *   client-supplied `__path` is ignored.
+ * - rewritten: `vercel.json` sends `/api/data/:path*` to `/api/data?__path=:path*`; the pathname is then exactly
+ *   `/api/data` and the route path is in `__path`.
+ * Returns undefined when the URL is not under /api/data.
+ */
+export function resolveRoutePath(input: URL): { path: string; url: URL } | undefined {
+  const url = new URL(input)
+  const rewritten = url.searchParams.getAll(REWRITE_PARAM)
+  url.searchParams.delete(REWRITE_PARAM)
+
+  let path: string
+  if (url.pathname === DATA_PREFIX && rewritten.length > 0) {
+    path = '/' + rewritten[rewritten.length - 1]!.replace(/^\/+/, '')
+  } else if (url.pathname === DATA_PREFIX) {
+    path = '/'
+  } else if (url.pathname.startsWith(DATA_PREFIX + '/')) {
+    path = url.pathname.slice(DATA_PREFIX.length)
+  } else {
+    return undefined
+  }
+  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1)
+  return { path, url }
+}
+
+interface Compiled {
+  route: Route
+  segments: string[]
+}
+
+function split(path: string): string[] {
+  return path.split('/').filter((segment, index) => !(index === 0 && segment === ''))
+}
+
+function match(segments: string[], pattern: string[]): Record<string, string> | undefined {
+  if (segments.length !== pattern.length) return undefined
+  const params: Record<string, string> = {}
+  for (let i = 0; i < pattern.length; i++) {
+    const want = pattern[i]!
+    const got = segments[i]!
+    if (want.startsWith(':')) {
+      if (got === '') return undefined
+      try {
+        params[want.slice(1)] = decodeURIComponent(got)
+      } catch {
+        throw new InvalidInputError('Malformed path')
+      }
+    } else if (want !== got) {
+      return undefined
+    }
+  }
+  return params
+}
+
+/**
+ * A `(request) => Response` for every method export. A non-GET request needs a same-origin `Origin` header (403
+ * `bad_origin` before any handler runs). Unknown path -> 404 `not_found`; known path, other method -> 405 with `Allow`.
+ * Responses without a Cache-Control header get `no-store`.
+ */
+export function createRouter(
+  routes: Route[],
+  opts: { allowedOrigins?: () => string[] } = {},
+): (request: Request) => Promise<Response> {
+  const compiled: Compiled[] = routes.map((route) => ({ route, segments: split(route.path) }))
+
+  return handle(async (request) => {
+    const method = request.method.toUpperCase()
+    if (method !== 'GET' && !sameOrigin(request, opts.allowedOrigins?.() ?? [])) {
+      return apiError('bad_origin', 'Cross-origin requests are not allowed', 403, 'bad_origin')
+    }
+
+    const resolved = resolveRoutePath(new URL(request.url))
+    if (!resolved) return apiError('not_found', 'Not found', 404)
+    const segments = split(resolved.path)
+
+    const allowed = new Set<string>()
+    for (const { route, segments: pattern } of compiled) {
+      const params = match(segments, pattern)
+      if (!params) continue
+      if (route.method !== method) {
+        allowed.add(route.method)
+        continue
+      }
+      const response = await route.handler({ request, url: resolved.url, params })
+      if (response.headers.has('Cache-Control')) return response
+      const headers = new Headers(response.headers)
+      headers.set('Cache-Control', 'no-store')
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    }
+
+    if (allowed.size > 0) {
+      const response = apiError('not_found', 'Method not allowed', 405)
+      response.headers.set('Allow', [...allowed].sort().join(', '))
+      return response
+    }
+    return apiError('not_found', 'Not found', 404)
+  })
+}

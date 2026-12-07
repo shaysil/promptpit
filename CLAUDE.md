@@ -8,7 +8,7 @@ Visual reference: Show and Tell, `docs/design/show-and-tell.html` (mockups) and 
 ## Commands
 | Command | What it does |
 |---|---|
-| `npm run dev` | Vite dev server on :5173 (plus the `api/` bridge from M6.1, §8.7) |
+| `npm run dev` | Vite dev server on :5173 (plus the `api/` bridge, `vite/api-dev-plugin.ts`, §8.7) |
 | `npm run dev:e2e` | Vite in `e2e` mode on :5174 (`.env.e2e`: `/api` mocked by MSW) |
 | `npm run typecheck` | `tsc -b` (TypeScript 7) |
 | `npm run lint` | oxlint (`.oxlintrc.json`) |
@@ -37,7 +37,7 @@ A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec
 
 ## Where things live
 ```
-api/            Vercel functions (Request → Response); api/_lib/ helpers (env.ts); api/_db/ Drizzle client, schema, migrate; api/test/ msw/node setup and test-database harness
+api/            Vercel functions (Request → Response; entry files `api/data/index.ts`, later `api/auth/`, `api/github/*`: keep them at 12 or fewer, Hobby limit); api/_lib/ helpers (env.ts, http.ts); api/_data/ data router and routes; api/_db/ Drizzle client, schema, migrate; api/test/ msw/node setup and test-database harness
 drizzle/        drizzle-kit migrations `NNNN_name.sql` + `meta/` (applied by `migrateDb` in filename order, tracked in `_migrations`)
 .gitattributes  `drizzle/** text eol=lf` (migration hashes also ignore CRLF)
 docker-compose.yml  local Postgres 18 (service `db`, 512 MB cap)
