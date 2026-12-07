@@ -23,7 +23,7 @@ function Command({
     <CommandPrimitive
       data-slot="command"
       className={cn(
-        "flex size-full flex-col overflow-hidden rounded-input bg-panel dark:bg-surface p-1 text-popover-foreground",
+        "flex size-full flex-col overflow-hidden rounded-panel bg-panel dark:bg-surface p-1 text-popover-foreground",
         className
       )}
       {...props}
@@ -49,7 +49,7 @@ function CommandDialog({
     <Dialog {...props}>
       <DialogContent
         className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-bubble! p-0 [&_[data-slot=command]]:rounded-bubble!",
+          "top-1/3 translate-y-0 overflow-hidden rounded-card! p-0 [&_[data-slot=command]]:rounded-card!",
           className
         )}
         showCloseButton={showCloseButton}
@@ -70,11 +70,11 @@ function CommandInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
     <div data-slot="command-input-wrapper" className="p-1 pb-0">
-      <InputGroup className="h-12! rounded-input! shadow-none! has-[[data-slot=command-input]:focus-visible]:outline-2 has-[[data-slot=command-input]:focus-visible]:outline-offset-2 has-[[data-slot=command-input]:focus-visible]:outline-focus *:data-[slot=input-group-addon]:ps-2!">
+      <InputGroup className="h-12! rounded-panel! shadow-none! has-[[data-slot=command-input]:focus-visible]:outline-2 has-[[data-slot=command-input]:focus-visible]:outline-offset-2 has-[[data-slot=command-input]:focus-visible]:outline-focus *:data-[slot=input-group-addon]:ps-2!">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
-            "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            "w-full text-base outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
           {...props}

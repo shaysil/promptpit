@@ -4,20 +4,8 @@ import { createCn } from "cn/config"
 // merger, `text-meta` would be read as a colour (and dropped next to `text-muted`), and `rounded-pill` or
 // `shadow-dialog` or `shadow-card` would never replace a stock radius or shadow. Keep these lists in step with tokens.css
 // (src/lib/utils.test.ts checks them against it).
-export const TYPE_ROLES = [
-  "wordmark",
-  "page-title",
-  "profile-name",
-  "screen-title",
-  "name",
-  "button",
-  "small",
-  "meta",
-  "tab-label",
-  "code",
-  "body",
-]
-export const RADII = ["pill", "bubble", "card", "panel", "tile", "input", "cover", "tail"]
+export const TYPE_ROLES = ["title", "heading", "body", "name", "label", "meta", "small", "code"]
+export const RADII = ["pill", "card", "panel"]
 export const SHADOWS = ["dialog", "card", "tabbar"]
 
 /**

@@ -10,7 +10,7 @@ import { LogoMark } from '@/components/LogoMark'
 export function Wordmark({ className }: { className?: string }) {
   const { t } = useTranslation()
   return (
-    <Link to="/" dir="ltr" className={cn('inline-flex min-h-11 items-center gap-1.5 text-wordmark', className)}>
+    <Link to="/" dir="ltr" className={cn('inline-flex min-h-11 items-center gap-1.5 text-title', className)}>
       <LogoMark className="size-[1.2em]" />
       {t('app.name')}
     </Link>

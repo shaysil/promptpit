@@ -8,8 +8,8 @@ export function RightRail() {
     <aside aria-label={t('rightRail.label')} className="sticky top-0 flex h-dvh w-80 shrink-0 flex-col gap-3.5 p-5">
       {(['friendRequests', 'cohort'] as const).map((key) => (
         <Card key={key} as="section" className="p-3.5">
-          <h2 className="text-button font-semibold">{t(`rightRail.${key}`)}</h2>
-          <p className="mt-1 text-small text-muted-foreground">{t('app.comingSoon')}</p>
+          <h2 className="text-label">{t(`rightRail.${key}`)}</h2>
+          <p className="mt-1 text-meta text-muted-foreground">{t('app.comingSoon')}</p>
         </Card>
       ))}
     </aside>

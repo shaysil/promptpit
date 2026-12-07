@@ -9,7 +9,7 @@ export type NavVariant = 'bottom' | 'rail' | 'side'
 // SPEC §7.4. Tab bar: 11.5 labels, 500 (active 600), muted to violet. Desktop rows: 46 px pills, 15.5, 500 (active 600) on `--brand-soft`.
 const BASE = 'relative flex items-center transition-colors'
 const VARIANT: Record<NavVariant, string> = {
-  bottom: 'h-full flex-col justify-center gap-[3px] text-tab-label font-medium text-muted-foreground',
+  bottom: 'h-full flex-col justify-center gap-[3px] text-small text-muted-foreground',
   rail: 'size-11 justify-center rounded-pill text-muted-foreground hover:bg-surface',
   side: 'h-[46px] gap-3 rounded-pill px-3.5 text-name font-medium text-ink hover:bg-surface',
 }
@@ -45,8 +45,8 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
       <Badge
         variant="brand"
         className={cn(
-          'h-[18px] min-w-[18px] px-[5px] text-tab-label font-bold',
-          badgeInRow ? 'ms-auto h-5 min-w-5 px-1.5 text-meta' : 'absolute -top-1.5 start-3',
+          'h-[18px] min-w-[18px] px-[5px] text-small font-semibold',
+          badgeInRow ? 'ms-auto h-5 min-w-5 px-1.5' : 'absolute -top-1.5 start-3',
         )}
       >
         <span aria-hidden>{badge > 99 ? '99+' : badge}</span>

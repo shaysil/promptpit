@@ -23,8 +23,7 @@ describe('Button variants', () => {
       const classes = classesOf(variant)
       expect(classes, variant).toContain('rounded-pill')
       expect(classes, variant).toContain('border')
-      expect(classes, variant).toContain('font-semibold')
-      expect(classes, variant).toContain('text-button')
+      expect(classes, variant).toContain('text-label') // 14 / 600
     }
   })
   it('primary: --brand (violet) fill with --brand-foreground text', () => {
@@ -33,12 +32,12 @@ describe('Button variants', () => {
     expect(classes).toContain('text-brand-foreground')
     expect(classes).not.toContain('bg-ink')
   })
-  it('secondary: --bg fill, 1px violet border, --brand-text text', () => {
+  it('secondary is neutral: --bg fill, 1px --line-strong border, --ink text, no violet', () => {
     const classes = classesOf('secondary')
     expect(classes).toContain('bg-bg')
-    expect(classes).toContain('border-brand')
-    expect(classes).toContain('text-brand-text')
-    expect(classes).not.toContain('border-line-strong')
+    expect(classes).toContain('border-line-strong')
+    expect(classes).toContain('text-ink')
+    expect(classes.filter((c) => /brand/.test(c))).toEqual([])
   })
   it('there is no accent variant any more: it merged into primary', () => {
     expect(buttonVariants({ variant: 'accent' as never })).not.toContain('bg-brand')

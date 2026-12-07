@@ -34,7 +34,7 @@ describe('PromptBubble', () => {
   it('shows the prompt with a Prompt label, a Copy prompt pill and no link when nothing is clipped', () => {
     render(<PromptBubble prompt={PROMPT} />)
     const bubble = screen.getByRole('group', { name: 'Prompt' })
-    expect(bubble).toHaveClass('bg-brand', 'rounded-bubble', 'rounded-ee-tail', 'ms-7')
+    expect(bubble).toHaveClass('bg-brand', 'rounded-panel', 'ms-7')
     expect(bubble).toHaveTextContent('You are a senior reviewer.')
     expect(screen.getByRole('button', { name: 'Copy prompt' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Show full prompt' })).not.toBeInTheDocument()

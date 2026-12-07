@@ -80,7 +80,7 @@ describe('NavItem variants (SPEC §7.4)', () => {
       </MemoryRouter>,
     )
     const idle = screen.getByRole('link')
-    expect(idle).toHaveClass('text-tab-label', 'font-medium', 'text-muted-foreground')
+    expect(idle).toHaveClass('text-small', 'text-muted-foreground')
     expect(idle).not.toHaveAttribute('aria-current')
     expect(idle.querySelector('svg')).not.toHaveClass('fill-current')
     unmount()

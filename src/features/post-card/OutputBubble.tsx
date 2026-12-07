@@ -24,7 +24,7 @@ export function OutputBubble({ model, children, className }: OutputBubbleProps) 
       className={cn('mt-2 flex flex-col', className)}
     >
       {model ? (
-        <div className="flex h-[22px] items-center gap-[7px] text-meta font-semibold text-muted">
+        <div className="flex h-[22px] items-center gap-[7px] text-small font-semibold text-muted">
           <span aria-hidden className="size-3.5 shrink-0 rounded-pill bg-ink" />
           <span id={nameId} dir="auto" className="min-w-0 truncate">
             {model}
@@ -33,7 +33,7 @@ export function OutputBubble({ model, children, className }: OutputBubbleProps) 
       ) : null}
       <div
         dir="auto"
-        className="mt-1 me-7 rounded-bubble rounded-es-tail bg-surface px-3.5 py-2.5 text-small break-words @post:me-14 @post:px-4 @post:text-base"
+        className="mt-1 me-7 rounded-panel bg-surface px-3.5 py-2.5 text-meta break-words @post:me-14 @post:px-4 @post:text-base"
       >
         {children}
       </div>

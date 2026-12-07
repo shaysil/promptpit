@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { tintFor } from '@shared/rules/avatar.ts'
 import { Avatar, initialsOf } from './Avatar'
 
-const SIZES = [20, 38, 44, 76] as const
-const SIZE_CLASS = { 20: 'size-5', 38: 'size-[38px]', 44: 'size-11', 76: 'size-[76px]' } as const
+const SIZES = [20, 28, 38, 44, 76] as const
+const SIZE_CLASS = { 20: 'size-5', 28: 'size-7', 38: 'size-[38px]', 44: 'size-11', 76: 'size-[76px]' } as const
 
 function avatarEl(container: HTMLElement): HTMLElement {
   return container.querySelector('[data-slot="avatar"]') as HTMLElement
@@ -65,18 +65,34 @@ describe('Avatar', () => {
     })
   })
 
-  it('brand variant: a violet circle with white initials, no tint (the current user)', () => {
-    const { container } = render(<Avatar name="Dana Levi" handle="dana-levi" variant="brand" />)
-    expect(avatarEl(container)).toHaveClass('bg-brand', 'text-brand-foreground', 'font-semibold')
-    expect(avatarEl(container).className).not.toMatch(/bg-tint-|text-on-tint|\bbg-ink\b/)
-    expect(screen.getByText('DL')).toBeInTheDocument()
+  it('there is no violet or fixed-ink variant: the current user is on their own tint like everyone', () => {
+    const { container } = render(<Avatar name="Dana Levi" handle="dana-levi" />)
+    expect(avatarEl(container)).toHaveClass('bg-tint-blush', 'text-on-tint')
+    expect(avatarEl(container).className).not.toMatch(/\bbg-(brand|ink|on-tint)\b/)
   })
 
-  it('onTint variant: the fixed dark ink with white initials, never the theme-flipping ink or a tint', () => {
-    const { container } = render(<Avatar name="Dana Levi" handle="dana-levi" variant="onTint" size={20} />)
-    expect(avatarEl(container)).toHaveClass('bg-on-tint', 'text-brand-foreground', 'font-semibold')
-    expect(avatarEl(container).className).not.toMatch(/\bbg-ink\b|\btext-bg\b|bg-tint-/)
-    expect(screen.getByText('DL')).toBeInTheDocument()
+  describe('below 28 px there are no initials (SPEC §7.4)', () => {
+    it('a 20 px avatar is a plain tint circle that still has the name', () => {
+      const { container } = render(<Avatar name="Maya Rosen" handle="maya-rosen" size={20} />)
+      expect(avatarEl(container)).toHaveClass('bg-tint-butter')
+      expect(avatarEl(container).textContent).toBe('')
+      expect(screen.getByRole('img', { name: 'Maya Rosen' })).toHaveClass('size-full')
+    })
+    it('a decorative 20 px avatar exposes nothing', () => {
+      const { container } = render(<Avatar name="Maya Rosen" size={20} decorative />)
+      expect(avatarEl(container).textContent).toBe('')
+      expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    })
+    it('a failed 20 px image falls back to the plain circle', () => {
+      const { container } = render(<Avatar name="Maya Rosen" src="/broken.jpg" size={20} />)
+      fireEvent.error(screen.getByRole('img'))
+      expect(avatarEl(container).textContent).toBe('')
+      expect(screen.getByRole('img', { name: 'Maya Rosen' }).tagName).toBe('SPAN')
+    })
+    it.each([28, 38, 44, 76] as const)('shows them at %i px', (size) => {
+      render(<Avatar name="Maya Rosen" size={size} />)
+      expect(screen.getByText('MR')).toBeInTheDocument()
+    })
   })
 
   it.each(SIZES)('is round at size %i', (size) => {

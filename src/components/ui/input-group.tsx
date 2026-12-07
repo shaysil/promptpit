@@ -12,7 +12,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="input-group"
       role="group"
       className={cn(
-        "group/input-group relative isolate flex h-12 w-full bg-bg min-w-0 items-center rounded-input border border-input transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit has-disabled:bg-surface has-disabled:opacity-50 has-[[data-slot=input-group-control]:focus-visible]:outline-2 has-[[data-slot=input-group-control]:focus-visible]:outline-offset-2 has-[[data-slot=input-group-control]:focus-visible]:outline-focus has-[[data-slot][aria-invalid=true]]:border-destructive has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto  has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pe-1.5 has-[>[data-align=inline-start]]:[&>input]:ps-1.5",
+        "group/input-group relative isolate flex h-12 w-full bg-bg min-w-0 items-center rounded-panel border border-input transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit has-disabled:bg-surface has-disabled:opacity-50 has-[[data-slot=input-group-control]:focus-visible]:outline-2 has-[[data-slot=input-group-control]:focus-visible]:outline-offset-2 has-[[data-slot=input-group-control]:focus-visible]:outline-focus has-[[data-slot][aria-invalid=true]]:border-destructive has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto  has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pe-1.5 has-[>[data-align=inline-start]]:[&>input]:ps-1.5",
         className
       )}
       {...props}
@@ -74,10 +74,10 @@ const inputGroupButtonVariants = cva(
         // 44px, so a tap in the 10px strip between two buttons may land on either. The field paints above the
         // hit areas. The gallery spec probes the vertical
         // axis and 1px inside the left and right edges.
-        xs: "h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 hit-area [&>svg:not([class*='size-'])]:size-3.5",
+        xs: "h-6 gap-1 rounded-pill px-1.5 hit-area [&>svg:not([class*='size-'])]:size-3.5",
         sm: "",
         "icon-xs":
-          "size-6 rounded-[calc(var(--radius)-3px)] p-0 hit-area has-[>svg]:p-0",
+          "size-6 rounded-pill p-0 hit-area has-[>svg]:p-0",
         "icon-sm": "size-8 p-0 hit-area has-[>svg]:p-0",
       },
     },

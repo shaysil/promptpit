@@ -51,6 +51,7 @@ type TokenKey =
   | 'brand-foreground'
   | 'brand-text'
   | 'brand-soft'
+  | 'brand-line'
   | 'unread'
   | 'success'
   | 'danger'
@@ -91,24 +92,25 @@ export const TOKENS: TokenRow[] = [
   { key: 'page', light: '#f7f8fa', dark: '#121216', use: 'Page behind the cards', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }, { fg: 'danger' }, { fg: 'focus', min: 3 }] },
   { key: 'bg', light: '#ffffff', dark: '#1c1c22', use: 'Cards, inputs, sheets', on: TEXT_ON_PAGE },
   { key: 'panel', light: '#ffffff', dark: '#1c1c22', use: 'Bars, tab bar' },
-  { key: 'surface', light: '#f7f8fa', dark: '#24242c', use: 'Output bubble, repo card, inactive chips', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
+  { key: 'surface', light: '#f7f8fa', dark: '#24242c', use: 'Output block, repo card, inactive chips', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
   { key: 'ink', light: '#212121', dark: '#ededf0', use: 'Text' },
   { key: 'muted', light: '#5b7083', dark: '#a2a9b8', use: 'Secondary text, inactive tabs and icons' },
   { key: 'line', light: '#ebeef0', dark: '#2e2e38', use: 'Card borders, dividers, the line under tabs' },
-  { key: 'line-strong', light: '#d9dee3', dark: '#3a3a46', use: 'Input and filter-pill borders' },
-  { key: 'brand', light: '#7c3aed', dark: '#7c3aed', use: 'Fills: Post, primary buttons, prompt bubble, badge, Live ring', on: [{ fg: 'brand-foreground' }] },
+  { key: 'line-strong', light: '#d9dee3', dark: '#3a3a46', use: 'Input, secondary button and filter-pill borders' },
+  { key: 'brand', light: '#7c3aed', dark: '#7c3aed', use: 'Fills: the one primary action and the unread badge', on: [{ fg: 'brand-foreground' }] },
   { key: 'brand-foreground', light: '#ffffff', dark: '#ffffff', use: 'Text on brand' },
   { key: 'brand-text', light: '#7c3aed', dark: '#a78bfa', use: 'Violet as text or icon: active tab and nav, liked heart, links' },
-  { key: 'brand-soft', light: '#f5f3ff', dark: '#2a2340', use: 'Active desktop nav row, unread alert rows', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
+  { key: 'brand-soft', light: '#f5f3ff', dark: '#2a2340', use: 'Prompt block, active nav link, unread alert rows', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
+  { key: 'brand-line', light: '#ddd6fe', dark: '#453a70', use: 'Border of the prompt block' },
   { key: 'unread', light: '#f5f3ff', dark: '#2a2340', use: 'Unread alert rows (= brand-soft)', on: [{ fg: 'ink' }, { fg: 'muted' }, { fg: 'brand-text' }] },
   { key: 'success', light: '#1e7b4a', dark: '#4cc38a', use: 'Live site found' },
   { key: 'danger', light: '#b3261e', dark: '#ff8a80', use: 'Destructive text and errors' },
   { key: 'focus', light: '#7c3aed', dark: '#a78bfa', use: '2 px focus ring' },
-  { key: 'tint-butter', light: '#fbedc4', dark: '#fbedc4', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
-  { key: 'tint-sky', light: '#dcebfb', dark: '#dcebfb', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
-  { key: 'tint-mint', light: '#d9f2e3', dark: '#d9f2e3', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
-  { key: 'tint-blush', light: '#fadfd8', dark: '#fadfd8', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
-  { key: 'on-tint', light: '#212121', dark: '#212121', use: 'Text on any tint' },
+  { key: 'tint-butter', light: '#fbedc4', dark: '#4a3f1c', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
+  { key: 'tint-sky', light: '#dcebfb', dark: '#1e3550', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
+  { key: 'tint-mint', light: '#d9f2e3', dark: '#1d3f30', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
+  { key: 'tint-blush', light: '#fadfd8', dark: '#4d2b24', use: 'Avatar and repo tint', on: [{ fg: 'on-tint' }] },
+  { key: 'on-tint', light: '#212121', dark: '#ededf0', use: 'Text on any tint' },
 ]
 
 function colorOf(key: TokenKey, theme: 'light' | 'dark'): string {
@@ -125,11 +127,11 @@ export function contrastLabel(row: TokenRow, check: Check, theme: 'light' | 'dar
 
 export function TokenSwatches() {
   return (
-    <div className="overflow-x-auto rounded-bubble border border-line">
-      <table className="w-full min-w-[640px] border-collapse text-start text-small">
+    <div className="overflow-x-auto rounded-card border border-line">
+      <table className="w-full min-w-[640px] border-collapse text-start text-meta">
         <caption className="sr-only">Color tokens, light and dark, with contrast of the text that sits on them</caption>
         <thead>
-          <tr className="border-b border-line text-meta text-muted">
+          <tr className="border-b border-line text-small text-muted">
             <th scope="col" className="p-2.5 text-start font-semibold">Token</th>
             <th scope="col" className="p-2.5 text-start font-semibold">Light</th>
             <th scope="col" className="p-2.5 text-start font-semibold">Dark</th>
@@ -147,7 +149,7 @@ export function TokenSwatches() {
                   <div className="flex items-center gap-2">
                     <span
                       aria-hidden
-                      className="size-8 shrink-0 rounded-input border border-line-strong"
+                      className="size-8 shrink-0 rounded-panel border border-line-strong"
                       style={{ backgroundColor: row[theme] }}
                     />
                     <span dir="ltr" className="font-mono text-meta">
@@ -174,16 +176,13 @@ export function TokenSwatches() {
 // Fonts and type scale
 
 const TYPE_SCALE: [string, string, string][] = [
-  ['Wordmark 23 / 800', 'text-wordmark', 'PromptPit'],
-  ['Page title 26 / 800', 'text-page-title', 'Alerts'],
-  ['Profile name 23 / 700', 'text-profile-name', 'Maya Rosen'],
-  ['Screen title 17 / 600', 'text-screen-title', 'New post'],
-  ['Name 15.5 / 600', 'text-name font-semibold', 'Maya Rosen'],
-  ['Body 15 phone, 16 desktop', 'text-base', 'First thing I built that I use every day.'],
-  ['Button 14.5 / 600', 'text-button font-semibold', 'Open live app'],
-  ['Small 13.5', 'text-small', 'A 12-week habit heatmap for your phone'],
-  ['Meta 12.5', 'text-meta', 'Shared a prompt, 2 h ago'],
-  ['Tab label 11.5', 'text-tab-label', 'Feed'],
+  ['Title 24 / 800', 'text-title', 'PromptPit'],
+  ['Heading 18 / 600', 'text-heading', 'Live this week'],
+  ['Body 16 / 400, 1.5', 'text-body', 'First thing I built that I use every day.'],
+  ['Name 16 / 600', 'text-name', 'Maya Rosen'],
+  ['Label 14 / 600', 'text-label', 'Open live app'],
+  ['Meta 14 / 400', 'text-meta', 'Shared a prompt, 2 h ago'],
+  ['Small 12 / 500', 'text-small', 'Prompt'],
   ['Code 13 / 1.6, DM Mono', 'font-mono text-code', 'npm run check'],
 ]
 
@@ -191,22 +190,22 @@ export function FontSpecimens() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1 rounded-bubble bg-surface p-3.5">
+        <div className="flex flex-col gap-1 rounded-panel bg-surface p-3.5">
           <p className="text-meta text-muted">Rubik, 300 to 900: all UI text in English and Hebrew</p>
-          <p className="text-screen-title font-normal">Share what you built (400)</p>
-          <p className="text-screen-title font-semibold">Share what you built (600)</p>
-          <p className="text-screen-title font-extrabold">Share what you built (800)</p>
-          <p dir="rtl" lang="he" className="text-screen-title font-normal">
+          <p className="text-heading font-normal">Share what you built (400)</p>
+          <p className="text-heading font-semibold">Share what you built (600)</p>
+          <p className="text-heading font-extrabold">Share what you built (800)</p>
+          <p dir="rtl" lang="he" className="text-heading font-normal">
             לשתף את מה שבנית (400)
           </p>
-          <p dir="rtl" lang="he" className="text-screen-title font-semibold">
+          <p dir="rtl" lang="he" className="text-heading font-semibold">
             לשתף את מה שבנית (600)
           </p>
-          <p dir="rtl" lang="he" className="text-screen-title font-extrabold">
+          <p dir="rtl" lang="he" className="text-heading font-extrabold">
             לשתף את מה שבנית (800)
           </p>
         </div>
-        <div dir="ltr" className="flex flex-col gap-1 rounded-bubble bg-surface p-3.5">
+        <div dir="ltr" className="flex flex-col gap-1 rounded-panel bg-surface p-3.5">
           <p className="text-meta text-muted">DM Mono 400 and 500: prompts, code, repo names, paths</p>
           <p className="font-mono text-code font-normal">const prompt = &apos;Build a habit tracker&apos; (400)</p>
           <p className="font-mono text-code font-medium">maya-rosen/habit-heatmap (500)</p>
@@ -216,7 +215,7 @@ export function FontSpecimens() {
           </p>
         </div>
       </div>
-      <ul className="flex flex-col divide-y divide-line rounded-bubble border border-line">
+      <ul className="flex flex-col divide-y divide-line rounded-card border border-line">
         {TYPE_SCALE.map(([label, className, sample]) => (
           <li key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-2.5">
             <span className="text-meta text-muted">{label}</span>
@@ -239,7 +238,7 @@ function handleForTint(tint: Tint): string {
   }
 }
 
-const AVATAR_SIZES = [20, 38, 44, 76] as const
+const AVATAR_SIZES = [20, 28, 38, 44, 76] as const
 
 export function AvatarGrid() {
   return (
@@ -250,7 +249,6 @@ export function AvatarGrid() {
           {TINTS.map((tint) => (
             <Avatar key={tint} name="Maya Rosen" handle={handleForTint(tint)} size={size} />
           ))}
-          <Avatar name="Dana Levi" size={size} variant="brand" />
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-3">
@@ -423,8 +421,8 @@ function LiveRowReference({ sample }: { sample: Sample }) {
   return (
     <section aria-label={sample.liveHeading} className="flex flex-col">
       <div className="flex h-9 items-center justify-between px-1">
-        <h3 className="text-[16px] font-medium">{sample.liveHeading}</h3>
-        <a href="#view-all" className="flex min-h-11 items-center text-small text-ink">
+        <h3 className="text-heading">{sample.liveHeading}</h3>
+        <a href="#view-all" className="flex min-h-11 items-center text-label text-ink">
           {sample.viewAll}
         </a>
       </div>
@@ -442,7 +440,7 @@ function ComposerCardReference({ sample }: { sample: Sample }) {
   return (
     <Card data-slot="composer-card" aria-label={sample.composerPlaceholder} role="group" className="px-3.5 py-3">
       <div className="flex items-center gap-2.5 border-b border-line pb-3">
-        <Avatar name="Dana Levi" handle="dana-levi" size={38} variant="brand" decorative />
+        <Avatar name="Dana Levi" handle="dana-levi" size={38} decorative />
         <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center text-start text-muted">
           <span dir="auto" className="truncate">
             {sample.composerPlaceholder}
@@ -450,7 +448,7 @@ function ComposerCardReference({ sample }: { sample: Sample }) {
         </button>
       </div>
       <div className="flex items-center justify-between pt-2.5">
-        <button type="button" className="flex min-h-11 items-center gap-1 text-small text-muted">
+        <button type="button" className="flex min-h-11 items-center gap-1 text-label text-muted">
           {sample.composerType}
           <ChevronDownIcon aria-hidden className="size-4" />
         </button>
@@ -482,13 +480,13 @@ function RepoCardReference({ sample }: { sample: Sample }) {
       role="group"
       aria-label={sample.projectLabel}
       data-slot="repo-card"
-      className="mt-2.5 flex flex-col gap-2.5 rounded-card border border-line bg-surface p-3 @post:flex-row @post:flex-wrap @post:items-center @post:gap-3 @post:p-3.5"
+      className="mt-2.5 flex flex-col gap-2.5 rounded-panel border border-line bg-surface p-3 @post:flex-row @post:flex-wrap @post:items-center @post:gap-3 @post:p-3.5"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3 @post:basis-[220px]">
         <span
           aria-hidden
           className={cn(
-            'flex size-14 shrink-0 items-center justify-center rounded-cover text-[19px] font-extrabold tracking-[-0.02em] text-on-tint @post:size-16 @post:text-[21px]',
+            'flex size-14 shrink-0 items-center justify-center rounded-panel text-heading font-extrabold text-on-tint @post:size-16',
             TINT_BG.butter,
           )}
         >
@@ -498,7 +496,7 @@ function RepoCardReference({ sample }: { sample: Sample }) {
           <span dir="ltr" className="truncate font-mono text-code font-medium">
             maya-rosen/habit-heatmap
           </span>
-          <span dir="auto" className="text-small text-muted">
+          <span dir="auto" className="text-meta text-muted">
             {sample.repoDescription}
           </span>
           <div className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
@@ -528,15 +526,15 @@ function RepoCardReference({ sample }: { sample: Sample }) {
 function ActionsRowReference({ sample }: { sample: Sample }) {
   return (
     <div className="-mx-2.5 mt-3 flex h-11 items-center gap-0.5 border-t border-line pe-[90px] @post:pe-0">
-      <button type="button" aria-pressed="true" aria-label={sample.like} className="flex h-11 items-center gap-[7px] px-2.5 text-button font-semibold text-brand-text">
+      <button type="button" aria-pressed="true" aria-label={sample.like} className="flex h-11 items-center gap-[7px] px-2.5 text-label text-brand-text">
         <HeartIcon aria-hidden className="size-[21px] fill-current" />
         <span className="text-ink">24</span>
       </button>
-      <button type="button" aria-label={sample.comment} className="flex h-11 items-center gap-[7px] px-2.5 text-button font-semibold text-muted">
+      <button type="button" aria-label={sample.comment} className="flex h-11 items-center gap-[7px] px-2.5 text-label text-muted">
         <MessageCircleIcon aria-hidden className="size-[21px]" />
         <span className="text-ink">6</span>
       </button>
-      <button type="button" aria-label={sample.likersLong} className="flex h-11 min-w-0 items-center gap-2 px-2 text-meta text-muted @post:text-small">
+      <button type="button" aria-label={sample.likersLong} className="flex h-11 min-w-0 items-center gap-2 px-2 text-meta text-muted">
         <span aria-hidden className="flex shrink-0">
           {(['mint', 'sky', 'blush'] as const).map((tint, i) => (
             <Avatar
@@ -567,7 +565,7 @@ function PostReference({ sample }: { sample: Sample }) {
       <header className="flex items-center gap-2.5">
         <Avatar name={sample.author} handle="maya-rosen" size={44} decorative />
         <div className="flex min-w-0 flex-col leading-tight">
-          <span dir="auto" className="text-name font-semibold">
+          <span dir="auto" className="text-name">
             {sample.author}
           </span>
           <span className="text-meta text-muted">{sample.kind}</span>

@@ -59,14 +59,14 @@ describe('colour tokens (SPEC §7.1)', () => {
     '--page': '#f7f8fa', '--bg': '#ffffff', '--panel': '#ffffff', '--surface': '#f7f8fa', '--ink': '#212121', '--muted': '#5b7083',
     '--line': '#ebeef0', '--brand-mark': '#7c3aed', '--line-strong': '#d9dee3', '--brand': '#7c3aed', '--brand-foreground': '#ffffff',
     '--brand-text': '#7c3aed', '--brand-soft': '#f5f3ff', '--unread': '#f5f3ff', '--success': '#1e7b4a', '--focus': '#7c3aed',
-    '--danger': '#b3261e', '--like': '#7c3aed', '--nav-on': '#7c3aed',
+    '--danger': '#b3261e', '--like': '#7c3aed', '--nav-on': '#7c3aed', '--brand-line': '#ddd6fe',
     '--card-shadow': '0 2px 12px rgb(113 128 150 / 0.1)',
   } // prettier-ignore
   const darkValues: Tokens = {
     '--page': '#121216', '--bg': '#1c1c22', '--panel': '#1c1c22', '--surface': '#24242c', '--ink': '#ededf0', '--muted': '#a2a9b8',
     '--line': '#2e2e38', '--brand-mark': '#a78bfa', '--line-strong': '#3a3a46', '--brand': '#7c3aed', '--brand-foreground': '#ffffff',
     '--brand-text': '#a78bfa', '--brand-soft': '#2a2340', '--unread': '#2a2340', '--success': '#4cc38a', '--focus': '#a78bfa',
-    '--danger': '#ff8a80', '--like': '#a78bfa', '--nav-on': '#a78bfa',
+    '--danger': '#ff8a80', '--like': '#a78bfa', '--nav-on': '#a78bfa', '--brand-line': '#453a70',
     '--card-shadow': '0 2px 12px rgb(0 0 0 / 0.35)',
   } // prettier-ignore
   it('has the exact light values on :root', () => {
@@ -102,11 +102,14 @@ describe('colour tokens (SPEC §7.1)', () => {
     expect(tokensCss).toContain('--shadow-card: var(--card-shadow);')
     expect(tokensCss).toContain('--shadow-tabbar: var(--tabbar-shadow);')
   })
-  it('has the four tints, identical in both themes', () => {
-    const tints = { '--tint-butter': '#fbedc4', '--tint-sky': '#dcebfb', '--tint-mint': '#d9f2e3', '--tint-blush': '#fadfd8' }
-    for (const [token, value] of Object.entries(tints)) {
-      expect(light[token], token).toBe(value)
-      expect(dark[token], token).toBe(value)
+  it('has the four tints, deeper in dark', () => {
+    const tints = {
+      '--tint-butter': ['#fbedc4', '#4a3f1c'], '--tint-sky': ['#dcebfb', '#1e3550'],
+      '--tint-mint': ['#d9f2e3', '#1d3f30'], '--tint-blush': ['#fadfd8', '#4d2b24'],
+    } // prettier-ignore
+    for (const [token, [onLight, onDark]] of Object.entries(tints)) {
+      expect(light[token], token).toBe(onLight)
+      expect(dark[token], token).toBe(onDark)
     }
   })
   it('drops the Pit Board tokens', () => {
@@ -124,7 +127,7 @@ describe('colour tokens (SPEC §7.1)', () => {
   })
   it('exposes a Tailwind colour for every token', () => {
     for (const name of ['page', 'brand-soft', 'brand-mark', 'brand', 'brand-foreground', 'brand-text', 'ink', 'muted', 'bg', 'panel', 'surface', 'line',
-      'line-strong', 'like', 'nav-on', 'unread', 'success', 'danger', 'focus', 'tint-butter', 'tint-sky', 'tint-mint', 'tint-blush']) { // prettier-ignore
+      'line-strong', 'brand-line', 'on-tint', 'like', 'nav-on', 'unread', 'success', 'danger', 'focus', 'tint-butter', 'tint-sky', 'tint-mint', 'tint-blush']) { // prettier-ignore
       expect(tokensCss, name).toContain(`--color-${name}: var(--${name});`)
     }
   })
@@ -151,6 +154,12 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
     ['--brand-foreground', '--brand', 4.5, 'prompt bubble, Post, New post, unread badge'],
     ['--brand-text', '--bg', 4.5, 'liked heart, text buttons, links'],
     ['--brand-text', '--surface', 4.5, 'text button on a card or a dark dialog'],
+    ['--bg', '--ink', 4.5, 'the current filter chip and a pressed type chip'],
+    ['--on-tint', '--tint-butter', 4.5, 'initials and tile text on a tint'],
+    ['--on-tint', '--tint-sky', 4.5, 'initials and tile text on a tint'],
+    ['--on-tint', '--tint-mint', 4.5, 'initials and tile text on a tint'],
+    ['--on-tint', '--tint-blush', 4.5, 'initials and tile text on a tint'],
+    ['--brand', '--brand-foreground', 4.5, 'violet text on the white Copy pill'],
     ['--danger', '--bg', 4.5, 'errors and destructive actions'],
     ['--danger', '--surface', 4.5, 'destructive action in a dark dialog'],
     ['--danger', '--page', 4.5, 'errors on the page'],
@@ -192,9 +201,12 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
   })
 
   it.each(['--tint-butter', '--tint-sky', '--tint-mint', '--tint-blush'])(
-    'text on %s is #212121 in both themes and is above 12.7:1 (initials on a tint, SPEC §7.1)',
+    '--on-tint on %s is above 12.7:1 in light and 8.9 to 10.7:1 in dark (SPEC §7.1)',
     (tint) => {
-      for (const tokens of [light, dark]) expect(contrast('#212121', tokens[tint] as string)).toBeGreaterThanOrEqual(12.7)
+      expect(contrast(light['--on-tint'] as string, light[tint] as string)).toBeGreaterThanOrEqual(12.7)
+      const ratio = contrast(dark['--on-tint'] as string, dark[tint] as string)
+      expect(Math.round(ratio * 10) / 10).toBeGreaterThanOrEqual(8.9)
+      expect(Math.round(ratio * 10) / 10).toBeLessThanOrEqual(10.7)
     },
   )
 
@@ -216,38 +228,64 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
     expect(c(dark, '--muted', '--bg')).toBeCloseTo(7.19, 1)
     expect(c(dark, '--ink', '--page')).toBeCloseTo(15.99, 1)
     expect(c(light, '--danger', '--bg')).toBeCloseTo(6.54, 1)
+    // The prompt block (amended 2026-12-08).
+    expect(c(dark, '--ink', '--brand-soft')).toBeCloseTo(12.72, 1)
+    expect(c(dark, '--brand-text', '--brand-soft')).toBeCloseTo(5.46, 1)
+    expect(c(dark, '--muted', '--brand-soft')).toBeCloseTo(6.3, 1)
   })
 })
 
 describe('type scale and radii (SPEC §7.2, §7.3)', () => {
-  it('pins the type scale tokens', () => {
-    for (const decl of [
-      '--text-wordmark: 23px', '--text-page-title: 26px', '--text-profile-name: 23px', '--text-screen-title: 17px',
-      '--text-name: 15.5px', '--text-button: 14.5px', '--text-small: 13.5px', '--text-meta: 12.5px', '--text-tab-label: 11.5px',
-      '--text-code: 13px',
-    ]) expect(tokensCss, decl).toContain(decl) // prettier-ignore
-    expect(block(':root, .light')['--text-body']).toBe('15px')
-    // The wordmark and page title are 800 at -0.025em, the profile name 700 at -0.015em (SPEC §7.2).
-    for (const [role, weight, spacing] of [['wordmark', '800', '-0.025em'], ['page-title', '800', '-0.025em'], ['profile-name', '700', '-0.015em']]) {
-      expect(tokensCss, role).toContain(`--text-${role}--font-weight: ${weight};`)
-      expect(tokensCss, role).toContain(`--text-${role}--letter-spacing: ${spacing};`)
-    } // prettier-ignore
-    expect(tokensCss).toMatch(/@media \(min-width: 1024px\)\s*\{\s*:root\s*\{\s*--text-body:\s*16px/)
-  })
-  it('pins the radii: pill, 20 bubbles, 16 cards, 12 prompt panel, 18 tiles, 14 inputs, a 12-16 cover', () => {
-    for (const decl of ['--radius-pill: 9999px', '--radius-bubble: 20px', '--radius-card: 16px', '--radius-tile: 18px', '--radius-input: 14px', '--radius-tail: 6px', '--radius-panel: 12px']) {
-      expect(tokensCss, decl).toContain(decl)
+  /** [role, size, line height, weight or null (inherits 400)]. */
+  const roles: Array<[string, string, string, string | null]> = [
+    ['title', '24px', '1.15', '800'], ['heading', '18px', '1.2', '600'], ['body', '16px', '1.5', null],
+    ['name', '16px', '1.3', '600'], ['label', '14px', '1.2', '600'], ['meta', '14px', '1.45', null],
+    ['small', '12px', '1.35', '500'], ['code', '13px', '1.6', null],
+  ] // prettier-ignore
+  const declared = (prefix: string) =>
+    [...tokensCss.matchAll(new RegExp(`--${prefix}-([a-z0-9-]+?):\\s*([^;]+);`, 'g'))].map((m) => [m[1] as string, m[2] as string] as const)
+
+  it('defines exactly the §7.2 type roles, with their size, line height and weight', () => {
+    const stock = /^(xs|sm|base|lg|[23]?xl)$/
+    const names = declared('text').map(([n]) => n).filter((n) => !n.includes('--') && !stock.test(n))
+    expect(names.sort()).toEqual(roles.map(([role]) => role).sort())
+    for (const [role, size, lineHeight, weight] of roles) {
+      expect(tokensCss, role).toContain(`--text-${role}: ${size};`)
+      expect(tokensCss, role).toContain(`--text-${role}--line-height: ${lineHeight};`)
+      if (weight) expect(tokensCss, role).toContain(`--text-${role}--font-weight: ${weight};`)
     }
-    const cover = /--radius-cover:\s*(\d+)px/.exec(tokensCss)
-    expect(Number(cover?.[1])).toBeGreaterThanOrEqual(12)
-    expect(Number(cover?.[1])).toBeLessThanOrEqual(16)
+    expect(tokensCss).toContain('--text-title--letter-spacing: -0.025em;')
+    expect(indexCss).toMatch(/body\s*\{[^}]*@apply text-body;/)
+  })
+  it("pins Tailwind's stock text sizes onto the roles, so no other size appears", () => {
+    for (const [stock, role] of [['xs', 'small'], ['sm', 'meta'], ['base', 'body'], ['lg', 'heading'], ['xl', 'title'], ['2xl', 'title'], ['3xl', 'title']]) {
+      expect(tokensCss, stock).toContain(`--text-${stock}: var(--text-${role});`)
+    }
+  })
+  it('has three radii only: pill, 16 px card, 12 px panel (stock sizes pinned onto 12 and 16)', () => {
+    expect(Object.fromEntries(declared('radius'))).toEqual({
+      pill: '9999px', card: '16px', panel: '12px',
+      sm: '12px', md: '12px', lg: '12px', xl: '16px', '2xl': '16px', '3xl': '16px', '4xl': '16px',
+    }) // prettier-ignore
+    expect(block(':root, .light, .dark')['--radius']).toBe('12px')
+  })
+  it('no source file still uses a removed radius or type role (Tailwind would silently drop the class)', () => {
+    const removed =
+      /\brounded(?:-[a-z]{1,2})?-(?:bubble|tile|input|cover|tail)\b|--radius-(?:bubble|tile|input|cover|tail)\b|\btext-(?:wordmark|page-title|profile-name|screen-title|button|tab-label)\b|\btext-\[[\d.]+px\]/
+    const files = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name)
+        return statSync(path).isDirectory() ? files(path) : /(?<!\.test)\.(tsx?|css)$/.test(path) ? [path] : []
+      })
+    const found = files(fileURLToPath(new URL('../src', import.meta.url))).filter((path) => removed.test(readFileSync(path, 'utf8')))
+    expect(found).toEqual([])
   })
   it('has no Pit Board radius aliases left (MR.2 migrated every use; --radius-card is the Community look 16 px card)', () => {
     expect(tokensCss).not.toMatch(/--radius-(?:control|plate)\b/)
   })
   it('has the ink-on-tint text colour and the one dialog shadow', () => {
     expect(light['--on-tint']).toBe('#212121')
-    expect(dark['--on-tint']).toBe('#212121')
+    expect(dark['--on-tint']).toBe('#ededf0')
     expect(tokensCss).toContain('--color-on-tint: var(--on-tint);')
     expect(tokensCss).toContain('--shadow-dialog: var(--dialog-shadow);')
     expect(light['--dialog-shadow']).toBeDefined()

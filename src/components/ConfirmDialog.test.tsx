@@ -47,7 +47,7 @@ describe('ConfirmDialog', () => {
   it('the dialog is a 20px-radius panel (on --surface in dark) with the one allowed shadow', () => {
     setup()
     const cls = screen.getByRole('dialog').className.split(/\s+/)
-    expect(cls).toEqual(expect.arrayContaining(['rounded-bubble', 'bg-panel', 'dark:bg-surface', 'shadow-dialog']))
+    expect(cls).toEqual(expect.arrayContaining(['rounded-card', 'bg-panel', 'dark:bg-surface', 'shadow-dialog']))
   })
 
   it('a default-tone confirm is the primary (violet) button', () => {

@@ -151,7 +151,7 @@ describe('phone layout (< 640 px)', () => {
     expect(nav).toHaveClass('border-t', 'border-line', 'bg-panel', 'shadow-tabbar')
     expect(within(nav).getByRole('list')).toHaveClass('h-[calc(var(--tabbar-h)-1px)]', 'grid-cols-5')
     const bar = screen.getByRole('banner')
-    expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-wordmark')
+    expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
   })
 
   it('the active tab is violet (--nav-on), the others muted', async () => {

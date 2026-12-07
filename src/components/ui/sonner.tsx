@@ -39,7 +39,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
           "--normal-bg": "var(--panel)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius-input)",
+          "--border-radius": "var(--radius-panel)",
         } as CSSProperties
       }
       {...props}

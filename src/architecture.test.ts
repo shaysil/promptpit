@@ -267,7 +267,7 @@ describe('architecture', () => {
           'src/a.tsx': '<i className="rounded-control" />',
           'src/b.tsx': '<i className="rounded-t-plate" />',
           'src/c.css': '--radius-plate: 9999px;',
-          'src/d.tsx': '<i className="rounded-pill rounded-input rounded-bubble rounded-tile rounded-cover rounded-card" />',
+          'src/d.tsx': '<i className="rounded-pill rounded-panel rounded-card" />',
           'src/e.tsx': '<i className="rounded-md" />',
         }),
       ).toEqual(['src/a.tsx', 'src/b.tsx', 'src/c.css'])
