@@ -126,4 +126,11 @@ describe('Avatar', () => {
     expect(initials).not.toHaveAttribute('aria-label')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
+  it.each(['', '   '])('an empty name (%j) leaves no empty-labelled image: the initials are decorative', (name) => {
+    const { container } = render(<Avatar name={name} />)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(container.querySelector('[role=img]')).toBeNull()
+    expect(container.querySelector('[aria-label]')).toBeNull()
+    expect(container.querySelector('[data-slot=avatar] > span')).toHaveAttribute('aria-hidden', 'true')
+  })
 })

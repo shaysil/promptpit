@@ -58,6 +58,13 @@ const RULES: Rule[] = [
     applies: (file) => file !== THIS_FILE,
     pattern: /\brounded-(?:[a-z]+-)?(?:control|card|plate)\b|--radius-(?:control|card|plate)\b/,
   },
+  {
+    // §7.2: the stock `cn` reads `text-meta` as a colour and drops one of `text-meta text-muted`. src/lib/utils.ts builds
+    // the configured `cn` (it knows the type roles, radii and shadow); every other file imports it from '@/lib/utils'.
+    name: "no file imports 'cn' except src/lib/utils.ts (use cn from '@/lib/utils')",
+    applies: (file) => file !== THIS_FILE && file !== 'src/lib/utils.ts',
+    pattern: /(?:\bfrom|\bimport|\brequire|\bmock|\bdoMock)\s*\(?\s*['"]cn(?:\/[^'"]*)?['"]/,
+  },
 ]
 
 function findViolations(rule: Rule, files: Record<string, string>): string[] {
@@ -193,6 +200,7 @@ describe('architecture', () => {
 
   describe('the rules do catch violations', () => {
     const [dexie, hex, router, pitBoard] = RULES as [Rule, Rule, Rule, Rule]
+    const stockCn = RULES.find((rule) => rule.name.startsWith("no file imports 'cn'"))!
     const radiusAlias = RULES.find((rule) => rule.name.startsWith('no Pit Board radius aliases'))!
     it.each([
       ['src/ui/A.tsx', `import Dexie from 'dexie'`],
@@ -262,6 +270,25 @@ describe('architecture', () => {
           'src/e.tsx': '<i className="rounded-md" />',
         }),
       ).toEqual(['src/a.tsx', 'src/b.tsx', 'src/c.css'])
+    })
+
+    it("cn rule flags every way to import the stock 'cn', not the configured one or lookalikes", () => {
+      expect(
+        findViolations(stockCn, {
+          'src/a.tsx': `import { cn } from "cn"`,
+          'src/b.tsx': `import { cn } from 'cn'`,
+          'src/c.ts': `import { createCn } from 'cn/config'`,
+          'src/d.ts': `const { cn } = await import('cn')`,
+          'src/e.test.ts': `vi.mock("cn")`,
+          'src/f.ts': `import {
+  cn,
+} from "cn"`,
+          'src/lib/utils.ts': `import { createCn } from "cn/config"`,
+          'src/g.tsx': `import { cn } from '@/lib/utils'`,
+          'src/h.tsx': `import { cn } from './cn-helpers'
+import x from 'cnn'`,
+        }),
+      ).toEqual(['src/a.tsx', 'src/b.tsx', 'src/c.ts', 'src/d.ts', 'src/e.test.ts', 'src/f.ts'])
     })
 
     it('Pit Board rule flags the removed tokens and utilities, not radius aliases or an AbortSignal', () => {

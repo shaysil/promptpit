@@ -1,5 +1,5 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 // The checked track is ink, not vermilion: `--brand` is reserved for prompts, posting and unread (SPEC §7.1).
 function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {

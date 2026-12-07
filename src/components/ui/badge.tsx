@@ -1,7 +1,7 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 // `brand` is the unread badge (SPEC §7.1: vermilion fill, white text); `danger` and `outline` are outlines, never filled.
 const badgeVariants = cva(

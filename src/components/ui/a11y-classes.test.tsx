@@ -9,7 +9,8 @@ import { Switch } from './switch'
 import { Tabs, TabsList, TabsTrigger } from './tabs'
 import { Toggle } from './toggle'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
-import { Command, CommandInput, CommandItem } from './command'
+import { Command, CommandDialog, CommandInput, CommandItem } from './command'
+import { Select, SelectTrigger } from './select'
 
 // jsdom cannot measure a pseudo-element: the real 44x44 measurement is in tests/e2e/gallery-a11y.spec.ts.
 // Here we only guard that every small variant carries the shared `hit-area` utility (src/index.css)
@@ -51,6 +52,14 @@ describe('hit areas use the shared hit-area utility', () => {
   })
   it('Switch', () => {
     expectHitArea(render(<Switch />).container.querySelector('[data-slot=switch]')!.className)
+  })
+  it('Select trigger: only the sm size (36px) grows to 44px, and the host is positioned', () => {
+    const cls = (size: 'sm' | 'default') => render(<Select><SelectTrigger size={size} /></Select>).getByRole('combobox').className
+    const sm = cls('sm')
+    expect(sm).toMatch(/(^|\s)data-\[size=sm\]:hit-area(\s|$)/)
+    expect(sm).toMatch(POSITIONED)
+    expect(sm).not.toContain('after:-inset')
+    expect(sm).toContain('data-[size=default]:h-12')
   })
   it('Tabs trigger', () => {
     const { getByRole } = render(
@@ -106,6 +115,25 @@ describe('Show and Tell component classes (SPEC §7.4)', () => {
     expect(input).toEqual(expect.arrayContaining(['h-12', 'rounded-input', 'border', 'border-input', 'bg-bg']))
     const textarea = render(<Textarea />).container.querySelector('textarea')!.className.split(/\s+/)
     expect(textarea).toEqual(expect.arrayContaining(['min-h-12', 'rounded-input', 'border', 'border-input', 'bg-bg']))
+  })
+})
+
+describe('command radii (SPEC §7.3)', () => {
+  it('the command root follows the 14px popover (rounded-input), not the 20px bubble', () => {
+    const { container } = render(<Command />)
+    const cls = container.querySelector('[data-slot=command]')!.className.split(/\s+/)
+    expect(cls).toContain('rounded-input')
+    expect(cls).not.toContain('rounded-bubble!')
+  })
+  it('the command dialog keeps the 20px bubble for the command inside it, and on its own content', () => {
+    render(
+      <CommandDialog open title="t" description="d">
+        <Command />
+      </CommandDialog>,
+    )
+    const cls = document.querySelector('[data-slot=dialog-content]')!.className.split(/\s+/)
+    expect(cls).toContain('rounded-bubble!')
+    expect(cls).toContain('[&_[data-slot=command]]:rounded-bubble!')
   })
 })
 

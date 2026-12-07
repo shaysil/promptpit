@@ -1,12 +1,12 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/lib/utils"
 
 // Show and Tell buttons (SPEC §7.4): pills with 1px borders. `default`, `lg` and `icon` are 44px or more; the compact
 // `sm` and `icon-sm` pills are 34px tall inside a 44px target through the `hit-area` utility (src/index.css, §10.1).
 // `accent` (vermilion) is only for Post and New post; `destructive` is `--danger` text on an outline, never filled.
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-pill border border-transparent text-[length:var(--text-button)] font-semibold whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-danger [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-pill border border-transparent text-button font-semibold whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-danger [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

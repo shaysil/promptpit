@@ -24,7 +24,7 @@ describe('Button variants', () => {
       expect(classes, variant).toContain('rounded-pill')
       expect(classes, variant).toContain('border')
       expect(classes, variant).toContain('font-semibold')
-      expect(classes, variant).toContain('text-[length:var(--text-button)]')
+      expect(classes, variant).toContain('text-button')
     }
   })
   it('primary: ink fill with --bg text', () => {

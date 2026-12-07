@@ -379,7 +379,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
   - Round: avatars at every size
   - 20 px: bubbles and cards. A bubble has one 6 px "tail" corner: the prompt bubble at block-end / inline-end, the output bubble at block-end / inline-start. Use logical corner properties so the tails mirror in Hebrew.
   - 18 px: tiles in the Live row. 14 px: inputs. 12–16 px: square initials covers on repo cards.
-- **Depth:** the page is flat. Only the floating New post button (0 8px 20px, the accent at 35% in light, black at 50% in dark) and dialogs cast a shadow.
+- **Depth:** the page is flat. Only the floating New post button (0 8px 20px, the accent at 35% in light, black at 50% in dark) and dialogs, including sheets and drawers, cast a shadow.
 - Spacing on a 4 px grid. Hit areas stay at 44 px or more (pills are 34 px tall inside a 44 px target, via the shared hit-area utility).
 - **Icons:** lucide-react (2 px stroke). Brand logos (GitHub, YouTube, Vimeo) come from simple-icons.
 - **Motion:** only in response to the user. The like pop, Copy → Copied, and dialogs and viewers sliding or fading open (150–220 ms). No ambient animation, no staggered entrances. Respect `prefers-reduced-motion` with fades only.

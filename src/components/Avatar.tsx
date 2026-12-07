@@ -48,6 +48,7 @@ interface AvatarProps {
 /** Round avatar (SPEC §7.4): initials (weight 600) on the person's tint, or the GitHub avatar. */
 export function Avatar({ name, handle, src, size = 38, variant = 'tint', className, decorative = false }: AvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const initials = initialsOf(name)
   const showImage = src !== undefined && src !== '' && failedSrc !== src
 
   return (
@@ -72,8 +73,8 @@ export function Avatar({ name, handle, src, size = 38, variant = 'tint', classNa
           onError={() => setFailedSrc(src)}
         />
       ) : (
-        <span {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })} dir="auto">
-          {initialsOf(name)}
+        <span {...(decorative || !initials ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })} dir="auto">
+          {initials}
         </span>
       )}
     </span>
