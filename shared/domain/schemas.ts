@@ -211,9 +211,12 @@ export const handleSchema: z.ZodType<string> = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { message: 'invalid_handle' })
   .refine((h) => !(RESERVED_HANDLES as readonly string[]).includes(h), { message: 'reserved_handle' })
 
+/** A display name: trimmed, 1 to LIMITS.displayName code points. Used for profile patches and for the sign-up `name`. */
+export const displayNameSchema = z.string().trim().min(1).superRefine(maxChars(LIMITS.displayName))
+
 export const profilePatchSchema: z.ZodType<ProfilePatch> = z.strictObject({
   handle: handleSchema.optional(),
-  displayName: z.string().trim().min(1).superRefine(maxChars(LIMITS.displayName)).optional(),
+  displayName: displayNameSchema.optional(),
   // Trimmed first, so a whitespace-only bio becomes '' (clear).
   bio: z.string().trim().superRefine(maxChars(LIMITS.bio)).optional(),
   // '' means "remove it" (Settings, SPEC §6.9), the same as website.

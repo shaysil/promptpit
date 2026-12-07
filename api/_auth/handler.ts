@@ -9,6 +9,7 @@ import type { Db } from '../_db/client.ts'
 import { user } from '../_db/schema.ts'
 import { apiError, handle, sameOrigin } from '../_lib/http.ts'
 import { AUTH_BASE_PATH, type Auth } from './auth.ts'
+import { lockoutRetryAfter, recordSignInFailure } from './lockout.ts'
 
 /**
  * The Better Auth endpoints the app uses; everything else (update-user, the admin plugin's own routes, list-sessions,
@@ -96,21 +97,78 @@ async function errorResponse(response: Response, ctx: { path: string; db: Db; re
   if (ctx.path === '/sign-up/email' && code === 'FAILED_TO_CREATE_USER' && (await emailExists(ctx.db, ctx.request))) {
     mapped = map(409, 'USER_ALREADY_EXISTS')
   }
+  if (ctx.path === '/sign-in/email' && code === 'INVALID_EMAIL_OR_PASSWORD') {
+    const email = await emailFromBody(ctx.request)
+    if (email) await recordSignInFailure(ctx.db, email).catch(() => console.error('[auth] could not record a failed sign-in'))
+  }
   const result = apiError(mapped.code, mapped.message, mapped.status, mapped.reason)
   const retry = response.headers.get('x-retry-after')
   if (retry && /^\d+$/.test(retry)) result.headers.set('Retry-After', retry)
   return result
 }
 
-async function emailExists(db: Db, request: Request): Promise<boolean> {
+/** The `email` of a JSON request body (consumes `request`), or undefined. */
+async function emailFromBody(request: Request): Promise<string | undefined> {
   try {
     const body = (await request.json()) as { email?: unknown }
-    if (typeof body.email !== 'string') return false
-    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, body.email.trim().toLowerCase()))
-    return row !== undefined
+    return typeof body.email === 'string' && body.email.trim() !== '' ? body.email : undefined
   } catch {
-    return false
+    return undefined
   }
+}
+
+async function emailExists(db: Db, request: Request): Promise<boolean> {
+  const email = await emailFromBody(request)
+  if (!email) return false
+  const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email.trim().toLowerCase()))
+  return row !== undefined
+}
+
+interface PublicUser {
+  id: string
+  name: string
+  email: string
+  role: string | null
+  image?: string
+}
+
+function publicUser(raw: unknown): PublicUser | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const u = raw as Record<string, unknown>
+  if (typeof u.id !== 'string' || typeof u.name !== 'string' || typeof u.email !== 'string') return undefined
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: typeof u.role === 'string' ? u.role : null,
+    ...(typeof u.image === 'string' && u.image !== '' ? { image: u.image } : {}),
+  }
+}
+
+/**
+ * What the browser gets back from a successful call: the person (no ban fields) and, for get-session, when the session
+ * ends. Never the session token (it is in the HttpOnly cookie and must stay out of script's reach), the IP address or
+ * the user agent. Cookies and other headers are kept.
+ */
+async function trimSuccess(path: string, response: Response): Promise<Response> {
+  if (path !== '/get-session' && path !== '/sign-up/email' && path !== '/sign-in/email') return response
+  let data: unknown
+  try {
+    data = await response.clone().json()
+  } catch {
+    return response
+  }
+  if (data === null) return response
+  const raw = data as { user?: unknown; session?: { expiresAt?: unknown } }
+  const person = publicUser(raw.user)
+  if (!person) return response
+  const out =
+    path === '/get-session'
+      ? { user: person, session: { expiresAt: typeof raw.session?.expiresAt === 'string' ? raw.session.expiresAt : null } }
+      : { user: person }
+  const headers = new Headers(response.headers)
+  headers.delete('content-length')
+  return new Response(JSON.stringify(out), { status: response.status, statusText: response.statusText, headers })
 }
 
 /**
@@ -130,7 +188,18 @@ export function createAuthHandler(opts: {
     const normalized = normalizeAuthRequest(request)
     if (normalized instanceof Response) return normalized
     // Keep a copy for the duplicate-email check: the handler consumes the body.
-    const spare = normalized.path === '/sign-up/email' ? normalized.request.clone() : undefined
+    const spare = normalized.path === '/sign-up/email' || normalized.path === '/sign-in/email' ? normalized.request.clone() : undefined
+
+    // Too many failed sign-ins for this email: refuse before Better Auth looks at the password.
+    if (normalized.path === '/sign-in/email' && spare) {
+      const email = await emailFromBody(spare.clone())
+      const retryAfter = email ? await lockoutRetryAfter(opts.db(), email) : 0
+      if (retryAfter > 0) {
+        const locked = apiError('rate_limited', 'Too many failed sign-ins for this email. Try again later.', 429)
+        locked.headers.set('Retry-After', String(retryAfter))
+        return locked
+      }
+    }
 
     let response: Response
     try {
@@ -141,10 +210,11 @@ export function createAuthHandler(opts: {
       return apiError('server_error', 'Something went wrong', 500)
     }
     if (response.status < 400) {
-      if (response.headers.has('Cache-Control')) return response
-      const headers = new Headers(response.headers)
+      const trimmed = await trimSuccess(normalized.path, response)
+      if (trimmed.headers.has('Cache-Control')) return trimmed
+      const headers = new Headers(trimmed.headers)
       headers.set('Cache-Control', 'no-store')
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+      return new Response(trimmed.body, { status: trimmed.status, statusText: trimmed.statusText, headers })
     }
     return errorResponse(response, { path: normalized.path, db: opts.db(), request: spare ?? normalized.request })
   })

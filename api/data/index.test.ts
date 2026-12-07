@@ -14,6 +14,14 @@ describe('api/data/index.ts', () => {
     expect(res.status).toBe(404)
   })
 
+  it('trusts the configured origins, not just its own URL (the e2e server on :5174 posts to the same function)', async () => {
+    const post = (origin: string) =>
+      POST(new Request('http://localhost:5173/api/data/anything', { method: 'POST', headers: { origin }, body: '{}' }))
+    expect((await post('http://localhost:5174')).status).toBe(404) // allowed origin: routing continues
+    expect((await post('http://127.0.0.1:5173')).status).toBe(404)
+    expect((await post('http://localhost:9999')).status).toBe(403)
+  })
+
   it('refuses a cross-origin write before routing', async () => {
     const res = await POST(
       new Request('http://localhost:5173/api/data/anything', { method: 'POST', headers: { origin: 'https://evil.test' }, body: '{}' }),

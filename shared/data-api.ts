@@ -16,7 +16,8 @@ export interface SessionInfo {
 export interface AccountSummary {
   userId: string
   displayName: string
-  handle: string
+  /** null for an account whose profile has not been created yet (sign-up's profile step failed). */
+  handle: string | null
   email: string
   createdAt: string
 }

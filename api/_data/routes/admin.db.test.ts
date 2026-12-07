@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { profiles, user } from '../../_db/schema.ts'
 import { seed } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../test/db.ts'
 import { cookieOf, createTestApp, type TestApp } from '../../test/request.ts'
@@ -79,6 +81,32 @@ describe('admin routes', () => {
     expect(JSON.stringify(list)).not.toMatch(/password|longenough/i)
     expect((await app.dataFetch('/api/data/admin/accounts', { cookie: maya })).status).toBe(403)
     expect((await app.dataFetch('/api/data/admin/accounts')).status).toBe(401)
+  })
+
+  it('refuses an admin resetting their own password (use change-password); another admin may be reset', async () => {
+    const { owner } = await people()
+    const [ownerRow] = await handle.db.select({ id: user.id }).from(user).where(eq(user.email, 'owner@x.io'))
+    const res = await reset(`/api/data/admin/accounts/${ownerRow!.id}/password`, owner, 'brand-new-pass')
+    expect(res.status).toBe(403)
+    const error = await errorOf(res)
+    expect(error.code).toBe('forbidden')
+    expect(error.message).toMatch(/change password/i)
+    expect((await app.signIn('owner@x.io', 'longenough')).status).toBe(200)
+    expect((await app.dataFetch('/api/data/me', { cookie: owner })).status).toBe(200)
+
+    // a second admin can be reset by the first
+    const second = createTestApp(handle.db, { env: { adminEmails: ['owner@x.io', 'second@x.io'] } })
+    const secondSignUp = await second.signUp({ name: 'Second Admin', email: 'second@x.io' })
+    const secondId = (await body<{ user: { id: string } }>(secondSignUp)).user.id
+    expect((await reset(`/api/data/admin/accounts/${secondId}/password`, owner, 'brand-new-pass')).status).toBe(204)
+    expect((await app.signIn('second@x.io', 'brand-new-pass')).status).toBe(200)
+  })
+
+  it('lists an account whose profile is missing, with a null handle', async () => {
+    const { owner, mayaId } = await people()
+    await handle.db.delete(profiles).where(eq(profiles.userId, mayaId))
+    const list = (await body<{ data: { email: string; handle: string | null }[] }>(await app.dataFetch('/api/data/admin/accounts', { cookie: owner }))).data
+    expect(list.map((a) => [a.email, a.handle])).toEqual([['maya@x.io', null], ['owner@x.io', 'owner-person']])
   })
 
   it('never exposes the admin plugin over HTTP', async () => {

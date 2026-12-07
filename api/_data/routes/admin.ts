@@ -22,7 +22,7 @@ export function adminRoutes(deps: RouteDeps): Route[] {
           .select({ id: user.id, name: user.name, email: user.email, createdAt: user.createdAt, handle: profiles.handle })
           .from(user)
           .innerJoin(account, and(eq(account.userId, user.id), eq(account.providerId, 'credential'), isNotNull(account.password)))
-          .innerJoin(profiles, eq(profiles.userId, user.id))
+          .leftJoin(profiles, eq(profiles.userId, user.id)) // an account whose profile step failed still shows
           .orderBy(desc(user.createdAt), desc(user.id))
         const accounts: AccountSummary[] = rows.map((r) => ({
           userId: r.id,
@@ -38,7 +38,11 @@ export function adminRoutes(deps: RouteDeps): Route[] {
       method: 'POST',
       path: '/admin/accounts/:userId/password',
       async handler({ request, params }) {
-        await requireAdmin(request, deps.auth())
+        const me = await requireAdmin(request, deps.auth())
+        // Another admin may be reset; one's own password goes through change-password (current password required).
+        if (params.userId === me.userId) {
+          throw new DataError('forbidden', 'Use change password for your own account')
+        }
         const { newPassword } = await parseBody(request, adminPasswordBodySchema)
         const userId = params.userId!
         const [target] = await deps

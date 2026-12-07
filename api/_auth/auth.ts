@@ -4,7 +4,9 @@ import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { admin } from 'better-auth/plugins'
+import { isIP } from 'node:net'
 import { eq } from 'drizzle-orm'
+import { displayNameSchema } from '../../shared/domain/schemas.ts'
 import { newId } from '../../shared/domain/ids.ts'
 import { type Db, getDb } from '../_db/client.ts'
 import { account, rateLimit, session, user, verification } from '../_db/schema.ts'
@@ -25,11 +27,37 @@ export function trustedOriginsFor(env: ServerEnv): string[] {
   return [...origins]
 }
 
-/** Better Auth's rate-limit counters live in Postgres (`rate_limit`), so they hold across serverless instances. */
+/** Headers that carry the client IP, in order. Never `x-forwarded-for`: a client can forge it. */
+export const IP_HEADERS = ['x-real-ip', 'x-vercel-forwarded-for']
+
+/**
+ * Per-IP limits (Better Auth's counters live in Postgres, `rate_limit`, so they hold across serverless instances).
+ * Classroom Wi-Fi shares one IP, so these are generous (orchestrator decision, review round); the per-email failed
+ * sign-in lockout (lockout.ts) is what slows password guessing.
+ */
 export const RATE_LIMIT_RULES = {
-  '/sign-in/email': { window: 60, max: 5 },
-  '/sign-up/email': { window: 3600, max: 5 },
+  '/sign-in/email': { window: 60, max: 20 },
+  '/sign-up/email': { window: 3600, max: 30 },
 } as const
+
+/** With no trusted IP header every caller shares one bucket per path, so that bucket allows this many times the limit. */
+export const NO_IP_MULTIPLIER = 10
+
+/** True when a configured header holds one valid IP address (what Better Auth's own IP lookup accepts). */
+export function hasTrustedIp(headers: Headers): boolean {
+  return IP_HEADERS.some((name) => {
+    const value = headers.get(name)?.trim()
+    return value !== undefined && value !== '' && isIP(value) !== 0
+  })
+}
+
+function customRules() {
+  const rule = (base: { window: number; max: number }) => (request: Request) => ({
+    window: base.window,
+    max: hasTrustedIp(request.headers) ? base.max : base.max * NO_IP_MULTIPLIER,
+  })
+  return Object.fromEntries(Object.entries(RATE_LIMIT_RULES).map(([path, base]) => [path, rule(base)]))
+}
 
 function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
   const { db, env, now } = opts
@@ -51,13 +79,12 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
       maxPasswordLength: 128,
     },
     plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] })],
-    rateLimit: { enabled: true, storage: 'database', customRules: { ...RATE_LIMIT_RULES } },
+    rateLimit: { enabled: true, storage: 'database', customRules: customRules() },
     advanced: {
       database: { generateId: () => newId() },
       useSecureCookies: env.authUrl.startsWith('https://'),
       defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', path: '/' },
-      // Never `x-forwarded-for` (a client can forge it). Vercel's own headers come first.
-      ipAddress: { ipAddressHeaders: ['x-vercel-forwarded-for', 'x-real-ip'] },
+      ipAddress: { ipAddressHeaders: IP_HEADERS },
     },
     // Only the message: error objects carry SQL parameters (emails, hashes) that must not reach the logs.
     logger: {
@@ -70,17 +97,26 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== '/sign-up/email') return
-        const body = ctx.body as { inviteCode?: unknown } | undefined
+        const body = (ctx.body ?? {}) as { inviteCode?: unknown; name?: unknown; image?: unknown }
         // Before any row is written. The message never repeats the code.
-        if (!inviteCodeMatches(body?.inviteCode, env.inviteCode)) {
+        if (!inviteCodeMatches(body.inviteCode, env.inviteCode)) {
           throw APIError.from('FORBIDDEN', { message: 'Invalid invite code', code: 'BAD_INVITE' })
         }
+        // The same display-name rule as a profile edit: trimmed, 1 to 60 code points. The trimmed value is what is stored.
+        const name = displayNameSchema.safeParse(body.name)
+        if (!name.success) throw APIError.from('BAD_REQUEST', { message: 'Invalid name', code: 'INVALID_NAME' })
+        // There are no profile pictures (avatars are initials, SPEC §6.9).
+        if (body.image !== undefined && body.image !== null && body.image !== '') {
+          throw APIError.from('BAD_REQUEST', { message: 'Images are not supported', code: 'INVALID_IMAGE' })
+        }
+        return { context: { body: { ...(ctx.body as object), name: name.data } } }
       }),
     },
     databaseHooks: {
       user: {
         create: {
-          before: async (created) => ({ data: { ...created, role: roleFor(created.email) } }),
+          // No profile pictures (the hook above refused any), so `image` is always null, never ''.
+          before: async (created) => ({ data: { ...created, image: null, role: roleFor(created.email) } }),
           // Runs after the sign-up transaction commits (Better Auth queues it), so it cannot be part of it. The profile,
           // the alert preferences and the welcome package go in one transaction of their own and are idempotent: a
           // failure here is logged by name and repaired on the next sign-in or `GET /me` (ensureProfile).

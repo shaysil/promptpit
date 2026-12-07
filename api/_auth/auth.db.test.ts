@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '../../shared/data-api.ts'
-import { account, alertPrefs, friendRequests, friendships, profiles, user } from '../_db/schema.ts'
+import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, user } from '../_db/schema.ts'
 import { seed } from '../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../test/db.ts'
 import { cookieOf, createTestApp, type TestApp } from '../test/request.ts'
-import { getSessionUser, requireAdmin, requireSession, withSession } from './session.ts'
+import { failureKey } from './lockout.ts'
+import { getSessionUser, requireAdmin, requireMember, requireSession, withSession } from './session.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle
@@ -99,6 +100,41 @@ describe('sign-up', () => {
     expect(await errorOf(res)).toMatchObject({ code: 'invalid_input', reason: 'weak_password' })
     expect(await userCount()).toBe(0)
     expect((await app.signUp({ password: 'x'.repeat(129) })).status).toBe(400)
+  })
+
+  it.each([[''], ['   '], ['\n\t '], ['x'.repeat(61)], ['😀'.repeat(61)], [42], [null]])('refuses the name %j with 400 invalid_input and writes nothing', async (name) => {
+    const res = await app.signUp({}, { body: { name } })
+    expect(res.status).toBe(400)
+    expect((await errorOf(res)).code).toBe('invalid_input')
+    expect(await userCount()).toBe(0)
+    expect(res.headers.getSetCookie()).toEqual([])
+  })
+
+  it('refuses a missing name', async () => {
+    const res = await app.authFetch('/api/auth/sign-up/email', { body: { email: 'maya@x.io', password: 'longenough', inviteCode: 'Cohort-7' } })
+    expect(res.status).toBe(400)
+    expect(await userCount()).toBe(0)
+  })
+
+  it('stores the name trimmed and accepts 60 code points (emoji count once)', async () => {
+    expect((await app.signUp({ name: '  Maya Rosen  ' })).status).toBe(200)
+    expect((await db().select().from(user))[0]!.name).toBe('Maya Rosen')
+    expect((await app.signUp({ email: 'e@x.io', name: '😀'.repeat(60) })).status).toBe(200)
+    expect((await app.signUp({ email: 'h@x.io', name: 'א'.repeat(60) })).status).toBe(200)
+  })
+
+  it('checks the invite code before the name, so a wrong code learns nothing about the name rule', async () => {
+    const res = await app.signUp({ inviteCode: 'wrong' }, { body: { name: '' } })
+    expect(res.status).toBe(403)
+  })
+
+  it('refuses a non-empty image (there are no profile pictures) and ignores an empty one', async () => {
+    const res = await app.signUp({}, { body: { image: 'https://x.test/me.png' } })
+    expect(res.status).toBe(400)
+    expect(await userCount()).toBe(0)
+    expect((await app.signUp({}, { body: { image: 42 } })).status).toBe(400)
+    expect((await app.signUp({ email: 'ok@x.io' }, { body: { image: '' } })).status).toBe(200)
+    expect((await db().select().from(user))[0]!.image).toBeNull()
   })
 
   it('answers email_taken for a second sign-up with the same email', async () => {
@@ -215,26 +251,78 @@ describe('sign-in, rate limits and logging', () => {
     expect((await app.signIn('nobody@x.io', 'not-the-password')).status).toBe(401)
   })
 
-  it('limits sign-in to 5 per minute per IP: the 6th is 429 with Retry-After; another IP is unaffected', async () => {
+  it('limits sign-in to 20 per minute per IP: the 21st is 429 with Retry-After; another IP is unaffected', async () => {
     await app.signUp()
-    for (let i = 0; i < 5; i++) expect((await app.signIn('maya@x.io', 'wrong-password', { ip: '203.0.113.9' })).status).toBe(401)
-    const sixth = await app.signIn('maya@x.io', 'longenough', { ip: '203.0.113.9' })
-    expect(sixth.status).toBe(429)
-    expect((await errorOf(sixth)).code).toBe('rate_limited')
-    expect(Number(sixth.headers.get('retry-after'))).toBeGreaterThan(0)
+    // Bodies without an email fail validation at once; the limiter counts them all the same.
+    for (let i = 0; i < 20; i++) expect((await app.authFetch('/api/auth/sign-in/email', { body: {}, ip: '203.0.113.9' })).status).toBe(400)
+    const next = await app.signIn('maya@x.io', 'longenough', { ip: '203.0.113.9' })
+    expect(next.status).toBe(429)
+    expect((await errorOf(next)).code).toBe('rate_limited')
+    expect(Number(next.headers.get('retry-after'))).toBeGreaterThan(0)
     expect((await app.signIn('maya@x.io', 'longenough', { ip: '203.0.113.10' })).status).toBe(200)
   })
 
-  it('limits sign-up to 5 per hour per IP, keyed by x-real-ip and not by a forged x-forwarded-for', async () => {
-    for (let i = 0; i < 5; i++) {
-      expect((await app.signUp({ email: `p${i}@x.io`, name: `Person ${i}` }, { ip: '203.0.113.7', headers: { 'x-forwarded-for': `9.9.9.${i}` } })).status).toBe(200)
+  it('limits sign-up to 30 per hour per IP, keyed by x-real-ip and not by a forged x-forwarded-for', async () => {
+    // A wrong invite is refused cheaply, but the limiter counts it like any other attempt.
+    for (let i = 0; i < 30; i++) {
+      const res = await app.signUp({ inviteCode: 'wrong' }, { ip: '203.0.113.7', headers: { 'x-forwarded-for': `9.9.9.${i}` } })
+      expect(res.status).toBe(403)
     }
-    const sixth = await app.signUp({ email: 'p6@x.io' }, { ip: '203.0.113.7', headers: { 'x-forwarded-for': '9.9.9.99' } })
-    expect(sixth.status).toBe(429)
-    expect(await userCount()).toBe(5)
+    const next = await app.signUp({ email: 'p@x.io' }, { ip: '203.0.113.7', headers: { 'x-forwarded-for': '9.9.9.99' } })
+    expect(next.status).toBe(429)
+    expect(await userCount()).toBe(0)
+    expect((await app.signUp({ email: 'p@x.io' }, { ip: '203.0.113.8' })).status).toBe(200)
   })
 
-  it('writes nothing containing a password to console.* on failed sign-ins and sign-ups', async () => {
+  it('prefers x-real-ip over x-vercel-forwarded-for', async () => {
+    for (let i = 0; i < 20; i++) await app.authFetch('/api/auth/sign-in/email', { body: {}, ip: '203.0.113.20', headers: { 'x-vercel-forwarded-for': `198.51.100.${i}` } })
+    const next = await app.authFetch('/api/auth/sign-in/email', { body: {}, ip: '203.0.113.20', headers: { 'x-vercel-forwarded-for': '198.51.100.250' } })
+    expect(next.status).toBe(429)
+    // x-vercel-forwarded-for alone is used when x-real-ip is missing
+    const only = (n: number) => app.authFetch('/api/auth/sign-in/email', { body: {}, headers: { 'x-vercel-forwarded-for': `198.51.100.${n}` } })
+    for (let i = 0; i < 20; i++) expect((await only(77)).status).toBe(400)
+    expect((await only(77)).status).toBe(429)
+    expect((await only(78)).status).toBe(400)
+  })
+
+  it('with no trusted IP header every caller shares one bucket per path, which allows 10 times the limit', async () => {
+    const attempt = () => app.authFetch('/api/auth/sign-in/email', { body: {} })
+    for (let i = 0; i < 200; i++) expect((await attempt()).status).toBe(400)
+    expect((await attempt()).status).toBe(429)
+  })
+
+  it('locks an email out after 5 failed sign-ins in 15 minutes (429 before the password is checked); others are unaffected', async () => {
+    await app.signUp()
+    await app.signUp({ email: 'omar@x.io', name: 'Omar Haddad', password: 'omars-password' })
+    for (let i = 0; i < 5; i++) expect((await app.signIn('Maya@X.io', 'wrong-password')).status).toBe(401)
+    // the 6th is refused even with the right password, and its case does not matter
+    const locked = await app.signIn(' maya@x.io ', 'longenough')
+    expect(locked.status).toBe(429)
+    expect(await errorOf(locked)).toMatchObject({ code: 'rate_limited' })
+    expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(locked.headers.getSetCookie()).toEqual([])
+    // another email from the same IP still signs in, and its success changes nobody's counter
+    expect((await app.signIn('omar@x.io', 'omars-password')).status).toBe(200)
+    expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(429)
+    // the counter is namespaced, hashed, and never holds the address
+    const keys = (await db().select().from(rateLimit)).map((r) => r.key)
+    expect(keys.filter((k) => k.startsWith('signin-fail:'))).toEqual([failureKey('maya@x.io')])
+    expect(keys.join(' ')).not.toContain('maya')
+  })
+
+  it('counts only failures: successes never lock anyone, and an expired window starts over', async () => {
+    await app.signUp()
+    for (let i = 0; i < 8; i++) expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(200)
+    expect((await db().select().from(rateLimit)).filter((r) => r.key.startsWith('signin-fail:'))).toHaveLength(0)
+    for (let i = 0; i < 5; i++) await app.signIn('maya@x.io', 'wrong-password')
+    expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(429)
+    await db().update(rateLimit).set({ lastRequest: Date.now() - 16 * 60 * 1000 }).where(eq(rateLimit.key, failureKey('maya@x.io')))
+    expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(200)
+    expect((await app.signIn('maya@x.io', 'wrong-password')).status).toBe(401)
+    expect((await db().select().from(rateLimit).where(eq(rateLimit.key, failureKey('maya@x.io'))))[0]!.count).toBe(1)
+  })
+
+  it('writes no password, hash or email to console.* on failed sign-ins and sign-ups, including a same-email race', async () => {
     await app.signUp()
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
     try {
@@ -242,8 +330,23 @@ describe('sign-in, rate limits and logging', () => {
       await app.signIn('nobody@x.io', 'hunter2-secret-pw')
       await app.signUp({ email: 'maya@x.io', password: 'hunter2-secret-pw' })
       await app.signUp({ email: 'new@x.io', password: 'hunter2-secret-pw', inviteCode: 'wrong' })
-      const printed = spies.flatMap((spy) => spy.mock.calls).map((args) => args.map((a) => (a instanceof Error ? `${a.message} ${a.stack}` : JSON.stringify(a))).join(' ')).join('\n')
+      // two sign-ups for one new email at once: the loser fails in the database (FAILED_TO_CREATE_USER)
+      const race = await Promise.all([
+        app.signUp({ email: 'racer@x.io', name: 'Race Runner', password: 'hunter2-secret-pw' }),
+        app.signUp({ email: 'racer@x.io', name: 'Race Runner', password: 'hunter2-secret-pw' }),
+      ])
+      expect(race.map((r) => r.status).sort()).toEqual([200, 409])
+      const [racer] = await db().select().from(user).where(eq(user.email, 'racer@x.io'))
+      const [credential] = await db().select().from(account).where(eq(account.userId, racer!.id))
+      const printed = spies
+        .flatMap((spy) => spy.mock.calls)
+        .map((args) => args.map((a) => (a instanceof Error ? `${a.name} ${a.message} ${a.stack}` : typeof a === 'string' ? a : JSON.stringify(a))).join(' '))
+        .join('\n')
       expect(printed).not.toContain('hunter2-secret-pw')
+      expect(printed).not.toContain(credential!.password!)
+      expect(printed).not.toContain('racer@x.io')
+      expect(printed).not.toContain('maya@x.io')
+      expect(printed).not.toContain('nobody@x.io')
     } finally {
       for (const spy of spies) spy.mockRestore()
     }
@@ -266,6 +369,27 @@ describe('URL shapes and the endpoint allow-list', () => {
       expect(res.status).toBe(200)
       expect((await body<{ user: { email: string } }>(res)).user.email).toBe('maya@x.io')
     }
+  })
+
+  it('returns only the person and the session end from get-session, and no token from sign-up or sign-in', async () => {
+    const signUp = await app.signUp()
+    const signUpBody = await body<Record<string, unknown>>(signUp.clone())
+    expect(Object.keys(signUpBody)).toEqual(['user'])
+    const cookie = cookieOf(signUp)
+    const res = await app.authFetch('/api/auth/get-session', { cookie })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    const data = JSON.parse(text) as { user: Record<string, unknown>; session: Record<string, unknown> }
+    expect(Object.keys(data).sort()).toEqual(['session', 'user'])
+    expect(Object.keys(data.user).sort()).toEqual(['email', 'id', 'name', 'role'])
+    expect(data.user).toMatchObject({ email: 'maya@x.io', name: 'Maya Rosen', role: 'user' })
+    expect(Object.keys(data.session)).toEqual(['expiresAt'])
+    expect(new Date(data.session.expiresAt as string).getTime()).toBeGreaterThan(Date.now())
+    expect(text).not.toMatch(/token|ipAddress|userAgent|banned|banReason|banExpires|impersonatedBy/)
+    const signIn = await app.signIn('maya@x.io', 'longenough')
+    expect(Object.keys(await body<Record<string, unknown>>(signIn.clone()))).toEqual(['user'])
+    expect(signIn.headers.getSetCookie().join(';')).toMatch(/session_token=/)
+    expect(res.headers.get('content-length') ?? String(text.length)).toBe(String(text.length))
   })
 
   it('answers get-session with null and no error when signed out', async () => {
@@ -320,6 +444,22 @@ describe('session helpers', () => {
     await expect(requireSession(as(), app.auth)).rejects.toMatchObject({ code: 'unauthenticated' })
     await expect(requireAdmin(as(maya), app.auth)).rejects.toMatchObject({ code: 'forbidden' })
     await expect(requireAdmin(as(owner), app.auth)).resolves.toMatchObject({ role: 'admin' })
+  })
+
+  it('requireMember is requireSession plus a repaired profile', async () => {
+    const cookie = cookieOf(await app.signUp())
+    const as = (c?: string) => new Request('http://localhost:5173/api/data/x', { headers: c ? { cookie: c } : {} })
+    await db().delete(profiles)
+    await db().delete(alertPrefs)
+    expect(await db().select().from(profiles)).toHaveLength(0)
+    await expect(requireMember(as(), db(), app.auth)).rejects.toMatchObject({ code: 'unauthenticated' })
+    const me = await requireMember(as(cookie), db(), app.auth)
+    expect(me).toMatchObject({ email: 'maya@x.io', role: 'member' })
+    const [profile] = await db().select().from(profiles).where(eq(profiles.userId, me.userId))
+    expect(profile).toMatchObject({ handle: 'maya-rosen', onboardedAt: null })
+    expect(await db().select().from(alertPrefs)).toHaveLength(1)
+    await requireMember(as(cookie), db(), app.auth) // already there: nothing changes
+    expect(await db().select().from(profiles)).toHaveLength(1)
   })
 
   it('withSession answers 401 unauthenticated without a cookie and passes the SessionUser with one', async () => {

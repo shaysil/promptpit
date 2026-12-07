@@ -1,6 +1,10 @@
 // Who is calling (PLAN M2.7, SPEC §8.5, §6.12). Data routes and the GitHub proxy routes use these, never Better Auth's
 // session objects directly. Server-only.
+import { eq } from 'drizzle-orm'
 import { DataError } from '../../shared/domain/errors.ts'
+import { ensureProfile } from '../_data/repos/profile.ts'
+import type { Db } from '../_db/client.ts'
+import { profiles, user } from '../_db/schema.ts'
 import { handle } from '../_lib/http.ts'
 import { type Auth, getAuth } from './auth.ts'
 
@@ -25,6 +29,22 @@ export async function getSessionUser(request: Request, auth: Auth = getAuth()): 
 export async function requireSession(request: Request, auth: Auth = getAuth()): Promise<SessionUser> {
   const me = await getSessionUser(request, auth)
   if (!me) throw new DataError('unauthenticated', 'Sign in first')
+  return me
+}
+
+/**
+ * A signed-in person who has a profile: `requireSession`, then the profile is created if sign-up's profile step failed
+ * (the same repair as `GET /me`). Data routes from M2.8 on use this, so posts, likes and friends never meet an account
+ * with no profile row.
+ */
+export async function requireMember(request: Request, db: Db, auth: Auth = getAuth(), now: Date = new Date()): Promise<SessionUser> {
+  const me = await requireSession(request, auth)
+  const [has] = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.userId, me.userId))
+  if (!has) {
+    const [row] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, me.userId))
+    if (!row) throw new DataError('unauthenticated', 'Sign in first')
+    await ensureProfile(db, row, now)
+  }
   return me
 }
 
