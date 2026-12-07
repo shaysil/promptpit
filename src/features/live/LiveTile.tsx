@@ -39,7 +39,7 @@ export function LiveTile({ repo, authorName, tint, href, onOpen, className }: Li
         {repo}
       </span>
       <span className="flex w-full items-center gap-1.5 text-meta">
-        <Avatar name={authorName} variant="ink" size={20} decorative />
+        <Avatar name={authorName} variant="onTint" size={20} decorative />
         <span dir="auto" className="min-w-0 flex-1 truncate">
           {firstNameOf(authorName)}
         </span>

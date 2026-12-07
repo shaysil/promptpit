@@ -8,7 +8,7 @@ describe('OutputBubble', () => {
     expect(screen.getByText('Claude Opus 5.5')).toBeInTheDocument()
     expect(container.querySelector('.bg-ink.rounded-pill')).toHaveAttribute('aria-hidden', 'true')
     const bubble = screen.getByText('Created 9 files.')
-    expect(bubble).toHaveClass('bg-surface', 'rounded-bubble', 'rounded-es-[6px]', 'me-7')
+    expect(bubble).toHaveClass('bg-surface', 'rounded-bubble', 'rounded-es-tail', 'me-7')
     expect(bubble).toHaveAttribute('dir', 'auto')
   })
 

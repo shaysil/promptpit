@@ -1,7 +1,8 @@
 /* Show and Tell design tokens (SPEC §7.1-§7.3). Light values on :root, dark on .dark.
    Brand (vermilion) is for fills only; the accent as text or an icon is --brand-text. */
 
-:root {
+:root,
+.light {
   --bg: #ffffff;
   --panel: #ffffff;
   --surface: #f3f5f9;
@@ -47,6 +48,7 @@
 /* Aliases and the shadcn variable mapping (§7.1: the default theme is replaced entirely).
    Declared on .dark too, so a .dark subtree re-resolves var(--bg), var(--ink) etc. to dark values. */
 :root,
+.light,
 .dark {
   --like: var(--brand-text);
   --nav-on: var(--ink);
@@ -127,6 +129,7 @@
   --radius-tile: 18px;
   --radius-input: 14px;
   --radius-cover: 14px;
+  --radius-tail: 6px;
   /* The shadcn scale, pinned so unstyled shadcn parts land on the new shapes. */
   --radius-sm: 8px;
   --radius-md: 12px;

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initI18n } from '@/i18n'
 import { COPIED_MS, PromptBubble } from './PromptBubble'
@@ -32,8 +33,8 @@ function mockClipped(clipped: boolean) {
 describe('PromptBubble', () => {
   it('shows the prompt with a Prompt label, a Copy prompt pill and no link when nothing is clipped', () => {
     render(<PromptBubble prompt={PROMPT} />)
-    const bubble = screen.getByRole('region', { name: 'Prompt' })
-    expect(bubble).toHaveClass('bg-brand', 'rounded-bubble', 'rounded-ee-[6px]', 'ms-7')
+    const bubble = screen.getByRole('group', { name: 'Prompt' })
+    expect(bubble).toHaveClass('bg-brand', 'rounded-bubble', 'rounded-ee-tail', 'ms-7')
     expect(bubble).toHaveTextContent('You are a senior reviewer.')
     expect(screen.getByRole('button', { name: 'Copy prompt' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Show full prompt' })).not.toBeInTheDocument()
@@ -79,13 +80,61 @@ describe('PromptBubble', () => {
     expect(screen.getByRole('button', { name: 'Copy prompt' })).toBeInTheDocument()
   })
 
-  it('does not claim Copied when the clipboard refuses', async () => {
+  it('does not claim Copied when the clipboard refuses, and says so in an error toast', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
     writeText.mockRejectedValue(new Error('denied'))
     render(<PromptBubble prompt={PROMPT} />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
     await act(async () => {})
     expect(screen.getByRole('button', { name: 'Copy prompt' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument()
+    expect(error).toHaveBeenCalledExactlyOnceWith("Couldn't copy the prompt. Try again.")
+  })
+
+  it('also reports a missing clipboard (an insecure context) as a failure', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+    render(<PromptBubble prompt={PROMPT} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
+    await act(async () => {})
+    expect(error).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Copy prompt' })).toBeInTheDocument()
+  })
+
+  it('words the failure in Hebrew when the page is Hebrew', async () => {
+    await initI18n('he')
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    writeText.mockRejectedValue(new Error('denied'))
+    render(<PromptBubble prompt={PROMPT} />)
+    fireEvent.click(screen.getByRole('button', { name: 'העתקת הפרומפט' }))
+    await act(async () => {})
+    expect(error).toHaveBeenCalledExactlyOnceWith('לא ניתן היה להעתיק את הפרומפט. אפשר לנסות שוב.')
+  })
+
+  it('sets no state, timer or toast when the write finishes after unmount', async () => {
+    vi.useFakeTimers()
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    const consoleError = vi.spyOn(console, 'error')
+    let resolve!: () => void
+    writeText.mockReturnValue(new Promise<void>((r) => (resolve = r)))
+    const { unmount } = render(<PromptBubble prompt={PROMPT} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
+    unmount()
+    await act(async () => resolve())
+    expect(vi.getTimerCount()).toBe(0)
+    expect(error).not.toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  it('a failed write after unmount stays silent too', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    let reject!: (e: Error) => void
+    writeText.mockReturnValue(new Promise<void>((_, r) => (reject = r)))
+    const { unmount } = render(<PromptBubble prompt={PROMPT} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
+    unmount()
+    await act(async () => reject(new Error('denied')))
+    expect(error).not.toHaveBeenCalled()
   })
 
   it('keeps the prompt text dir="ltr" while the page is RTL, and the bubble follows the page', async () => {
@@ -95,14 +144,14 @@ describe('PromptBubble', () => {
     const text = screen.getByText(/You are a senior reviewer/)
     expect(text).toHaveAttribute('dir', 'ltr')
     expect(text).toHaveClass('font-mono')
-    expect(screen.getByRole('region', { name: 'פרומפט' })).not.toHaveAttribute('dir')
+    expect(screen.getByRole('group', { name: 'פרומפט' })).not.toHaveAttribute('dir')
     expect(screen.getByRole('button', { name: 'העתקת הפרומפט' })).toBeInTheDocument()
   })
 
   it('clamps to 5 lines in a narrow container and 8 in a wide one by default', () => {
     render(<PromptBubble prompt={PROMPT} />)
     const text = screen.getByText(/You are a senior reviewer/)
-    expect(text).toHaveClass('line-clamp-(--prompt-clamp)', '[--prompt-clamp:5]', '@xl:[--prompt-clamp:8]')
+    expect(text).toHaveClass('line-clamp-(--prompt-clamp)', '[--prompt-clamp:5]', '@post:[--prompt-clamp:8]')
   })
 
   it('uses clampLines when given', () => {

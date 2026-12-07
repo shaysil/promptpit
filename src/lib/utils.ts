@@ -17,7 +17,7 @@ export const TYPE_ROLES = [
   "code",
   "body",
 ]
-export const RADII = ["pill", "bubble", "tile", "input", "cover"]
+export const RADII = ["pill", "bubble", "tile", "input", "cover", "tail"]
 export const SHADOWS = ["dialog"]
 
 /**

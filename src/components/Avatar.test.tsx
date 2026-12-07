@@ -72,6 +72,13 @@ describe('Avatar', () => {
     expect(screen.getByText('DL')).toBeInTheDocument()
   })
 
+  it('onTint variant: the fixed dark ink with white initials, never the theme-flipping ink or a tint', () => {
+    const { container } = render(<Avatar name="Dana Levi" handle="dana-levi" variant="onTint" size={20} />)
+    expect(avatarEl(container)).toHaveClass('bg-on-tint', 'text-brand-foreground', 'font-semibold')
+    expect(avatarEl(container).className).not.toMatch(/\bbg-ink\b|\btext-bg\b|bg-tint-/)
+    expect(screen.getByText('DL')).toBeInTheDocument()
+  })
+
   it.each(SIZES)('is round at size %i', (size) => {
     const { container } = render(<Avatar name="Maya Rosen" size={size} />)
     const el = avatarEl(container)

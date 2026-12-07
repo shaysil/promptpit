@@ -33,7 +33,8 @@
       "label": "Prompt",
       "copy": "Copy prompt",
       "copied": "Copied",
-      "showFull": "Show full prompt"
+      "showFull": "Show full prompt",
+      "copyFailed": "Couldn't copy the prompt. Try again."
     }
   },
   "notFound": {

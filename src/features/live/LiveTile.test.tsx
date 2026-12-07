@@ -19,7 +19,15 @@ describe('LiveTile', () => {
     expect(screen.getByText('Maya')).toBeInTheDocument()
     expect(screen.queryByText('Maya Rosen')).not.toBeInTheDocument()
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
-    expect(container.querySelector('[data-slot="avatar"]')).toHaveClass('size-5', 'bg-ink')
+    const avatar = container.querySelector('[data-slot="avatar"]')
+    expect(avatar).toHaveClass('size-5', 'bg-on-tint', 'text-brand-foreground')
+  })
+
+  it('keeps the mini avatar dark on the pastel tint in both themes (not the ink token, which turns near-white in dark)', () => {
+    const { container } = render(<LiveTile repo="habit-heatmap" authorName="Maya Rosen" tint="butter" onOpen={() => {}} />)
+    const avatar = container.querySelector('[data-slot="avatar"]')!
+    expect(avatar.className).not.toMatch(/\bbg-ink\b|\btext-bg\b/)
+    expect(avatar).toHaveClass('bg-on-tint')
   })
 
   it('derives the tint from the repo name when none is given', () => {

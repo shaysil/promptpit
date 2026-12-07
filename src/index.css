@@ -4,7 +4,13 @@
 @import "./design/fonts.css";
 @import "./design/tokens.css";
 
-@custom-variant dark (&:is(.dark *));
+/* The post column is a container (`@container` on the post card). `@post:` applies from 33.75rem (540px): the
+   desktop feed column, not a phone. Without a container ancestor the phone layout stays. */
+@theme {
+  --container-post: 33.75rem;
+}
+
+@custom-variant dark (&:is(.dark *):not(.light *));
 
 /* Minimum 44x44 touch target (§10.1) for a control that is visually smaller: an invisible ::after centred
    on the control, at least 44px square. Percentages resolve from the padding box, so a border never

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
 /** How long the Copy prompt pill reads "Copied" (SPEC §6.4.3, §7.5). */
@@ -22,8 +23,9 @@ interface PromptBubbleProps {
  * - The text is DM Mono and always `dir="ltr"`. The bubble itself follows the page direction, so its indent and its
  *   6 px tail corner (block-end / inline-end) mirror in Hebrew.
  * - Indent 28 px from the inline-start edge, 56 px once the nearest `@container` ancestor (the post card) is at
- *   least 36rem wide. With no container ancestor it keeps the phone layout.
- * - The Copy prompt pill reads "Copied" for 2 s; the status is announced through a polite live region.
+ *   least 33.75rem wide (`@post:`, src/index.css). With no container ancestor it keeps the phone layout.
+ * - The Copy prompt pill reads "Copied" for 2 s; the status is announced through a polite live region. When the
+ *   clipboard refuses (or does not exist), an error toast says so and the pill stays "Copy prompt".
  * - "Show full prompt" appears only when the text really is clipped, and removes the clamp.
  */
 export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProps) {
@@ -33,8 +35,15 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
   const [clipped, setClipped] = useState(false)
   const textRef = useRef<HTMLParagraphElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const mounted = useRef(true)
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      clearTimeout(timer.current)
+    }
+  }, [])
 
   useLayoutEffect(() => {
     const el = textRef.current
@@ -48,9 +57,15 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
   }, [prompt, clampLines, expanded])
 
   async function copy() {
+    let ok = true
     try {
       await navigator.clipboard.writeText(prompt)
     } catch {
+      ok = false // Also when `navigator.clipboard` is missing (an insecure context).
+    }
+    if (!mounted.current) return // The write finished after the post left the screen.
+    if (!ok) {
+      toast.error(t('postCard.prompt.copyFailed'))
       return // Nothing was copied, so the pill must not claim it was.
     }
     setCopied(true)
@@ -62,11 +77,12 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
   const clampStyle = clampLines === undefined ? undefined : ({ '--prompt-clamp': clampLines } as CSSProperties)
 
   return (
-    <section
+    <div
+      role="group"
       aria-label={t('postCard.prompt.label')}
       data-slot="prompt-bubble"
       className={cn(
-        'ms-7 flex flex-col rounded-bubble rounded-ee-[6px] bg-brand ps-3.5 pe-1.5 text-brand-foreground @xl:ms-14 @xl:ps-4 @xl:pe-2',
+        'ms-7 flex flex-col rounded-bubble rounded-ee-tail bg-brand ps-3.5 pe-1.5 text-brand-foreground @post:ms-14 @post:ps-4 @post:pe-2',
         className,
       )}
     >
@@ -93,7 +109,7 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
           'm-0 pe-2 font-mono text-code break-words whitespace-pre-wrap',
           expanded
             ? 'line-clamp-none'
-            : cn('line-clamp-(--prompt-clamp)', clampLines === undefined && '[--prompt-clamp:5] @xl:[--prompt-clamp:8]'),
+            : cn('line-clamp-(--prompt-clamp)', clampLines === undefined && '[--prompt-clamp:5] @post:[--prompt-clamp:8]'),
           !showToggle && 'mb-3.5',
         )}
       >
@@ -103,11 +119,11 @@ export function PromptBubble({ prompt, clampLines, className }: PromptBubbleProp
         <button
           type="button"
           onClick={() => setExpanded(true)}
-          className="flex h-11 items-center self-start text-[13px] font-medium underline underline-offset-3"
+          className="flex h-11 items-center self-start text-small font-medium underline underline-offset-3"
         >
           {t('postCard.prompt.showFull')}
         </button>
       ) : null}
-    </section>
+    </div>
   )
 }

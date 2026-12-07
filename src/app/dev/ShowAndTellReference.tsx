@@ -346,7 +346,7 @@ interface FrameProps {
   children: (sample: Sample) => ReactNode
 }
 
-/** One bordered frame: forced theme and direction, a container for the `@xl:` desktop layouts, and its own language. */
+/** One bordered frame: forced theme and direction, a container for the `@post:` desktop layouts, and its own language. */
 function Frame({ theme, dir, width, children }: FrameProps) {
   const lng = dir === 'rtl' ? 'he' : 'en'
   const frameI18n = useMemo(() => i18n.cloneInstance({ lng }), [lng])
@@ -360,7 +360,8 @@ function Frame({ theme, dir, width, children }: FrameProps) {
         data-frame={`${theme}-${dir}-${width}`}
         className={cn(
           '@container flex max-w-full flex-col rounded-bubble border border-line bg-bg p-4 text-ink',
-          theme === 'dark' && 'dark',
+          // `light` re-scopes the tokens, so a light frame stays light on a page whose <html> is dark.
+          theme === 'dark' ? 'dark' : 'light',
           width === 'phone' ? 'w-[390px]' : 'w-[640px]',
         )}
       >
@@ -405,16 +406,17 @@ function LiveRowReference({ sample }: { sample: Sample }) {
 /** The repo card (SPEC §6.5.3, §7.4): a square initials cover on the repo's tint; buttons stack on phones and sit in the row on desktop. */
 function RepoCardReference({ sample }: { sample: Sample }) {
   return (
-    <section
+    <div
+      role="group"
       aria-label={sample.projectLabel}
       data-slot="repo-card"
-      className="mt-2.5 flex flex-col gap-2.5 rounded-bubble bg-surface p-3 @xl:flex-row @xl:flex-wrap @xl:items-center @xl:gap-3 @xl:p-3.5"
+      className="mt-2.5 flex flex-col gap-2.5 rounded-bubble bg-surface p-3 @post:flex-row @post:flex-wrap @post:items-center @post:gap-3 @post:p-3.5"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3 @xl:basis-[220px]">
+      <div className="flex min-w-0 flex-1 items-center gap-3 @post:basis-[220px]">
         <span
           aria-hidden
           className={cn(
-            'flex size-14 shrink-0 items-center justify-center rounded-cover text-[19px] font-extrabold tracking-[-0.02em] text-on-tint @xl:size-16 @xl:text-[21px]',
+            'flex size-14 shrink-0 items-center justify-center rounded-cover text-[19px] font-extrabold tracking-[-0.02em] text-on-tint @post:size-16 @post:text-[21px]',
             TINT_BG.butter,
           )}
         >
@@ -440,20 +442,20 @@ function RepoCardReference({ sample }: { sample: Sample }) {
           </div>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 @xl:flex">
-        <Button variant="secondary" className="@xl:px-[18px]">
+      <div className="grid grid-cols-2 gap-2 @post:flex">
+        <Button variant="secondary" className="@post:px-[18px]">
           {sample.viewCode}
         </Button>
-        <Button className="@xl:px-[18px]">{sample.openLive}</Button>
+        <Button className="@post:px-[18px]">{sample.openLive}</Button>
       </div>
-    </section>
+    </div>
   )
 }
 
 /** The actions row (SPEC §6.4.3): Like and Comment with counts, three small avatars and the likers line; 90 px stays clear at the inline-end on phones. */
 function ActionsRowReference({ sample }: { sample: Sample }) {
   return (
-    <div className="-mx-2.5 mt-0.5 flex h-11 items-center gap-0.5 pe-[90px] @xl:pe-0">
+    <div className="-mx-2.5 mt-0.5 flex h-11 items-center gap-0.5 pe-[90px] @post:pe-0">
       <button type="button" aria-pressed="true" aria-label={sample.like} className="flex h-11 items-center gap-[7px] px-2.5 text-button font-semibold text-brand-text">
         <HeartIcon aria-hidden className="size-[21px] fill-current" />
         <span className="text-ink">24</span>
@@ -462,7 +464,7 @@ function ActionsRowReference({ sample }: { sample: Sample }) {
         <MessageCircleIcon aria-hidden className="size-[21px]" />
         <span className="text-ink">6</span>
       </button>
-      <button type="button" aria-label={sample.likersLong} className="flex h-11 min-w-0 items-center gap-2 px-2 text-meta text-muted @xl:text-small">
+      <button type="button" aria-label={sample.likersLong} className="flex h-11 min-w-0 items-center gap-2 px-2 text-meta text-muted @post:text-small">
         <span aria-hidden className="flex shrink-0">
           {(['mint', 'sky', 'blush'] as const).map((tint, i) => (
             <Avatar
@@ -475,10 +477,10 @@ function ActionsRowReference({ sample }: { sample: Sample }) {
             />
           ))}
         </span>
-        <span aria-hidden className="truncate @xl:hidden">
+        <span aria-hidden className="truncate @post:hidden">
           {sample.likersShort}
         </span>
-        <span aria-hidden className="hidden truncate @xl:inline">
+        <span aria-hidden className="hidden truncate @post:inline">
           {sample.likersLong}
         </span>
       </button>
