@@ -289,7 +289,7 @@ describe('sign-in, rate limits and logging', () => {
     const attempt = () => app.authFetch('/api/auth/sign-in/email', { body: {} })
     for (let i = 0; i < 200; i++) expect((await attempt()).status).toBe(400)
     expect((await attempt()).status).toBe(429)
-  })
+  }, 45_000) // hundreds of scrypt hashes: slow when the machine is busy
 
   it('locks an email out after 5 failed sign-ins in 15 minutes (429 before the password is checked); others are unaffected', async () => {
     await app.signUp()
