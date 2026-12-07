@@ -1,0 +1,222 @@
+// Friend routes (PLAN M2.9, SPEC §6.8, §6.10; Review focus 5 and 9).
+import { eq } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { DATA_ROUTES, type IncomingRequest } from '../../../shared/data-api.ts'
+import type { FriendRequest, FriendState, Notification, User } from '../../../shared/domain/types.ts'
+import { alertPrefs, friendRequests, friendships, notifications } from '../../_db/schema.ts'
+import { clearContent, client, signInAgain, signUpCast, type Person } from '../../test/cast.ts'
+import { createTestDb } from '../../test/db.ts'
+import { befriend } from '../../test/factories.ts'
+import { createTestApp, type TestApp } from '../../test/request.ts'
+
+type Handle = Awaited<ReturnType<typeof createTestDb>>
+let handle: Handle
+let app: TestApp
+let a: Person, b: Person, c: Person, d: Person, e: Person
+let as: (p: Person) => ReturnType<typeof client>
+
+beforeAll(async () => {
+  handle = await createTestDb()
+  app = createTestApp(handle.db)
+  ;[a, b, c, d, e] = (await signUpCast(app, ['Ann One', 'Bob Two', 'Cat Three', 'Dan Four', 'Eve Five'])) as [
+    Person,
+    Person,
+    Person,
+    Person,
+    Person,
+  ]
+  as = (p) => client(app, p.cookie)
+})
+afterAll(async () => {
+  await handle.drop()
+})
+beforeEach(async () => {
+  await clearContent(handle.db)
+})
+
+const db = () => handle.db
+const requests = () => db().select().from(friendRequests)
+const pairs = () => db().select().from(friendships)
+const alertsOf = (id: string) => db().select().from(notifications).where(eq(notifications.recipientId, id))
+const send = (from: Person, to: Person) => as(from)<FriendRequest>('POST', DATA_ROUTES.friendRequests(), { toId: to.id })
+const accept = (who: Person, id: string) => as(who)('POST', DATA_ROUTES.friendRequestAccept(id))
+const decline = (who: Person, id: string) => as(who)('POST', DATA_ROUTES.friendRequestDecline(id))
+const stateOf = async (viewer: Person, other: Person) =>
+  (await as(viewer)<FriendState>('GET', DATA_ROUTES.friendState(other.id))).data
+
+describe('send', () => {
+  it('creates a pending request, listed as incoming, with a friend_request alert', async () => {
+    const sent = await send(a, b)
+    expect(sent.status).toBe(200)
+    expect(sent.data).toMatchObject({ fromId: a.id, toId: b.id, status: 'pending' })
+    const incoming = await as(b)<IncomingRequest[]>('GET', DATA_ROUTES.incomingRequests())
+    expect(incoming.data).toEqual([{ request: sent.data, from: expect.objectContaining({ id: a.id }) }])
+    expect(incoming.text).not.toMatch(/email|@x\.io/)
+    expect(await alertsOf(b.id)).toEqual([
+      expect.objectContaining({ type: 'friend_request', actorIds: [a.id], requestId: sent.data.id, readAt: null }),
+    ])
+    expect(await stateOf(a, b)).toEqual({ state: 'outgoing' })
+    expect(await stateOf(b, a)).toEqual({ state: 'incoming', requestId: sent.data.id })
+    expect(await stateOf(a, a)).toEqual({ state: 'self' })
+  })
+
+  it('returns the same request when sent again, also twice at once', async () => {
+    const [x, y] = await Promise.all([send(a, b), send(a, b)])
+    expect([x.status, y.status]).toEqual([200, 200])
+    expect(x.data.id).toBe(y.data.id)
+    expect((await send(a, b)).data.id).toBe(x.data.id)
+    expect(await requests()).toHaveLength(1)
+    expect(await alertsOf(b.id)).toHaveLength(1)
+  })
+
+  it('is 400 to yourself and 404 to an unknown person', async () => {
+    expect((await send(a, a)).status).toBe(400)
+    expect((await as(a)('POST', DATA_ROUTES.friendRequests(), { toId: 'nobody' })).status).toBe(404)
+    expect((await as(a)('GET', DATA_ROUTES.friendState('nobody'))).status).toBe(404)
+    expect(await requests()).toHaveLength(0)
+  })
+
+  it('crossed requests make them friends', async () => {
+    const first = await send(a, b)
+    const second = await send(b, a)
+    expect(second.data).toMatchObject({ id: first.data.id, status: 'accepted' })
+    expect(await requests()).toHaveLength(1)
+    expect(await pairs()).toHaveLength(1)
+    expect(await stateOf(a, b)).toEqual({ state: 'friends' })
+    expect((await alertsOf(a.id)).map((n) => n.type)).toEqual(['friend_accept'])
+  })
+
+  it('crossed requests at the same moment make one request, one friendship and one accept alert', async () => {
+    const results = await Promise.all([send(a, b), send(b, a)])
+    expect(results.map((r) => r.status)).toEqual([200, 200])
+    expect(await requests()).toEqual([expect.objectContaining({ status: 'accepted' })])
+    expect(await pairs()).toHaveLength(1)
+    const all = await db().select().from(notifications)
+    expect(all.filter((n) => n.type === 'friend_accept')).toHaveLength(1)
+  })
+
+  it('to a friend creates nothing', async () => {
+    await befriend(db(), a.id, b.id)
+    const res = await send(a, b)
+    expect(res.status).toBe(200)
+    expect(res.data).toMatchObject({ status: 'accepted' })
+    expect(await requests()).toHaveLength(0)
+    expect(await db().select().from(notifications)).toHaveLength(0)
+  })
+
+  it('creates no alert when the recipient turned friend requests off', async () => {
+    await db().update(alertPrefs).set({ friendRequest: false }).where(eq(alertPrefs.userId, b.id))
+    await send(a, b)
+    expect(await requests()).toHaveLength(1)
+    expect(await alertsOf(b.id)).toHaveLength(0)
+  })
+})
+
+describe('accept, decline, cancel, unfriend', () => {
+  it('accept makes the friendship, alerts the sender and keeps the request linked to the recipient’s alert', async () => {
+    const { data: request } = await send(a, b)
+    const res = await accept(b, request.id)
+    expect(res.status).toBe(204)
+    expect(await pairs()).toHaveLength(1)
+    expect(await stateOf(b, a)).toEqual({ state: 'friends' })
+    expect(await alertsOf(a.id)).toEqual([expect.objectContaining({ type: 'friend_accept', actorIds: [b.id] })])
+    const [theirs] = (await as(b)<Notification[]>('GET', DATA_ROUTES.notifications())).data
+    expect(theirs).toMatchObject({ type: 'friend_request', requestId: request.id })
+    const [row] = await requests()
+    expect(row).toMatchObject({ status: 'accepted' })
+    expect(row!.respondedAt).not.toBeNull()
+  })
+
+  it('accept twice at once, from two devices: one friendship and one friend_accept alert', async () => {
+    const { data: request } = await send(a, b)
+    const other = client(app, await signInAgain(app, b))
+    const [x, y] = await Promise.all([accept(b, request.id), other('POST', DATA_ROUTES.friendRequestAccept(request.id))])
+    expect([x.status, y.status]).toEqual([204, 204])
+    expect((await accept(b, request.id)).status).toBe(204)
+    expect(await pairs()).toHaveLength(1)
+    expect(await alertsOf(a.id)).toHaveLength(1)
+  })
+
+  it('a repeated accept after an unfriend does not bring the friendship back', async () => {
+    const { data: request } = await send(a, b)
+    await accept(b, request.id)
+    await as(a)('DELETE', DATA_ROUTES.friend(b.id))
+    expect((await accept(b, request.id)).status).toBe(204)
+    expect(await pairs()).toHaveLength(0)
+  })
+
+  it('accepting or declining someone else’s request is 403 and changes nothing; an unknown one is 404', async () => {
+    const { data: request } = await send(a, b)
+    for (const actor of [a, c]) {
+      expect((await accept(actor, request.id)).status).toBe(403)
+      expect((await decline(actor, request.id)).status).toBe(403)
+    }
+    expect((await requests())[0]).toMatchObject({ status: 'pending', respondedAt: null })
+    expect(await pairs()).toHaveLength(0)
+    expect(await alertsOf(b.id)).toHaveLength(1)
+    expect((await accept(b, 'nope')).status).toBe(404)
+    expect((await decline(b, 'nope')).status).toBe(404)
+  })
+
+  it('decline: state none, the alert is gone, a repeat is a no-op and a later accept is 409', async () => {
+    const { data: request } = await send(a, b)
+    expect((await decline(b, request.id)).status).toBe(204)
+    expect((await decline(b, request.id)).status).toBe(204)
+    expect(await stateOf(b, a)).toEqual({ state: 'none' })
+    expect(await alertsOf(b.id)).toHaveLength(0)
+    expect((await accept(b, request.id)).status).toBe(409)
+    expect(await pairs()).toHaveLength(0)
+  })
+
+  it('declining an accepted request is 409', async () => {
+    const { data: request } = await send(a, b)
+    await accept(b, request.id)
+    expect((await decline(b, request.id)).status).toBe(409)
+    expect(await stateOf(a, b)).toEqual({ state: 'friends' })
+  })
+
+  it('cancel removes the request’s alert; only your own request can be cancelled', async () => {
+    const { data: request } = await send(a, b)
+    // Neither the recipient nor a third person can cancel A's request: they only reach their own.
+    expect((await as(b)('DELETE', DATA_ROUTES.friendRequestTo(a.id))).status).toBe(204)
+    expect((await as(c)('DELETE', DATA_ROUTES.friendRequestTo(b.id))).status).toBe(204)
+    expect((await requests())[0]).toMatchObject({ status: 'pending' })
+    expect(await alertsOf(b.id)).toHaveLength(1)
+
+    expect((await as(a)('DELETE', DATA_ROUTES.friendRequestTo(b.id))).status).toBe(204)
+    expect((await requests())[0]).toMatchObject({ status: 'cancelled' })
+    expect(await alertsOf(b.id)).toHaveLength(0)
+    expect((await accept(b, request.id)).status).toBe(409)
+    // A new request after a cancel is a new row with a new alert.
+    expect((await send(a, b)).data.id).not.toBe(request.id)
+    expect(await alertsOf(b.id)).toHaveLength(1)
+  })
+
+  it('unfriend reads as none from both sides and is idempotent', async () => {
+    await befriend(db(), a.id, b.id)
+    expect((await as(b)('DELETE', DATA_ROUTES.friend(a.id))).status).toBe(204)
+    expect((await as(b)('DELETE', DATA_ROUTES.friend(a.id))).status).toBe(204)
+    expect(await stateOf(a, b)).toEqual({ state: 'none' })
+  })
+})
+
+describe('suggestions', () => {
+  it('excludes self, friends and pending requests, ordered by mutual friends then name', async () => {
+    // A is friends with B. E and D are friends of B (1 mutual each); C has none.
+    await befriend(db(), a.id, b.id)
+    await befriend(db(), b.id, e.id)
+    await befriend(db(), b.id, d.id)
+    const all = await as(a)<User[]>('GET', DATA_ROUTES.friendSuggestions())
+    expect(all.data.map((u) => u.id)).toEqual([d.id, e.id, c.id])
+    expect(all.text).not.toMatch(/email|@x\.io/)
+    expect((await as(a)<User[]>('GET', DATA_ROUTES.friendSuggestions(1))).data.map((u) => u.id)).toEqual([d.id])
+
+    await send(a, d)
+    await send(e, a)
+    expect((await as(a)<User[]>('GET', DATA_ROUTES.friendSuggestions())).data.map((u) => u.id)).toEqual([c.id])
+  })
+
+  it('refuses a limit over the cap', async () => {
+    expect((await as(a)('GET', DATA_ROUTES.friendSuggestions(51))).status).toBe(400)
+  })
+})

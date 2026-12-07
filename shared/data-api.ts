@@ -2,7 +2,7 @@
 // (which calls them). Relative imports with extensions: api/ is type-checked with nodenext. M2.7 adds the first part;
 // M2.9 and M2.12 append theirs.
 import { z } from 'zod'
-import type { Comment, FeedPage, FeedQuery, Post, User } from './domain/types.ts'
+import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Post, User } from './domain/types.ts'
 import { LIMITS } from './domain/limits.ts'
 import { commentBodySchema } from './domain/schemas.ts'
 
@@ -90,6 +90,47 @@ export const commentsQueryParamsSchema: z.ZodType<{ latest?: number }> = z.stric
 export const commentInputSchema = z.strictObject({ body: commentBodySchema })
 export type CommentInput = z.infer<typeof commentInputSchema>
 
+// Users, friends, notifications and alert preferences (M2.9)
+
+/** `GET /friends/incoming`: one pending request and who sent it. */
+export interface IncomingRequest {
+  request: FriendRequest
+  from: User
+}
+
+/** `GET /notifications/unread-count`: unread rows, so a group counts once (SPEC §6.10). */
+export interface UnreadCount {
+  count: number
+}
+
+export const NOTIFICATIONS_PAGE_SIZE = 50
+export const NOTIFICATIONS_MAX = 100
+export const SUGGESTIONS_DEFAULT = 5
+export const SUGGESTIONS_MAX = 50
+
+/** `GET /notifications` query. */
+export const notificationsQueryParamsSchema: z.ZodType<{ limit: number }> = z.strictObject({
+  limit: intParam(1, NOTIFICATIONS_MAX).default(NOTIFICATIONS_PAGE_SIZE),
+})
+
+/** `GET /friends/suggestions` query. */
+export const suggestionsQueryParamsSchema: z.ZodType<{ limit: number }> = z.strictObject({
+  limit: intParam(1, SUGGESTIONS_MAX).default(SUGGESTIONS_DEFAULT),
+})
+
+/** `POST /friends/requests`. The sender is the session's person. */
+export const friendRequestInputSchema = z.strictObject({ toId: z.string().min(1).max(128) })
+export type FriendRequestInput = z.infer<typeof friendRequestInputSchema>
+
+/** `PATCH /prefs/alerts`: only the keys sent change. */
+export const alertPrefsPatchSchema: z.ZodType<Partial<Omit<AlertPrefs, 'userId'>>> = z.strictObject({
+  like: z.boolean().optional(),
+  comment: z.boolean().optional(),
+  friend_request: z.boolean().optional(),
+  friend_accept: z.boolean().optional(),
+  friend_post: z.boolean().optional(),
+})
+
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) if (value !== undefined) search.set(key, String(value))
@@ -116,4 +157,23 @@ export const DATA_ROUTES = {
   comment: (commentId: string) => `/api/data/comments/${id(commentId)}`,
   postLike: (postId: string) => `/api/data/posts/${id(postId)}/like`,
   postLikers: (postId: string) => `/api/data/posts/${id(postId)}/likers`,
+  // Users, friends, notifications and alert preferences (M2.9)
+  users: () => '/api/data/users',
+  user: (userId: string) => `/api/data/users/${id(userId)}`,
+  userByHandle: (handle: string) => `/api/data/users/by-handle/${id(handle)}`,
+  userFriends: (userId: string) => `/api/data/users/${id(userId)}/friends`,
+  userFriendIds: (userId: string) => `/api/data/users/${id(userId)}/friend-ids`,
+  friendState: (otherId: string) => `/api/data/friends/state/${id(otherId)}`,
+  friendRequests: () => '/api/data/friends/requests',
+  friendRequestTo: (toId: string) => `/api/data/friends/requests/to/${id(toId)}`,
+  friendRequestAccept: (requestId: string) => `/api/data/friends/requests/${id(requestId)}/accept`,
+  friendRequestDecline: (requestId: string) => `/api/data/friends/requests/${id(requestId)}/decline`,
+  friend: (otherId: string) => `/api/data/friends/${id(otherId)}`,
+  incomingRequests: () => '/api/data/friends/incoming',
+  friendSuggestions: (limit?: number) => `/api/data/friends/suggestions${query({ limit })}`,
+  notifications: (limit?: number) => `/api/data/notifications${query({ limit })}`,
+  unreadCount: () => '/api/data/notifications/unread-count',
+  notificationRead: (notificationId: string) => `/api/data/notifications/${id(notificationId)}/read`,
+  notificationsReadAll: () => '/api/data/notifications/read-all',
+  alertPrefs: () => '/api/data/prefs/alerts',
 } as const

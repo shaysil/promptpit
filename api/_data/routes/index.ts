@@ -4,13 +4,27 @@ import type { Route } from '../router.ts'
 import { adminRoutes } from './admin.ts'
 import { commentsRoutes } from './comments.ts'
 import type { RouteDeps } from './deps.ts'
+import { friendsRoutes } from './friends.ts'
 import { likesRoutes } from './likes.ts'
 import { meRoutes } from './me.ts'
+import { notificationsRoutes } from './notifications.ts'
 import { postsRoutes } from './posts.ts'
+import { prefsRoutes } from './prefs.ts'
+import { usersRoutes } from './users.ts'
 
-/** Every data route for `deps`. M2.9 and M2.12 append theirs (register `/users/by-handle/:handle` before `/users/:id/posts`). */
+/** Every data route for `deps`. M2.12 appends its own. `usersRoutes` stays before `postsRoutes` (by-handle first). */
 export function createDataRoutes(deps: RouteDeps): Route[] {
-  return [...meRoutes(deps), ...adminRoutes(deps), ...postsRoutes(deps), ...commentsRoutes(deps), ...likesRoutes(deps)]
+  return [
+    ...meRoutes(deps),
+    ...adminRoutes(deps),
+    ...usersRoutes(deps),
+    ...friendsRoutes(deps),
+    ...notificationsRoutes(deps),
+    ...prefsRoutes(deps),
+    ...postsRoutes(deps),
+    ...commentsRoutes(deps),
+    ...likesRoutes(deps),
+  ]
 }
 
 /** The production routes: the database and Better Auth are opened on the first request, not at import. */
