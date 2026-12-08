@@ -63,7 +63,7 @@ describe('GET /feed', () => {
     const res = await feed(d)
     expect(res.status).toBe(200)
     expect(res.data.items.map((p) => p.id)).toEqual([fresh.id, mid.id, old.id])
-    expect(res.data).toMatchObject({ hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {} })
+    expect(res.data).toMatchObject({ hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {}, authors: {} })
     expect(res.data.items[0]).toMatchObject({ likeCount: 0, commentCount: 0, authorId: c.id })
     expect(res.text).not.toMatch(/"email"|@x\.io/)
   })
@@ -234,11 +234,23 @@ describe('GET /feed', () => {
     expect((await as(b)<PostWire>('GET', DATA_ROUTES.post(quiet.id))).data.latestLiker).toEqual({})
   })
 
+  it('authors holds each author on the page once, as a user without email, on both feeds', async () => {
+    await insertPost(a.id, 5)
+    await insertPost(a.id, 4)
+    await insertPost(b.id, 3)
+    const res = await feed(c)
+    expect(Object.keys(res.data.authors).sort()).toEqual([a.id, b.id].sort())
+    expect(res.data.authors[a.id]).toMatchObject({ id: a.id, displayName: 'Ava Author', role: 'member' })
+    expect(res.text).not.toMatch(/"email"|@x\.io/)
+    const mine = await as(c)<FeedPageWire>('GET', DATA_ROUTES.userPosts(b.id))
+    expect(Object.keys(mine.data.authors)).toEqual([b.id])
+  })
+
   it('runs the same number of statements for 2 posts as for 10 (no query per post)', async () => {
     const statements = async (n: number) => {
       await clearContent(db())
       for (let i = 0; i < n; i++) {
-        const post = await insertPost(a.id, 20 - i)
+        const post = await insertPost([a, b, d, admin][i % 4]!.id, 20 - i)
         await db().insert(comments).values({ id: `c-${n}-${i}`, postId: post.id, authorId: b.id, body: 'x' })
         await db().insert(likes).values({ postId: post.id, userId: c.id })
       }
@@ -256,6 +268,7 @@ describe('GET /feed', () => {
         pool.query = original
       }
       expect(Object.keys(page.data.latestLiker)).toHaveLength(n)
+      expect(Object.keys(page.data.authors)).toHaveLength(Math.min(n, 4))
       return count
     }
     const few = await statements(2)

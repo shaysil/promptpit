@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { ErrorState } from '@/components/DataStates'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, useFriends, type PagedState } from '@/data'
@@ -9,13 +10,21 @@ import { homeHref } from './params'
 
 const LINK = 'inline-flex h-11 min-w-11 items-center justify-center text-label text-brand-text'
 
-export function Shelf({ title, viewAll, children }: { title: string; viewAll?: string; children: ReactNode }) {
+interface ShelfProps {
+  title: string
+  viewAll?: string
+  /** Makes the heading a place focus can be sent to. */
+  headingRef?: Ref<HTMLHeadingElement>
+  children: ReactNode
+}
+
+export function Shelf({ title, viewAll, headingRef, children }: ShelfProps) {
   const { t } = useTranslation()
   const id = useId()
   return (
     <section aria-labelledby={id} className="sm:mb-3">
       <div className="flex h-11 items-center justify-between gap-2">
-        <h2 id={id} className="text-heading">
+        <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-heading">
           {title}
         </h2>
         {viewAll ? (
@@ -68,20 +77,22 @@ export function FeedSkeleton() {
 }
 
 /**
- * Loads the next page when the end of the list comes near. It asks once per list length, so a failed page is not
- * requested in a loop; scrolling away and back tries again.
+ * Loads the next page when the end of the list comes near, once per list length. A failed page is not asked for again
+ * by itself: Retry does it.
  */
 export function LoadMore({ feed }: { feed: PagedState }) {
   const sentinel = useRef<HTMLDivElement>(null)
   const askedAt = useRef<number>(undefined)
   const load = useRef(feed.loadMore)
-  const { hasMore, loadingMore } = feed
+  const { hasMore, loadingMore, loadMoreError } = feed
   const length = feed.data?.length ?? 0
 
   useEffect(() => {
     load.current = feed.loadMore
   })
   useEffect(() => {
+    // Once the failure is gone (a reload of the list), the same length may be asked for again.
+    if (loadMoreError) askedAt.current = undefined
     const node = sentinel.current
     if (!node || !hasMore || loadingMore) return
     const observer = new IntersectionObserver(
@@ -97,9 +108,10 @@ export function LoadMore({ feed }: { feed: PagedState }) {
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [hasMore, loadingMore, length])
+  }, [hasMore, loadingMore, loadMoreError, length])
 
   if (!hasMore) return null
+  if (loadMoreError) return <ErrorState onRetry={feed.loadMore} />
   return (
     <div ref={sentinel} data-testid="load-more" className="min-h-px pt-3">
       {loadingMore ? <Skeleton className="h-24 rounded-card" /> : null}

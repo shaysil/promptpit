@@ -11,6 +11,8 @@ import { createHttpDataLayer, DataProvider } from '@/data'
 import { ME, OTHER, PATHS, data, failure, page, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { FeedFilter, Post } from '@/data/types'
 import { initI18n } from '@/i18n'
+import en from '@/i18n/en.json'
+import he from '@/i18n/he.json'
 import { HomePage } from './HomePage'
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
@@ -39,8 +41,25 @@ function setWidth(px: number) {
 const feedHandler = http.get(`*${PATHS.feed}`, ({ request }) => {
   const filter = new URL(request.url).searchParams.get('filter') as FeedFilter
   const items = posts.filter((p) => matchesFilter(p, filter)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  return data(page(items) as never)
+  return data(page(items, { authors: { [ME.id]: ME, [OTHER.id]: OTHER } }) as never)
 })
+
+/** Every sentinel is in view as soon as it is watched. */
+function sentinelsInView() {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      callback: IntersectionObserverCallback
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback
+      }
+      observe() {
+        this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as never)
+      }
+      disconnect() {}
+    },
+  )
+}
 
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
@@ -65,6 +84,7 @@ afterEach(() => {
   window.matchMedia = original
   onlineManager.setOnline(true)
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 function open(path = '/') {
@@ -112,6 +132,13 @@ describe('shelves', () => {
     await shelf('Latest posts')
     expect(screen.queryByRole('region', { name: 'Live this week' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'New prompts' })).not.toBeInTheDocument()
+  })
+
+  it('takes the authors from the feed pages, with no request per author', async () => {
+    open()
+    await shelf('Latest posts')
+    await shelf('New prompts')
+    expect(seen.filter((s) => s.path.startsWith(`${PATHS.users}/`))).toEqual([])
   })
 
   it('opens the live app in a new tab', async () => {
@@ -220,31 +247,109 @@ describe('new posts and more posts', () => {
     expect(scrolled).toHaveBeenCalledWith({ top: 0 })
   })
 
+  const pill = () => screen.findByRole('button', { name: /^New posts? \(\d+\)$/ })
+  const newer = note('newer', 1) // one object: a poll must find the same time again
+  const pages = (older: () => Response) =>
+    http.get(`*${PATHS.feed}`, ({ request }) => {
+      const query = new URL(request.url).searchParams
+      if (query.get('filter') !== 'all') return data(page([]) as never)
+      if (query.has('before')) return older()
+      return data(page([newer], { hasMore: true, nextCursor: 'c1' }) as never)
+    })
+  const nextPageReads = () => seen.filter((s) => s.path.includes('before=')).length
+
+  it('moves focus to the Latest posts heading when the pill is used', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    open()
+    await shelf('Latest posts')
+    posts = [note('theirs', 0), ...posts]
+    await refresh()
+    await userEvent.click(await pill())
+    expect(screen.getByRole('heading', { level: 2, name: 'Latest posts' })).toHaveFocus()
+  })
+
+  it("holds another's new prompt out of New prompts until the pill is used", async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    open()
+    await shelf('New prompts')
+    posts = [prompt('fresh', 0), ...posts]
+    await refresh()
+    const button = await pill()
+    expect(links(await shelf('New prompts'))).toEqual(['/p/p1', '/p/p2', '/p/p3'])
+    expect(links(await shelf('Latest posts'))).not.toContain('/p/fresh')
+    await userEvent.click(button)
+    expect(links(await shelf('New prompts'))).toEqual(['/p/fresh', '/p/p1', '/p/p2'])
+  })
+
+  it('compares times, not text: a post half a second newer is new', async () => {
+    const at = (time: string) => new Date().toISOString().slice(0, 11) + time
+    posts = [note('shown', 0, { createdAt: at('00:00:00Z') })]
+    open()
+    await shelf('Latest posts')
+    posts = [note('later', 0, { createdAt: at('00:00:00.500Z') }), ...posts]
+    server.use(http.get(`*${PATHS.feed}`, () => data(page(posts) as never)))
+    await refresh()
+    expect(await pill()).toHaveTextContent('New post (1)')
+  })
+
+  it('holds new posts behind the pill when the first page was empty', async () => {
+    posts = []
+    open()
+    await screen.findByText(en.feed.empty.all)
+    posts = [note('first', 0)]
+    await refresh()
+    expect(await pill()).toHaveTextContent('New post (1)')
+    expect(screen.queryByRole('region', { name: 'Latest posts' })).not.toBeInTheDocument()
+  })
+
   it('loads the next page when the end of the list comes near', async () => {
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        callback: IntersectionObserverCallback
-        constructor(callback: IntersectionObserverCallback) {
-          this.callback = callback
-        }
-        observe() {
-          this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as never)
-        }
-        disconnect() {}
-      },
-    )
-    server.use(
-      http.get(`*${PATHS.feed}`, ({ request }) => {
-        const query = new URL(request.url).searchParams
-        if (query.get('filter') !== 'all') return data(page([]) as never)
-        if (query.has('before')) return data(page([note('older', 9)]) as never)
-        return data(page([note('newer', 1)], { hasMore: true, nextCursor: 'c1' }) as never)
-      }),
-    )
+    sentinelsInView()
+    server.use(pages(() => data(page([note('older', 9)]) as never)))
     open()
     await waitFor(async () => expect(links(await shelf('Latest posts'))).toEqual(['/p/newer', '/p/older']))
-    vi.unstubAllGlobals()
+  })
+
+  it('a failed next page offers Retry and is not asked for again by itself', async () => {
+    sentinelsInView()
+    server.use(pages(() => failure(400, 'invalid')))
+    open()
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    // A poll of the first page must not clear the failure and so ask again.
+    await act(() => queryClient.refetchQueries({ queryKey: ['feedHead', 'everyone', 'all'] }))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(nextPageReads()).toBe(1)
+    expect(links(await shelf('Latest posts'))).toEqual(['/p/newer'])
+
+    server.use(pages(() => data(page([note('older', 9)]) as never)))
+    await userEvent.click(retry)
+    await waitFor(async () => expect(links(await shelf('Latest posts'))).toEqual(['/p/newer', '/p/older']))
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(nextPageReads()).toBe(2)
+  })
+
+  const projectPages = (firstAgeHours: number) =>
+    http.get(`*${PATHS.feed}`, ({ request }) => {
+      const query = new URL(request.url).searchParams
+      if (query.get('filter') !== 'projects') return data(page([note('n1', 1)]) as never)
+      if (query.has('before')) return data(page([project('app', firstAgeHours + 1, 'https://app.example')]) as never)
+      return data(page([project('lib', firstAgeHours)], { hasMore: true, nextCursor: 'c1' }) as never)
+    })
+
+  it('loads more projects for Live this week while they are still inside the 7 days', async () => {
+    server.use(projectPages(2))
+    open()
+    const live = await shelf('Live this week')
+    expect(within(live).getByRole('heading', { level: 3 })).toHaveTextContent('app')
+    expect(nextPageReads()).toBe(1)
+  })
+
+  it('does not load more projects once they are older than 7 days', async () => {
+    server.use(projectPages(8 * 24))
+    open()
+    await shelf('Latest posts')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(nextPageReads()).toBe(0)
   })
 })
 
@@ -257,5 +362,15 @@ describe('Hebrew', () => {
     expect(await shelf('פרומפטים חדשים')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'כולם' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('prompt of p1')).toHaveAttribute('dir', 'ltr')
+  })
+
+  it('counts two new posts with the dual form', async () => {
+    await initI18n('he')
+    open()
+    await shelf('פרומפטים חדשים')
+    posts = [note('a', 0), note('b', 0), ...posts]
+    await act(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
+    const name = he.feed.newPosts_two.replace('{{count}}', '2')
+    expect(await screen.findByRole('button', { name })).toBeInTheDocument()
   })
 })

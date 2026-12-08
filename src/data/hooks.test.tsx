@@ -14,6 +14,7 @@ import {
   usePost,
   useSession,
   useUnreadCount,
+  useUser,
   useUserByHandle,
 } from './hooks'
 import { createHttpDataLayer } from './http/layer'
@@ -163,6 +164,38 @@ describe('feed', () => {
     await act(async () => release())
     await tick(100)
     expect(result.current.data?.map((p) => p.id)).toEqual(after)
+  })
+
+  it('primes the authors from the page, so reading one needs no request', async () => {
+    server.use(http.get('*/api/data/feed', () => wire(page([post('p1', { authorId: 'u2' })], { authors: { u2: OTHER } }))))
+    const { result } = render(() => {
+      const feed = useFeed('everyone', 'all')
+      return { feed, author: useUser(feed.data?.[0]?.authorId) }
+    })
+    await waitFor(() => expect(result.current.author.data).toEqual(OTHER))
+    expect(count('GET', '/api/data/users')).toBe(0)
+  })
+
+  it('reports a failed next page, keeps what is shown, and clears when the page loads', async () => {
+    let fails = true
+    server.use(
+      http.get('*/api/data/feed', ({ request }) => {
+        if (!new URL(request.url).searchParams.has('before')) {
+          return wire(page([post('p1')], { hasMore: true, nextCursor: 'cur' }))
+        }
+        return fails ? failure(400, 'invalid') : wire(page([post('p0', { createdAt: '2026-01-01T00:00:00.000Z' })]))
+      }),
+    )
+    const { result } = render(() => useFeed('everyone', 'all'))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    expect(result.current.loadMoreError).toBe(false)
+    act(() => result.current.loadMore())
+    await waitFor(() => expect(result.current.loadMoreError).toBe(true))
+    expect(result.current).toMatchObject({ status: 'ready', hasMore: true, loadingMore: false })
+    fails = false
+    act(() => result.current.loadMore())
+    await waitFor(() => expect(result.current.data?.map((p) => p.id)).toEqual(['p1', 'p0']))
+    expect(result.current.loadMoreError).toBe(false)
   })
 
   it('merging a polled head drops a post deleted from the overlap', () => {

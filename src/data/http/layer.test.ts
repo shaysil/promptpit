@@ -299,7 +299,9 @@ describe('the person changes', () => {
 
   it('a feed answering after expire() primes nothing', async () => {
     const feed = held(() =>
-      data(page([post('p1')], { likedIds: ['p1'], latestComments: { p1: [COMMENT] }, latestLiker: { p1: OTHER } }) as never),
+      data(
+        page([post('p1')], { likedIds: ['p1'], latestComments: { p1: [COMMENT] }, latestLiker: { p1: OTHER }, authors: { me: ME } }) as never,
+      ),
     )
     server.use(http.get('*/api/data/feed', feed.resolver))
     const read = layer.posts.feed('me', { tab: 'everyone', filter: 'all', limit: 10 })
@@ -307,9 +309,25 @@ describe('the person changes', () => {
     expire()
     feed.release()
     await read
-    for (const key of [keys.hasLiked('p1'), keys.latestLiker('p1'), keys.comments('p1', 2)]) {
+    for (const key of [keys.hasLiked('p1'), keys.latestLiker('p1'), keys.comments('p1', 2), keys.user('me')]) {
       expect(queryClient.getQueryData(key)).toBeUndefined()
     }
+  })
+
+  it('a feed read from before a profile edit does not bring the old profile back', async () => {
+    const feed = held(() => data(page([post('p1')], { authors: { me: ME } }) as never))
+    server.use(
+      http.get('*/api/data/feed', feed.resolver),
+      http.patch('*/api/data/users/me', () => data({ ...ME, bio: 'new' } as never)),
+    )
+    await layer.session.current()
+    seen.length = 0
+    const read = layer.posts.feed('me', { tab: 'everyone', filter: 'all', limit: 10 })
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    await layer.users.update('me', { bio: 'new' })
+    feed.release()
+    await read
+    expect(queryClient.getQueryData(keys.user('me'))).toBeUndefined()
   })
 
   it('onboarding answering after expire() does not sign the person back in', async () => {

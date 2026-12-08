@@ -35,6 +35,7 @@ export const page = (items: Post[], extra: Record<string, unknown> = {}) => ({
   likedIds: [],
   latestComments: {},
   latestLiker: {},
+  authors: {},
   ...extra,
 })
 

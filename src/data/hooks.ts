@@ -26,6 +26,8 @@ export interface PagedState extends DataState<Post[]> {
   hasMore: boolean
   loadMore(): void
   loadingMore: boolean
+  /** The next page failed; `loadMore` tries it again. */
+  loadMoreError: boolean
 }
 
 export const POLL_MS = 30_000
@@ -117,6 +119,7 @@ function usePages(queryKey: QueryKey, read: (me: string, before: string | undefi
     ...state,
     hasMore: ready && query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
+    loadMoreError: ready && query.isFetchNextPageError && !query.isFetchingNextPage,
     loadMore: () => {
       if (ready && query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage()
     },
@@ -160,8 +163,13 @@ export function useFeed(tab: FeedTab, filter: FeedFilter): PagedState {
     queryFn: async ({ signal }) => {
       const head = await data.posts.feed(me!, { tab, filter, limit: FEED_PAGE_SIZE })
       const key = keys.feed(tab, filter)
-      if (!signal.aborted && queryClient.getQueryState(key)?.fetchStatus === 'idle') {
-        queryClient.setQueryData<InfiniteData<FeedPage>>(key, (pages) => pages && mergeFeedHead(pages, head))
+      const cached = queryClient.getQueryCache().find<InfiniteData<FeedPage>>({ queryKey: key, exact: true })
+      if (!signal.aborted && cached?.state.fetchStatus === 'idle' && cached.state.data) {
+        const merged = mergeFeedHead(cached.state.data, head)
+        const { error } = cached.state
+        // setQueryData would clear a failed next page, and the list would ask for it again after every poll.
+        if (error && !(error instanceof DataError && error.code === 'offline')) cached.setState({ data: merged })
+        else queryClient.setQueryData(key, merged)
       }
       return null
     },

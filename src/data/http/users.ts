@@ -12,6 +12,7 @@ export function createUsers(ctx: HttpContext): UsersRepo {
     async update(id, patch) {
       await ctx.me(id)
       const user = await ctx.call('PATCH', DATA_ROUTES.user(id), wire.user, patch)
+      ctx.touch(`user:${id}`)
       ctx.session.replaceUser(user)
       ctx.invalidate(keys.users, keys.userAll)
       return user

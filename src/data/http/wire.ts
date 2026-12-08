@@ -84,6 +84,7 @@ export const feedPage: z.ZodType<FeedPageWire> = z.looseObject({
   likedIds: z.array(str),
   latestComments: z.record(str, comments),
   latestLiker,
+  authors: z.record(str, user),
 })
 
 export const liked = z.looseObject({ liked: z.boolean() })

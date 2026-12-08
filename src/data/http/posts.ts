@@ -14,6 +14,9 @@ export function createPosts(ctx: HttpContext): PostsRepo {
     const epoch = ctx.session.epoch()
     const body: FeedPageWire = await ctx.call('GET', path, wire.feedPage)
     if (epoch === ctx.session.epoch()) {
+      for (const [id, author] of Object.entries(body.authors)) {
+        if (!ctx.touchedSince(`user:${id}`, mark)) queryClient.setQueryData(keys.user(id), author)
+      }
       const likedIds = new Set(body.likedIds)
       for (const { id } of body.items) {
         if (!ctx.touchedSince(`like:${id}`, mark)) {

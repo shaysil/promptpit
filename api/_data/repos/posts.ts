@@ -19,6 +19,7 @@ import { postRow, toComment, toPost, toUser } from '../../_db/mappers.ts'
 import { comments, friendships, likes, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
 import { notifyFriendsOfPost, RATE } from './events.ts'
 import { lockPerson } from './locks.ts'
+import { selectPeople } from './people.ts'
 
 /** Most model names `usedModels` returns. */
 const MODELS_MAX = 50
@@ -53,7 +54,13 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
     return Object.fromEntries(rows.map((r) => [r.postId, toUser(r.u, r.p)]))
   }
 
-  /** One page of `where`, newest first, with the viewer's likes, the 2 latest comments and the newest liker per post (4 queries, any page size). */
+  /** The people with `ids`, by id, in one query. */
+  async function peopleById(ids: string[]): Promise<Record<string, User>> {
+    const rows = await selectPeople(db).where(inArray(user.id, ids))
+    return Object.fromEntries(rows.map((r) => [r.u.id, toUser(r.u, r.p)]))
+  }
+
+  /** One page of `where`, newest first, with its authors, the viewer's likes, the 2 latest comments and the newest liker per post (5 queries, any page size). */
   async function page(me: SessionUser, where: SQL | undefined, q: { limit: number; before?: string }): Promise<FeedPageWire> {
     if (!Number.isInteger(q.limit) || q.limit < 1 || q.limit > LIMITS.feedPageMax) throw new DataError('invalid', 'Invalid page size')
     const cursor = readCursor(q.before)
@@ -78,7 +85,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
     const items = shown.map((r) => toPost(r.post))
     const last = shown[shown.length - 1]
     const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.cursorAt, id: last.post.id }) : null
-    if (items.length === 0) return { items, hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {} }
+    if (items.length === 0) return { items, hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {}, authors: {} }
 
     const ids = items.map((p) => p.id)
     const liked = await db
@@ -101,7 +108,15 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
 
     const latestComments: Record<string, Comment[]> = {}
     for (const { rank: _rank, ...row } of latest) (latestComments[row.postId] ??= []).push(toComment(row))
-    return { items, hasMore, nextCursor, likedIds: liked.map((r) => r.postId), latestComments, latestLiker: await latestLikers(ids) }
+    return {
+      items,
+      hasMore,
+      nextCursor,
+      likedIds: liked.map((r) => r.postId),
+      latestComments,
+      latestLiker: await latestLikers(ids),
+      authors: await peopleById([...new Set(items.map((p) => p.authorId))]),
+    }
   }
 
   /** The post rows with `FOR NO KEY UPDATE`: edits of one post run one at a time. */

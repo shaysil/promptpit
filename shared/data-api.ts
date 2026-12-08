@@ -40,6 +40,8 @@ export interface FeedPageWire extends FeedPage {
   latestComments: Record<string, Comment[]>
   /** The newest liker per post, by post id (the likers line, SPEC §6.4.3); a post with no likes is absent. */
   latestLiker: Record<string, User>
+  /** The authors of `items`, by user id, each once. */
+  authors: Record<string, User>
 }
 
 /** `GET /posts/:id`: the post, with its newest liker in the same shape as the feed page. */

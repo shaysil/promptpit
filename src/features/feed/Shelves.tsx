@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { liveTiles } from '@shared/rules/feed.ts'
 import { useBreakpoint } from '@/app/useBreakpoint'
@@ -25,6 +26,7 @@ export function Shelves({ tab }: { tab: FeedTab }) {
   const projects = useFeed(tab, 'projects')
   const feeds = [all, prompts, projects]
   const held = useNewPosts(all.data)
+  const latestHeading = useRef<HTMLHeadingElement>(null)
 
   const maxTiles = desktop ? 3 : 10
   const [now] = useState(() => new Date())
@@ -57,6 +59,12 @@ export function Shelves({ tab }: { tab: FeedTab }) {
   const rows = held.visible(all.data).filter((post) => !shown.has(post.id))
   const empty = !tiles.length && !newPrompts.length && !rows.length && !held.count && !all.hasMore
 
+  // The pill goes away when used, so focus moves on to the list it filled.
+  const reveal = () => {
+    flushSync(() => held.reveal(all.data, prompts.data, projects.data))
+    latestHeading.current?.focus({ preventScroll: true })
+  }
+
   return (
     <>
       {feeds.some((feed) => feed.status === 'error') ? <ErrorState onRetry={retry} /> : null}
@@ -83,9 +91,9 @@ export function Shelves({ tab }: { tab: FeedTab }) {
           </ShelfRow>
         </Shelf>
       ) : null}
-      <NewPostsPill count={held.count} onReveal={() => held.reveal(all.data, prompts.data, projects.data)} />
+      <NewPostsPill count={held.count} onReveal={reveal} />
       {rows.length ? (
-        <Shelf title={t('feed.shelf.latest')}>
+        <Shelf title={t('feed.shelf.latest')} headingRef={latestHeading}>
           <Card className="overflow-hidden p-0">
             <ul className="grid grid-cols-1 min-[760px]:grid-cols-2">
               {rows.map((post) => (
