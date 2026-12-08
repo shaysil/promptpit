@@ -1,8 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { HttpResponse } from 'msw'
+import { http } from 'msw/http'
+import { PATHS, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import { Providers } from './providers'
 import { routes } from './router'
@@ -11,14 +14,20 @@ import { routes } from './router'
 const unread = vi.hoisted(() => ({ count: 0 }))
 vi.mock('./layouts/useUnreadAlerts', () => ({ useUnreadAlerts: () => unread.count }))
 
+// Every screen here is behind the route guard, so the server says someone is signed in.
+const signedOut = () => http.get(`*${PATHS.session}`, () => HttpResponse.json(null))
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+afterAll(() => server.close())
+beforeEach(() => server.use(...sessionHandlers()))
+afterEach(() => server.resetHandlers())
+
 beforeAll(async () => {
   await initI18n('en')
   // Warm every lazy chunk (and the compose dialog) once, so no test pays the cold transform
   // inside the default 5 s timeout.
   await Promise.all([
     import('@/features/auth-ui/WelcomePage'),
-    import('@/features/auth-ui/CheckEmailPage'),
-    import('@/features/auth-ui/InvitePage'),
+    import('@/features/auth-ui/CreateAccountPage'),
     import('@/features/auth-ui/OnboardingPage'),
     import('@/features/post-detail/PostDetailPage'),
     import('@/features/composer/ComposerPage'),
@@ -208,8 +217,12 @@ describe('full-screen compose', () => {
 describe('focus on route change (SPEC 10.1)', () => {
   it('moves focus to <main> when navigating from the auth layout into the shell', async () => {
     setWidth(390)
-    const router = await renderAt('/welcome')
-    await act(() => router.navigate('/'))
+    server.use(signedOut())
+    await renderAt('/welcome')
+    server.use(...sessionHandlers(), http.post(`*${PATHS.signIn}`, () => HttpResponse.json({ user: { id: 'me' } })))
+    await userEvent.type(screen.getByLabelText('Email'), 'maya@example.test')
+    await userEvent.type(screen.getByLabelText('Password'), 'password-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
     expect(screen.getByRole('heading', { level: 1, name: 'Feed' })).toBeInTheDocument()
   })
@@ -229,9 +242,10 @@ describe('focus on route change (SPEC 10.1)', () => {
 
   it('does the same in the auth layout', async () => {
     setWidth(390)
+    server.use(signedOut())
     const router = await renderAt('/welcome')
     expect(screen.getByRole('main')).not.toHaveFocus()
-    await act(() => router.navigate('/invite'))
+    await act(() => router.navigate('/welcome/create'))
     await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
   })
 })
@@ -415,10 +429,6 @@ describe('routes', () => {
     ['/u/maya', 'Profile'],
     ['/alerts', 'Alerts'],
     ['/settings', 'Settings'],
-    ['/welcome', 'Welcome to PromptPit'],
-    ['/welcome/check-email', 'Check your email'],
-    ['/invite', 'Enter your cohort code'],
-    ['/onboarding', 'Set up your profile'],
     ['/nope/nothing', 'Page not found'],
   ]
   it.each(cases)('%s shows the h1 "%s"', async (path, title) => {
@@ -427,7 +437,18 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
+  it.each([
+    ['/welcome', 'Welcome to PromptPit'],
+    ['/welcome/create', 'Create account'],
+  ])('signed out, %s shows the h1 "%s"', async (path, title) => {
+    server.use(signedOut())
+    setWidth(390)
+    await renderAt(path)
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+  })
+
   it('/welcome* uses the auth layout without navigation', async () => {
+    server.use(signedOut())
     setWidth(390)
     await renderAt('/welcome')
     expect(screen.queryByRole('navigation')).toBeNull()

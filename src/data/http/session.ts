@@ -110,7 +110,15 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
       })
     },
     async completeOnboarding(patch) {
+      const started = epoch
       const info = await data('POST', DATA_ROUTES.onboarding(), wire.sessionInfo, patch)
+      // Signed out, or someone else signed in, while this was in flight: their state is left alone.
+      if (started !== epoch) return info
+      // The cookie turned out to be another person's: nothing cached for the previous one survives.
+      if (value && value.user.id !== info.user.id) {
+        reset(info)
+        return info
+      }
       publish(info)
       void queryClient.invalidateQueries({ queryKey: keys.users })
       void queryClient.invalidateQueries({ queryKey: keys.userAll })

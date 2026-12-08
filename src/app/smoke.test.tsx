@@ -1,9 +1,14 @@
 import { render, screen } from '@testing-library/react'
-import { beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vitest'
 import App from '@/App'
+import { server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 
+afterAll(() => server.close())
+
 beforeAll(async () => {
+  server.listen({ onUnhandledFrame: 'error' })
+  server.use(...sessionHandlers())
   await initI18n('en')
 })
 

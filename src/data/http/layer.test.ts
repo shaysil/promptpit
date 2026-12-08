@@ -312,6 +312,28 @@ describe('the person changes', () => {
     }
   })
 
+  it('onboarding answering after expire() does not sign the person back in', async () => {
+    const onboarding = held(() => data(INFO as never))
+    server.use(http.post('*/api/data/me/onboarding', onboarding.resolver))
+    await layer.session.current()
+    seen.length = 0
+    const save = layer.session.completeOnboarding({ handle: 'maya' })
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    expire()
+    onboarding.release()
+    await save
+    expect(queryClient.getQueryData(keys.session)).toBeNull()
+  })
+
+  it("onboarding that turns out to be another person's drops what was cached", async () => {
+    server.use(http.post('*/api/data/me/onboarding', () => data({ ...INFO, user: OTHER } as never)))
+    await layer.session.current()
+    queryClient.setQueryData(keys.alertPrefs, PREFS)
+    await layer.session.completeOnboarding({ handle: 'omar' })
+    expect(queryClient.getQueryData(keys.alertPrefs)).toBeUndefined()
+    expect(queryClient.getQueryData(keys.session)).toMatchObject({ user: { id: 'u2' } })
+  })
+
   it('alert prefs saved after expire() are not cached', async () => {
     const patch = held(() => data({ ...PREFS }))
     server.use(http.patch('*/api/data/prefs/alerts', patch.resolver))

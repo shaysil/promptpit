@@ -1,8 +1,49 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PageHeader } from '@/components/PageHeader'
+import { Link, useSearchParams } from 'react-router'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { useData } from '@/data'
+import { Field, FormError } from './form'
+import { ForgotPasswordNote } from './ForgotPasswordNote'
+import { LanguageToggle } from './LanguageToggle'
+import { safeNext, withNext } from './safe-next'
+import { useSubmit } from './useSubmit'
 
-/** Placeholder screen (M1.4). The real one replaces this body. */
+/** Sign in (SPEC §6.2). SignedOutOnly moves on once the session exists. */
 export function WelcomePage() {
   const { t } = useTranslation()
-  return <PageHeader title={t('auth.welcome.title')} />
+  const { session } = useData()
+  const [params] = useSearchParams()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const { onSubmit, pending, error } = useSubmit(
+    () => (email.trim() && password ? undefined : 'auth.error.missing'),
+    () => session.signIn(email.trim(), password),
+  )
+
+  return (
+    <>
+      <title>{`${t('auth.welcome.title')} | ${t('app.name')}`}</title>
+      <h1 className="text-title">{t('auth.welcome.title')}</h1>
+      <p className="mt-1 text-muted-foreground">{t('auth.welcome.tagline')}</p>
+      <form noValidate onSubmit={onSubmit} className="mt-5 flex flex-col gap-4">
+        <Field label={t('auth.email')} type="email" dir="ltr" autoComplete="email" value={email} onValue={setEmail} />
+        <Field label={t('auth.password')} type="password" autoComplete="current-password" value={password} onValue={setPassword} />
+        <FormError message={error} />
+        <Button type="submit" size="lg" disabled={pending}>
+          {t('auth.signIn')}
+        </Button>
+      </form>
+      <div className="mt-3 flex flex-col items-center gap-2">
+        <ForgotPasswordNote />
+        <Link
+          to={withNext('/welcome/create', safeNext(params.get('next')))}
+          className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+        >
+          {t('auth.create.link')}
+        </Link>
+        <LanguageToggle />
+      </div>
+    </>
+  )
 }

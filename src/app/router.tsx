@@ -1,5 +1,7 @@
 import type { ComponentType } from 'react'
-import { createBrowserRouter, type RouteObject } from 'react-router'
+import { Outlet, createBrowserRouter, type RouteObject } from 'react-router'
+import { RequireSession } from '@/features/auth-ui/RequireSession'
+import { SignedOutOnly } from '@/features/auth-ui/SignedOutOnly'
 import { FeedPage } from '@/features/feed/FeedPage'
 import { RootLayout } from './RootLayout'
 import { AppLayout, type RouteHandle } from './layouts/AppLayout'
@@ -23,14 +25,34 @@ export const routes: RouteObject[] = [
       {
         element: <AuthLayout />,
         children: [
-          { path: 'welcome', lazy: page(() => import('@/features/auth-ui/WelcomePage'), 'WelcomePage') },
-          { path: 'welcome/check-email', lazy: page(() => import('@/features/auth-ui/CheckEmailPage'), 'CheckEmailPage') },
-          { path: 'invite', lazy: page(() => import('@/features/auth-ui/InvitePage'), 'InvitePage') },
-          { path: 'onboarding', lazy: page(() => import('@/features/auth-ui/OnboardingPage'), 'OnboardingPage') },
+          {
+            element: <SignedOutOnly />,
+            children: [
+              { path: 'welcome', lazy: page(() => import('@/features/auth-ui/WelcomePage'), 'WelcomePage') },
+              {
+                path: 'welcome/create',
+                lazy: page(() => import('@/features/auth-ui/CreateAccountPage'), 'CreateAccountPage'),
+              },
+            ],
+          },
+          {
+            element: (
+              <RequireSession>
+                <Outlet />
+              </RequireSession>
+            ),
+            children: [
+              { path: 'onboarding', lazy: page(() => import('@/features/auth-ui/OnboardingPage'), 'OnboardingPage') },
+            ],
+          },
         ],
       },
       {
-        element: <AppLayout />,
+        element: (
+          <RequireSession>
+            <AppLayout />
+          </RequireSession>
+        ),
         children: [
           { index: true, element: <FeedPage /> },
           { path: 'p/:postId', lazy: page(() => import('@/features/post-detail/PostDetailPage'), 'PostDetailPage') },

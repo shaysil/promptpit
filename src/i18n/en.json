@@ -104,16 +104,53 @@
   },
   "auth": {
     "welcome": {
-      "title": "Welcome to PromptPit"
+      "title": "Welcome to PromptPit",
+      "tagline": "Share your prompts and the projects you built with your cohort."
     },
-    "checkEmail": {
-      "title": "Check your email"
+    "email": "Email",
+    "password": "Password",
+    "name": "Name",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "retry": "Retry",
+    "loading": "Loading",
+    "sessionError": "Your account didn't load. Check the connection and retry.",
+    "forgot": {
+      "link": "Forgot password?",
+      "note": "There's no email reset yet. Ask your course admin to set a new password and pass it on to you."
     },
-    "invite": {
-      "title": "Enter your cohort code"
+    "create": {
+      "link": "Create account",
+      "title": "Create account",
+      "submit": "Create account",
+      "signInInstead": "Sign in instead",
+      "passwordHint": "At least 8 characters.",
+      "inviteCode": "Invite code",
+      "inviteHint": "Enter the cohort code your course shared."
     },
     "onboarding": {
-      "title": "Set up your profile"
+      "title": "Set up your profile",
+      "handle": "Handle",
+      "handleHint": "3 to 30 lowercase letters, digits or hyphens.",
+      "bio": "Short bio",
+      "bioCount": "{{used}} of {{max}} characters",
+      "github": "GitHub username",
+      "submit": "Finish setup"
+    },
+    "error": {
+      "badCredentials": "That email and password don't match.",
+      "badInvite": "That invite code doesn't match. Ask your course admin for the current one.",
+      "emailTaken": "There's already an account with this email. Sign in instead.",
+      "weakPassword": "Use at least 8 characters.",
+      "handleTaken": "That handle is taken. Try another.",
+      "rateLimited": "Too many attempts. Wait a minute and try again.",
+      "offline": "You're offline. Try again when you're back online.",
+      "missing": "Fill in every field.",
+      "email": "Enter a valid email address.",
+      "nameTooLong": "Use 60 characters or fewer for your name.",
+      "handleInvalid": "Use 3 to 30 lowercase letters, digits or hyphens.",
+      "bioTooLong": "Use 160 characters or fewer for your bio.",
+      "github": "That isn't a GitHub username."
     }
   },
   "repo": {

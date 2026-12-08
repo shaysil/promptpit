@@ -1,5 +1,6 @@
 // msw for data-layer tests: a server that records every request, and fixtures in the wire shapes of shared/data-api.ts.
-import { HttpResponse, http, type JsonBodyType } from 'msw'
+import { HttpResponse, type JsonBodyType } from 'msw'
+import { http } from 'msw/http'
 import { setupServer } from 'msw/node'
 import type { Comment, Post, User } from '@shared/domain/types.ts'
 
@@ -59,4 +60,43 @@ export function record(): Seen[] {
     if (text) entry.body = JSON.parse(text)
   })
   return seen
+}
+
+/** The session routes' paths, for tests of the screens: nothing outside src/data/ spells out a data or auth route. */
+export const PATHS = {
+  session: '/api/auth/get-session',
+  signIn: '/api/auth/sign-in/email',
+  signUp: '/api/auth/sign-up/email',
+  signOut: '/api/auth/sign-out',
+  me: '/api/data/me',
+  onboarding: '/api/data/me/onboarding',
+  users: '/api/data/users',
+} as const
+
+/** A server with one person's session that signing in, up and out and onboarding really change. */
+export function fakeAuth() {
+  let current: typeof INFO | null = INFO
+  const signedIn = (info: typeof INFO) => {
+    current = info
+    return HttpResponse.json({ user: { id: info.user.id } })
+  }
+  return {
+    set: (info: typeof INFO | null) => void (current = info),
+    handlers: [
+      http.get(`*${PATHS.session}`, () =>
+        HttpResponse.json(current ? { user: { id: current.user.id }, session: { expiresAt: null } } : null),
+      ),
+      http.get(`*${PATHS.me}`, () => (current ? data(current as never) : failure(401, 'unauthenticated'))),
+      http.post(`*${PATHS.signIn}`, () => signedIn(INFO)),
+      http.post(`*${PATHS.signUp}`, () => signedIn({ ...INFO, onboarded: false })),
+      http.post(`*${PATHS.signOut}`, () => {
+        current = null
+        return HttpResponse.json({ success: true })
+      }),
+      http.post(`*${PATHS.onboarding}`, () => {
+        current = { ...INFO, onboarded: true }
+        return data(current as never)
+      }),
+    ],
+  }
 }

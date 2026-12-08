@@ -2,7 +2,7 @@ import { Outlet } from 'react-router'
 import { MAIN_ID, SkipLink } from './SkipLink'
 import { Wordmark } from './Wordmark'
 
-/** Layout for /welcome*, /invite and /onboarding (SPEC §6.2): no navigation, one centered card. */
+/** Layout for /welcome, /welcome/create and /onboarding (SPEC §6.2): no navigation, one centered card. */
 export function AuthLayout() {
   return (
     <div className="flex min-h-dvh flex-col items-center bg-page px-4 py-8 text-ink">
