@@ -974,7 +974,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - `youtubeEmbedUrl('abc') === 'https://www.youtube-nocookie.com/embed/abc'`; `vimeoEmbedUrl('1','h') === 'https://player.vimeo.com/video/1?dnt=1&h=h'`.
     - `linkify('see https://a.com/x, ok')` → `[text 'see ', link 'https://a.com/x', text ', ok']`.
     - `formatRelative` for 2 hours ago: `en` gives `'2 hours ago'`; `he` equals `new Intl.RelativeTimeFormat('he',{numeric:'auto'}).format(-2,'hour')`.
-- [ ] **M3.2 Post card shell and text posts** (§6.4.3, §9; Review focus 1)
+- [x] **M3.2 Post card shell and text posts** (§6.4.3, §9; Review focus 1)
   - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** no generic post card. Build the post page card shell (header, caption, "more" only with an action) and use `textDirection` for user text. Text posts also appear as compact rows (`PostRow`, CP.3).
   - **Files:** `src/features/post-card/{PostCard,PostHeader,PostMenu,Caption}.tsx`, `src/features/post-card/bodies/index.ts`. Test: `PostCard.test.tsx`.
   - **Produces:**
@@ -993,7 +993,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - "edited" appears when `editedAt` is set.
     - The menu shows Edit + Delete for the author, only Delete for an admin, and nothing for anyone else.
     - **A Hebrew caption containing an English URL keeps `dir="auto"`, and the link carries `dir="ltr"`** (Review focus 1).
-- [ ] **M3.3 Prompt posts and the static repo card** (§6.4.3, §6.5.3, §7.1)
+- [x] **M3.3 Prompt posts and the static repo card** (§6.4.3, §6.5.3, §7.1)
   - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** use `PromptBlock`, `OutputBlock` and `RepoCard` from CP.3; this task adds sanitized Markdown with tables (react-markdown, remark-gfm, rehype-sanitize). No bubbles, no clamp on the post page.
   - **Files:** `src/features/post-card/{PromptBubble,OutputMarkdown}.tsx`, `bodies/PromptBody.tsx`, `src/features/github/RepoCard.tsx`, with tests. Deps: react-markdown, remark-gfm, rehype-sanitize.
   - **Produces:**
@@ -1010,7 +1010,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - The prompt bubble has `dir="ltr"` while `<html dir="rtl">`.
     - OutputMarkdown drops `<script>` and `javascript:` hrefs.
     - RepoCard shows the full name, stars and language. "Open live app" renders only when `liveUrl` is set.
-- [ ] **M3.4 Video and link bodies** (§6.4.3, §6.4.1, §6.6)
+- [x] **M3.4 Video and link bodies** (§6.4.3, §6.4.1, §6.6)
   - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** video before play shows the preview image if stored, the title or "<Provider> video", the provider logo and a play button.
   - **Files:**
     - `bodies/{VideoBody,LinkBody}.tsx`.
@@ -1624,6 +1624,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
 - **2026-12-08 Clean pass and Shelves** (owner decision; preview approved with the calls reported: post page follows the text not the fourth mockup figure; 640–1023 px as in the preview; repo tints stay `tintFor`; videos show "<Provider> video" without a stored title; Hebrew strings in the preview are the starting wording). SPEC §6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7, §9, §13.1, CLAUDE.md and the ui-verifier amended. New milestone CP; M3.2–M3.5, M4.1, M4.2, M5.2 re-planned; M5.3 dropped; MC visual gate superseded by the CP gate.
 - **2026-12-08 CP gate passed; milestone CP done** (ui-verifier on `/dev/ui` and the shell at 390/640/820/1280, light/dark, en/he; screenshots `.verify/CP/`). Unchecked: the unread badge in a browser, a desktop-width LargeTile and one without a live URL (check in M3.5).
 - **2026-12-08 CP.3 passed** (c9d3192, 9f5555b, a8328cf; full e2e with `--workers=1`: 58 passed, 24 skipped, and the 2 failures were the invalid scroll test, fixed and rerun green). On this machine run e2e with `--workers=1`. CP visual gate (ui-verifier) next.
+- **2026-12-08 Post page built; M3.2–M3.4 ticked** (888bff4, fdceda1, 7e3174c). Checks run in steps with one worker for memory: server 539, web 659 (after two test fixes), db 353 all pass; typecheck, build; e2e home, post, shell, smoke, auth, gallery green. **Not yet spec-reviewed.** Open: M4.2 inline comment edit; M3.1 only partly done (`src/lib/urls.ts`); initial JS is 258 kB gzip against the ~200 kB budget (M9.4, or earlier). Owner decision: the text-direction rule ignores web addresses.
 - **2026-12-08 M2.10 passed review** (3a2758e, fix round bad6cc2 merged; `npm run check` 1424/1424). Blocker fixed: the cache is emptied when the signed-in person changes. Small leftovers for M2.11: `completeOnboarding` lacks the id/epoch guard; comment and friend writes do not cancel feed polls. **CP.3 not ticked** (a8328cf): its full e2e run was stopped by the system for low memory; rerun it and the CP gate. "keeps the scroll position" (shell.spec.ts) failed in that run, cause unconfirmed.
 - **2026-12-08 M2.9 and CP.2 passed review** (c257e27 + a8c019b, merged 6658308; 978a931; `npm run check` 1277/1277). CP.2 follow-ups for CP.3: render the unread badge in the top-bar tests (e.g. 99) at 640 px en and he; active ring on the top-bar avatar; simplify `useBreakpoint`; logo click on `/` scrolls to top; drop Avatar size 20.
 - **2026-12-08 M2.8 and CP.1 passed review** (bda3128 + d8b47d8; f7f65be, merged a1a576f; `npm run check` 1202/1202; the slow rate-limit test now has a 45 s timeout). CP.1 should-fix items are handed to CP.2.

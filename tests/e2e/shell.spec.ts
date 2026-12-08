@@ -8,7 +8,9 @@ const BRAND = 'rgb(124, 58, 237)'
 /** Link names in order (the Profile tab's avatar initials are hidden from assistive tech, so not part of the name). */
 async function expectLinkNames(links: Locator, names: string[]) {
   await expect(links).toHaveCount(names.length)
-  for (const [i, name] of names.entries()) await expect(links.nth(i)).toHaveAccessibleName(name)
+  // The Alerts link's name also says how many are unread (a new account has the welcome friend request).
+  const unread: Record<string, RegExp> = { Alerts: /^Alerts(, \d+ unread alerts?)?$/, 'התראות': /^התראות(, .+)?$/ }
+  for (const [i, name] of names.entries()) await expect(links.nth(i)).toHaveAccessibleName(unread[name] ?? name)
 }
 
 const noSidewaysScroll = (page: Page) => page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)
@@ -89,10 +91,10 @@ test.describe('app shell (English)', () => {
       await expect(nav.getByRole('link', { name: 'Home' })).toHaveCSS('color', BRAND)
       await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(247, 248, 250)')
       expect(Math.round((await page.getByRole('main').boundingBox())!.width)).toBe(1184)
-      // The logo and the page start on the same line.
+      // The logo and the page content start on the same line. (The feed's heading is for screen readers only.)
       const logo = (await page.getByRole('banner').getByRole('link', { name: 'PromptPit' }).boundingBox())!
-      const title = (await page.getByRole('heading', { level: 1, name: 'Feed' }).boundingBox())!
-      expect(Math.round(logo.x)).toBe(Math.round(title.x))
+      const contentStart = await page.getByRole('main').evaluate((el) => el.getBoundingClientRect().x + parseFloat(getComputedStyle(el).paddingLeft))
+      expect(Math.round(logo.x)).toBe(Math.round(contentStart))
     }
   })
 
