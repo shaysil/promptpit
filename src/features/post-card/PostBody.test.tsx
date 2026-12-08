@@ -1,0 +1,93 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { post } from '@/data/http/test-server'
+import type { Post } from '@/data/types'
+import { initI18n } from '@/i18n'
+import OutputMarkdown from './OutputMarkdown'
+import { PostBody } from './PostBody'
+
+beforeAll(async () => {
+  await initI18n('en')
+})
+
+const link = (url: string, extra: Record<string, unknown> = {}) => post('p', { type: 'link', url, ...extra } as Partial<Post>)
+const preview = { url: 'https://youtu.be/dQw4w9WgXcQ', title: 'A talk', image: 'https://img.example/a.jpg', fetchedAt: 'now' }
+
+describe('OutputMarkdown', () => {
+  it('renders tables inside a sideways scroller and code left to right', () => {
+    render(<OutputMarkdown markdown={'## Result\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nconst a = 1\n```'} />)
+    const table = screen.getByRole('table')
+    expect(table.parentElement).toHaveClass('overflow-x-auto')
+    expect(screen.getByRole('heading', { level: 3, name: 'Result' })).toBeInTheDocument()
+    expect(screen.getByText('const a = 1', { exact: false }).closest('pre')).toHaveAttribute('dir', 'ltr')
+    expect(document.body.textContent).not.toMatch(/\|---|```|##/)
+  })
+
+  it('drops scripts, raw HTML and javascript: links, loads no image, and opens links in a new tab', () => {
+    const { container } = render(
+      <OutputMarkdown
+        markdown={'<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[bad](javascript:alert(1)) [good](https://a.example) ![pic](https://track.example/p.png)'}
+      />,
+    )
+    expect(container.querySelector('script, img, [onerror]')).toBeNull()
+    expect(container.innerHTML).not.toContain('javascript:')
+    const good = screen.getByRole('link', { name: 'good' })
+    expect(good).toHaveAttribute('target', '_blank')
+    expect(good).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByRole('link', { name: 'pic' })).toHaveAttribute('href', 'https://track.example/p.png')
+  })
+})
+
+describe('PostBody', () => {
+  it('shows a prompt whole, with its output rendered', async () => {
+    const text = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')
+    render(<PostBody post={post('p', { type: 'prompt', prompt: text, output: '**bold** answer' } as Partial<Post>)} />)
+    const prompt = within(screen.getByRole('group', { name: 'Prompt' })).getByText(/line 19/)
+    expect(prompt).toHaveAttribute('dir', 'ltr')
+    expect(prompt.className).not.toContain('line-clamp')
+    expect((await screen.findByText('bold')).tagName).toBe('STRONG')
+  })
+
+  it('loads nothing from YouTube before play, then the no-cookie player', async () => {
+    const { container } = render(
+      <PostBody post={post('p', { type: 'video', video: { source: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } } as Partial<Post>)} />,
+    )
+    expect(container.querySelector('iframe, img')).toBeNull()
+    expect(screen.getByText('YouTube video')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Play YouTube video' }))
+    const frame = container.querySelector('iframe')!
+    expect(frame.getAttribute('src')).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/)
+    expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
+  })
+
+  it('plays Vimeo with dnt=1 and the key of an unlisted video', async () => {
+    const { container } = render(
+      <PostBody post={post('p', { type: 'video', video: { source: 'vimeo', id: '76979871', url: 'https://vimeo.com/76979871/abc123' } } as Partial<Post>)} />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Play Vimeo video' }))
+    expect(container.querySelector('iframe')!.getAttribute('src')).toContain('video/76979871?dnt=1&h=abc123')
+  })
+
+  it('makes a link to a video a player with the stored title and image', () => {
+    const { container } = render(<PostBody post={link(preview.url, { preview })} />)
+    expect(screen.getByRole('button', { name: 'Play A talk' })).toBeInTheDocument()
+    expect(container.querySelector('img')).toHaveAttribute('src', preview.image)
+  })
+
+  it('puts the repo card first', () => {
+    render(<PostBody post={link('https://github.com/o/app', { repo: { owner: 'o', name: 'app', url: 'https://github.com/o/app' } })} />)
+    expect(screen.getByRole('group', { name: 'o/app' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open live app' })).toBeNull()
+  })
+
+  it('shows a preview card, or a plain row with the domain, both to the post URL', () => {
+    const { rerender } = render(
+      <PostBody post={link('https://www.example.com/a', { preview: { url: 'https://evil.example', title: 'Title', fetchedAt: 'now' } })} />,
+    )
+    expect(screen.getByRole('link', { name: /Title/ })).toHaveAttribute('href', 'https://www.example.com/a')
+    rerender(<PostBody post={link('https://www.example.com/a')} />)
+    expect(screen.getByText('example.com')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByText('https://www.example.com/a')).toHaveAttribute('dir', 'ltr')
+  })
+})

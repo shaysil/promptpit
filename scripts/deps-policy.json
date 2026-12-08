@@ -158,10 +158,25 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "18.0.3"
     },
+    "react-markdown": {
+      "repo": "github.com/remarkjs/react-markdown",
+      "reviewedAt": "2026-12-08",
+      "reviewedVersion": "10.1.0"
+    },
     "react-router": {
       "repo": "github.com/remix-run/react-router",
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "8.5.3"
+    },
+    "rehype-sanitize": {
+      "repo": "github.com/rehypejs/rehype-sanitize",
+      "reviewedAt": "2026-12-08",
+      "reviewedVersion": "6.0.0"
+    },
+    "remark-gfm": {
+      "repo": "github.com/remarkjs/remark-gfm",
+      "reviewedAt": "2026-12-08",
+      "reviewedVersion": "4.0.1"
     },
     "shadcn": {
       "repo": "github.com/shadcn-ui/ui",

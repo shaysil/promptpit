@@ -208,5 +208,39 @@
     "offline": "You're offline",
     "loadError": "This didn't load. Check the connection and retry.",
     "retry": "Retry"
+  },
+  "post": {
+    "kind": {
+      "text": "Shared a post",
+      "prompt": "Shared a prompt",
+      "video": "Shared a video",
+      "link": "Shared a link"
+    },
+    "edited": "edited",
+    "more": "More options",
+    "delete": "Delete post",
+    "deleteTitle": "Delete this post?",
+    "deleteBody": "Its comments and likes are deleted too. This cannot be undone.",
+    "deleted": "Post deleted",
+    "notFound": "This post doesn't exist or was deleted.",
+    "home": "Go to the feed",
+    "loading": "Loading the post"
+  },
+  "comments": {
+    "title": "Comments",
+    "loading": "Loading comments",
+    "field": "Write a comment",
+    "send": "Send",
+    "delete": "Delete the comment by {{name}}",
+    "deleteTitle": "Delete this comment?",
+    "rateLimited": "You're commenting fast. Wait a few minutes and try again."
+  },
+  "markdown": {
+    "footnotes": "Footnotes",
+    "footnoteBack": "Back to reference {{n}}"
+  },
+  "video": {
+    "title": "{{provider}} video",
+    "play": "Play {{title}}"
   }
 }
