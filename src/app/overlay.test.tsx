@@ -123,6 +123,8 @@ describe('useOverlay', () => {
     expect(router.state.location.search).toBe('')
     expect(window.history.length).toBe(before)
     expect(router.state.historyAction).toBe('REPLACE')
+    // Closing must not jump the page to the top. Checked here because e2e can't: an open dialog locks page scroll.
+    expect(router.state.preventScrollReset).toBe(true)
   })
 
   it('ignores unknown views', async () => {

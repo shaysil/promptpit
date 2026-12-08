@@ -276,14 +276,6 @@ test.describe('app shell (English)', () => {
     await page.goBack()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
-    // The replace-close path (a direct load has no pushed entry behind it).
-    await page.goto('/dev/ui?view=compose')
-    await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
-    await page.evaluate((to) => window.scrollTo(0, to), y)
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page).toHaveURL(/\/dev\/ui$/)
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y)
   })
 
   test('a direct load with overlay params opens it, and closing stays in the app', async ({ page }) => {
