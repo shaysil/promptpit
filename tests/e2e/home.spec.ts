@@ -5,6 +5,7 @@ import { WELCOME_PACKAGE } from '../../api/_db/seed/welcome.ts'
 import en from '../../src/i18n/en.json' with { type: 'json' }
 import he from '../../src/i18n/he.json' with { type: 'json' }
 import { expect, test } from './fixtures.ts'
+import { smallTargets } from './targets.ts'
 
 const rows = (page: Page) => page.locator('[data-slot="post-row"]')
 const shelfHeading = (page: Page, name: string) => page.getByRole('heading', { level: 2, name })
@@ -26,21 +27,6 @@ const friendsPosts = SEED_POSTS.filter((p) => WELCOME_PACKAGE.friends.includes(p
 
 const promptCard = (page: Page, id: string) => page.locator(`[data-slot="prompt-card"]:has(a[href="/p/${id}"])`)
 const fitsWidth = (element: Element) => element.scrollWidth <= element.clientWidth
-
-/** Visible buttons and links whose box, or `hit-area` pseudo-element, is under 44 x 44 px. */
-const smallTargets = (page: Page) =>
-  page.locator('a:visible, button:visible').evaluateAll((elements) =>
-    elements.flatMap((el) => {
-      const box = el.getBoundingClientRect()
-      if (box.width <= 1 && box.height <= 1) return [] // visually hidden until focused (the skip link)
-      const after = getComputedStyle(el, '::after')
-      const grown = after.content !== 'none' && after.position === 'absolute'
-      const width = Math.max(box.width, grown ? parseFloat(after.width) || 0 : 0)
-      const height = Math.max(box.height, grown ? parseFloat(after.height) || 0 : 0)
-      const name = el.getAttribute('aria-label') ?? el.textContent
-      return width < 43.5 || height < 43.5 ? [`${name}: ${width} x ${height}`] : []
-    }),
-  )
 
 for (const [lang, t] of [['en', en], ['he', he]] as const) {
   test.describe(`home (${lang})`, () => {

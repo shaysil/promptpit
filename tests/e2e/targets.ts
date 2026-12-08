@@ -1,0 +1,16 @@
+import type { Page } from '@playwright/test'
+
+/** Visible buttons and links whose box, or `hit-area` pseudo-element, is under 44 x 44 px. */
+export const smallTargets = (page: Page) =>
+  page.locator('a:visible, button:visible').evaluateAll((elements) =>
+    elements.flatMap((el) => {
+      const box = el.getBoundingClientRect()
+      if (box.width <= 1 && box.height <= 1) return [] // visually hidden until focused (the skip link)
+      const after = getComputedStyle(el, '::after')
+      const grown = after.content !== 'none' && after.position === 'absolute'
+      const width = Math.max(box.width, grown ? parseFloat(after.width) || 0 : 0)
+      const height = Math.max(box.height, grown ? parseFloat(after.height) || 0 : 0)
+      const name = el.getAttribute('aria-label') ?? el.textContent
+      return width < 43.5 || height < 43.5 ? [`${name}: ${width} x ${height}`] : []
+    }),
+  )
