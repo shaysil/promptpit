@@ -78,6 +78,10 @@ describe('Avatar', () => {
     expect(el.className).not.toMatch(/\brounded-(?!pill)/)
     expect(el).toHaveClass(SIZE_CLASS[size])
   })
+  it.each(SIZES)('shows initials at %i px', (size) => {
+    render(<Avatar name="Maya Rosen" size={size} />)
+    expect(screen.getByText('MR')).toBeInTheDocument()
+  })
   it('defaults to 38px', () => {
     const { container } = render(<Avatar name="Maya Rosen" />)
     expect(avatarEl(container)).toHaveClass('size-[38px]')

@@ -78,7 +78,7 @@ describe('Community look reference sections', () => {
       for (const slot of ['prompt-card', 'post-row', 'prompt-block', 'output-block', 'repo-card']) {
         expect(frame.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull()
       }
-      const name = frame.dir === 'rtl' ? 'העתקת הפרומפט' : 'Copy prompt'
+      const name = frame.dir === 'rtl' ? 'העתקה של הפרומפט' : 'Copy prompt'
       expect(within(frame).getAllByRole('button', { name })).toHaveLength(2)
       for (const block of frame.querySelectorAll('[data-slot="prompt-block"]')) {
         expect(block.querySelector('p')).toHaveAttribute('dir', 'ltr')

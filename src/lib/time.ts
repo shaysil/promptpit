@@ -4,13 +4,17 @@ function minutesSince(iso: string, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000))
 }
 
-/** The short time of cards and rows: "now", "5 min", "2 h", "3 d". */
-export function shortAgo(iso: string, t: TFunction, now: Date = new Date()): string {
+/** The short time of cards and rows: "now", "5 min", "2 h", "3 d" (to 6), "5 w" (to 51), then a short date. */
+export function shortAgo(iso: string, t: TFunction, lang: string, now: Date = new Date()): string {
   const minutes = minutesSince(iso, now)
   if (minutes < 1) return t('time.now')
   if (minutes < 60) return t('time.minutes', { n: minutes })
   if (minutes < 24 * 60) return t('time.hours', { n: Math.floor(minutes / 60) })
-  return t('time.days', { n: Math.floor(minutes / (24 * 60)) })
+  const days = Math.floor(minutes / (24 * 60))
+  if (days < 7) return t('time.days', { n: days })
+  const weeks = Math.floor(days / 7)
+  if (weeks < 52) return t('time.weeks', { n: weeks })
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
 }
 
 /** The relative time in words ("yesterday", "3 hours ago"), in the given language. */

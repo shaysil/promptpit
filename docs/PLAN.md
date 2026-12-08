@@ -312,6 +312,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 - [ ] **CP.3 Post forms (presentational) and gallery** (§6.4.3, §6.5.3)
   - `src/features/post-card/`: `PromptBlock` (replaces `PromptBubble`; clamp prop 3 | 5 | none; Copy → Copied 2 s; failure toast), `OutputBlock` (replaces `OutputBubble`), `PromptCard`, `PostRow`, `LikersLine` (plurals en and he); `src/features/github/RepoCard`; `src/features/live/LargeTile` (replaces `LiveTile`). Props are plain data; no data hooks. i18n for every string. Gallery shows each in light/dark, LTR/RTL. Sanitized Markdown with tables is M3.3.
   - Gate for CP: `npm run verify`, then ui-verifier on `/dev/ui` and the shell.
+  - **For owner review (Hebrew wording):** short-time units "שע׳" (hours), "ימ׳" (days), "שב׳" (weeks); button names "העתקה של הפרומפט", and like and comment names with digits for 1 and 2 ("לייק, 1 לייק").
 
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.

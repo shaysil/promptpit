@@ -304,3 +304,43 @@ for (const theme of ['light', 'dark'] as const) {
     })
   })
 }
+
+/** Where a click at the centre of `target` lands: the element itself (or its child), or the label of what covers it. */
+function hitAtCentre(target: Locator): Promise<string> {
+  return target.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', inline: 'center' })
+    const r = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    if (hit && el.contains(hit)) return 'itself'
+    return hit?.closest('a')?.getAttribute('href') ?? hit?.tagName ?? 'nothing'
+  })
+}
+
+// A prompt card is one stretched link with controls above it: only a real browser can show who gets the tap.
+for (const dir of ['ltr', 'rtl'] as const) {
+  test(`gallery prompt card (${dir}): Copy and Like take their own taps, the caption opens the post`, async ({
+    page,
+    context,
+    isMobile,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.goto('/dev/ui')
+    const width = isMobile ? 'phone' : 'desktop'
+    const card = page.locator(`[data-frame="light-${dir}-${width}"] [data-slot=prompt-card]`)
+    const copy = card.getByRole('button', { name: dir === 'rtl' ? 'העתקה של הפרומפט' : 'Copy prompt' })
+    const like = card.locator('button[aria-pressed]')
+
+    expect(await hitAtCentre(copy), 'centre of Copy').toBe('itself')
+    expect(await hitAtCentre(like), 'centre of Like').toBe('itself')
+    await like.click()
+    await copy.click()
+    await expect(card.getByRole('status')).toHaveText(dir === 'rtl' ? 'הועתק' : 'Copied')
+    await expect(page).toHaveURL(/\/dev\/ui$/)
+
+    const caption = card.locator('p.line-clamp-2')
+    expect(await hitAtCentre(caption), 'centre of the caption').toBe('/p/demo')
+    const box = (await caption.boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(page).toHaveURL(/\/p\/demo$/)
+  })
+}

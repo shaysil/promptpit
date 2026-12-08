@@ -78,7 +78,7 @@ export function PromptBlock({ prompt, model, clamp = 'none', className }: Prompt
         <button
           type="button"
           onClick={() => void copy()}
-          aria-label={copied ? t('postCard.prompt.copied') : t('postCard.prompt.copy')}
+          aria-label={t('postCard.prompt.copy')}
           className="relative z-10 ms-auto -me-2 flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-pill px-2 text-label text-brand-text"
         >
           <Icon className="size-4" aria-hidden />

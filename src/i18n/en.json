@@ -131,6 +131,7 @@
     "now": "now",
     "minutes": "{{n}} min",
     "hours": "{{n}} h",
-    "days": "{{n}} d"
+    "days": "{{n}} d",
+    "weeks": "{{n}} w"
   }
 }

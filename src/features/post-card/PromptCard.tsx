@@ -30,11 +30,11 @@ interface PromptCardProps {
  * above it, so they work in place.
  */
 export function PromptCard({ post, author, href, liked, onToggleLike, clamp = 5, now, className }: PromptCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   return (
     <Card as="article" data-slot="prompt-card" className={cn('relative flex min-w-0 flex-col gap-2.5 p-3 pb-1', className)}>
-      <Link to={href} aria-label={t('postCard.openPost', { name: isolate(author.displayName) })} className="absolute inset-0 rounded-card" />
+      <Link to={href} aria-label={t('postCard.openPost', { name: isolate(author.displayName) })} className="absolute inset-0 rounded-card focus-visible:-outline-offset-2" />
       <PromptBlock prompt={post.prompt} model={post.model} clamp={clamp} />
       {post.caption ? (
         <p dir={textDirection(post.caption, uiDir)} className="line-clamp-2 text-body break-words">
@@ -47,7 +47,7 @@ export function PromptCard({ post, author, href, liked, onToggleLike, clamp = 5,
           {author.displayName}
         </span>
         <time dateTime={post.createdAt} className="shrink-0 text-meta text-muted">
-          {shortAgo(post.createdAt, t, now)}
+          {shortAgo(post.createdAt, t, i18n.language, now)}
         </time>
         <span className="ms-auto flex shrink-0">
           <LikeButton count={post.likeCount} liked={liked} onToggle={onToggleLike} />

@@ -49,7 +49,7 @@ function summarize(post: Post): { kind: RowKind; line?: string } {
 
 /** A post as a compact row (SPEC §6.4.3, CLEAN-PASS §5). The whole row opens the post page. */
 export function PostRow({ post, author, href, liked, now, className }: PostRowProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const { kind, line } = summarize(post)
   return (
@@ -67,7 +67,7 @@ export function PostRow({ post, author, href, liked, now, className }: PostRowPr
             {author.displayName}
           </span>
           <time dateTime={post.createdAt} className="shrink-0 text-small text-muted">
-            {shortAgo(post.createdAt, t, now)}
+            {shortAgo(post.createdAt, t, i18n.language, now)}
           </time>
         </div>
         {post.caption ? (

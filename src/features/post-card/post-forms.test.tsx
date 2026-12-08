@@ -64,6 +64,22 @@ describe('PromptCard', () => {
     expect(onToggleLike).toHaveBeenCalledOnce()
   })
 
+  it.each(
+    (['en', 'he'] as const).flatMap((lang) => [1, 2, 24].map((count) => [lang, count] as const)),
+  )('in %s with a count of %i, every named control contains its visible text (WCAG 2.5.3)', async (lang, count) => {
+    await initI18n(lang)
+    const { container } = card({ ...PROMPT, likeCount: count, commentCount: count })
+    const named = [...container.querySelectorAll('button[aria-label], a[aria-label]')].filter((el) => el.textContent?.trim())
+    // Copy, Like and Comment: the stretched link has no visible text.
+    expect(named.map((el) => el.textContent)).toEqual([lang === 'he' ? 'העתקה' : 'Copy', String(count), String(count)])
+    for (const el of named) expect(el.getAttribute('aria-label')).toContain(el.textContent!.trim())
+  })
+
+  it('insets the outline of the stretched link, so the card does not cut it', () => {
+    card()
+    expect(screen.getByRole('link', { name: /Open the post by/ })).toHaveClass('focus-visible:-outline-offset-2')
+  })
+
   it('hides a count of 0 and marks a liked post with a filled violet heart', () => {
     card({ ...PROMPT, likeCount: 0, commentCount: 0 })
     expect(screen.getByRole('button', { name: 'Like' })).toHaveTextContent(/^$/)
