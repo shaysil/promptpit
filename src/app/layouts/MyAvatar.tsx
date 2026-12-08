@@ -1,11 +1,21 @@
-import { useTranslation } from 'react-i18next'
+import { avatarSrc } from '@shared/rules/avatar.ts'
 import { Avatar, type AvatarSize } from '@/components/Avatar'
+import { useCurrentUser } from '@/data'
 
 /**
- * The current user's avatar, decorative: its link carries the name. A placeholder person until the session exists
- * (M2): the i18n'd "Demo user", with a fixed handle so the tint is the same in both languages.
+ * The signed-in person's avatar, decorative: its link carries the name. Offline the person is unknown and the circle
+ * is blank.
  */
 export function MyAvatar({ size, className }: { size: AvatarSize; className?: string }) {
-  const { t } = useTranslation()
-  return <Avatar name={t('app.demoUser')} handle="me" size={size} className={className} decorative />
+  const me = useCurrentUser()
+  return (
+    <Avatar
+      name={me?.displayName ?? ''}
+      handle={me?.handle ?? 'me'}
+      src={me && avatarSrc(me)}
+      size={size}
+      className={className}
+      decorative
+    />
+  )
 }

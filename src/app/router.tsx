@@ -2,7 +2,7 @@ import type { ComponentType } from 'react'
 import { Outlet, createBrowserRouter, type RouteObject } from 'react-router'
 import { RequireSession } from '@/features/auth-ui/RequireSession'
 import { SignedOutOnly } from '@/features/auth-ui/SignedOutOnly'
-import { FeedPage } from '@/features/feed/FeedPage'
+import { HomePage } from '@/features/feed/HomePage'
 import { RootLayout } from './RootLayout'
 import { AppLayout, type RouteHandle } from './layouts/AppLayout'
 import { AuthLayout } from './layouts/AuthLayout'
@@ -54,7 +54,7 @@ export const routes: RouteObject[] = [
           </RequireSession>
         ),
         children: [
-          { index: true, element: <FeedPage /> },
+          { index: true, element: <HomePage /> },
           { path: 'p/:postId', lazy: page(() => import('@/features/post-detail/PostDetailPage'), 'PostDetailPage') },
           {
             path: 'compose',

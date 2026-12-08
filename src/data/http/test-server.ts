@@ -71,6 +71,11 @@ export const PATHS = {
   me: '/api/data/me',
   onboarding: '/api/data/me/onboarding',
   users: '/api/data/users',
+  user: '/api/data/users/:id',
+  userFriends: '/api/data/users/:id/friends',
+  feed: '/api/data/feed',
+  postLike: '/api/data/posts/:id/like',
+  unread: '/api/data/notifications/unread-count',
 } as const
 
 /** A server with one person's session that signing in, up and out and onboarding really change. */
