@@ -642,7 +642,7 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
   - Use logical properties and utilities everywhere (`ms`/`me`, `ps`/`pe`, `start`/`end`, `text-start`).
   - Mirror direction-bearing icons (chevrons, back arrows, the slide direction of drawers).
   - Do not mirror logos, media controls, code or the prompt block.
-- **User text** (captions, comments, bios, outputs): rendered `dir` comes from a pure rule in `shared/rules/` that counts Hebrew and Latin letters in the first 200 characters (more Hebrew → rtl, more Latin → ltr, tie or none → the UI direction), because a Hebrew sentence starting with an English term must not be laid out left-to-right. Inputs keep `dir="auto"` while typing. Prompts, code, file paths, repo names and URLs are always `dir="ltr"`.
+- **User text** (captions, comments, bios, outputs): rendered `dir` comes from a pure rule in `shared/rules/` that ignores web addresses and counts Hebrew and Latin letters in the first 200 characters (more Hebrew → rtl, more Latin → ltr, tie or none → the UI direction), because a Hebrew sentence starting with an English term must not be laid out left-to-right. Inputs keep `dir="auto"` while typing. Prompts, code, file paths, repo names and URLs are always `dir="ltr"`.
 - **Dates and numbers** use `Intl.DateTimeFormat`, `Intl.RelativeTimeFormat` and `Intl.NumberFormat` for the active language. Plurals use ICU rules (Hebrew has one/two/other forms).
 - **Testing:** the e2e suite runs the core flows in both languages. Visual checks cover RTL on phone and desktop widths.
 
