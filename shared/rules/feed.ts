@@ -1,6 +1,6 @@
 // Feed filters (SPEC §6.3) and the opaque pagination cursor.
 import { LIMITS } from '../domain/limits.ts'
-import type { FeedFilter, Post } from '../domain/types.ts'
+import type { FeedFilter, Post, RepoRef } from '../domain/types.ts'
 
 /** A post that carries a GitHub repo (link and prompt posts only). */
 export function hasRepo(post: Post): boolean {
@@ -12,6 +12,32 @@ export function matchesFilter(post: Post, filter: FeedFilter): boolean {
   if (filter === 'prompts') return post.type === 'prompt'
   if (filter === 'projects') return hasRepo(post)
   return true
+}
+
+export interface LiveTileEntry {
+  post: Post
+  repo: RepoRef
+}
+
+/**
+ * The "Live this week" tiles (SPEC §6.3), and the profile's Live apps (no `days`): posts whose repo has a live URL,
+ * newest first, one per repo, at most `max`.
+ */
+export function liveTiles(posts: Post[], now: Date, { days, max }: { days?: number; max: number }): LiveTileEntry[] {
+  const since = days === undefined ? -Infinity : now.getTime() - days * 86_400_000
+  const seen = new Set<string>()
+  const tiles: LiveTileEntry[] = []
+  for (const post of [...posts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))) {
+    if (tiles.length >= max) break
+    if (post.type !== 'link' && post.type !== 'prompt') continue
+    const { repo } = post
+    if (!repo?.liveUrl || Date.parse(post.createdAt) < since) continue
+    const key = `${repo.owner}/${repo.name}`.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    tiles.push({ post, repo })
+  }
+  return tiles
 }
 
 // ISO 8601 with a time and zone; the fraction may be up to microseconds (Postgres).

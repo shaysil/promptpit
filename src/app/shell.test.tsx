@@ -5,7 +5,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
-import { PATHS, server, sessionHandlers } from '@/data/http/test-server'
+import { PATHS, data, page, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import { Providers } from './providers'
 import { routes } from './router'
@@ -18,7 +18,9 @@ vi.mock('./layouts/useUnreadAlerts', () => ({ useUnreadAlerts: () => unread.coun
 const signedOut = () => http.get(`*${PATHS.session}`, () => HttpResponse.json(null))
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterAll(() => server.close())
-beforeEach(() => server.use(...sessionHandlers()))
+// The home screen behind `/` reads the feed; here it is empty.
+const emptyFeed = () => http.get(`*${PATHS.feed}`, () => data(page([]) as never))
+beforeEach(() => server.use(...sessionHandlers(), emptyFeed()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {

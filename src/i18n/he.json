@@ -3,7 +3,6 @@
     "name": "PromptPit",
     "skipToContent": "דילוג לתוכן",
     "mainNavigation": "ראשי",
-    "demoUser": "חשבון דמו",
     "comingSoon": "בקרוב."
   },
   "nav": {
@@ -95,7 +94,41 @@
     "title": "התראות"
   },
   "feed": {
-    "title": "פיד"
+    "title": "פיד",
+    "tabsLabel": "פוסטים של",
+    "filterLabel": "סינון",
+    "filterButton": "סינון: {{filter}}",
+    "tab": {
+      "everyone": "כולם",
+      "friends": "חברים"
+    },
+    "filter": {
+      "all": "הכול",
+      "allPosts": "כל הפוסטים",
+      "prompts": "פרומפטים",
+      "projects": "פרויקטים"
+    },
+    "shelf": {
+      "live": "עלו לאוויר השבוע",
+      "prompts": "פרומפטים חדשים",
+      "latest": "פוסטים אחרונים"
+    },
+    "viewAll": "להצגת הכול",
+    "viewAllOf": "להצגת הכול: {{shelf}}",
+    "newPosts_one": "פוסט חדש ({{count}})",
+    "newPosts_two": "פוסטים חדשים ({{count}})",
+    "newPosts_other": "פוסטים חדשים ({{count}})",
+    "loading": "הפוסטים בטעינה",
+    "unknownAuthor": "משתמש לא ידוע",
+    "empty": {
+      "all": "אין עדיין פוסטים.",
+      "friends": "אין עדיין פוסטים מחברים.",
+      "prompts": "אין כאן עדיין פרומפטים.",
+      "projects": "אין כאן עדיין פרויקטים.",
+      "noFriends": "אין עדיין חברים ברשימה.",
+      "findPeople": "לחיפוש אנשים"
+    },
+    "clearFilter": "ניקוי הסינון"
   },
   "people": {
     "title": "אנשים"
@@ -179,5 +212,10 @@
     "hours": "{{n}} שע׳",
     "days": "{{n}} ימ׳",
     "weeks": "{{n}} שב׳"
+  },
+  "states": {
+    "offline": "אין חיבור לאינטרנט",
+    "loadError": "הטעינה נכשלה. כדאי לבדוק את החיבור ולנסות שוב.",
+    "retry": "ניסיון נוסף"
   }
 }

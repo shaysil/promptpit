@@ -3,7 +3,6 @@
     "name": "PromptPit",
     "skipToContent": "Skip to content",
     "mainNavigation": "Main",
-    "demoUser": "Demo user",
     "comingSoon": "Coming soon."
   },
   "nav": {
@@ -88,7 +87,40 @@
     "title": "Alerts"
   },
   "feed": {
-    "title": "Feed"
+    "title": "Feed",
+    "tabsLabel": "Whose posts",
+    "filterLabel": "Filter",
+    "filterButton": "Filter: {{filter}}",
+    "tab": {
+      "everyone": "Everyone",
+      "friends": "Friends"
+    },
+    "filter": {
+      "all": "All",
+      "allPosts": "All posts",
+      "prompts": "Prompts",
+      "projects": "Projects"
+    },
+    "shelf": {
+      "live": "Live this week",
+      "prompts": "New prompts",
+      "latest": "Latest posts"
+    },
+    "viewAll": "View all",
+    "viewAllOf": "View all: {{shelf}}",
+    "newPosts_one": "New post ({{count}})",
+    "newPosts_other": "New posts ({{count}})",
+    "loading": "Loading posts",
+    "unknownAuthor": "Unknown person",
+    "empty": {
+      "all": "No posts yet.",
+      "friends": "No posts from your friends yet.",
+      "prompts": "No prompts here yet.",
+      "projects": "No projects here yet.",
+      "noFriends": "You have no friends here yet.",
+      "findPeople": "Find people"
+    },
+    "clearFilter": "Clear filter"
   },
   "people": {
     "title": "People"
@@ -171,5 +203,10 @@
     "hours": "{{n}} h",
     "days": "{{n}} d",
     "weeks": "{{n}} w"
+  },
+  "states": {
+    "offline": "You're offline",
+    "loadError": "This didn't load. Check the connection and retry.",
+    "retry": "Retry"
   }
 }

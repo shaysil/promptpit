@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import i18n, { initI18n } from '@/i18n'
+import { Providers } from '../providers'
 import { NavItem } from './NavItem'
 import { PHONE_TABS, TOP_BAR_ITEMS, type NavConfigItem } from './nav-config'
 
@@ -57,6 +58,8 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
       <MemoryRouter initialEntries={[path]}>
         <NavItem item={item} variant={variant} badge={badge} />
       </MemoryRouter>,
+      // The Profile tab reads the signed-in person.
+      { wrapper: Providers },
     )
     return screen.getByRole('link')
   }
