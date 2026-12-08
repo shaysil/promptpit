@@ -7,8 +7,8 @@ interface LikersLineProps {
   name: string
   /** All likes, that person's included. */
   count: number
-  /** Opens the likers list (SPEC §6.7). */
-  onOpen: () => void
+  /** Opens the likers list (SPEC §6.7, M4.1). Without it the line is plain text. */
+  onOpen?: () => void
   className?: string
 }
 
@@ -17,15 +17,16 @@ export function LikersLine({ name, count, onOpen, className }: LikersLineProps) 
   const { t } = useTranslation()
   if (count < 1) return null
   const values = { name: isolate(name) }
+  const line = (
+    <span className="min-w-0">
+      {count === 1 ? t('postCard.likers.solo', values) : t('postCard.likers.others', { ...values, count: count - 1 })}
+    </span>
+  )
+  const style = cn('flex min-h-11 min-w-11 items-center text-start text-meta break-words text-muted', className)
+  if (!onOpen) return <p className={cn('m-0', style)}>{line}</p>
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn('flex min-h-11 min-w-11 items-center text-start text-meta break-words text-muted', className)}
-    >
-      <span className="min-w-0">
-        {count === 1 ? t('postCard.likers.solo', values) : t('postCard.likers.others', { ...values, count: count - 1 })}
-      </span>
+    <button type="button" onClick={onOpen} className={style}>
+      {line}
     </button>
   )
 }

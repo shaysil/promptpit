@@ -23,6 +23,17 @@ export function LikeButton({ count, liked, onToggle }: { count: number; liked: b
   )
 }
 
+/** The post page's Comment button: it goes to the comment field. */
+export function CommentButton({ count, onClick }: { count: number; onClick: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <button type="button" onClick={onClick} aria-label={count ? t('postCard.commentLabel', { count }) : t('postCard.comment')} className={TARGET}>
+      <MessageCircleIcon aria-hidden className="size-5 rtl:-scale-x-100" />
+      {count ? <span>{count}</span> : null}
+    </button>
+  )
+}
+
 /** Comment with its count (hidden at 0); it opens the post page. */
 export function CommentLink({ count, href }: { count: number; href: string }) {
   const { t } = useTranslation()

@@ -60,14 +60,14 @@ describe('useOverlay', () => {
 
   it('serializes type, path and index', async () => {
     const { router } = await mount('/')
-    act(() => api.open({ view: 'lightbox', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 }))
-    await waitFor(() => expect(api.overlay?.view).toBe('lightbox'))
+    act(() => api.open({ view: 'code', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 }))
+    await waitFor(() => expect(api.overlay?.view).toBe('code'))
     const params = new URLSearchParams(router.state.location.search)
     expect(params.get('post')).toBe('p2')
     expect(params.get('type')).toBe('image')
     expect(params.get('path')).toBe('src/a b.ts')
     expect(params.get('i')).toBe('2')
-    expect(api.overlay).toEqual({ view: 'lightbox', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 })
+    expect(api.overlay).toEqual({ view: 'code', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 })
   })
 
   it('keeps unrelated search params when opening and closing', async () => {
@@ -140,7 +140,7 @@ describe('withoutOverlay', () => {
   })
 
   it('removes every overlay param when one is open', () => {
-    expect(withoutOverlay('?tab=x&view=lightbox&post=p&type=image&path=a&i=2').toString()).toBe('tab=x')
+    expect(withoutOverlay('?tab=x&view=code&post=p&type=image&path=a&i=2').toString()).toBe('tab=x')
   })
 })
 
