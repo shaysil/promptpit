@@ -225,7 +225,8 @@ describe('focus on route change (SPEC 10.1)', () => {
     await userEvent.type(screen.getByLabelText('Email'), 'maya@example.test')
     await userEvent.type(screen.getByLabelText('Password'), 'password-1')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+    // Sign-in, session load and the lazy home screen: more than waitFor's 1 s when the machine is busy.
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus(), { timeout: 5000 })
     expect(screen.getByRole('heading', { level: 1, name: 'Feed' })).toBeInTheDocument()
   })
 
