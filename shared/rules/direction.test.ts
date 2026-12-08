@@ -32,4 +32,12 @@ describe('textDirection (SPEC §9)', () => {
   it('counts a character outside the BMP as one character', () => {
     expect(textDirection(`${'🚀'.repeat(199)}אabc`, 'ltr')).toBe('rtl')
   })
+  it('ignores links, so a short Hebrew caption with a long address stays right-to-left', () => {
+    expect(textDirection('שווה לקרוא https://developer.mozilla.org/en-US/docs/Web/CSS', 'ltr')).toBe('rtl')
+    expect(textDirection('www.example.com/a/very/long/path הנה', 'ltr')).toBe('rtl')
+    // Only a link: no letters to count, so the UI direction.
+    expect(textDirection('https://example.com/abc', 'rtl')).toBe('rtl')
+    // The 200 characters are counted after the link is removed.
+    expect(textDirection(`https://example.com/${'a'.repeat(300)} שלום`, 'ltr')).toBe('rtl')
+  })
 })
