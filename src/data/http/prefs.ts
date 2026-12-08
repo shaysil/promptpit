@@ -15,8 +15,9 @@ export function createPrefs(ctx: HttpContext): PrefsRepo {
     },
     async setAlerts(userId, patch) {
       await ctx.me(userId)
+      const epoch = ctx.session.epoch()
       const prefs = await ctx.call('PATCH', DATA_ROUTES.alertPrefs(), wire.alertPrefs, patch)
-      ctx.queryClient.setQueryData(keys.alertPrefs, prefs)
+      if (epoch === ctx.session.epoch()) ctx.queryClient.setQueryData(keys.alertPrefs, prefs)
       return prefs
     },
   }

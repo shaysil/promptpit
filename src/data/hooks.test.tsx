@@ -4,7 +4,7 @@ import { delay, HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COMMENT, OTHER, data, failure, page, post, record, server, sessionHandlers, type Seen } from './http/test-server'
+import { COMMENT, INFO, OTHER, data, failure, page, post, record, server, sessionHandlers, type Seen } from './http/test-server'
 import {
   mergeFeedHead,
   useComments,
@@ -127,6 +127,51 @@ describe('feed', () => {
     expect(jumped.pages[0]!.items.map((p) => p.id)).toEqual(['p9', 'p8'])
   })
 
+  const NEWER = '2026-01-05T00:00:00.000Z'
+
+  it.each<[string, string[], () => Promise<unknown>, string[]]>([
+    ['create keeps the new post', ['p1'], () => layer.posts.create('me', { type: 'text', caption: 'p2' }), ['p2', 'p1']],
+    ['remove does not bring the post back', ['p2', 'p1'], () => layer.posts.remove('me', 'p2'), ['p1']],
+  ])('a poll started before a write: %s', async (_name, before, write, after) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const make = (id: string) => post(id, id === 'p2' ? { createdAt: NEWER } : {})
+    let items = before.map(make)
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let reads = 0
+    server.use(
+      http.get('*/api/data/feed', async () => {
+        const snapshot = page(items)
+        if (++reads === 2) await gate // the poll
+        return wire(snapshot)
+      }),
+      http.post('*/api/data/posts', () => {
+        items = after.map(make)
+        return wire(items[0])
+      }),
+      http.delete('*/api/data/posts/p2', () => {
+        items = after.map(make)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { result } = render(() => useFeed('everyone', 'all'))
+    await waitFor(() => expect(result.current.data?.map((p) => p.id)).toEqual(before))
+    await tick(30_000)
+    await waitFor(() => expect(reads).toBe(2))
+    await act(async () => void (await write()))
+    await waitFor(() => expect(result.current.data?.map((p) => p.id)).toEqual(after))
+    await act(async () => release())
+    await tick(100)
+    expect(result.current.data?.map((p) => p.id)).toEqual(after)
+  })
+
+  it('merging a polled head drops a post deleted from the overlap', () => {
+    const at = (n: number) => post(`p${n}`, { createdAt: `2026-01-0${n}T00:00:00.000Z` })
+    const cached = { pages: [{ items: [at(4), at(3), at(2)], hasMore: true, nextCursor: 'c' }], pageParams: [undefined] }
+    const merged = mergeFeedHead(cached, { items: [at(5), at(3)], hasMore: true, nextCursor: 'n' })
+    expect(merged.pages[0]!.items.map((p) => p.id)).toEqual(['p5', 'p3', 'p2'])
+  })
+
   it('offline: status offline and no data, even when something was cached', async () => {
     server.use(http.get('*/api/data/feed', () => wire(page([post('p1')]))))
     const { result } = render(() => useFeed('everyone', 'all'))
@@ -200,6 +245,44 @@ describe('session expiry (Review focus 3)', () => {
     await delay(100)
     expect(count('GET', '/api/data/feed')).toBe(1)
     expect(result.current.feed.data).toBeUndefined()
+  })
+})
+
+describe('the person changes', () => {
+  it('signed out: data hooks do not report what is cached as ready', async () => {
+    server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)))
+    const { result } = render(() => ({ session: useSession(), post: usePost('p1'), liked: useHasLiked('p1') }))
+    await waitFor(() => expect(result.current.session.data).toBeNull())
+    await act(async () => {
+      queryClient.setQueryData(['post', 'p1'], post('p1'))
+      queryClient.setQueryData(['hasLiked', 'p1'], true)
+      await delay(20)
+    })
+    expect(result.current.post.status).toBe('loading')
+    expect(result.current.post.data).toBeUndefined()
+    expect(result.current.liked).toBeUndefined()
+  })
+
+  it('mounted hooks swap to the new person, never showing the previous data', async () => {
+    let who = 'me'
+    server.use(
+      http.get('*/api/data/me', () => wire(who === 'me' ? INFO : { ...INFO, user: OTHER })),
+      http.get('*/api/data/feed', () => wire(page([post(who === 'me' ? 'p1' : 'p9')]))),
+    )
+    const shown: string[] = []
+    const { result } = render(() => {
+      const session = useSession()
+      const feed = useFeed('everyone', 'all')
+      if (session.data && feed.data) shown.push(`${session.data.user.id}:${feed.data.map((p) => p.id).join()}`)
+      return { session, feed }
+    })
+    await waitFor(() => expect(result.current.feed.data?.map((p) => p.id)).toEqual(['p1']))
+    who = 'u2'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 31_000)
+    act(() => result.current.session.refetch())
+    await waitFor(() => expect(result.current.feed.data?.map((p) => p.id)).toEqual(['p9']))
+    expect(shown).not.toContain('u2:p1')
   })
 })
 

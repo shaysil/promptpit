@@ -28,7 +28,13 @@ export function createPosts(ctx: HttpContext): PostsRepo {
     return { items: body.items, hasMore: body.hasMore, nextCursor: body.nextCursor }
   }
 
-  const changed = () => ctx.invalidate(keys.feeds, keys.userPostsAll, keys.posts, keys.models)
+  // A poll still on its way read the feed from before the write: merging it would drop or bring back a post.
+  const dropPolls = () => queryClient.cancelQueries({ queryKey: keys.feedHeads })
+
+  const changed = async () => {
+    await dropPolls()
+    ctx.invalidate(keys.feeds, keys.userPostsAll, keys.posts, keys.models)
+  }
 
   return {
     async feed(viewerId, q) {
@@ -50,18 +56,19 @@ export function createPosts(ctx: HttpContext): PostsRepo {
     async create(authorId, input) {
       await ctx.me(authorId)
       const post = await ctx.call('POST', DATA_ROUTES.posts(), wire.post, input)
-      changed()
+      await changed()
       return post
     },
     async update(actorId, id, patch) {
       await ctx.me(actorId)
       const post = await ctx.call('PATCH', DATA_ROUTES.post(id), wire.post, patch)
-      changed()
+      await changed()
       return post
     },
     async remove(actorId, id) {
       await ctx.me(actorId)
       await ctx.call('DELETE', DATA_ROUTES.post(id), wire.nothing)
+      await dropPolls()
       queryClient.removeQueries({ queryKey: keys.post(id) })
       ctx.invalidate(keys.feeds, keys.userPostsAll, keys.models, keys.notifications)
     },

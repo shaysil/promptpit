@@ -34,12 +34,15 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     loadedAt = Date.now()
   }
 
+  const clearData = () =>
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.session[0] })
+
   /** The signed-in person changed (or went away): nothing cached for the previous one survives. */
   const reset = (info: SessionInfo | null) => {
     epoch += 1
     inflight = undefined
     put(info)
-    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.session[0] })
+    clearData()
     queryClient.setQueryData(keys.session, info)
     notify()
   }
@@ -62,7 +65,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
       }
     }
     if (started !== epoch) return value ?? null
-    put(info)
+    // A re-read can find that the cookie now belongs to someone else, or to nobody (another tab, an expiry).
+    if (value !== undefined && value?.user.id !== info?.user.id) reset(info)
+    else put(info)
     return info
   }
 
@@ -80,6 +85,8 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     epoch += 1
     inflight = undefined
     value = undefined
+    // Before /me: the cookie has already changed, even if /me then fails.
+    clearData()
     const info = await data('GET', DATA_ROUTES.me(), wire.sessionInfo)
     reset(info)
     return info
@@ -117,7 +124,7 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     expire: () => reset(null),
     epoch: () => epoch,
     replaceUser(user) {
-      if (value) publish({ ...value, user })
+      if (value?.user.id === user.id) publish({ ...value, user })
     },
   }
 }

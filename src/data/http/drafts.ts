@@ -6,6 +6,14 @@ import type { DraftsRepo } from '../repos'
 
 const key = (userId: string) => `pp.draft.${userId}`
 
+// Browsers name a full storage differently; old Firefox and WebKit are recognised by name or legacy code.
+const isQuota = (error: unknown) =>
+  error instanceof DOMException &&
+  (error.name === 'QuotaExceededError' ||
+    error.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    error.code === 22 ||
+    error.code === 1014)
+
 const draft = z.object({
   type: z.enum(['text', 'video', 'link', 'prompt']),
   caption: z.string(),
@@ -27,8 +35,7 @@ export function createDrafts(): DraftsRepo {
       try {
         localStorage.setItem(key(userId), JSON.stringify(value))
       } catch (error) {
-        const quota = error instanceof DOMException && error.name === 'QuotaExceededError'
-        throw new DataError(quota ? 'quota' : 'server', 'The draft was not saved')
+        throw new DataError(isQuota(error) ? 'quota' : 'server', 'The draft was not saved')
       }
     },
     async clear(userId) {
