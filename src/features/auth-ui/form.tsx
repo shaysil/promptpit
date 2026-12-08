@@ -3,15 +3,29 @@ import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import type { AuthErrorKey } from './auth-error'
 
-/** A labelled control with an optional hint under it. `children` gets the ids to put on the control. */
+/**
+ * Which control a message is about. `errorId` goes on FormError; `on` returns it for a failing control: one named by
+ * the message, or an empty one when fields are missing.
+ */
+export function useFieldErrors(error: AuthErrorKey | undefined) {
+  const errorId = useId()
+  const on = (empty: boolean, ...about: AuthErrorKey[]) =>
+    error && (about.includes(error) || (empty && error === 'auth.error.missing')) ? errorId : undefined
+  return { errorId, on }
+}
+
+/** A labelled control with an optional hint under it. `children` gets the attributes to put on the control. */
 export function Labelled({
   label,
   hint,
+  errorId,
   children,
 }: {
   label: string
   hint?: ReactNode
-  children: (ids: { id: string; 'aria-describedby': string | undefined }) => ReactNode
+  /** Set when this control is the failing one: the id of the message about it. */
+  errorId?: string
+  children: (ids: { id: string; 'aria-describedby': string | undefined; 'aria-invalid': true | undefined }) => ReactNode
 }) {
   const id = useId()
   const hintId = `${id}-hint`
@@ -20,7 +34,11 @@ export function Labelled({
       <label htmlFor={id} className="text-label">
         {label}
       </label>
-      {children({ id, 'aria-describedby': hint ? hintId : undefined })}
+      {children({
+        id,
+        'aria-describedby': [hint ? hintId : undefined, errorId].filter(Boolean).join(' ') || undefined,
+        'aria-invalid': errorId ? true : undefined,
+      })}
       {hint ? (
         <p id={hintId} className="text-meta text-muted-foreground">
           {hint}
@@ -33,6 +51,7 @@ export function Labelled({
 export function Field({
   label,
   hint,
+  errorId,
   value,
   onValue,
   dir = 'auto',
@@ -40,20 +59,21 @@ export function Field({
 }: Omit<ComponentProps<'input'>, 'value' | 'onChange'> & {
   label: string
   hint?: ReactNode
+  errorId?: string
   value: string
   onValue: (value: string) => void
 }) {
   return (
-    <Labelled label={label} hint={hint}>
+    <Labelled label={label} hint={hint} errorId={errorId}>
       {(ids) => <Input {...props} {...ids} dir={dir} value={value} onChange={(e) => onValue(e.target.value)} />}
     </Labelled>
   )
 }
 
-export function FormError({ message }: { message: AuthErrorKey | undefined }) {
+export function FormError({ id, message }: { id?: string; message: AuthErrorKey | undefined }) {
   const { t } = useTranslation()
   return (
-    <div role="alert" className="text-meta text-danger empty:hidden">
+    <div id={id} role="alert" className="text-meta text-danger empty:hidden">
       {message ? t(message) : null}
     </div>
   )

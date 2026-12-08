@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { LIMITS, displayNameSchema, useData } from '@/data'
+import { LIMITS, PASSWORD_MAX, displayNameSchema, useData } from '@/data'
 import { cn } from '@/lib/utils'
-import { Field, FormError } from './form'
+import { Field, FormError, useFieldErrors } from './form'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
 import { useSubmit } from './useSubmit'
@@ -26,23 +26,42 @@ export function CreateAccountPage() {
       if (!displayNameSchema.safeParse(name).success) return 'auth.error.nameTooLong'
       if (!EMAIL.test(email.trim())) return 'auth.error.email'
       if (password.length < LIMITS.passwordMin) return 'auth.error.weakPassword'
+      // No maxLength on the input: it would cut a pasted password short without saying so.
+      if (password.length > PASSWORD_MAX) return 'auth.error.passwordTooLong'
       return undefined
     },
     () => session.signUp({ name: name.trim(), email: email.trim(), password, inviteCode: inviteCode.trim() }),
   )
+
+  const { errorId, on } = useFieldErrors(error)
 
   return (
     <>
       <title>{`${t('auth.create.title')} | ${t('app.name')}`}</title>
       <h1 className="text-title">{t('auth.create.title')}</h1>
       <form noValidate onSubmit={onSubmit} className="mt-5 flex flex-col gap-4">
-        <Field label={t('auth.name')} autoComplete="name" value={name} onValue={setName} />
-        <Field label={t('auth.email')} type="email" dir="ltr" autoComplete="email" value={email} onValue={setEmail} />
+        <Field
+          label={t('auth.name')}
+          autoComplete="name"
+          errorId={on(!name.trim(), 'auth.error.nameTooLong')}
+          value={name}
+          onValue={setName}
+        />
+        <Field
+          label={t('auth.email')}
+          type="email"
+          dir="ltr"
+          autoComplete="email"
+          errorId={on(!email.trim(), 'auth.error.email', 'auth.error.emailTaken')}
+          value={email}
+          onValue={setEmail}
+        />
         <Field
           label={t('auth.password')}
           hint={t('auth.create.passwordHint')}
           type="password"
           autoComplete="new-password"
+          errorId={on(!password, 'auth.error.weakPassword', 'auth.error.passwordTooLong')}
           value={password}
           onValue={setPassword}
         />
@@ -51,10 +70,11 @@ export function CreateAccountPage() {
           hint={t('auth.create.inviteHint')}
           autoComplete="off"
           autoCapitalize="none"
+          errorId={on(!inviteCode.trim(), 'auth.error.badInvite')}
           value={inviteCode}
           onValue={setInviteCode}
         />
-        <FormError message={error} />
+        <FormError id={errorId} message={error} />
         <Button type="submit" size="lg" disabled={pending}>
           {t('auth.create.submit')}
         </Button>

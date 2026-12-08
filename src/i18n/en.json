@@ -147,6 +147,7 @@
       "offline": "You're offline. Try again when you're back online.",
       "missing": "Fill in every field.",
       "email": "Enter a valid email address.",
+      "passwordTooLong": "Use 128 characters or fewer for your password.",
       "nameTooLong": "Use 60 characters or fewer for your name.",
       "handleInvalid": "Use 3 to 30 lowercase letters, digits or hyphens.",
       "bioTooLong": "Use 160 characters or fewer for your bio.",

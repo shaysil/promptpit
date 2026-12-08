@@ -45,9 +45,11 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(heading(page, t.feed.title)).toBeVisible()
     })
 
-    test('a wrong password says so', async ({ page }) => {
+    test('a wrong password says so', async ({ page }, testInfo) => {
+      // Its own email: failed sign-ins lock an email out, and these add up across languages, projects and retries.
+      const email = `wrong-${lang}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}@e2e.test`
       await page.goto('/welcome')
-      await signIn(page, t, ACCOUNTS.member.email.replace('member', 'nobody'), 'wrong-password')
+      await signIn(page, t, email, 'wrong-password')
       await expect(page.getByRole('alert')).toHaveText(t.auth.error.badCredentials)
       await expect(page).toHaveURL(/\/welcome$/)
     })

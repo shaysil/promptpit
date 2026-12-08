@@ -1,21 +1,25 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useSession } from '@/data'
 import { safeNext, withNext } from './safe-next'
 import { clearSigningOut, isSigningOut } from './sign-out-intent'
-import { SessionError, ShellSkeleton } from './states'
+import { OfflineNotice, SessionError, ShellSkeleton } from './states'
 
 /** The guard for every signed-in screen (SPEC §6.1, §6.2). It reacts when the session turns null mid-use. */
 export function RequireSession({ children }: { children: ReactNode }) {
   const { data, status, refetch } = useSession()
   const location = useLocation()
   const signedIn = Boolean(data)
+  // The last answer about who is signed in; useSession holds none while offline.
+  const [known, setKnown] = useState(data)
+  if (data !== undefined && data !== known) setKnown(data)
   useEffect(() => {
     if (signedIn) clearSigningOut()
   }, [signedIn])
 
-  // Offline the session is unknown, not gone: the shell stays, and so does whatever is being typed (§6.13).
-  if (status === 'offline') return children
+  // Offline the session is unknown, not gone: for someone who was in, the shell stays, and so does whatever is being
+  // typed (§6.13). Nobody else gets the app without a session answer.
+  if (status === 'offline') return known?.onboarded ? children : <OfflineNotice />
   if (status === 'error') return <SessionError onRetry={refetch} />
   if (data === undefined) return <ShellSkeleton />
 

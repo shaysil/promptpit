@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useData } from '@/data'
 import { cn } from '@/lib/utils'
-import { Field, FormError } from './form'
+import { Field, FormError, useFieldErrors } from './form'
 import { ForgotPasswordNote } from './ForgotPasswordNote'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
@@ -22,15 +22,32 @@ export function WelcomePage() {
     () => session.signIn(email.trim(), password),
   )
 
+  const { errorId, on } = useFieldErrors(error)
+
   return (
     <>
       <title>{`${t('auth.welcome.title')} | ${t('app.name')}`}</title>
       <h1 className="text-title">{t('auth.welcome.title')}</h1>
       <p className="mt-1 text-muted-foreground">{t('auth.welcome.tagline')}</p>
       <form noValidate onSubmit={onSubmit} className="mt-5 flex flex-col gap-4">
-        <Field label={t('auth.email')} type="email" dir="ltr" autoComplete="email" value={email} onValue={setEmail} />
-        <Field label={t('auth.password')} type="password" autoComplete="current-password" value={password} onValue={setPassword} />
-        <FormError message={error} />
+        <Field
+          label={t('auth.email')}
+          type="email"
+          dir="ltr"
+          autoComplete="email"
+          errorId={on(!email.trim(), 'auth.error.badCredentials')}
+          value={email}
+          onValue={setEmail}
+        />
+        <Field
+          label={t('auth.password')}
+          type="password"
+          autoComplete="current-password"
+          errorId={on(!password, 'auth.error.badCredentials')}
+          value={password}
+          onValue={setPassword}
+        />
+        <FormError id={errorId} message={error} />
         <Button type="submit" size="lg" disabled={pending}>
           {t('auth.signIn')}
         </Button>

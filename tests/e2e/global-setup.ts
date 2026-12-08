@@ -1,9 +1,10 @@
-// Before every run: a fresh local e2e database (migrated and seeded), then the two accounts specs sign in as, made
-// through the real routes. The dev database is never touched.
+// Before every run: a fresh local e2e database (migrated and seeded), a check that the server is on it, then the two
+// accounts specs sign in as, made through the real routes. The dev database is never touched.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { expect, request, type FullConfig } from '@playwright/test'
 import { ACCOUNTS, E2E_ENV, PASSWORD, authFile } from './env.ts'
+import { verifyServerDatabase } from './verify-server.ts'
 
 const E2E_DATABASE = 'promptpit_e2e'
 
@@ -19,6 +20,7 @@ export default async function globalSetup(config: FullConfig) {
   })
 
   const baseURL = config.projects[0]!.use.baseURL!
+  await verifyServerDatabase(baseURL)
   for (const [key, account] of Object.entries(ACCOUNTS)) {
     const api = await request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL } })
     const signUp = await api.post('/api/auth/sign-up/email', {

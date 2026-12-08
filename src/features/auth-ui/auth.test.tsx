@@ -14,6 +14,7 @@ import { initI18n } from '@/i18n'
 
 let auth: ReturnType<typeof fakeAuth>
 let seen: Seen[]
+const OFFLINE = "You're offline. Try again when you're back online."
 
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
@@ -147,7 +148,138 @@ describe('route guard', () => {
     await heading('Alerts')
     act(() => onlineManager.setOnline(false))
     expect(await heading('Alerts')).toBeInTheDocument()
+    expect(screen.queryByText(OFFLINE)).not.toBeInTheDocument()
     expect(url()).toBe('/alerts')
+  })
+
+  it('opened offline, shows a notice instead of the app, and the screen once back online', async () => {
+    act(() => onlineManager.setOnline(false))
+    const { url } = open('/alerts')
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Alerts' })).not.toBeInTheDocument()
+    expect(url()).toBe('/alerts')
+    act(() => onlineManager.setOnline(true))
+    expect(await heading('Alerts')).toBeInTheDocument()
+  })
+
+  it('does not keep the screen offline for an account that is not onboarded', async () => {
+    auth.set({ ...INFO, onboarded: false })
+    open('/onboarding')
+    await heading('Set up your profile')
+    act(() => onlineManager.setOnline(false))
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Set up your profile' })).not.toBeInTheDocument()
+  })
+
+  it.each(['/welcome?next=//evil.com', '/welcome?next=%2F%2Fevil.com'])(
+    'sends a signed-in visitor of %s to the feed, not to another site',
+    async (path) => {
+      const { url } = open(path)
+      await heading('Feed')
+      expect(url()).toBe('/')
+    },
+  )
+})
+
+/** The field is marked invalid and its description includes the message on screen. */
+function expectInvalid(label: string, message: string) {
+  const field = screen.getByLabelText(label)
+  expect(field).toHaveAttribute('aria-invalid', 'true')
+  expect(field).toHaveAccessibleDescription(expect.stringContaining(message))
+}
+const expectValid = (label: string) => expect(screen.getByLabelText(label)).not.toHaveAttribute('aria-invalid')
+
+describe('failing fields', () => {
+  beforeEach(() => {
+    auth.set(null)
+  })
+
+  it('marks only the empty field, and nothing before a submit', async () => {
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    expectValid('Email')
+    expectValid('Password')
+    await type('Email', 'maya@example.test')
+    await press('Sign in')
+    expectInvalid('Password', 'Fill in every field.')
+    expectValid('Email')
+  })
+
+  it('marks both sign-in fields for wrong credentials, and none for a rate limit', async () => {
+    // msw tries the handler added last first.
+    server.use(http.post(`*${PATHS.signIn}`, () => failure(429, 'rate_limited'), { once: true }))
+    server.use(http.post(`*${PATHS.signIn}`, () => failure(401, 'unauthenticated', 'bad_credentials'), { once: true }))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    await fillSignIn()
+    await press('Sign in')
+    await waitFor(() => expectInvalid('Email', "That email and password don't match."))
+    expectInvalid('Password', "That email and password don't match.")
+    await press('Sign in')
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Too many attempts.'))
+    expectValid('Email')
+    expectValid('Password')
+  })
+
+  it.each([
+    [403, 'forbidden', 'bad_invite', 'Invite code', "That invite code doesn't match."],
+    [409, 'conflict', 'email_taken', 'Email', "There's already an account with this email."],
+    [400, 'invalid_input', 'weak_password', 'Password', 'Use at least 8 characters.'],
+  ])('%i %s %s marks %s', async (status, code, reason, label, message) => {
+    server.use(http.post(`*${PATHS.signUp}`, () => failure(status, code, reason)))
+    open('/welcome/create')
+    await heading('Create account')
+    await fillCreate()
+    await press('Create account')
+    await waitFor(() => expectInvalid(label, message))
+    for (const other of ['Name', 'Email', 'Password', 'Invite code']) if (other !== label) expectValid(other)
+    // The hint stays part of the description.
+    if (label === 'Password') expect(screen.getByLabelText(label)).toHaveAccessibleDescription(/At least 8 characters\./)
+  })
+
+  it('refuses a password over 128 characters with its own message', async () => {
+    open('/welcome/create')
+    await heading('Create account')
+    await type('Name', 'Maya Rosen')
+    await type('Email', 'maya@example.test')
+    await userEvent.click(screen.getByLabelText('Password'))
+    await userEvent.paste('x'.repeat(129))
+    await type('Invite code', 'cohort')
+    await press('Create account')
+    expectInvalid('Password', 'Use 128 characters or fewer for your password.')
+    expect(posts(PATHS.signUp)).toHaveLength(0)
+  })
+
+  it('accepts a password of exactly 128 characters', async () => {
+    open('/welcome/create')
+    await heading('Create account')
+    await type('Name', 'Maya Rosen')
+    await type('Email', 'maya@example.test')
+    await userEvent.click(screen.getByLabelText('Password'))
+    await userEvent.paste('x'.repeat(128))
+    await type('Invite code', 'cohort')
+    await press('Create account')
+    await heading('Set up your profile')
+  })
+
+  it('marks the failing onboarding field', async () => {
+    auth.set({ ...INFO, onboarded: false })
+    open('/onboarding')
+    await heading('Set up your profile')
+    await userEvent.click(screen.getByLabelText('Short bio'))
+    await userEvent.paste('x'.repeat(161))
+    await press('Finish setup')
+    expectInvalid('Short bio', 'Use 160 characters or fewer for your bio.')
+    expectValid('Handle')
+    await userEvent.clear(screen.getByLabelText('Short bio'))
+    await type('GitHub username', '-nope')
+    await press('Finish setup')
+    expectInvalid('GitHub username', "That isn't a GitHub username.")
+    expectValid('Short bio')
+    await userEvent.clear(screen.getByLabelText('Handle'))
+    await press('Finish setup')
+    expectInvalid('Handle', 'Use 3 to 30 lowercase letters, digits or hyphens.')
+    expectValid('GitHub username')
   })
 })
 
@@ -275,6 +407,17 @@ describe('/welcome/create and onboarding', () => {
 })
 
 describe('signed-in screens', () => {
+  it('signs out from onboarding to plain /welcome', async () => {
+    auth.set({ ...INFO, onboarded: false })
+    const { url } = open('/onboarding?next=%2Falerts')
+    await heading('Set up your profile')
+    await press('Sign out')
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome')
+    expect(posts(PATHS.signOut)).toHaveLength(1)
+    expect(posts(PATHS.onboarding)).toHaveLength(0)
+  })
+
   it('signs out from Settings to plain /welcome, and signing in again opens the feed', async () => {
     const { url } = open('/settings')
     await heading('Settings')

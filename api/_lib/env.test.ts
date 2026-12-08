@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { ConfigError, isLocalDbUrl, LOCAL_DB_URL, serverEnv } from './env.ts'
 
@@ -95,6 +97,37 @@ describe('serverEnv off Vercel', () => {
     const env = serverEnv({ GITHUB_TOKEN: 'gh', BETTER_AUTH_URL: 'https://x.test' })
     expect(env.githubToken).toBe('gh')
     expect(env.authUrl).toBe('https://x.test')
+  })
+})
+
+describe('the committed secrets', () => {
+  const e2e = parseEnv(readFileSync(new URL('../../.env.e2e', import.meta.url), 'utf8')).BETTER_AUTH_SECRET!
+  const secrets = [
+    ['the e2e secret', e2e],
+    ['the dev default secret', serverEnv({}).authSecret],
+  ] as const
+  const deployed = { BETTER_AUTH_URL: 'https://app.test' }
+
+  it.each(secrets)('refuses %s on Vercel or with a non-local database, without printing it', (_, secret) => {
+    for (const source of [
+      { VERCEL: '1', DATABASE_URL: NEON },
+      { VERCEL: '1', DATABASE_URL: LOCAL_DB_URL },
+      { DATABASE_URL: NEON, PP_ALLOW_REMOTE_DB: '1' },
+    ]) {
+      let thrown: unknown
+      try {
+        serverEnv({ ...source, ...deployed, BETTER_AUTH_SECRET: ` ${secret} ` })
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toBeInstanceOf(ConfigError)
+      expect((thrown as Error).message).toContain('BETTER_AUTH_SECRET')
+      expect((thrown as Error).message).not.toContain(secret)
+    }
+  })
+
+  it.each(secrets)('allows %s off Vercel with a local database', (_, secret) => {
+    expect(serverEnv({ BETTER_AUTH_SECRET: secret }).authSecret).toBe(secret)
   })
 })
 

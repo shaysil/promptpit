@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { LIMITS, charCount, profilePatchSchema, useCurrentUser, useData } from '@/data'
+import { SignOutButton } from '@/features/settings/SignOutButton'
 import { detectLanguage, setLanguage } from '@/i18n'
-import { Field, FormError, Labelled } from './form'
+import { Field, FormError, Labelled, useFieldErrors } from './form'
 import { useSubmit } from './useSubmit'
 
 const LANGS = ['en', 'he'] as const
@@ -39,6 +40,8 @@ export function OnboardingPage() {
     () => session.completeOnboarding(patch),
   )
 
+  const { errorId, on } = useFieldErrors(error)
+
   return (
     <>
       <title>{`${t('auth.onboarding.title')} | ${t('app.name')}`}</title>
@@ -51,12 +54,14 @@ export function OnboardingPage() {
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
+          errorId={on(false, 'auth.error.handleInvalid', 'auth.error.handleTaken')}
           value={handle}
           onValue={setHandle}
         />
         <Labelled
           label={t('auth.onboarding.bio')}
           hint={t('auth.onboarding.bioCount', { used: charCount(bio), max: LIMITS.bio })}
+          errorId={on(false, 'auth.error.bioTooLong')}
         >
           {(ids) => <Textarea {...ids} dir="auto" value={bio} onChange={(e) => setBio(e.target.value)} />}
         </Labelled>
@@ -66,6 +71,7 @@ export function OnboardingPage() {
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
+          errorId={on(false, 'auth.error.github')}
           value={githubUsername}
           onValue={setGithubUsername}
         />
@@ -90,11 +96,14 @@ export function OnboardingPage() {
             ))}
           </div>
         </fieldset>
-        <FormError message={error} />
+        <FormError id={errorId} message={error} />
         <Button type="submit" size="lg" disabled={pending}>
           {t('auth.onboarding.submit')}
         </Button>
       </form>
+      <div className="mt-3 flex justify-center">
+        <SignOutButton />
+      </div>
     </>
   )
 }

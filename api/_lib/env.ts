@@ -6,6 +6,9 @@ export const LOCAL_DB_URL = 'postgres://promptpit:promptpit@127.0.0.1:5432/promp
 // Fixed, non-secret values used only for local and e2e databases (SPEC §8.6).
 const DEV_AUTH_SECRET = 'promptpit-local-dev-secret-not-for-production-0123456789'
 const DEV_INVITE_CODE = 'local-invite'
+// The e2e value committed in .env.e2e. Both are public, so neither may sign a real session.
+const E2E_AUTH_SECRET = 'promptpit-e2e-only-secret-not-for-production-0123456789'
+const PUBLIC_SECRETS = new Set([DEV_AUTH_SECRET, E2E_AUTH_SECRET])
 /** The Vite dev server's origin: the default public origin off Vercel with a local database. */
 export const DEV_AUTH_URL = 'http://localhost:5173'
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -73,6 +76,9 @@ function parse(source: Source): ServerEnv {
   // Any secret you set must be strong, on Vercel or not; only the built-in dev default is exempt.
   if (configuredSecret !== undefined && configuredSecret.length < 32) {
     throw new ConfigError('BETTER_AUTH_SECRET must be at least 32 characters')
+  }
+  if (!devDefaults && PUBLIC_SECRETS.has(secret)) {
+    throw new ConfigError('BETTER_AUTH_SECRET is a public development value; set a private one')
   }
 
   // The public origin: Better Auth builds its cookies, origin checks and links from it, so it is always explicit.

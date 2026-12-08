@@ -25,6 +25,7 @@ export type AuthErrorKey =
   // Input that is not worth sending.
   | 'auth.error.missing'
   | 'auth.error.email'
+  | 'auth.error.passwordTooLong'
   | 'auth.error.nameTooLong'
   | 'auth.error.handleInvalid'
   | 'auth.error.bioTooLong'

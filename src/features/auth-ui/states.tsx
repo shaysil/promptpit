@@ -28,6 +28,16 @@ export function FormSkeleton() {
   )
 }
 
+/** No connection and no signed-in person to show the app to. It goes away by itself once back online. */
+export function OfflineNotice() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-page p-4 text-center text-ink">
+      <p role="status">{t('auth.error.offline')}</p>
+    </div>
+  )
+}
+
 export function SessionError({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation()
   return (
