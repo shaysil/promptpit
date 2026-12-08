@@ -22,6 +22,7 @@ import type { DataLayer } from '../repos'
 import { request } from './client'
 import { keys } from './keys'
 import { createHttpDataLayer } from './layer'
+import type { HttpSession } from './session'
 
 const REQUEST = { id: 'r1', fromId: 'me', toId: 'u2', status: 'pending', createdAt: '2026-01-01T00:00:00.000Z' }
 const PREFS = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true }
@@ -214,6 +215,115 @@ describe('session', () => {
   })
 })
 
+/** A response held back until `release()`. */
+function held(reply: () => Response) {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  return {
+    release: () => release(),
+    resolver: async () => {
+      await gate
+      return reply()
+    },
+  }
+}
+
+const OTHER_INFO = { user: OTHER, email: 'omar@example.test', onboarded: true }
+const signedInAs = (info: unknown) => [
+  http.get('*/api/auth/get-session', () => HttpResponse.json({ user: { id: 'u2' } })),
+  http.get('*/api/data/me', () => data(info as never)),
+]
+const expire = () => (layer.session as HttpSession).expire()
+
+describe('the person changes', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['A to B', () => signedInAs(OTHER_INFO), OTHER_INFO],
+    ['A to null', () => [http.get('*/api/auth/get-session', () => HttpResponse.json(null))], null],
+  ])('a re-read that finds %s empties the cache and tells subscribers', async (_name, handlers, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await layer.session.current()
+    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    const listener = vi.fn()
+    layer.session.subscribe(listener)
+    server.use(...handlers())
+    vi.setSystemTime(Date.now() + 31_000)
+    expect(await layer.session.current()).toEqual(expected)
+    expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBeUndefined()
+    expect(queryClient.getQueryData(keys.session)).toEqual(expected)
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('a re-read that finds the same person keeps the cache', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await layer.session.current()
+    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    const listener = vi.fn()
+    layer.session.subscribe(listener)
+    vi.setSystemTime(Date.now() + 31_000)
+    await layer.session.current()
+    expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBe(true)
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('signIn empties the cache before /me answers', async () => {
+    const me = held(() => failure(503, 'server_error'))
+    server.use(
+      http.post('*/api/auth/sign-in/email', () => HttpResponse.json({ user: { id: 'u2' } })),
+      http.get('*/api/data/me', me.resolver),
+    )
+    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    const signIn = layer.session.signIn('o@x.test', 'password1').catch((error: unknown) => error)
+    await vi.waitFor(() => expect(seen.map((s) => s.path)).toContain('/api/data/me'))
+    expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBeUndefined()
+    me.release()
+    expect(await signIn).toMatchObject({ code: 'server' })
+  })
+
+  it('a profile update answering after someone else signed in does not touch the session', async () => {
+    const patch = held(() => data({ ...ME, displayName: 'Late' }))
+    server.use(
+      http.patch('*/api/data/users/me', patch.resolver),
+      http.post('*/api/auth/sign-in/email', () => HttpResponse.json({ user: { id: 'u2' } })),
+    )
+    const update = layer.users.update('me', { bio: 'x' })
+    await vi.waitFor(() => expect(sent().map((s) => s.method)).toEqual(['PATCH']))
+    server.use(...signedInAs(OTHER_INFO))
+    await layer.session.signIn('o@x.test', 'password1')
+    patch.release()
+    await update
+    expect(await layer.session.current()).toEqual(OTHER_INFO)
+    expect(queryClient.getQueryData(keys.session)).toEqual(OTHER_INFO)
+  })
+
+  it('a feed answering after expire() primes nothing', async () => {
+    const feed = held(() =>
+      data(page([post('p1')], { likedIds: ['p1'], latestComments: { p1: [COMMENT] }, latestLiker: { p1: OTHER } }) as never),
+    )
+    server.use(http.get('*/api/data/feed', feed.resolver))
+    const read = layer.posts.feed('me', { tab: 'everyone', filter: 'all', limit: 10 })
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    expire()
+    feed.release()
+    await read
+    for (const key of [keys.hasLiked('p1'), keys.latestLiker('p1'), keys.comments('p1', 2)]) {
+      expect(queryClient.getQueryData(key)).toBeUndefined()
+    }
+  })
+
+  it('alert prefs saved after expire() are not cached', async () => {
+    const patch = held(() => data({ ...PREFS }))
+    server.use(http.patch('*/api/data/prefs/alerts', patch.resolver))
+    const save = layer.prefs.setAlerts('me', { like: false })
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    expire()
+    patch.release()
+    await save
+    expect(queryClient.getQueryData(keys.alertPrefs)).toBeUndefined()
+  })
+})
+
 describe('transport', () => {
   it('offline: a change rejects `offline` and nothing is sent', async () => {
     await layer.session.current()
@@ -266,14 +376,30 @@ describe('device and demo', () => {
     expect(seen).toEqual([])
   })
 
-  it('a full storage is `quota`', async () => {
+  it.each<[string, () => DOMException]>([
+    ['QuotaExceededError', () => new DOMException('full', 'QuotaExceededError')],
+    ['NS_ERROR_DOM_QUOTA_REACHED', () => new DOMException('full', 'NS_ERROR_DOM_QUOTA_REACHED')],
+    ['code 22', () => Object.defineProperty(new DOMException('full', 'Other'), 'code', { value: 22 })],
+    ['code 1014', () => Object.defineProperty(new DOMException('full', 'Other'), 'code', { value: 1014 })],
+  ])('a full storage (%s) is `quota`', async (_name, thrown) => {
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('full', 'QuotaExceededError')
+      throw thrown()
     })
     await expect(layer.drafts.save('me', { type: 'text', caption: '', fields: {}, savedAt: '' })).rejects.toMatchObject({
       code: 'quota',
     })
     set.mockRestore()
+  })
+
+  it('a draft still saves after the session expired and while offline', async () => {
+    const draft = { type: 'text' as const, caption: 'kept', fields: {}, savedAt: '2026-01-01T00:00:00.000Z' }
+    await layer.session.current()
+    expire()
+    onlineManager.setOnline(false)
+    seen.length = 0
+    await layer.drafts.save('me', draft)
+    expect(await layer.drafts.get('me')).toEqual(draft)
+    expect(seen).toEqual([])
   })
 
   it('disabled demo tools reject without a request', async () => {

@@ -77,6 +77,18 @@ const RULES: Rule[] = [
     pattern: /\/api\/(?:data|auth)\b|\bfetch\(/,
   },
   {
+    // §8.3, §6.13: drafts are read and written through `data.drafts`, never by their storage key.
+    name: 'the draft storage key pp.draft appears only under src/data/',
+    applies: (file) => !file.startsWith('src/data/') && file !== THIS_FILE,
+    pattern: /\bpp\.draft\b/,
+  },
+  {
+    // §8.3: the UI reads app data through the hooks in src/data/hooks.ts, not the query cache.
+    name: 'useQueryClient( appears only under src/data/',
+    applies: (file) => !file.startsWith('src/data/') && file !== THIS_FILE,
+    pattern: /\buseQueryClient\s*(?:<[^()]*>)?\(/,
+  },
+  {
     // §8.3: DataProvider is the one place that chooses the implementation.
     name: 'create*DataLayer( appears only under src/data/ and in tests',
     applies: (file) => !file.startsWith('src/data/') && !/\.test\.tsx?$/.test(file),
@@ -257,6 +269,30 @@ describe('architecture', () => {
           'src/mocks/f.ts': `'/api/data/me'`,
         }),
       ).toEqual(['src/features/a.tsx', 'src/features/b.tsx', 'src/features/c.tsx'])
+    })
+
+    it('draft key rule flags pp.draft outside src/data/', () => {
+      const rule = RULES.find((r) => r.name.includes('pp.draft'))!
+      expect(
+        findViolations(rule, {
+          'src/features/a.tsx': `localStorage.getItem('pp.draft.me')`,
+          'src/lib/b.ts': 'const key = `pp.draft.${id}`',
+          'src/features/c.tsx': `const k = 'pp.ui'; const drafts = data.drafts`,
+          'src/data/http/drafts.ts': 'const key = `pp.draft.${id}`',
+        }),
+      ).toEqual(['src/features/a.tsx', 'src/lib/b.ts'])
+    })
+
+    it('query client rule flags useQueryClient( outside src/data/', () => {
+      const rule = RULES.find((r) => r.name.includes('useQueryClient('))!
+      expect(
+        findViolations(rule, {
+          'src/features/a.tsx': `const queryClient = useQueryClient()`,
+          'src/app/b.tsx': `useQueryClient().clear()`,
+          'src/app/providers.tsx': `const [queryClient] = useState(() => new QueryClient())`,
+          'src/data/hooks.ts': `const queryClient = useQueryClient()`,
+        }),
+      ).toEqual(['src/app/b.tsx', 'src/features/a.tsx'])
     })
 
     it('hex rule flags #fff, #FFFF, #a1b2c3 and #a1b2c3d4 in .tsx, not in design/, app/dev/ or .ts', () => {

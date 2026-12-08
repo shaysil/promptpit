@@ -64,10 +64,14 @@ export function useCurrentUser(): User | undefined {
   return useSession().data?.user
 }
 
-/** Data hooks wait for the session and report the session's own loading, offline or error state. */
+/**
+ * Data hooks wait for the session and report the session's own loading, offline or error state. Signed out, they stay
+ * `loading` with no data, whatever the cache holds.
+ */
 function behindSession<T>(session: DataState<SessionInfo | null>, state: DataState<T>): DataState<T> {
-  if (session.status === 'ready') return state
-  return { data: undefined, status: session.status, error: session.error, refetch: session.refetch }
+  if (session.status === 'ready' && session.data) return state
+  const status = session.status === 'ready' ? 'loading' : session.status
+  return { data: undefined, status, error: session.error, refetch: session.refetch }
 }
 
 function useRead<T>(
