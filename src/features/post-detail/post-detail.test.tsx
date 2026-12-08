@@ -24,10 +24,10 @@ const comment = (id: string, authorId: string, body: string): Comment => ({ ...C
 
 const handlers = () => [
   ...sessionHandlers(),
-  http.get('*/api/data/posts/:id', () =>
+  http.get(`*${PATHS.post}`, () =>
     current ? data({ ...current, latestLiker: liker ? { p1: liker } : {} } as never) : failure(404, 'not_found'),
   ),
-  http.get('*/api/data/posts/:id/comments', () => data(comments as never)),
+  http.get(`*${PATHS.postComments}`, () => data(comments as never)),
   http.get(`*${PATHS.postLike}`, () => data({ liked: false })),
   http.get(`*${PATHS.user}`, ({ params }) => data((params.id === 'me' ? ME : OTHER) as never)),
 ]
@@ -75,7 +75,7 @@ const sent = (method: string) => seen.filter((r) => r.method === method)
 
 describe('post page states', () => {
   it('shows a skeleton while loading, with Back already there', async () => {
-    server.use(http.get('*/api/data/posts/:id', async () => delay('infinite')))
+    server.use(http.get(`*${PATHS.post}`, async () => delay('infinite')))
     open()
     expect(await screen.findByRole('status', { name: en.post.loading })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.common.back })).toHaveAttribute('href', '/')
@@ -89,7 +89,7 @@ describe('post page states', () => {
   })
 
   it('offers Retry after a failure', async () => {
-    server.use(http.get('*/api/data/posts/:id', () => failure(500, 'server'), { once: false }))
+    server.use(http.get(`*${PATHS.post}`, () => failure(500, 'server'), { once: false }))
     open()
     const retry = await screen.findByRole('button', { name: en.states.retry }, { timeout: 5000 })
     server.use(...handlers())
@@ -152,7 +152,7 @@ describe('post card', () => {
     current = theirs({ authorId })
     server.use(
       http.get(`*${PATHS.me}`, () => data({ ...INFO, user } as never)),
-      http.delete('*/api/data/posts/:id', () => empty()),
+      http.delete(`*${PATHS.post}`, () => empty()),
     )
     const router = open()
     await userEvent.click(await screen.findByRole('button', { name: en.post.more }))
@@ -160,7 +160,7 @@ describe('post card', () => {
     expect(sent('DELETE')).toHaveLength(0)
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.common.delete }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
-    expect(sent('DELETE').map((r) => r.path)).toEqual(['/api/data/posts/p1'])
+    expect(sent('DELETE').map((r) => r.path)).toEqual([PATHS.post.replace(':id', 'p1')])
   })
 })
 
@@ -176,7 +176,7 @@ describe('comments', () => {
 
   it('deletes after a confirmation', async () => {
     comments = [comment('c2', 'me', 'Mine')]
-    server.use(http.delete('*/api/data/comments/:id', () => {
+    server.use(http.delete(`*${PATHS.comment}`, () => {
       comments = []
       return empty()
     }))
@@ -189,7 +189,7 @@ describe('comments', () => {
   it('sends with Enter from 640 px and clears the field', async () => {
     const original = window.matchMedia
     window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as never
-    server.use(http.post('*/api/data/posts/:id/comments', () => {
+    server.use(http.post(`*${PATHS.postComments}`, () => {
       comments = [comment('c9', 'me', 'Great')]
       return data(comments[0] as never, 201)
     }))
@@ -204,7 +204,7 @@ describe('comments', () => {
   })
 
   it('keeps the text and says why when sending fails', async () => {
-    server.use(http.post('*/api/data/posts/:id/comments', () => failure(429, 'rate_limited')))
+    server.use(http.post(`*${PATHS.postComments}`, () => failure(429, 'rate_limited')))
     open()
     await card()
     await userEvent.type(field(), 'Again')

@@ -163,9 +163,9 @@ describe('tabs and filters', () => {
     const router = open()
     await shelf('Latest posts')
     await userEvent.click(screen.getByRole('link', { name: 'Friends' }))
-    expect(router.state.location.search).toBe('?tab=friends')
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=friends'))
     await userEvent.click(screen.getByRole('link', { name: 'Prompts' }))
-    expect(router.state.location.search).toBe('?tab=friends&filter=prompts')
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=friends&filter=prompts'))
     await waitFor(() => expect(seen.some((s) => s.path.includes('tab=friends&filter=prompts'))).toBe(true))
   })
 
