@@ -289,7 +289,11 @@ describe('signed-in screens', () => {
   it.each(['/u/me', '/u/maya'])('%s, the own profile, links to Settings', async (path) => {
     const { url } = open(path)
     await heading('Profile')
-    await userEvent.click(await screen.findByRole('link', { name: 'Settings' }))
+    const link = await screen.findByRole('link', { name: 'Settings' })
+    // A visible secondary border: the base class's transparent one has to be merged away.
+    expect(link).toHaveClass('border-line-strong')
+    expect(link).not.toHaveClass('border-transparent')
+    await userEvent.click(link)
     await heading('Settings')
     expect(url()).toBe('/settings')
   })

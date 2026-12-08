@@ -230,14 +230,10 @@ test.describe('app shell (English)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
   })
 
-  test('/welcome uses the auth layout without navigation', async ({ page }) => {
-    await page.goto('/welcome')
-    await expect(page.getByRole('heading', { level: 1, name: 'Welcome to PromptPit' })).toBeVisible()
-    await expect(page.getByRole('navigation')).toHaveCount(0)
-  })
-
   test('the skip link is first in tab order and moves focus to the main content', async ({ page }) => {
     await page.goto('/')
+    // The shell appears once the session has been read.
+    await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
     await page.keyboard.press('Tab')
     const skip = page.getByRole('link', { name: 'Skip to content' })
     await expect(skip).toBeFocused()
@@ -393,5 +389,15 @@ test.describe('dark theme', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
+  })
+})
+
+test.describe('signed out', () => {
+  test.use({ account: 'none' })
+
+  test('/welcome uses the auth layout without navigation', async ({ page }) => {
+    await page.goto('/welcome')
+    await expect(page.getByRole('heading', { level: 1, name: 'Welcome to PromptPit' })).toBeVisible()
+    await expect(page.getByRole('navigation')).toHaveCount(0)
   })
 })

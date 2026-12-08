@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { LIMITS, displayNameSchema, useData } from '@/data'
+import { cn } from '@/lib/utils'
 import { Field, FormError } from './form'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
@@ -59,7 +60,7 @@ export function CreateAccountPage() {
         </Button>
       </form>
       <div className="mt-3 flex flex-col items-center gap-2">
-        <Link to={withNext('/welcome', safeNext(params.get('next')))} className={buttonVariants({ variant: 'text' })}>
+        <Link to={withNext('/welcome', safeNext(params.get('next')))} className={cn(buttonVariants({ variant: 'text' }))}>
           {t('auth.create.signInInstead')}
         </Link>
         <LanguageToggle />

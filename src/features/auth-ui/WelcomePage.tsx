@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useData } from '@/data'
+import { cn } from '@/lib/utils'
 import { Field, FormError } from './form'
 import { ForgotPasswordNote } from './ForgotPasswordNote'
 import { LanguageToggle } from './LanguageToggle'
@@ -38,7 +39,7 @@ export function WelcomePage() {
         <ForgotPasswordNote />
         <Link
           to={withNext('/welcome/create', safeNext(params.get('next')))}
-          className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+          className={cn(buttonVariants({ variant: 'secondary', className: 'w-full' }))}
         >
           {t('auth.create.link')}
         </Link>
