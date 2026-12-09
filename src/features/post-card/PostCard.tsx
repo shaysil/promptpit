@@ -1,0 +1,69 @@
+// The post card with its data: the author, the viewer's like, the newest liker, the menu and the likers list.
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useOverlay } from '@/app/overlay'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useHasLiked, useLatestLiker } from '@/data'
+import type { Post } from '@/data/types'
+import { cn } from '@/lib/utils'
+import { PostMenu } from './PostHeader'
+import { PostCardView } from './PostCardView'
+import { useAuthor } from './useAuthor'
+import { useToggleLike } from './useToggleLike'
+
+interface PostCardProps {
+  post: Post
+  /** The post page: nothing is clamped, and Comment moves focus to the comment field. */
+  full?: boolean
+  onComment?: () => void
+  /** What the post page puts under the action bar: the comments and the comment field. */
+  children?: ReactNode
+  className?: string
+}
+
+/** The card while the post or its author loads. */
+export function PostCardSkeleton({ className }: { className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <div
+      role="status"
+      aria-label={t('post.loading')}
+      className={cn('flex flex-col gap-3 rounded-card border border-line bg-bg p-4 max-sm:rounded-none max-sm:border-x-0', className)}
+    >
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-12 rounded-pill" />
+        <Skeleton className="h-4 w-40" />
+      </div>
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-40" />
+    </div>
+  )
+}
+
+/** The one post card for the feed, the profile and the post page (SPEC §6.4.3, NETWORK §4). */
+export function PostCard({ post, full, onComment, children, className }: PostCardProps) {
+  const author = useAuthor(post.authorId)
+  const liked = useHasLiked(post.id) ?? false
+  const liker = useLatestLiker(post.id)
+  const toggle = useToggleLike(post.id)
+  const { open } = useOverlay()
+
+  if (!author) return <PostCardSkeleton className={className} />
+
+  return (
+    <PostCardView
+      post={post}
+      author={author}
+      liked={liked}
+      likerName={liker?.displayName}
+      onToggleLike={toggle}
+      onOpenLikers={() => open({ view: 'likers', postId: post.id })}
+      full={full}
+      onComment={onComment}
+      menu={<PostMenu post={post} />}
+      className={className}
+    >
+      {children}
+    </PostCardView>
+  )
+}

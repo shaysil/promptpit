@@ -51,14 +51,14 @@ afterEach(() => {
   onlineManager.setOnline(true)
 })
 
-function open() {
+function open(state?: unknown) {
   queryClient = new QueryClient()
   const router = createMemoryRouter(
     [
       { path: '/', element: <p>feed screen</p> },
       { path: '/p/:postId', element: <PostDetailPage /> },
     ],
-    { initialEntries: ['/p/p1'] },
+    { initialEntries: [{ pathname: '/p/p1', state }] },
   )
   render(
     <QueryClientProvider client={queryClient}>
@@ -130,7 +130,7 @@ describe('post card', () => {
     open()
     const article = await card()
     expect(within(article).getByRole('link', { name: 'Omar' })).toHaveAttribute('href', '/u/omar')
-    expect(within(article).getByText(en.post.kind.text)).toBeInTheDocument()
+    expect(within(article).getByText(en.post.kind.text, { exact: false })).toBeInTheDocument()
     expect(within(article).getByText(en.post.edited)).toBeInTheDocument()
     const url = within(article).getByRole('link', { name: 'https://a.example/x' })
     expect(url).toHaveAttribute('dir', 'ltr')
@@ -142,9 +142,10 @@ describe('post card', () => {
     open()
     const article = await card()
     expect(within(article).queryByRole('button', { name: en.post.more })).toBeNull()
-    expect(within(article).getByRole('button', { name: en.postCard.like })).toHaveTextContent('')
-    expect(within(article).getByRole('button', { name: en.postCard.comment })).toHaveTextContent('')
+    expect(within(article).getByRole('button', { name: en.postCard.like })).toHaveTextContent(/^Like$/)
+    expect(within(article).getByRole('button', { name: en.postCard.comment })).toHaveTextContent(/^Comment$/)
     expect(within(article).queryByText(/likes? this/)).toBeNull()
+    expect(article.querySelector('[data-slot="counts-row"]')).toBeNull()
   })
 
   it('shows the likers line and likes in place', async () => {
@@ -156,8 +157,31 @@ describe('post card', () => {
     }))
     open()
     expect(await screen.findByText(/Omar.* and 2 others like this/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Like, 3 likes' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Like, 4 likes' })).toHaveAttribute('aria-pressed', 'true'))
+    await userEvent.click(screen.getByRole('button', { name: 'Like' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Like' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(await screen.findByText(/Omar.* and 3 others like this/)).toBeInTheDocument()
+  })
+
+  it('focuses the comment field from Comment in the card, and on arrival from a feed card\'s Comment', async () => {
+    open()
+    await card()
+    expect(field()).not.toHaveFocus()
+    await userEvent.click(within(await card()).getByRole('button', { name: en.postCard.comment }))
+    expect(field()).toHaveFocus()
+  })
+
+  it('has the comment field focused when it arrives from a feed card\'s Comment', async () => {
+    open({ focusComment: true })
+    await card()
+    expect(field()).toHaveFocus()
+  })
+
+  it('opens the likers list from the likers line (the list itself is M4.1)', async () => {
+    current = theirs({ likeCount: 1 })
+    liker = OTHER
+    const router = open()
+    await userEvent.click(await screen.findByRole('button', { name: /Omar.* likes this/ }))
+    expect(router.state.location.search).toBe('?view=likers&post=p1')
   })
 
   it('sends one request on a double tap on Like', async () => {
@@ -172,7 +196,7 @@ describe('post card', () => {
       fireEvent.click(like)
       fireEvent.click(like)
     })
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Like, 1 like/ })).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Like' })).toHaveAttribute('aria-pressed', 'true'))
     expect(sent('PUT')).toHaveLength(1)
   })
 

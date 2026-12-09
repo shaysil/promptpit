@@ -106,7 +106,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(card.locator('[data-slot="prompt-block"]')).toContainText('Refactor this function.')
       await expect(card.locator('[data-slot="prompt-block"]')).toContainText('Claude Sonnet 5.5')
       await expect(card.locator('[data-slot="output-block"]').getByRole('heading', { name: 'Result' })).toBeVisible()
-      await expect(card.locator('[data-slot="repo-card"]')).toContainText('e2e-owner/e2e-repo')
+      await expect(card.locator('[data-slot="repo-attachment"]')).toContainText('e2e-owner/e2e-repo')
     })
 
     test('keeps a draft across closing the composer, and Discard removes it', async ({ page }, testInfo) => {

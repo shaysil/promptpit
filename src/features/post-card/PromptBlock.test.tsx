@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initI18n } from '@/i18n'
-import { COPIED_MS, PromptBlock } from './PromptBlock'
+import { PromptBlock } from './PromptBlock'
+import { COPIED_MS } from './useCopyPrompt'
 
 const PROMPT = 'You are a senior reviewer.\n1. bugs\n2. missing tests'
 
@@ -25,8 +26,15 @@ afterEach(async () => {
 })
 
 describe('PromptBlock', () => {
-  it('is a labelled brand-soft block with a brand-line border, no indent and a 44 px Copy text button', () => {
+  it('has no Copy button by default: Copy prompt is in the post card action bar', () => {
     render(<PromptBlock prompt={PROMPT} model="Claude Opus 5.5" />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Prompt' })).toHaveClass('py-3', 'px-3.5')
+  })
+
+  it('with `copyable` (the Shelves PromptCard) it is a labelled brand-soft block with a 44 px Copy text button', () => {
+    render(<PromptBlock prompt={PROMPT} model="Claude Opus 5.5" copyable />)
     const block = screen.getByRole('group', { name: 'Prompt' })
     expect(block).toHaveClass('bg-brand-soft', 'border', 'border-brand-line', 'rounded-panel', 'px-3.5')
     expect(block.className).not.toMatch(/\bm[se]-\d/)
@@ -41,7 +49,7 @@ describe('PromptBlock', () => {
 
   it('copies the exact prompt, reads Copied for 2000 ms in a polite live region, then reverts', async () => {
     vi.useFakeTimers()
-    render(<PromptBlock prompt={PROMPT} />)
+    render(<PromptBlock prompt={PROMPT} copyable />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
     await act(async () => {})
     expect(writeText).toHaveBeenCalledExactlyOnceWith(PROMPT)
@@ -62,7 +70,7 @@ describe('PromptBlock', () => {
 
   it('a second copy restarts the 2 s window', async () => {
     vi.useFakeTimers()
-    render(<PromptBlock prompt={PROMPT} />)
+    render(<PromptBlock prompt={PROMPT} copyable />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
     await act(async () => {})
     act(() => void vi.advanceTimersByTime(1500))
@@ -78,7 +86,7 @@ describe('PromptBlock', () => {
   it('does not claim Copied when the clipboard refuses, and says so in an error toast', async () => {
     const error = vi.spyOn(toast, 'error').mockReturnValue('id')
     writeText.mockRejectedValue(new Error('denied'))
-    render(<PromptBlock prompt={PROMPT} />)
+    render(<PromptBlock prompt={PROMPT} copyable />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
     await act(async () => {})
     expect(screen.getByRole('button', { name: 'Copy prompt' })).toHaveTextContent(/^Copy$/)
@@ -89,7 +97,7 @@ describe('PromptBlock', () => {
   it('also reports a missing clipboard (an insecure context) as a failure', async () => {
     const error = vi.spyOn(toast, 'error').mockReturnValue('id')
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
-    render(<PromptBlock prompt={PROMPT} />)
+    render(<PromptBlock prompt={PROMPT} copyable />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
     await act(async () => {})
     expect(error).toHaveBeenCalledOnce()
@@ -100,7 +108,7 @@ describe('PromptBlock', () => {
     await initI18n('he')
     const error = vi.spyOn(toast, 'error').mockReturnValue('id')
     writeText.mockRejectedValue(new Error('denied'))
-    render(<PromptBlock prompt={PROMPT} />)
+    render(<PromptBlock prompt={PROMPT} copyable />)
     fireEvent.click(screen.getByRole('button', { name: 'העתקה של הפרומפט' }))
     await act(async () => {})
     expect(error).toHaveBeenCalledExactlyOnceWith('לא ניתן היה להעתיק את הפרומפט. אפשר לנסות שוב.')
@@ -112,7 +120,7 @@ describe('PromptBlock', () => {
     const consoleError = vi.spyOn(console, 'error')
     let resolve!: () => void
     writeText.mockReturnValue(new Promise<void>((r) => (resolve = r)))
-    const { unmount } = render(<PromptBlock prompt={PROMPT} />)
+    const { unmount } = render(<PromptBlock prompt={PROMPT} copyable />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
     unmount()
     await act(async () => resolve())
@@ -125,7 +133,7 @@ describe('PromptBlock', () => {
     const error = vi.spyOn(toast, 'error').mockReturnValue('id')
     let reject!: (e: Error) => void
     writeText.mockReturnValue(new Promise<void>((_, r) => (reject = r)))
-    const { unmount } = render(<PromptBlock prompt={PROMPT} />)
+    const { unmount } = render(<PromptBlock prompt={PROMPT} copyable />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
     unmount()
     await act(async () => reject(new Error('denied')))
@@ -134,7 +142,7 @@ describe('PromptBlock', () => {
 
   it('keeps the prompt text dir="ltr" in DM Mono while the page is RTL, and the block follows the page', async () => {
     await initI18n('he')
-    render(<PromptBlock prompt={PROMPT} />)
+    render(<PromptBlock prompt={PROMPT} copyable />)
     const text = screen.getByText(/You are a senior reviewer/)
     expect(text).toHaveAttribute('dir', 'ltr')
     expect(text).toHaveClass('font-mono', 'text-code')
@@ -144,7 +152,7 @@ describe('PromptBlock', () => {
 
   it.each([3, 5] as const)('clamps to %i lines without blank lines, and still copies the whole text', async (clamp) => {
     const prompt = 'first\n\nsecond\n   \nthird'
-    render(<PromptBlock prompt={prompt} clamp={clamp} />)
+    render(<PromptBlock prompt={prompt} clamp={clamp} copyable />)
     const text = screen.getByText(/first/)
     expect(text).toHaveClass(`line-clamp-${clamp}`)
     expect(text.textContent).toBe('first\nsecond\nthird')
@@ -156,7 +164,7 @@ describe('PromptBlock', () => {
   })
 
   it('shows the whole prompt, blank lines included, when there is no clamp', () => {
-    render(<PromptBlock prompt={'first\n\nsecond'} />)
+    render(<PromptBlock prompt={'first\n\nsecond'} copyable />)
     const text = screen.getByText(/first/)
     expect(text.className).not.toMatch(/line-clamp/)
     expect(text.textContent).toBe('first\n\nsecond')

@@ -41,7 +41,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       expect(await noSidewaysScroll(page)).toBe(true)
 
       await page.goto('/p/p-32')
-      await expect(card(page).locator(':scope > p').first()).toHaveCSS('direction', 'rtl')
+      await expect(card(page).locator(':scope > div > p').first()).toHaveCSS('direction', 'rtl')
       if (testInfo.project.name === 'phone') expect(await smallTargets(page)).toEqual([])
     })
 

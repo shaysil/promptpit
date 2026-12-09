@@ -35,7 +35,7 @@ export function PromptCard({ post, author, href, liked, onToggleLike, clamp = 5,
   return (
     <Card as="article" data-slot="prompt-card" className={cn('relative flex min-w-0 flex-col gap-2.5 p-3 pb-1', className)}>
       <Link to={href} aria-label={t('postCard.openPost', { name: isolate(author.displayName) })} className="absolute inset-0 rounded-card focus-visible:-outline-offset-2" />
-      <PromptBlock prompt={post.prompt} model={post.model} clamp={clamp} />
+      <PromptBlock prompt={post.prompt} model={post.model} clamp={clamp} copyable />
       {post.caption ? (
         <p dir={textDirection(post.caption, uiDir)} className="line-clamp-2 text-body break-words">
           {post.caption}

@@ -86,6 +86,7 @@ import {
   FeedTopReference,
   FontSpecimens,
   LargeTilesReference,
+  PostCardReference,
   PostPiecesReference,
   TokenSwatches,
 } from './CommunityReference'
@@ -570,6 +571,10 @@ function Gallery() {
 
       <Section title="Post forms: prompt card, rows, blocks, repo card, likers line">
         <PostPiecesReference />
+      </Section>
+
+      <Section title="Post card: one form, by type and state">
+        <PostCardReference />
       </Section>
 
       <Section title="Large tiles">

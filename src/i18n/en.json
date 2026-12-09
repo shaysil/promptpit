@@ -32,9 +32,11 @@
       "copy": "Copy prompt",
       "copied": "Copied",
       "copyFailed": "Couldn't copy the prompt. Try again.",
-      "copyShort": "Copy"
+      "copyShort": "Copy",
+      "showFull": "Show full prompt"
     },
     "output": "Output",
+    "showMore": "Show more",
     "openPost": "Open the post by {{name}}",
     "by": "by {{name}}",
     "like": "Like",
@@ -246,6 +248,7 @@
   "repo": {
     "viewCode": "View code",
     "openLive": "Open live app",
+    "openApp": "Open app",
     "openOnGitHub": "Open on GitHub",
     "updated": "Updated {{when}}",
     "stars_one": "{{formatted}} star",
@@ -268,11 +271,13 @@
   },
   "post": {
     "kind": {
-      "text": "Shared a post",
+      "text": "Shared a thought",
       "prompt": "Shared a prompt",
+      "project": "Shared a project",
       "video": "Shared a video",
       "link": "Shared a link"
     },
+    "meta": "{{kind}}, <time>{{when}}</time>",
     "edited": "edited",
     "more": "More options",
     "delete": "Delete post",

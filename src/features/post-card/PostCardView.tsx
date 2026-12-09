@@ -1,0 +1,99 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import type { Post } from '@shared/domain/types.ts'
+import { cn } from '@/lib/utils'
+import { ActionBar } from './ActionBar'
+import { Caption } from './Caption'
+import { LikersLine } from './LikersLine'
+import { PostBody } from './PostBody'
+import { PostHeader } from './PostHeader'
+import type { PostAuthor } from './types'
+
+const postHref = (id: string) => `/p/${encodeURIComponent(id)}`
+
+interface PostCardViewProps {
+  post: Post
+  author: PostAuthor
+  liked: boolean
+  /** The newest liker's name, for the likers line; without it the line shows the like count. */
+  likerName?: string
+  onToggleLike: () => void
+  onOpenLikers?: () => void
+  /** The post page: nothing is clamped. */
+  full?: boolean
+  /** On the post page, Comment and "N comments" move focus to the comment field instead of leading to the page. */
+  onComment?: () => void
+  /** The "more" button: only when the viewer has an action in it. */
+  menu?: ReactNode
+  /** Comments and the comment field of the post page, under the action bar. */
+  children?: ReactNode
+  now?: Date
+  className?: string
+}
+
+/**
+ * The post card, one form everywhere (SPEC §6.4.3, NETWORK §4): header, caption, body by type, the counts row (absent
+ * with no likes and no comments) and the action bar. Full-bleed on phones: no radius, no side borders and no shadow,
+ * only a 1 px `--line` above and below. No comments inside feed cards; the post page passes them as `children`.
+ */
+export function PostCardView({
+  post,
+  author,
+  liked,
+  likerName,
+  onToggleLike,
+  onOpenLikers,
+  full = false,
+  onComment,
+  menu,
+  children,
+  now,
+  className,
+}: PostCardViewProps) {
+  const { t } = useTranslation()
+  const href = postHref(post.id)
+  const hasCounts = post.likeCount > 0 || post.commentCount > 0
+  const commentsLabel = t('postCard.comments', { count: post.commentCount })
+  const commentsStyle = 'ms-auto flex min-h-11 shrink-0 items-center text-meta text-muted'
+  return (
+    <article
+      data-slot="post-card"
+      className={cn(
+        '@container flex min-w-0 flex-col rounded-card border border-line bg-bg text-ink shadow-card',
+        'max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none',
+        className,
+      )}
+    >
+      <div className="flex flex-col gap-3 px-4 pt-4 pb-1">
+        <PostHeader post={post} author={author} menu={menu} now={now} />
+        {post.caption ? <Caption text={post.caption} /> : null}
+        <PostBody post={post} full={full} now={now} />
+      </div>
+      {hasCounts ? (
+        <div data-slot="counts-row" className="flex min-h-11 items-center justify-between gap-3 px-4">
+          <LikersLine name={likerName} count={post.likeCount} onOpen={onOpenLikers} className="min-w-0" />
+          {post.commentCount > 0 ? (
+            onComment ? (
+              <button type="button" onClick={onComment} className={commentsStyle}>
+                {commentsLabel}
+              </button>
+            ) : (
+              <Link to={href} className={commentsStyle}>
+                {commentsLabel}
+              </Link>
+            )
+          ) : null}
+        </div>
+      ) : null}
+      <ActionBar
+        liked={liked}
+        onToggleLike={onToggleLike}
+        href={href}
+        onComment={onComment}
+        prompt={post.type === 'prompt' ? post.prompt : undefined}
+      />
+      {children ? <div className="flex flex-col gap-3 px-4 pt-2 pb-4">{children}</div> : null}
+    </article>
+  )
+}

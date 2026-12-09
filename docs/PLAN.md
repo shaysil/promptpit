@@ -326,7 +326,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
   - `TopBar` from 640 px: mark and wordmark at the inline-start; Feed, People, Post, Alerts (unread badge), Profile (avatar 28) at the inline-end, 22 px icon over a 12 px label, at least 76 × 60 px, active `--brand-text` weight 600 with a 2 px `--brand-mark` bar; Post opens the composer dialog; no New post button.
   - From 1120 px three columns in max 1176 px (232 / up to 560 / 288, 24 px gaps) with slots for the profile summary and side column; 640 to 1119 px one centred column (max 560). Phone unchanged.
   - Tests: component tests per width, RTL; `shell.spec.ts` updated at 390, 820 and 1280 px.
-- [ ] **MN.2 The post card (one form)** (§6.4.3, §6.5.3, §6.7; NETWORK §4)
+- [x] **MN.2 The post card (one form)** (§6.4.3, §6.5.3, §6.7; NETWORK §4)
   - Header with meta by type, caption, body by type (prompt block with clamp and "Show full prompt"; output clamp; repo attachment with Open app or View code; project card with tint band, meta row and language dot; video, link, text as before), counts row with likers line, action bar (Like, Comment, Copy prompt), phone full-bleed variant. Gallery states in `/dev/ui`.
   - Tests: each type, each state (liked, copied, clamped, no counts), he and en plurals, double-tap Like and Copy.
 - [ ] **MN.3 Home** (§6.3; NETWORK §3, §5)

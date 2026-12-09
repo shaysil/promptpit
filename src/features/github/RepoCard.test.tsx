@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { RepoRef } from '@shared/domain/types.ts'
+import { languageColor } from '@/design/languageColors'
 import { initI18n } from '@/i18n'
+import { RepoAttachment } from './RepoAttachment'
 import { RepoCard } from './RepoCard'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
@@ -31,19 +33,32 @@ afterEach(async () => {
 const card = (props: Partial<React.ComponentProps<typeof RepoCard>> = {}) =>
   render(<RepoCard repo={REPO} onViewCode={() => {}} onOpenLive={() => {}} now={NOW} {...props} />)
 
-describe('RepoCard', () => {
-  it('shows a GitHub logo cover, the LTR full name, description and whole meta items', () => {
+describe('RepoCard (the project card)', () => {
+  it('has a tint band with the GitHub logo, the short name and the LTR full name, then description and whole meta items', () => {
     const { container } = card()
     const group = screen.getByRole('group', { name: 'maya-rosen/habit-heatmap' })
-    expect(group).toHaveClass('bg-surface', 'rounded-panel')
-    expect(container.querySelector('[data-slot="repo-cover"] svg')).not.toBeNull()
-    expect(container.querySelector('[data-slot="repo-cover"]')).toHaveTextContent(/^$/)
+    expect(group).toHaveClass('rounded-panel', 'border', 'border-line')
+    const band = container.querySelector('[data-slot="repo-band"]')!
+    expect(band).toHaveClass('h-28', 'text-on-tint')
+    expect(band.querySelector('svg')).not.toBeNull()
+    expect(band).toHaveTextContent('habit-heatmapmaya-rosen/habit-heatmap')
+    expect(screen.getByText('habit-heatmap')).toHaveClass('text-title')
     expect(screen.getByText('maya-rosen/habit-heatmap')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByText('A 12-week habit heatmap')).toHaveClass('line-clamp-2')
     expect(screen.getByText('A 12-week habit heatmap')).toHaveAttribute('dir', 'ltr')
-    expect(screen.getByText('TypeScript')).toHaveClass('whitespace-nowrap')
+    expect(screen.getByText('TypeScript').parentElement).toHaveClass('whitespace-nowrap')
     expect(screen.getByText('1,400').parentElement).toHaveClass('whitespace-nowrap')
     expect(screen.getByText('1,400 stars')).toHaveClass('sr-only')
     expect(screen.getByText('Updated yesterday')).toHaveClass('whitespace-nowrap')
+  })
+
+  it('colours the language dot with GitHub\'s colour, or --muted for an unknown language', () => {
+    const { container, rerender } = card()
+    const dot = () => container.querySelector('[data-slot="language-dot"]') as HTMLElement
+    expect(dot()).toHaveStyle({ backgroundColor: languageColor('TypeScript')! })
+    expect(dot()).toHaveAttribute('aria-hidden', 'true')
+    rerender(<RepoCard repo={{ ...REPO, snapshot: { ...REPO.snapshot!, language: 'Brainfuck' } }} onViewCode={() => {}} onOpenLive={() => {}} />)
+    expect(dot()).toHaveClass('bg-muted')
   })
 
   it('has View code (secondary) and Open live app (the one solid button)', () => {
@@ -53,6 +68,7 @@ describe('RepoCard', () => {
     const code = screen.getByRole('button', { name: 'View code' })
     const live = screen.getByRole('button', { name: 'Open live app' })
     expect(code).not.toHaveClass('bg-brand')
+    expect(code).toHaveClass('border-line-strong')
     expect(live).toHaveClass('bg-brand')
     fireEvent.click(code)
     fireEvent.click(live)
@@ -94,5 +110,44 @@ describe('RepoCard', () => {
     card()
     expect(screen.getByRole('button', { name: 'לצפייה בקוד' })).toBeInTheDocument()
     expect(screen.getByText('עודכן אתמול')).toBeInTheDocument()
+  })
+})
+
+describe('RepoAttachment', () => {
+  const attachment = (repo: RepoRef = REPO, onViewCode = () => {}, onOpenLive = () => {}) =>
+    render(<RepoAttachment repo={repo} onViewCode={onViewCode} onOpenLive={onOpenLive} />)
+
+  it('is one line: logo square, LTR owner/name and a one-line description that opens the code', () => {
+    const onViewCode = vi.fn()
+    const { container } = attachment(REPO, onViewCode)
+    const box = screen.getByRole('group', { name: 'maya-rosen/habit-heatmap' })
+    expect(box).toHaveClass('rounded-panel', 'border', 'border-line')
+    expect(container.querySelector('.size-10 svg')).not.toBeNull()
+    expect(screen.getByText('maya-rosen/habit-heatmap')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByText('maya-rosen/habit-heatmap')).toHaveClass('font-mono', 'truncate')
+    expect(screen.getByText('A 12-week habit heatmap')).toHaveClass('truncate', 'text-muted')
+    fireEvent.click(screen.getByText('A 12-week habit heatmap'))
+    expect(onViewCode).toHaveBeenCalledOnce()
+  })
+
+  it('has a primary Open app with a live URL and no View code', () => {
+    const onOpenLive = vi.fn()
+    attachment(REPO, () => {}, onOpenLive)
+    const open = screen.getByRole('button', { name: 'Open app' })
+    expect(open).toHaveClass('bg-brand')
+    fireEvent.click(open)
+    expect(onOpenLive).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'View code' })).not.toBeInTheDocument()
+  })
+
+  it('has a secondary View code without a live URL', () => {
+    attachment({ ...REPO, liveUrl: undefined })
+    expect(screen.queryByRole('button', { name: 'Open app' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View code' })).not.toHaveClass('bg-brand')
+  })
+
+  it('works without a description', () => {
+    attachment({ ...REPO, snapshot: undefined })
+    expect(screen.getByText('maya-rosen/habit-heatmap')).toBeInTheDocument()
   })
 })

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { EllipsisIcon, Trash2Icon } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { avatarSrc } from '@shared/rules/avatar.ts'
@@ -17,7 +17,7 @@ import { useUiDir } from '@/lib/useUiDir'
 import type { PostAuthor } from './types'
 
 /** "More", only when the viewer has an action in it. Delete for the author or an admin; Edit arrives with M3.8. */
-function PostMenu({ post }: { post: Post }) {
+export function PostMenu({ post }: { post: Post }) {
   const { t } = useTranslation()
   const data = useData()
   const me = useCurrentUser()
@@ -59,14 +59,22 @@ function PostMenu({ post }: { post: Post }) {
   )
 }
 
-/** Avatar, name (to the profile), what was shared and when, "edited" and the menu (SPEC §6.4.3). */
-export function PostHeader({ post, author }: { post: Post; author: PostAuthor }) {
+/** What the post is, for "Shared a ...": a link post with a GitHub repo is a project. */
+function kindOf(post: Post): 'text' | 'prompt' | 'project' | 'video' | 'link' {
+  return post.type === 'link' && post.repo ? 'project' : post.type
+}
+
+/**
+ * Avatar (48), name (to the profile), "Shared a prompt, 5 hours ago", "edited" and the menu slot (NETWORK §4). The menu
+ * is `PostMenu`, which renders nothing unless the viewer has an action in it.
+ */
+export function PostHeader({ post, author, menu, now }: { post: Post; author: PostAuthor; menu?: ReactNode; now?: Date }) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   return (
-    <header className="flex items-center gap-2.5">
-      <Avatar name={author.displayName} handle={author.handle} src={avatarSrc(author)} size={44} decorative />
-      <div className="flex min-w-0 flex-col items-start">
+    <header className="flex items-center gap-3">
+      <Avatar name={author.displayName} handle={author.handle} src={avatarSrc(author)} size={48} decorative />
+      <div className="flex min-w-0 flex-1 flex-col items-start">
         <Link
           to={`/u/${encodeURIComponent(author.handle)}`}
           dir={textDirection(author.displayName, uiDir)}
@@ -75,12 +83,17 @@ export function PostHeader({ post, author }: { post: Post; author: PostAuthor })
           {author.displayName}
         </Link>
         <p className="m-0 flex flex-wrap gap-x-2 text-meta text-muted">
-          <span>{t(`post.kind.${post.type}`)}</span>
-          <time dateTime={post.createdAt}>{longAgo(post.createdAt, i18n.language)}</time>
+          <span>
+            <Trans
+              i18nKey="post.meta"
+              values={{ kind: t(`post.kind.${kindOf(post)}`), when: longAgo(post.createdAt, i18n.language, now) }}
+              components={{ time: <time dateTime={post.createdAt} /> }}
+            />
+          </span>
           {post.editedAt ? <span>{t('post.edited')}</span> : null}
         </p>
       </div>
-      <PostMenu post={post} />
+      {menu}
     </header>
   )
 }

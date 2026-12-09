@@ -1,11 +1,14 @@
-import { PlayIcon, StarIcon } from 'lucide-react'
+import { CodeXmlIcon, PlayIcon, StarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RepoRef } from '@shared/domain/types.ts'
+import { tintFor } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { GitHubLogo } from '@/components/GitHubLogo'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { languageColor } from '@/design/languageColors'
 import { longAgo } from '@/lib/time'
+import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 
@@ -19,87 +22,102 @@ interface RepoCardProps {
   className?: string
 }
 
-/** The repo card (SPEC §6.5.3): GitHub-logo cover, name, description, meta, View code and Open live app. */
+/**
+ * The project card (NETWORK §4, SPEC §6.5.3): a band in the repo's tint with the GitHub logo, the short name and
+ * `owner/name`; the description (two lines), the meta row (language dot, stars, last update) and View code (secondary)
+ * with Open live app (primary, only with a live URL). Projects never look like people: no circle, no initials.
+ */
 export function RepoCard({ repo, status, onViewCode, onOpenLive, now, className }: RepoCardProps) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const fullName = `${repo.owner}/${repo.name}`
   const snapshot = status ? undefined : repo.snapshot
   const stars = snapshot?.stars ? new Intl.NumberFormat(i18n.language).format(snapshot.stars) : null
-  const frame = cn('flex min-w-0 flex-col gap-2.5 rounded-panel bg-surface p-3 text-ink', className)
+  const frame = cn('flex min-w-0 flex-col overflow-hidden rounded-panel border border-line text-ink', className)
 
   if (status === 'loading') {
     return (
       <div role="status" data-slot="repo-card" className={frame}>
         <span className="sr-only">{t('repo.loading')}</span>
-        <div className="flex items-center gap-3">
-          <Skeleton className="size-12 shrink-0" />
-          <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-4 w-full" />
-          </div>
+        <Skeleton className="h-28 rounded-none" />
+        <div className="flex flex-col gap-2 p-3.5">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-9 w-40 rounded-pill" />
         </div>
-        <Skeleton className="h-11 w-full rounded-pill" />
       </div>
     )
   }
 
+  const color = snapshot?.language ? languageColor(snapshot.language) : undefined
+
   return (
     <div role="group" aria-label={fullName} data-slot="repo-card" className={frame}>
-      <div className="flex items-center gap-3">
-        <span data-slot="repo-cover" className="grid size-12 shrink-0 place-items-center rounded-panel bg-bg">
-          <GitHubLogo className="size-6" />
+      <div
+        data-slot="repo-band"
+        className={cn('flex h-28 flex-col items-center justify-center gap-1 px-4 text-on-tint', TINT_BG[tintFor(repo.name)])}
+      >
+        <span dir="ltr" className="flex max-w-full items-center gap-2">
+          <GitHubLogo className="size-5" />
+          <span className="truncate text-title">{repo.name}</span>
         </span>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span dir="ltr" className="max-w-full self-start truncate font-mono text-code font-medium">
-            {fullName}
-          </span>
-          {snapshot?.description ? (
-            <p dir={textDirection(snapshot.description, uiDir)} className="text-meta break-words text-muted">
-              {snapshot.description}
-            </p>
-          ) : null}
-        </div>
+        <span dir="ltr" className="max-w-full truncate font-mono text-code">
+          {fullName}
+        </span>
       </div>
-      {status ? (
-        <>
-          <p className="text-meta text-muted">{t(status === 'error' ? 'repo.unavailable' : 'repo.rateLimited')}</p>
-          <a href={repo.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center self-start text-label text-brand-text">
-            {t('repo.openOnGitHub')}
-          </a>
-        </>
-      ) : (
-        <>
-          {snapshot ? (
-            <div className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
-              {snapshot.language ? (
-                <span dir="ltr" className="whitespace-nowrap">
-                  {snapshot.language}
-                </span>
-              ) : null}
-              {stars ? (
-                <span className="flex items-center gap-1 whitespace-nowrap">
-                  <StarIcon aria-hidden className="size-3.5" />
-                  <span aria-hidden>{stars}</span>
-                  <span className="sr-only">{t('repo.stars', { count: snapshot.stars, formatted: stars })}</span>
-                </span>
-              ) : null}
-              <span className="whitespace-nowrap">{t('repo.updated', { when: longAgo(snapshot.pushedAt, i18n.language, now) })}</span>
-            </div>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" className="flex-1" onClick={onViewCode}>
-              {t('repo.viewCode')}
-            </Button>
-            {repo.liveUrl ? (
-              <Button className="flex-1" onClick={onOpenLive}>
-                <PlayIcon aria-hidden className="size-3.5 fill-current" />
-                {t('repo.openLive')}
-              </Button>
+      <div className="flex flex-col gap-1.5 px-3.5 pt-3 pb-1.5">
+        {snapshot?.description ? (
+          <p dir={textDirection(snapshot.description, uiDir)} className="m-0 line-clamp-2 text-meta break-words">
+            {snapshot.description}
+          </p>
+        ) : null}
+        {status ? (
+          <>
+            <p className="m-0 text-meta text-muted">{t(status === 'error' ? 'repo.unavailable' : 'repo.rateLimited')}</p>
+            <a href={repo.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center self-start text-label text-brand-text">
+              {t('repo.openOnGitHub')}
+            </a>
+          </>
+        ) : (
+          <>
+            {snapshot ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
+                {snapshot.language ? (
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
+                    <span
+                      aria-hidden
+                      data-slot="language-dot"
+                      style={color ? { backgroundColor: color } : undefined}
+                      className={cn('size-2.5 shrink-0 rounded-pill ring-1 ring-ink/15 ring-inset', !color && 'bg-muted')}
+                    />
+                    <span dir="ltr">{snapshot.language}</span>
+                  </span>
+                ) : null}
+                {stars ? (
+                  <span className="flex items-center gap-1 whitespace-nowrap">
+                    <StarIcon aria-hidden className="size-3.5" />
+                    <span aria-hidden>{stars}</span>
+                    <span className="sr-only">{t('repo.stars', { count: snapshot.stars, formatted: stars })}</span>
+                  </span>
+                ) : null}
+                <span className="whitespace-nowrap">{t('repo.updated', { when: longAgo(snapshot.pushedAt, i18n.language, now) })}</span>
+              </div>
             ) : null}
-          </div>
-        </>
-      )}
+            <div className="flex flex-wrap gap-x-2 gap-y-1">
+              <Button size="sm" variant="secondary" onClick={onViewCode}>
+                <CodeXmlIcon aria-hidden className="size-4" />
+                {t('repo.viewCode')}
+              </Button>
+              {repo.liveUrl ? (
+                <Button size="sm" onClick={onOpenLive}>
+                  <PlayIcon aria-hidden className="size-3 fill-current" />
+                  {t('repo.openLive')}
+                </Button>
+              ) : null}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   )
 }

@@ -14,6 +14,7 @@ import { RepoCard } from '@/features/github/RepoCard'
 import { LargeTile } from '@/features/live/LargeTile'
 import { LikersLine } from '@/features/post-card/LikersLine'
 import { OutputBlock } from '@/features/post-card/OutputBlock'
+import { PostCardView } from '@/features/post-card/PostCardView'
 import { PostRow } from '@/features/post-card/PostRow'
 import { PromptBlock } from '@/features/post-card/PromptBlock'
 import { PromptCard } from '@/features/post-card/PromptCard'
@@ -437,6 +438,43 @@ export function PostPiecesReference() {
       ))}
     </div>
   )
+}
+
+/** The one post card in each state (NETWORK §4): by type, liked, with and without counts, clamped. */
+function PostCards({ sample }: { sample: Sample }) {
+  const author = { displayName: sample.author, handle: 'maya-rosen' }
+  const common = { author, now: NOW, onToggleLike: () => {}, onOpenLikers: () => {} }
+  return (
+    <>
+      <PostCardView
+        {...common}
+        liked
+        likerName={sample.liker}
+        post={{ ...demoPrompt(sample), id: 'card-prompt', output: sample.output, repo: demoRepo(sample) }}
+      />
+      <PostCardView
+        {...common}
+        liked={false}
+        likerName={sample.liker}
+        post={{ ...BASE, id: 'card-project', type: 'link', url: demoRepo(sample).url, repo: demoRepo(sample), likeCount: 2, commentCount: 0 }}
+      />
+      <PostCardView
+        {...common}
+        liked={false}
+        post={{ ...demoPrompt(sample), id: 'card-code', repo: demoRepo(sample, 'shiur-bot', false), likeCount: 0, commentCount: 1 }}
+      />
+      <PostCardView
+        {...common}
+        liked={false}
+        post={{ ...BASE, id: 'card-text', type: 'text', caption: sample.noteCaption, likeCount: 0, commentCount: 0 }}
+      />
+    </>
+  )
+}
+
+/** The post card in light and dark, LTR and RTL. The phone's full-bleed edges follow the window, not the frame. */
+export function PostCardReference() {
+  return <FrameSet width="desktop">{(sample) => <PostCards sample={sample} />}</FrameSet>
 }
 
 /** A shelf of large tiles that scrolls sideways (tiles 264 px). */

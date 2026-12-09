@@ -1,21 +1,13 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeftIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ErrorState, OfflineState } from '@/components/DataStates'
-import { Card } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
-import { useHasLiked, useLatestLiker, usePost } from '@/data'
+import { usePost } from '@/data'
 import type { Post } from '@/data/types'
 import { CommentComposer } from '@/features/engagement/CommentComposer'
 import { CommentList } from '@/features/engagement/CommentList'
-import { Caption } from '@/features/post-card/Caption'
-import { LikersLine } from '@/features/post-card/LikersLine'
-import { CommentButton, LikeButton } from '@/features/post-card/PostActions'
-import { PostBody } from '@/features/post-card/PostBody'
-import { PostHeader } from '@/features/post-card/PostHeader'
-import { useAuthor } from '@/features/post-card/useAuthor'
-import { useToggleLike } from '@/features/post-card/useToggleLike'
+import { PostCard, PostCardSkeleton } from '@/features/post-card/PostCard'
 
 /** Back to where the person came from; opened directly, to the feed. */
 function BackLink() {
@@ -35,51 +27,34 @@ function BackLink() {
   )
 }
 
-function PostSkeleton() {
-  const { t } = useTranslation()
-  return (
-    <div role="status" aria-label={t('post.loading')}>
-      <Card className="flex flex-col gap-3">
-        <div className="flex items-center gap-2.5">
-          <Skeleton className="size-11 rounded-pill" />
-          <Skeleton className="h-4 w-40" />
-        </div>
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-40" />
-      </Card>
-    </div>
-  )
-}
-
-interface PostCardProps {
+interface PostWithCommentsProps {
   post: Post
   draft: string
   onDraft(value: string): void
 }
 
-function PostCard({ post, draft, onDraft }: PostCardProps) {
-  const author = useAuthor(post.authorId)
-  const liked = useHasLiked(post.id) ?? false
-  const liker = useLatestLiker(post.id)
-  const toggle = useToggleLike(post.id)
-  const field = useRef<HTMLTextAreaElement>(null)
-  if (!author) return <PostSkeleton />
+/** The post card with nothing clamped, every comment and the comment field; "Comment" in the card focuses the field. */
+function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
+  const field = useRef<HTMLTextAreaElement | null>(null)
+  const focused = useRef(false)
+  const focusComment = (useLocation().state as { focusComment?: boolean } | null)?.focusComment === true
+  // Arriving from a feed card's Comment: the field gets focus once, when it first appears (after the author loads).
+  const setField = useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      field.current = el
+      if (el && focusComment && !focused.current) {
+        focused.current = true
+        el.focus()
+      }
+    },
+    [focusComment],
+  )
 
   return (
-    <Card as="article" data-slot="post-card" className="@container flex min-w-0 flex-col gap-3">
-      <PostHeader post={post} author={author} />
-      {post.caption ? <Caption text={post.caption} /> : null}
-      <PostBody post={post} />
-      <div className="flex items-center gap-1 border-t border-line pt-1">
-        <LikeButton count={post.likeCount} liked={liked} onToggle={toggle} />
-        <CommentButton count={post.commentCount} onClick={() => field.current?.focus()} />
-        {liker ? (
-          <LikersLine name={liker.displayName} count={post.likeCount} className="ms-auto min-w-0 justify-end text-end" />
-        ) : null}
-      </div>
+    <PostCard post={post} full onComment={() => field.current?.focus()}>
       <CommentList postId={post.id} onRemoved={() => field.current?.focus()} />
-      <CommentComposer postId={post.id} value={draft} onChange={onDraft} fieldRef={field} />
-    </Card>
+      <CommentComposer postId={post.id} value={draft} onChange={onDraft} fieldRef={setField} />
+    </PostCard>
   )
 }
 
@@ -90,7 +65,7 @@ function PostView({ postId }: { postId: string }) {
   const [draft, setDraft] = useState('')
 
   let content: ReactNode
-  if (post) content = <PostCard post={post} draft={draft} onDraft={setDraft} />
+  if (post) content = <PostWithComments post={post} draft={draft} onDraft={setDraft} />
   else if (status === 'offline') content = <OfflineState />
   else if (error?.code === 'not_found') {
     content = (
@@ -102,7 +77,7 @@ function PostView({ postId }: { postId: string }) {
       </div>
     )
   } else if (status === 'error') content = <ErrorState onRetry={refetch} />
-  else content = <PostSkeleton />
+  else content = <PostCardSkeleton />
 
   return (
     <div className="mx-auto w-full max-w-[720px]">

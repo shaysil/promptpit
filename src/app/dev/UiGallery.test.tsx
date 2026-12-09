@@ -11,6 +11,7 @@ import {
   contrastRatio,
   FeedTopReference,
   LargeTilesReference,
+  PostCardReference,
   PostPiecesReference,
   TokenSwatches,
   TOKENS,
@@ -79,10 +80,29 @@ describe('Community look reference sections', () => {
         expect(frame.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull()
       }
       const name = frame.dir === 'rtl' ? 'העתקה של הפרומפט' : 'Copy prompt'
-      expect(within(frame).getAllByRole('button', { name })).toHaveLength(2)
+      // The Shelves PromptCard only: the prompt block itself has no Copy button.
+      expect(within(frame).getAllByRole('button', { name })).toHaveLength(1)
       for (const block of frame.querySelectorAll('[data-slot="prompt-block"]')) {
         expect(block.querySelector('p')).toHaveAttribute('dir', 'ltr')
       }
+    }
+  })
+
+  it('Post card: every state in light and dark, LTR and RTL', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <PostCardReference />
+      </MemoryRouter>,
+    )
+    const frames = [...container.querySelectorAll<HTMLElement>('[data-frame]')]
+    expect(frames).toHaveLength(4)
+    for (const frame of frames) {
+      expect(frame.querySelectorAll('[data-slot="post-card"]')).toHaveLength(4)
+      for (const slot of ['prompt-block', 'repo-attachment', 'repo-card', 'counts-row', 'action-bar']) {
+        expect(frame.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull()
+      }
+      expect(frame.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
+      expect(frame.querySelectorAll('[data-slot="counts-row"]')).toHaveLength(3)
     }
   })
 
@@ -176,6 +196,7 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
       'Toasts',
       'Avatars',
       'Post forms: prompt card, rows, blocks, repo card, likers line',
+      'Post card: one form, by type and state',
       'Large tiles',
       'Underlined tabs with the filter pill',
       'Cards',

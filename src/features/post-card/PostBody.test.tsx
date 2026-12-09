@@ -54,7 +54,7 @@ describe('OutputMarkdown', () => {
 describe('PostBody', () => {
   it('shows a prompt whole, with its output rendered', async () => {
     const text = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')
-    render(<PostBody post={post('p', { type: 'prompt', prompt: text, output: '**bold** answer' } as Partial<Post>)} />)
+    render(<PostBody full post={post('p', { type: 'prompt', prompt: text, output: '**bold** answer' } as Partial<Post>)} />)
     const prompt = within(screen.getByRole('group', { name: 'Prompt' })).getByText(/line 19/)
     expect(prompt).toHaveAttribute('dir', 'ltr')
     expect(prompt.className).not.toContain('line-clamp')
