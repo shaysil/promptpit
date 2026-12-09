@@ -28,8 +28,11 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await page.goto('/')
       await page.locator('main [data-slot="post-card"]').first().getByRole('link', { name: t.postCard.comment, exact: true }).click()
       await expect(page).toHaveURL(/\/p\/[^/?#]+$/)
+      // The URL changes before the lazy post page replaces home, so wait for its Back link first.
+      const back = page.getByRole('link', { name: t.common.back, exact: true })
+      await expect(back).toBeVisible()
       await expect(card(page)).toBeVisible()
-      await page.getByRole('link', { name: t.common.back, exact: true }).click()
+      await back.click()
       await expect(page).toHaveURL(/\/$/)
     })
 

@@ -345,11 +345,12 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
     // Top bar mirrored: the logo at the right (inline-start), the five items at the left, Feed the right-most of them.
     const bar = page.getByRole('banner')
     const logo = (await bar.getByRole('link', { name: 'PromptPit' }).boundingBox())!
-    const x = async (name: string, role: 'link' | 'button') => (await bar.getByRole(role, { name, exact: true }).boundingBox())!.x
+    const x = async (name: string | RegExp, role: 'link' | 'button') => (await bar.getByRole(role, { name, exact: true }).boundingBox())!.x
     const feed = await x('פיד', 'link')
     const people = await x('אנשים', 'link')
     const post = await x('פרסום', 'button')
-    const alerts = await x('התראות', 'link')
+    // Alerts also names its unread badge when there is one.
+    const alerts = await x(/^התראות/, 'link')
     const me = await x('פרופיל', 'link')
     expect(logo.x).toBeGreaterThan(feed)
     expect(feed).toBeGreaterThan(people)

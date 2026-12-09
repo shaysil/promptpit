@@ -257,14 +257,14 @@ for (const theme of ['light', 'dark'] as const) {
       await expectHitArea('InputGroupButton icon-sm', page.getByRole('button', { name: 'Add (sm)', exact: true }), vertical)
     })
 
-    test('the Copy prompt button reads on the prompt block and is at least 44x44', async ({ page }) => {
-      const block = page.locator('[data-slot=prompt-block]').first()
-      await block.scrollIntoViewIfNeeded()
-      const button = block.getByRole('button', { name: 'Copy prompt' })
+    test('the Copy prompt button reads on the post card and is at least 44x44', async ({ page }) => {
+      const card = page.locator('[data-slot=post-card]').filter({ has: page.getByRole('button', { name: 'Copy prompt' }) }).first()
+      await card.scrollIntoViewIfNeeded()
+      const button = card.getByRole('button', { name: 'Copy prompt' })
       const b = await computed(button, ['color'])
-      const k = await computed(block, ['background-color'])
+      const k = await computed(card, ['background-color'])
       const [text, background] = await resolveColors(page, [b['color'], k['background-color']])
-      expect(contrast(text, background), 'Copy on the block').toBeGreaterThanOrEqual(4.5)
+      expect(contrast(text, background), 'Copy on the card').toBeGreaterThanOrEqual(4.5)
       const box = await button.boundingBox()
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(44)
