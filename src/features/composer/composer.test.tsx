@@ -5,7 +5,7 @@ import { delay, HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpDataLayer, DataProvider, type DataLayer } from '@/data'
-import { PATHS, data, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { INFO, OTHER, PATHS, data, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import { Composer } from './Composer'
@@ -116,6 +116,18 @@ describe('validation', () => {
     expect(postButton()).toBeDisabled()
   })
 
+  it('shows a message, not a silently disabled Post, for an address the schema refuses', async () => {
+    mount('link')
+    await ready()
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com@evil.example/x')
+    expect(await screen.findByText(en.composer.error.url)).toBeInTheDocument()
+    expect(postButton()).toBeDisabled()
+    await pick(en.composer.type.video)
+    const field = screen.getByRole('textbox', { name: en.composer.video.label })
+    await userEvent.type(field, 'https://m.vimeo.com/76979871')
+    expect(await screen.findByText(en.composer.error.video)).toBeInTheDocument()
+  })
+
   it('counts the caption in code points and refuses one past the limit', async () => {
     mount()
     await ready()
@@ -180,6 +192,21 @@ describe('sending', () => {
     expect(creates()).toHaveLength(1)
   })
 
+  it('sends a Link post to GitHub as a repo with the live site the author gave', async () => {
+    mount('link')
+    await ready()
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/a/b/tree/main')
+    await userEvent.type(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 }), 'https://b.example')
+    await waitFor(() => expect(postButton()).toBeEnabled())
+    await userEvent.click(postButton())
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(creates()[0]!.body).toEqual({
+      type: 'link',
+      url: 'https://github.com/a/b/tree/main',
+      repo: { owner: 'a', name: 'b', url: 'https://github.com/a/b', liveUrl: 'https://b.example', liveUrlSource: 'author' },
+    })
+  })
+
   it('does not post again after the post succeeded', async () => {
     mount()
     await ready()
@@ -219,6 +246,25 @@ describe('sending', () => {
     expect(onDone).not.toHaveBeenCalled()
     expect(caption()).toHaveValue('Later')
     expect((await layer.drafts.get('me'))?.caption).toBe('Later')
+  })
+
+  it('does not claim the draft is saved when the device storage is full', async () => {
+    server.use(http.post(`*${PATHS.posts}`, () => HttpResponse.error()))
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    try {
+      mount()
+      await ready()
+      await userEvent.type(caption(), 'Later')
+      await waitFor(() => expect(postButton()).toBeEnabled())
+      await userEvent.click(postButton())
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent(en.composer.error.offlineUnsaved)
+      expect(alert).not.toHaveTextContent(en.composer.error.offline)
+    } finally {
+      setItem.mockRestore()
+    }
   })
 
   it('says to wait when posting too fast, and allows another try', async () => {
@@ -312,6 +358,31 @@ describe('prompt posts', () => {
     expect(await screen.findByText(en.composer.error.liveUrl)).toBeInTheDocument()
   })
 
+  it('keeps every text field at 16 px so iOS does not zoom in', async () => {
+    mount('prompt')
+    await ready()
+    const fields = [...screen.getAllByRole('textbox'), screen.getByRole('combobox')]
+    expect(fields.length).toBeGreaterThanOrEqual(5)
+    for (const field of fields) {
+      const sizes = field.className.split(/\s+/).filter((token) => /^text-(code|small|meta|label|sm|xs|base|body|name)$/.test(token))
+      expect(sizes, field.id).toHaveLength(1)
+      expect(['text-base', 'text-body']).toContain(sizes[0])
+    }
+    expect(screen.getByRole('textbox', { name: en.composer.prompt.label })).toHaveClass('font-mono', 'text-body')
+  })
+
+  it('sets the direction of a suggested model name from its letters, and leaves the field to the typist', async () => {
+    server.use(http.get(`*${PATHS.models}`, () => data(['מודל פנימי'])))
+    mount('prompt')
+    await ready()
+    const model = screen.getByRole('combobox', { name: en.composer.prompt.model })
+    expect(model).toHaveAttribute('dir', 'auto')
+    await userEvent.click(model)
+    const option = await screen.findByRole('option', { name: 'מודל פנימי' })
+    expect(option.querySelector('[dir]')).toHaveAttribute('dir', 'rtl')
+    expect(screen.getByRole('option', { name: 'Claude Sonnet 5.5' }).querySelector('[dir]')).toHaveAttribute('dir', 'ltr')
+  })
+
   it('refuses a repository address that names no repository', async () => {
     mount('prompt')
     await ready()
@@ -349,6 +420,55 @@ describe('draft handling', () => {
     expect(creates()).toHaveLength(0)
   })
 
+  it('is the person\'s own: a draft for one user is not restored for another', async () => {
+    const view = mount()
+    await ready()
+    await userEvent.type(caption(), 'Maya only')
+    view.unmount()
+    await waitFor(async () => expect((await layer.drafts.get('me'))?.caption).toBe('Maya only'))
+    server.use(
+      http.get(`*${PATHS.session}`, () => HttpResponse.json({ user: { id: OTHER.id }, session: { expiresAt: null } })),
+      http.get(`*${PATHS.me}`, () => data({ ...INFO, user: OTHER } as never)),
+    )
+    mount() // another person's session: a new data layer, the same device
+    await ready()
+    await waitFor(() => expect(postButton()).toBeDisabled())
+    expect(caption()).toHaveValue('')
+    await userEvent.type(caption(), 'Omar words')
+    await waitFor(async () => expect((await layer.drafts.get(OTHER.id))?.caption).toBe('Omar words'))
+    expect((await layer.drafts.get('me'))?.caption).toBe('Maya only')
+  })
+
+  it('shows the message of a restored field that cannot be posted', async () => {
+    await createLayerDraft({ type: 'link', caption: '', fields: { url: 'ftp://nope.example' } })
+    mount()
+    expect(await screen.findByText(en.composer.error.url)).toBeInTheDocument()
+    expect(postButton()).toBeDisabled()
+  })
+
+  it('stays discarded when a write was already on its way', async () => {
+    const view = mount()
+    await ready()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const save = layer.drafts.save.bind(layer.drafts)
+    const spy = vi.spyOn(layer.drafts, 'save').mockImplementation(async (...args) => {
+      await gate
+      return save(...args)
+    })
+    await userEvent.type(caption(), 'Gone')
+    await waitFor(() => expect(spy).toHaveBeenCalled(), { timeout: DRAFT_SAVE_MS + 1500 })
+    await userEvent.click(screen.getByRole('button', { name: en.composer.draft.discard }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.composer.draft.discardConfirm }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    release()
+    await delay(50)
+    expect(await layer.drafts.get('me')).toBeUndefined()
+    view.unmount()
+    await delay(DRAFT_SAVE_MS + 100)
+    expect(await layer.drafts.get('me')).toBeUndefined()
+  })
+
   it('says the device storage is full, and Post still creates the post', async () => {
     const quota = new DOMException('full', 'QuotaExceededError')
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -367,6 +487,11 @@ describe('draft handling', () => {
     }
   })
 })
+
+async function createLayerDraft(draft: { type: 'text' | 'video' | 'link' | 'prompt'; caption: string; fields: Record<string, string> }) {
+  const client = new QueryClient()
+  await createHttpDataLayer({ queryClient: client }).drafts.save('me', { ...draft, savedAt: '2026-01-01T00:00:00.000Z' })
+}
 
 function mountAgain() {
   render(

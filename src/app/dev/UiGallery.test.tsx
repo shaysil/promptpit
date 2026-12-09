@@ -167,6 +167,7 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
       'Fonts and type scale',
       'Buttons',
       'Inputs',
+      'Composer pieces',
       'Overlays',
       'Menus and pickers',
       'Underlined tabs and chips',
@@ -203,6 +204,17 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
     await act(() => i18n.changeLanguage('he'))
     expect(screen.getByRole('button', { name: 'עברית' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('shows the composer pieces: the model combobox suggests, the block fields are labelled', async () => {
+    renderGallery()
+    const model = screen.getByRole('combobox', { name: 'Model (optional)' })
+    await userEvent.click(model)
+    expect(await screen.findByRole('option', { name: 'Custom model' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'מודל פנימי' }).querySelector('[dir]')).toHaveAttribute('dir', 'rtl')
+    expect(screen.getByRole('textbox', { name: 'Prompt' })).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByRole('textbox', { name: 'Output (optional)' })).toHaveAttribute('dir', 'auto')
+    expect(screen.getByText('Enter a web address that starts with https://')).toBeInTheDocument()
   })
 
   it('opens the confirm dialog from the gallery', async () => {

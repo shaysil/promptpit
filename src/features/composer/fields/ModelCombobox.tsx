@@ -1,10 +1,12 @@
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LIMITS } from '@shared/domain/limits.ts'
+import { textDirection } from '@shared/rules/direction.ts'
 import { Input } from '@/components/ui/input'
 import { useUsedModels } from '@/data'
 import { MODEL_SUGGESTIONS } from '@/config/models'
 import { cn } from '@/lib/utils'
+import { useUiDir } from '@/lib/useUiDir'
 import type { ErrorKey } from '../validate'
 import { Field } from './Field'
 
@@ -30,9 +32,14 @@ export function mergeModels(used: readonly string[]): string[] {
  * A text input that suggests models (SPEC §6.4.1): the list in `src/config/models.ts` and the models already used.
  * Anything can be typed, up to 60 characters. The list opens under the field and is part of the form's flow.
  */
-export function ModelCombobox({ value, error, onChange, onBlur }: ModelComboboxProps) {
+export function ModelCombobox(props: ModelComboboxProps) {
+  return <ModelInput {...props} used={useUsedModels()} />
+}
+
+/** The combobox for a given list of already-used models (the data hook stays in `ModelCombobox`, so the gallery can show this). */
+export function ModelInput({ value, error, onChange, onBlur, used }: ModelComboboxProps & { used: readonly string[] }) {
   const { t } = useTranslation()
-  const used = useUsedModels()
+  const uiDir = useUiDir()
   const listId = useId()
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
@@ -63,7 +70,7 @@ export function ModelCombobox({ value, error, onChange, onBlur }: ModelComboboxP
       choose(options[active]!)
     } else if (event.key === 'Escape' && showing) {
       event.preventDefault()
-      event.nativeEvent.stopPropagation() // closes the list, not the dialog behind it
+      event.stopPropagation() // closes the list, not the dialog behind it (the dialog listens on its own React tree too)
       setOpen(false)
       setActive(-1)
     }
@@ -117,7 +124,7 @@ export function ModelCombobox({ value, error, onChange, onBlur }: ModelComboboxP
                     index === active && 'bg-surface',
                   )}
                 >
-                  <bdi dir="auto">{model}</bdi>
+                  <bdi dir={textDirection(model, uiDir)}>{model}</bdi>
                 </li>
               ))}
             </ul>

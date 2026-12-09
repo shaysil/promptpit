@@ -25,7 +25,7 @@ interface BlockProps extends FieldProps {
 }
 
 /** A block-shaped textarea: the prompt block's look (`--brand-soft`, `--brand-line`) or the output block's (`--surface`). */
-function BlockField({ label, placeholder, max, tone, dir, mono, value, error, onChange, onBlur }: BlockProps) {
+export function BlockField({ label, placeholder, max, tone, dir, mono, value, error, onChange, onBlur }: BlockProps) {
   const { t } = useTranslation()
   const id = useId()
   const count = charCount(value)
@@ -55,7 +55,8 @@ function BlockField({ label, placeholder, max, tone, dir, mono, value, error, on
           onBlur={onBlur}
           className={cn(
             'max-h-[45dvh] min-h-28 overflow-y-auto border-0 bg-transparent p-0 text-ink aria-invalid:border-0',
-            mono && 'font-mono text-code',
+            // 16 px like every input, so iOS does not zoom in.
+            mono && 'font-mono text-body',
           )}
         />
       </div>

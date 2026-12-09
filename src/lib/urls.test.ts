@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { newPostInputSchema } from '@shared/domain/schemas.ts'
 import { hostOf, isHttpUrl, linkify, parseGitHubRepoUrl, parseVideoUrl, vimeoEmbedUrl, youtubeEmbedUrl } from './urls'
 
 describe('parseVideoUrl', () => {
@@ -84,5 +85,67 @@ describe('isHttpUrl', () => {
     expect(isHttpUrl('javascript:alert(1)')).toBe(false)
     expect(isHttpUrl('a.example')).toBe(false)
     expect(isHttpUrl('https://a.example/a b')).toBe(false)
+  })
+})
+
+// One definition of a valid address: the composer must never accept what the schema rejects.
+describe('the composer and the schema agree on an address', () => {
+  const linkAccepted = (url: string) => newPostInputSchema.safeParse({ type: 'link', url }).success
+  const videoAccepted = (url: string) => {
+    const video = parseVideoUrl(url)
+    return video !== null && newPostInputSchema.safeParse({ type: 'video', video: { source: video.source, id: video.id, url } }).success
+  }
+
+  it.each([
+    'https://user:pw@a.example/x',
+    'https://github.com@evil.example/x',
+    'https://a.example/\u200Bx',
+    'https://a.example/\u202Ex',
+    'https://a.example/\u2066x',
+    'https://a.example/\uFEFFx',
+    'https://a.example/\u0000x',
+    'https://a.example/\tx',
+    'ftp://a.example',
+  ])('isHttpUrl refuses %j', (url) => {
+    expect(isHttpUrl(url)).toBe(false)
+    expect(linkAccepted(url)).toBe(false)
+  })
+
+  it('is stricter than the schema about spaces: the composer asks for an address without them', () => {
+    expect(isHttpUrl('https://a.example/a b')).toBe(false)
+  })
+
+  it.each(['https://a.example/x', ' https://a.example:8080/x ', 'http://a.example'])('isHttpUrl accepts %j like the schema', (url) => {
+    expect(isHttpUrl(url)).toBe(true)
+    expect(linkAccepted(url)).toBe(true)
+  })
+
+  const id = 'dQw4w9WgXcQ'
+  it.each([
+    'https://m.vimeo.com/76979871',
+    'https://www.youtu.be/' + id,
+    'https://youtu.be:8080/' + id,
+    'https://www.youtube.com:444/watch?v=' + id,
+    'https://vimeo.com:8080/76979871',
+    'https://user:pw@youtu.be/' + id,
+    'https://youtu.be/\u200B' + id,
+    'https://m.youtube-nocookie.com/embed/' + id,
+    'https://player.youtube.com/watch?v=' + id,
+    'https://www.player.vimeo.com/video/76979871',
+  ])('parseVideoUrl is null for %s', (url) => {
+    expect(parseVideoUrl(url)).toBeNull()
+  })
+
+  it.each([
+    'https://www.youtube.com/watch?v=' + id,
+    'https://m.youtube.com/watch?v=' + id,
+    'https://youtu.be/' + id,
+    'https://youtube-nocookie.com/embed/' + id,
+    'https://www.youtube-nocookie.com/embed/' + id,
+    'https://vimeo.com/76979871',
+    'https://www.vimeo.com/76979871/abc123',
+    'https://player.vimeo.com/video/76979871?h=abc123',
+  ])('parseVideoUrl reads %s and the schema takes it', (url) => {
+    expect(videoAccepted(url)).toBe(true)
   })
 })

@@ -8,7 +8,13 @@ export const DRAFT_SAVE_MS = 500
 export type DraftStatus = 'idle' | 'saved' | 'quota'
 
 /** The i18n key of what went wrong with a send. `unauthenticated` is also handled by the session guard. */
-export type SubmitFailure = 'composer.error.offline' | 'composer.error.rateLimited' | 'composer.error.signedOut' | 'common.actionFailed'
+export type SubmitFailure =
+  | 'composer.error.offline'
+  | 'composer.error.offlineUnsaved'
+  | 'composer.error.rateLimited'
+  | 'composer.error.signedOut'
+  | 'composer.error.signedOutUnsaved'
+  | 'common.actionFailed'
 
 function failureKey(error: unknown): SubmitFailure {
   switch (error instanceof DataError ? error.code : undefined) {
@@ -69,6 +75,7 @@ export function useComposer(initialType?: PostType): Composer {
   const dirty = useRef(false) // a change not yet written to the draft
   const edited = useRef(false) // the person typed or switched type: a late draft must not overwrite that
   const done = useRef(false) // sent (or discarded): nothing is written to the draft any more
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined) // the pending debounced write
   const inFlight = useRef(false)
 
   const write = useCallback(async () => {
@@ -81,6 +88,11 @@ export function useComposer(initialType?: PostType): Composer {
         setDraftStatus('idle')
       } else {
         await data.drafts.save(userId, { type: current.type, caption: current.caption, fields: current.fields, savedAt: new Date().toISOString() })
+        if (done.current) {
+          // Sent or discarded while this write was on its way: the draft must not come back.
+          await data.drafts.clear(userId).catch(() => undefined)
+          return
+        }
         setDraftStatus('saved')
       }
     } catch (error) {
@@ -104,6 +116,8 @@ export function useComposer(initialType?: PostType): Composer {
         const next: ComposerState = { type: initialType ?? draft.type, caption: draft.caption, fields: draft.fields }
         latest.current = next
         setState(next)
+        // What was typed in an earlier visit shows its messages at once, so a draft that cannot be posted says why.
+        setTouched(new Set(['caption', ...Object.entries(next.fields).filter(([, value]) => value.trim()).map(([name]) => name)]))
         setDraftStatus('saved')
       }
       setLoaded(true)
@@ -117,8 +131,8 @@ export function useComposer(initialType?: PostType): Composer {
   useEffect(() => {
     latest.current = state
     if (!loaded || !dirty.current) return
-    const timer = setTimeout(() => void writeRef.current(), DRAFT_SAVE_MS)
-    return () => clearTimeout(timer)
+    timer.current = setTimeout(() => void writeRef.current(), DRAFT_SAVE_MS)
+    return () => clearTimeout(timer.current)
   }, [state, loaded])
 
   // Leaving with a change still waiting: write it now.
@@ -171,24 +185,37 @@ export function useComposer(initialType?: PostType): Composer {
       await data.drafts.clear(userId).catch(() => undefined)
       return post
     } catch (error) {
+      const key = failureKey(error)
+      // Whatever was typed in the last half second is kept, whether or not the session guard takes over next. The
+      // message waits for that, because what it says about the draft depends on whether it could be saved.
+      await writeRef.current()
       inFlight.current = false
       setSubmitting(false)
-      setFailure(failureKey(error))
-      // Whatever was typed in the last half second is kept, whether or not the session guard takes over next.
-      await writeRef.current()
+      setFailure(key)
       return null
     }
   }, [data, input, userId])
 
   const discard = useCallback(async () => {
+    // `done` stays set: the composer closes right after, and nothing typed meanwhile may bring the draft back.
     done.current = true
     dirty.current = false
+    clearTimeout(timer.current)
     if (userId) await data.drafts.clear(userId).catch(() => undefined)
     setState((current) => ({ ...EMPTY_STATE, type: current.type }))
     setTouched(new Set())
     setDraftStatus('idle')
-    done.current = false
   }, [data, userId])
+
+  // The messages that say the draft is saved must not appear when the device had no room for it.
+  const shownFailure: SubmitFailure | undefined =
+    draftStatus !== 'quota'
+      ? failure
+      : failure === 'composer.error.offline'
+        ? 'composer.error.offlineUnsaved'
+        : failure === 'composer.error.signedOut'
+          ? 'composer.error.signedOutUnsaved'
+          : failure
 
   return {
     state,
@@ -198,7 +225,7 @@ export function useComposer(initialType?: PostType): Composer {
     errors,
     canSubmit: input !== null && !submitting && Boolean(userId),
     submitting,
-    failure,
+    failure: shownFailure,
     draftStatus,
     hasContent: !isBlank(state),
     submit,

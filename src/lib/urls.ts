@@ -1,4 +1,6 @@
-// URL rules for rendering posts (SPEC §6.4.1, §6.4.3). Pure; the schemas validate what is stored.
+// URL rules for rendering posts (SPEC §6.4.1, §6.4.3). Pure; the schemas validate what is stored, and the checks of
+// what is an address and which host a video may have are the schemas' own (shared/domain/schemas.ts).
+import { isHttpUrl as isValidUrl, isVideoHost } from '@shared/domain/schemas.ts'
 
 export interface VideoRef {
   source: 'youtube' | 'vimeo'
@@ -16,10 +18,10 @@ function parse(value: string): URL | null {
   }
 }
 
-/** True for a well-formed http or https address with no spaces (the composer's Link and live-site fields). */
+/** True for an address the schemas accept, with no spaces either (the composer's Link and live-site fields). */
 export function isHttpUrl(value: string): boolean {
   const text = value.trim()
-  return parse(text) !== null && !/\s/.test(text)
+  return isValidUrl(text) && !/\s/.test(text)
 }
 
 /** GitHub's own top-level pages: `github.com/<these>/x` is not a repository. */
@@ -52,11 +54,10 @@ export function hostOf(url: string): string {
 export function parseVideoUrl(value: string): VideoRef | null {
   const url = parse(value)
   if (!url) return null
-  const host = url.hostname.replace(/^(www|m)\./, '')
   const parts = url.pathname.split('/').filter(Boolean)
-  if (host === 'youtu.be' || host === 'youtube.com' || host === 'youtube-nocookie.com') {
+  if (isVideoHost('youtube', value)) {
     const id =
-      host === 'youtu.be'
+      url.hostname === 'youtu.be'
         ? parts[0]
         : parts[0] === 'watch'
           ? url.searchParams.get('v')
@@ -65,7 +66,7 @@ export function parseVideoUrl(value: string): VideoRef | null {
             : undefined
     return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { source: 'youtube', id } : null
   }
-  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+  if (isVideoHost('vimeo', value)) {
     const [id, next] = parts[0] === 'video' ? parts.slice(1) : parts
     if (!id || !/^\d+$/.test(id)) return null
     const hash = next ?? url.searchParams.get('h') ?? undefined

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_STATE, buildInput, fieldErrors, isBlank, repoRefFromUrl, type ComposerState } from './validate'
+import { EMPTY_STATE, buildInput, fieldErrors, isBlank, issueError, repoRefFromUrl, type ComposerState } from './validate'
 
 const state = (type: ComposerState['type'], caption = '', fields: Record<string, string> = {}): ComposerState => ({ type, caption, fields })
 
@@ -37,6 +37,42 @@ describe('link posts', () => {
   })
   it('refuse a live site that is not a web address', () => {
     expect(fieldErrors(state('link', '', { url: 'https://github.com/a/b', liveUrl: 'nope' }))).toEqual({ liveUrl: 'composer.error.liveUrl' })
+  })
+})
+
+describe('the live site', () => {
+  it('is only checked while the link names a repository', () => {
+    // No repository in the Link field: the stale live site is not sent and does not block the post.
+    expect(fieldErrors(state('link', '', { url: 'https://example.com', liveUrl: 'nope' }))).toEqual({})
+    expect(buildInput(state('link', '', { url: 'https://example.com', liveUrl: 'nope' }))).toEqual({ type: 'link', url: 'https://example.com' })
+    // Switching the type leaves it behind too: a prompt with no repository.
+    expect(fieldErrors(state('prompt', '', { prompt: 'p', liveUrl: 'nope', url: 'https://github.com/a/b' }))).toEqual({})
+    expect(buildInput(state('prompt', '', { prompt: 'p', liveUrl: 'nope' }))).toEqual({ type: 'prompt', prompt: 'p' })
+    // With a repository it is checked.
+    expect(fieldErrors(state('prompt', '', { prompt: 'p', repo: 'https://github.com/a/b', liveUrl: 'nope' }))).toEqual({ liveUrl: 'composer.error.liveUrl' })
+    expect(buildInput(state('prompt', '', { prompt: 'p', repo: 'https://github.com/a/b', liveUrl: 'nope' }))).toBeNull()
+  })
+})
+
+describe('what the schema refuses always has a visible message', () => {
+  it('maps an address the client once accepted to the field that holds it', () => {
+    const id = 'dQw4w9WgXcQ'
+    expect(fieldErrors(state('link', '', { url: 'https://user:pw@a.example/x' }))).toEqual({ url: 'composer.error.url' })
+    expect(fieldErrors(state('video', '', { video: `https://m.vimeo.com/76979871` }))).toEqual({ video: 'composer.error.video' })
+    expect(fieldErrors(state('video', '', { video: `https://www.youtu.be/${id}` }))).toEqual({ video: 'composer.error.video' })
+    expect(fieldErrors(state('prompt', '', { prompt: 'p', repo: 'https://github.com/a/b', liveUrl: 'https://a.example/\u200Bx' }))).toEqual({
+      liveUrl: 'composer.error.liveUrl',
+    })
+  })
+
+  it('says where a schema issue goes, with a general message when no field message fits', () => {
+    expect(issueError('link', ['repo', 'url'])).toEqual(['url', 'composer.error.url'])
+    expect(issueError('prompt', ['repo', 'url'])).toEqual(['repo', 'composer.error.repo'])
+    expect(issueError('prompt', ['repo', 'liveUrl'])).toEqual(['liveUrl', 'composer.error.liveUrl'])
+    expect(issueError('video', ['video', 'id'])).toEqual(['video', 'composer.error.video'])
+    expect(issueError('prompt', ['model'])).toEqual(['model', 'composer.error.invalid'])
+    expect(issueError('text', [])).toEqual(['caption', 'composer.error.invalid'])
+    expect(issueError('link', [])).toEqual(['url', 'composer.error.invalid'])
   })
 })
 

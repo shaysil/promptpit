@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
 import { createMemoryRouter, Link } from 'react-router'
@@ -72,6 +72,14 @@ describe('on a phone', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
 
+  it('closes a direct load to the feed in place of the screen, so Back does not return to it', async () => {
+    width(false)
+    const router = open('/compose')
+    await userEvent.click(await screen.findByRole('button', { name: en.common.close }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(router.state.historyAction).toBe('REPLACE')
+  })
+
   it('preselects ?type=', async () => {
     width(false)
     open('/compose?type=link')
@@ -90,9 +98,12 @@ describe('from 640 px', () => {
     // Focus starts in the caption.
     await waitFor(() => expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveFocus())
     // The New post button behind the dialog does not push another entry.
-    const length = router.state.historyAction
-    screen.getByRole('button', { name: en.nav.newPost, hidden: true }).click()
-    expect(router.state.historyAction).toBe(length)
+    const { key } = router.state.location
+    const action = router.state.historyAction
+    await act(async () => screen.getByRole('button', { name: en.nav.newPost, hidden: true }).click())
+    expect(router.state.location.key).toBe(key)
+    expect(router.state.historyAction).toBe(action)
+    expect(router.state.location.search).toBe('?view=compose&type=video')
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
@@ -106,5 +117,19 @@ describe('from 640 px', () => {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(button).toHaveFocus()
+  })
+
+  it('Escape with the model list open closes only the list; the next Escape closes the dialog', async () => {
+    width(true)
+    open('/?view=compose&type=prompt')
+    await screen.findByRole('dialog', { name: en.composer.title })
+    const model = screen.getByRole('combobox', { name: en.composer.prompt.model })
+    await userEvent.click(model)
+    expect(await screen.findByRole('listbox', { name: en.composer.prompt.modelOptions })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    expect(screen.getByRole('dialog', { name: en.composer.title })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

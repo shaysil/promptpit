@@ -75,6 +75,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ThemePref } from '@/data/ui-prefs'
 import { useOverlay } from '@/app/overlay'
+import { Field } from '@/features/composer/fields/Field'
+import { ModelInput } from '@/features/composer/fields/ModelCombobox'
+import { BlockField } from '@/features/composer/fields/PromptFields'
 import { useTheme } from '@/design/theme'
 import { detectLanguage, setLanguage, type Lang } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -167,6 +170,58 @@ function ModelCombobox() {
         </Command>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** The composer's own pieces (SPEC §6.4.1): a labelled field, the model combobox, and the prompt and output block fields. */
+function ComposerPieces() {
+  const [link, setLink] = useState('https://github.com@evil.example/x')
+  const [model, setModel] = useState('')
+  const [prompt, setPrompt] = useState('Explain this repository in three sentences.')
+  const [output, setOutput] = useState('')
+  return (
+    <div className="grid max-w-xl gap-4">
+      <Field label="Link" hint="Starts with https://">
+        {(props) => <Input {...props} dir="ltr" placeholder="https://" />}
+      </Field>
+      <Field label="Link (with a message)" error="Enter a web address that starts with https://">
+        {(props) => <Input {...props} dir="ltr" value={link} onChange={(event) => setLink(event.target.value)} />}
+      </Field>
+      <ModelInput value={model} onChange={setModel} onBlur={() => undefined} used={['Custom model', 'מודל פנימי']} />
+      <BlockField
+        tone="prompt"
+        dir="ltr"
+        mono
+        max={20000}
+        label="Prompt"
+        placeholder="The prompt itself"
+        value={prompt}
+        onChange={setPrompt}
+        onBlur={() => undefined}
+      />
+      <BlockField
+        tone="output"
+        dir="auto"
+        max={20000}
+        label="Output (optional)"
+        placeholder="What it produced. Markdown works."
+        value={output}
+        onChange={setOutput}
+        onBlur={() => undefined}
+      />
+      <BlockField
+        tone="prompt"
+        dir="ltr"
+        mono
+        max={20000}
+        label="Prompt (with a message)"
+        placeholder=""
+        value=""
+        error="composer.error.promptRequired"
+        onChange={() => undefined}
+        onBlur={() => undefined}
+      />
+    </div>
   )
 }
 
@@ -331,6 +386,10 @@ function Gallery() {
           <Input placeholder="Disabled" disabled />
           <Textarea placeholder="Write a caption" dir="auto" />
         </div>
+      </Section>
+
+      <Section title="Composer pieces">
+        <ComposerPieces />
       </Section>
 
       <Section title="Overlays">

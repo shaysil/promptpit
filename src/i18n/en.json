@@ -167,7 +167,6 @@
     "repo": {
       "label": "GitHub repository (optional)",
       "detected": "GitHub repository",
-      "liveLabel": "Live site (optional)",
       "noLive": "No live site found. Add a link to it?"
     },
     "draft": {
@@ -186,9 +185,12 @@
       "promptRequired": "Write the prompt to post",
       "repo": "Enter a GitHub repository link, like https://github.com/owner/name",
       "liveUrl": "Enter a web address that starts with https://",
+      "invalid": "This can't be posted yet. Check it and try again.",
       "offline": "You're offline. Your draft is saved.",
+      "offlineUnsaved": "You're offline, and your device storage is full, so the draft isn't saved. Keep this open and try again.",
       "rateLimited": "You're posting fast. Wait a few minutes and try again.",
-      "signedOut": "Your session ended. Your draft is saved and waits here after signing in again."
+      "signedOut": "Your session ended. Your draft is saved and waits here after signing in again.",
+      "signedOutUnsaved": "Your session ended, and your device storage is full, so the draft isn't saved. Copy what you wrote before signing in again."
     }
   },
   "auth": {

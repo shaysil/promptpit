@@ -23,6 +23,7 @@ export type ErrorKey =
   | 'composer.error.promptRequired'
   | 'composer.error.repo'
   | 'composer.error.liveUrl'
+  | 'composer.error.invalid'
 
 export type FieldErrors = Partial<Record<FieldName, ErrorKey>>
 
@@ -50,6 +51,52 @@ function repoOf(state: ComposerState): RepoRef | undefined {
   return liveUrl && isHttpUrl(liveUrl) ? { ...ref, liveUrl, liveUrlSource: 'author' } : ref
 }
 
+/** The field a schema issue at `path` belongs to, and the message that says how to fix it. */
+export function issueError(type: PostType, path: readonly PropertyKey[]): [FieldName, ErrorKey] {
+  const [head, next] = path
+  if (head === 'video') return ['video', 'composer.error.video']
+  if (head === 'url') return ['url', 'composer.error.url']
+  if (head === 'repo') {
+    if (next === 'liveUrl') return ['liveUrl', 'composer.error.liveUrl']
+    return type === 'link' ? ['url', 'composer.error.url'] : ['repo', 'composer.error.repo']
+  }
+  if (head === 'caption' || head === 'prompt' || head === 'model' || head === 'output') return [head, 'composer.error.invalid']
+  const primary: Record<PostType, FieldName> = { text: 'caption', video: 'video', link: 'url', prompt: 'prompt' }
+  return [primary[type], 'composer.error.invalid']
+}
+
+/** The request body for a state whose fields passed the field rules, as the schema will read it. */
+function candidate(state: ComposerState): unknown {
+  const caption = state.caption.trim()
+  const common = caption ? { caption } : {}
+  switch (state.type) {
+    case 'text':
+      return { type: 'text', ...common }
+    case 'video': {
+      const url = field(state, 'video').trim()
+      const video = parseVideoUrl(url)
+      return video && { type: 'video', ...common, video: { source: video.source, id: video.id, url } }
+    }
+    case 'link': {
+      const repo = repoOf(state)
+      return { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}) }
+    }
+    case 'prompt': {
+      const model = field(state, 'model').trim()
+      const output = field(state, 'output').trimEnd()
+      const repo = repoOf(state)
+      return {
+        type: 'prompt',
+        ...common,
+        prompt: field(state, 'prompt').trimEnd(),
+        ...(model ? { model } : {}),
+        ...(output.trim() ? { output } : {}),
+        ...(repo ? { repo } : {}),
+      }
+    }
+  }
+}
+
 /** Every problem the current input has, required fields included (the screen shows those of fields the person touched). */
 export function fieldErrors(state: ComposerState): FieldErrors {
   const errors: FieldErrors = {}
@@ -68,8 +115,18 @@ export function fieldErrors(state: ComposerState): FieldErrors {
     if (charCount(field(state, 'output')) > LIMITS.output) errors.output = 'composer.error.tooLong'
     if (field(state, 'repo').trim() && !repoRefFromUrl(field(state, 'repo'))) errors.repo = 'composer.error.repo'
   }
-  if ((type === 'prompt' || type === 'link') && field(state, 'liveUrl').trim() && !isHttpUrl(field(state, 'liveUrl'))) {
+  // The live site belongs to a repository: with none named by the current source it is not sent, so it cannot block.
+  if (repoRefFromUrl(repoSource(state)) && field(state, 'liveUrl').trim() && !isHttpUrl(field(state, 'liveUrl'))) {
     errors.liveUrl = 'composer.error.liveUrl'
+  }
+  if (Object.keys(errors).length > 0) return errors
+  // The schema has the last word, and whatever it refuses is shown on the field that holds it, never as a silent Post.
+  const parsed = newPostInputSchema.safeParse(candidate(state))
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const [name, key] = issueError(type, issue.path)
+      errors[name] ??= key
+    }
   }
   return errors
 }
@@ -77,40 +134,7 @@ export function fieldErrors(state: ComposerState): FieldErrors {
 /** The request body for a valid state; null while anything is missing or wrong. */
 export function buildInput(state: ComposerState): NewPostInput | null {
   if (Object.keys(fieldErrors(state)).length > 0) return null
-  const caption = state.caption.trim()
-  const common = caption ? { caption } : {}
-  let input: unknown
-  switch (state.type) {
-    case 'text':
-      input = { type: 'text', ...common }
-      break
-    case 'video': {
-      const url = field(state, 'video').trim()
-      const video = parseVideoUrl(url)
-      input = video && { type: 'video', ...common, video: { source: video.source, id: video.id, url } }
-      break
-    }
-    case 'link': {
-      const repo = repoOf(state)
-      input = { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}) }
-      break
-    }
-    case 'prompt': {
-      const model = field(state, 'model').trim()
-      const output = field(state, 'output').trimEnd()
-      const repo = repoOf(state)
-      input = {
-        type: 'prompt',
-        ...common,
-        prompt: field(state, 'prompt').trimEnd(),
-        ...(model ? { model } : {}),
-        ...(output.trim() ? { output } : {}),
-        ...(repo ? { repo } : {}),
-      }
-      break
-    }
-  }
-  const parsed = newPostInputSchema.safeParse(input)
+  const parsed = newPostInputSchema.safeParse(candidate(state))
   return parsed.success ? parsed.data : null
 }
 

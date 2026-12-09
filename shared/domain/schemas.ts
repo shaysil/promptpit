@@ -41,7 +41,8 @@ const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/
 // look like another one or render reversed.
 const INVISIBLE_CHARS = /[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/
 
-const isHttpUrl = (value: string): boolean => {
+/** The one definition of a valid web address: http or https, no credentials, no control or invisible characters. */
+export const isHttpUrl = (value: string): boolean => {
   if (CONTROL_CHARS.test(value) || INVISIBLE_CHARS.test(value)) return false
   try {
     const { protocol, username, password } = new URL(value)
@@ -121,32 +122,37 @@ const linkPreview = z.strictObject({
   fetchedAt: z.string(),
 })
 
+/** The hosts a pasted video address may have, per provider (no port is allowed on any of them). */
+export const VIDEO_HOSTS = {
+  youtube: ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'youtube-nocookie.com', 'www.youtube-nocookie.com'],
+  vimeo: ['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'],
+} as const satisfies Record<'youtube' | 'vimeo', readonly string[]>
+
+/** True when `value` is a valid address on one of the provider's hosts, without a port. */
+export const isVideoHost = (source: 'youtube' | 'vimeo', value: string): boolean => {
+  if (!isHttpUrl(value)) return false
+  try {
+    const u = new URL(value)
+    return (VIDEO_HOSTS[source] as readonly string[]).includes(u.hostname) && u.port === ''
+  } catch {
+    return false
+  }
+}
+
 // Embed ids are interpolated into player URLs, so they are validated strictly, and the pasted url
 // must belong to the provider (a listed host, no port).
-const embedBranch = (source: 'youtube' | 'vimeo', idPattern: RegExp, hosts: readonly string[]) =>
+const embedBranch = (source: 'youtube' | 'vimeo', idPattern: RegExp) =>
   z
     .strictObject({ source: z.literal(source), id: z.string().regex(idPattern), url: httpUrl })
     .superRefine((v, ctx) => {
-      let u: URL
-      try {
-        u = new URL(v.url)
-      } catch {
-        return // httpUrl already reported it
-      }
-      if (!hosts.includes(u.hostname) || u.port !== '') {
+      // httpUrl reports an unparsable address itself.
+      if (isHttpUrl(v.url) && !isVideoHost(source, v.url)) {
         ctx.addIssue({ code: 'custom', path: ['url'], message: 'invalid_url' })
       }
     })
 
-const youtubeEmbed = embedBranch('youtube', /^[A-Za-z0-9_-]{11}$/, [
-  'youtube.com',
-  'www.youtube.com',
-  'm.youtube.com',
-  'youtu.be',
-  'youtube-nocookie.com',
-  'www.youtube-nocookie.com',
-])
-const vimeoEmbed = embedBranch('vimeo', /^\d+$/, ['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'])
+const youtubeEmbed = embedBranch('youtube', /^[A-Za-z0-9_-]{11}$/)
+const vimeoEmbed = embedBranch('vimeo', /^\d+$/)
 
 const caption = z.string().superRefine(maxChars(LIMITS.caption)).optional()
 const promptText = z
