@@ -1,112 +1,126 @@
 ---
 name: promptpit-design
-description: Use for ANY task that adds or changes how PromptPit looks or is laid out: screens, components, styling, colours, spacing, type, icons, the shell or top bar, the home shelves, post cards, prompt and output blocks, tiles, avatars, buttons, forms, dialogs, copy that affects layout, light/dark themes, and English/Hebrew (RTL) behaviour. Also use before reviewing or verifying UI work. It holds the approved design (the "clean pass" on the Community look) and how to build and check a screen against it.
+description: Use for ANY task that adds or changes how PromptPit looks or is laid out: screens, components, styling, colours, spacing, type, icons, the shell, top bar or tab bar, the home feed, the composer card, post cards, prompt and output blocks, repo attachments and project cards, the profile summary and side columns, avatars, buttons, forms, dialogs, copy that affects layout, light/dark themes, and English/Hebrew (RTL) behaviour. Also use before reviewing or verifying UI work. It holds the approved design (the "network layout" on the clean-pass colours) and how to build and check a screen against it.
 ---
 
 # PromptPit design
 
-The approved design is the **clean pass** (owner decision 2026-12-08) on top of the **Community look**: a calm, white, card-based community app with **one violet accent**. It replaced the earlier Pit Board and Show and Tell looks, so ignore any trace of those (vermilion, yellow, Archivo, bubbles with tails, floating New post button, side nav, right rail, composer card, story circles).
+The approved design is the **network layout** (owner decision 2026-12-09): a calm professional-network feed (profile summary, one feed of full post cards, a side column) built for sharing code, on the **unchanged colours, logo and icons of the clean pass** (one violet accent on white cards). It replaced the Shelves home of the clean pass, so ignore any trace of it (shelves, large tiles, prompt cards, compact rows, filter chips, a New post button in the top bar, a copy button inside the prompt block) and of older looks (vermilion, yellow, Archivo, bubbles with tails, floating New post button, icon rail, story circles).
 
 ## Where the truth lives (read in this order when a detail matters)
 
-1. `docs/design/CLEAN-PASS.md`: exact rules and sizes (wins over everything below).
-2. `docs/design/clean-pass-shelves.html`: mockups (home desktop and phone, post page, full cards). Open it in a browser to compare.
-3. `docs/design/COMMUNITY-LOOK.md`: tokens and components the clean pass keeps.
-4. `docs/SPEC.md` §6.1, §6.3, §6.4.3, §6.5.3, §7, §9: the same rules as spec.
-5. `src/design/tokens.css`: the real values. Never trust a number in this skill over the file.
-6. `.verify/feed-preview.html` and `.verify/clean-pass/`: approved static preview and screenshots.
+1. `docs/design/NETWORK.md`: layout, post card and side columns (wins over everything below).
+2. `docs/design/network.html`: mockups (home desktop light and dark, phone, phone in Hebrew, profile). Open it in a browser to compare.
+3. `docs/design/CLEAN-PASS.md`: colour rules, prompt and output blocks, type scale, shape, direction rule (everything NETWORK.md keeps).
+4. `docs/design/COMMUNITY-LOOK.md`: the tokens both keep.
+5. `docs/SPEC.md` §6.1, §6.3, §6.4.3, §6.5.3, §6.9, §7, §9. Until SPEC is amended for the network layout, NETWORK.md wins where they differ.
+6. `src/design/tokens.css`: the real values. Never trust a number in this skill over the file.
 
 If the skill and the docs disagree, the docs win, and the skill should be corrected.
 
 ## The look in one paragraph
 
-Light grey page (`--page`), white cards (`--bg`) with a 1 px `--line` border and a soft shadow, Rubik for UI text (English and Hebrew), DM Mono for prompts, code, repo names and URLs. Ink text, muted grey secondary text. Violet only for the **one primary action** of a view, card, tile or row. People and repos get a soft tint chosen by `tintFor` (butter, sky, mint, blush). Round avatars. Pills for buttons, tabs and chips. lucide icons.
+Light grey page (`--page`), white cards (`--bg`) with a 1 px `--line` border, a 16 px radius and the card shadow. Rubik for UI text (English and Hebrew), DM Mono for prompts, code, handles, repo names and URLs. Ink text, muted grey secondary text. Violet only for the **one primary action** of a view, card or row, and for the prompt block's tint. People and repos get a soft tint from `tintFor` (butter, sky, mint, blush). Round avatars. Pills for buttons and the tab underline for tabs. lucide icons; the Ring P logo.
+
+## Keep these exactly (owner: "keep the colours and logos / icons")
+
+- **Colours:** only the tokens in `src/design/tokens.css`, both themes, as they are. No new colours, no changed values, no hex in `.tsx` outside `src/design/` and `src/app/dev/`. The one documented exception is GitHub's language colours for the 10 px dot beside a language name; keep that map in `src/design/`.
+- **Logo:** the Ring P mark (`src/components/LogoMark.tsx`) and the files in `docs/design/icons/` and `public/` (favicon, app icons). Never redraw, recolour or mirror them.
+- **Icons:** lucide only, 2 px stroke; brand logos from simple-icons (GitHub through `src/components/GitHubLogo.tsx`; YouTube and Vimeo in the video embed). No emoji, no text arrows. Direction icons (chevrons, back) flip in RTL; the logo, media controls, code and prompts never mirror.
+- **Fonts and sizes:** Rubik and DM Mono, the type roles below, the three radii, the existing shadows.
 
 ## Colour rules
 
-- **Solid `--brand` fill: the one primary action** of a view/card/tile/row (New post, Post, Open live app, Accept, Save) **and the unread badge.** Never two solid violet buttons in one card or row.
-- **Secondary buttons are neutral:** `--bg` fill, 1 px `--line-strong`, `--ink` text (View code, Decline, Add friend, Cancel).
-- Violet as **text or icon** is `--brand-text` (links, text buttons, active tab and nav). Violet for **non-text marks** (tab underline, switch, unread dot) is `--brand-mark` (dark mode uses a lighter violet to keep 3:1).
-- **Prompt block:** `--brand-soft` fill, 1 px `--brand-line`. **Output block:** `--surface`, no border.
+- **Solid `--brand` fill: the one primary action** of a view/card/row (Post, Open live app, Open app, Accept, Save, the "N new posts" pill) **and the unread badge.** Never two solid violet buttons in one card or row.
+- **Secondary buttons are neutral:** `--bg` fill, 1 px `--line-strong`, `--ink` text (View code, Add friend, Decline, Edit profile, Cancel).
+- Violet as **text or icon** is `--brand-text` (links, text buttons, active tab and nav, liked heart, counts in the profile summary). Violet for **non-text marks** (tab and nav underline, switch, unread dot) is `--brand-mark`.
+- **Prompt block:** `--brand-soft` fill, 1 px `--brand-line`. **Output block:** `--surface`, no border. **Profile bands:** `--brand-soft`.
+- Composer shortcuts: Prompt on `--brand-soft` with a `--brand-text` icon; Repo on the sky tint and Video on the blush tint with `--on-tint` icons.
 - The current user's avatar uses their own tint like everyone else (no violet avatar).
-- Tints come only from `tintFor(handle or repo name)` in `shared/rules/avatar.ts`; text on a tint is `--on-tint`.
-- Destructive: `--danger` as text or outline, never a filled button, behind the confirm dialog.
-- Every text/background pair must keep WCAG AA (4.5:1 text, 3:1 marks). Contrast tests live in `scripts/design-tokens.test.ts`; add pairs there.
-- No hex literals in `.tsx` outside `src/design/` and `src/app/dev/`. No gradients, no pure black, no ALL-CAPS labels, no "→" in buttons, no emoji, no text arrows.
+- Destructive: `--danger` as text or outline, never filled, behind the confirm dialog.
+- Every text/background pair keeps WCAG AA (4.5:1 text, 3:1 marks). Contrast tests live in `scripts/design-tokens.test.ts`; add pairs there.
+- No gradients, no pure black, no ALL-CAPS labels, no "→" in buttons.
 
 ## Type scale (the only sizes)
 
-| Role (class) | Size / weight |
-|---|---|
-| `text-title`: wordmark, page titles, profile name, tile title | 24 / 800, -0.025em |
-| `text-heading`: shelf headings, bar screen title | 18 / 600 |
-| `text-body`: body, captions, comments, inputs | 16 / 400, line-height 1.5 |
-| `text-name`: names in a post header | 16 / 600 |
-| `text-label`: buttons, tabs, chips, names in rows | 14 / 600 (inactive 500) |
-| `text-meta`: time, repo meta, likers line, row captions | 14 / 400 |
-| `text-small`: block labels, type chips, tab-bar labels, badges | 12 / 500 or 600 |
-| `text-code`: prompt and code (DM Mono) | 13 / 400, 1.6 |
+| Role (class) | Size / weight | Used for |
+|---|---|---|
+| `text-title` | 24 / 800, -0.025em | wordmark, page titles, profile name, project card name |
+| `text-heading` | 18 / 600 | profile summary name, bar screen title |
+| `text-body` | 16 / 400, line-height 1.5 | captions, comments, bios, inputs, composer pill |
+| `text-name` | 16 / 600 | names in a post header, side-column card headings |
+| `text-label` | 14 / 600 (inactive 500) | buttons, action bar, tabs, names in rows |
+| `text-meta` | 14 / 400 | post meta, counts row, repo meta, descriptions |
+| `text-small` | 12 / 500 or 600 | block labels, model name, nav and tab-bar labels, badges, "by <name>" |
+| `text-code` | DM Mono 13 / 400, 1.6 | prompts, code, handles, repo names |
 
 Inputs are 16 px (no iOS zoom). Avatars under 28 px show no initials. Never use `text-[Npx]`.
 
-## Shape, depth, icons
+## Shape, depth, targets
 
-- **Three radii only:** pill (buttons, tabs, chips), 16 px (`rounded-card`: cards, tiles, dialogs, sheets), 12 px (`rounded-panel`: inside a card, inputs). Avatars are round. No tail corners.
-- Shadows only on white cards, the phone tab bar and dialogs.
+- **Three radii only:** pill (buttons, the composer pill, badges), 16 px (`rounded-card`: cards, dialogs, sheets), 12 px (`rounded-panel`: everything inside a card: prompt, output, attachment, project card, tint squares, inputs, comment bubbles). Avatars are round. On phones post cards are full-bleed (no radius).
+- Shadows only on white cards (`--card-shadow`; not on full-bleed phone cards), the "N new posts" pill, the phone tab bar and dialogs.
 - **Every button and link has a hit area of at least 44 × 44 px** (small pills use the shared `hit-area` utility).
-- lucide icons only (brand logos from simple-icons: GitHub, YouTube, Vimeo). Direction icons flip in RTL.
-- The Ring P logo (`src/components/LogoMark.tsx`, files in `docs/design/icons/`) never mirrors.
 
 ## Layout
 
-- **Shell:** from 640 px one top bar (logo, Home, People, Alerts with unread badge, primary New post, own avatar); no side nav, icon rail or right rail; content centred, max 1184 px. Phone: logo-only top bar plus five tabs (Feed, People, Post, Alerts, Profile with a 28 px avatar). No composer card at any width.
-- **Home `/` ("Shelves"):** first row = Everyone/Friends underlined tabs + filter (chips from 640 px, one pill menu on phones). `filter=all` shows shelves, each hidden when empty: **Live this week** (large tiles; last 7 days, one per repo, max 10), **New prompts** (prompt cards; 3 on desktop, up to 6 sideways below 1024 px), **Latest posts** (compact rows, excluding the prompts above; two columns from 760 px; loads 10 at a time). `filter=prompts` is a grid of prompt cards, `filter=projects` a grid of large tiles. On 390 × 844 the first shelf heading starts within 120 px of the top.
-- **Three forms of a post:** *large tile* (repo tint, one primary Open live app), *prompt card* (prompt block clamped 5/3 lines, caption, footer), *compact row* (avatar 36, name + short time, one caption line, one mono line, type chip, small counts). Projects never look like people: no circles or initials for repos.
-- **Post page `/p/:postId`:** Back link, one card up to 720 px, whole prompt (no clamp), output as sanitized Markdown with tables, repo card (GitHub logo cover), video (preview, title, provider logo, play button; never a black box), actions row (lucide Heart and MessageCircle, no stacked liker avatars, likers line with real plurals), every comment, comment field.
-- Hide a count of 0 everywhere. Tapping Home/Feed on `/` scrolls to top.
+- **Shell:** from 640 px a top bar with the logo at the inline-start and the **same five items as the phone tab bar** at the inline-end (Feed, People, Post, Alerts with badge, Profile with avatar 28): icon 22 over label 12, at least 76 × 60, active `--brand-text` + 2 px `--brand-mark` bar. Post opens the composer. No New post button. Under 640 px: logo-only top bar and the five-tab bar.
+- **Widths:** ≥ 1120 px three columns in max 1176 (profile summary 232, feed up to 560, side column 288, 24 px gaps). 640–1119 px one centred column (max 560), side columns hidden, Live this week as the one-line row. Under 640 px the phone layout.
+- **Home feed column:** composer card (from 640 px: avatar, "Share a prompt or a project" pill, shortcuts Prompt, Repo, Video) → (phone: Live this week row) → Everyone/Friends tabs with the "All posts" menu (All posts, Prompts, Projects) → "N new posts" pill when there are new posts → post cards, 10 at a time.
+- **Post card (the only form):** header (avatar 48, name, "Shared a prompt, 5 h ago", "more" only with an action), caption, body by type (prompt block, clamped 6 lines / 4 on phones with "Show full prompt" only when clamped; repo attachment box; project card with tint preview band; video; link; text), counts row (violet heart circle + likers, "N comments"; hidden when both are zero), action bar (Like, Comment, and Copy prompt on prompt posts; equal width, 44 px). No comments inside feed cards.
+- **Side columns:** profile summary (band, avatar 64, name, handle, bio, Prompts / Projects / Friends counts); Live this week (up to 3 rows, "All projects"); People in your cohort (up to 3, Add friend, "See everyone"). Each hidden when empty.
+- **Profile:** header card (band, avatar 112, name, handle, bio, inline counts, friend action or Edit profile, Posts/Friends tabs), Projects card (project cards, 2 columns from 640 px), then post cards.
+- **Post page:** Back link, one post card up to 720 px, nothing clamped, every comment, comment field.
+- Projects never look like people: no circles or initials for repos. Hide a count of 0 everywhere. Tapping Feed on `/` scrolls to the top.
 
 ## Text direction and Hebrew
 
 - UI strings only via i18next, keys in both `src/i18n/en.json` and `he.json`; Hebrew plurals `_one/_two/_other`; Hebrew copy is impersonal (no gendered imperatives).
 - Logical CSS only (`ms/me`, `ps/pe`, `start/end`, `text-start`); never `ml/mr/pl/pr/left/right/text-left`.
-- **Rendered user text** (captions, comments, bios, outputs) takes `dir` from `textDirection()` in `shared/rules/direction.ts` (counts Hebrew vs Latin letters in the first 200 characters, ignoring web addresses), never `dir="auto"`. Inputs keep `dir="auto"` while typing. Prompts, code, paths, repo names and URLs are always `dir="ltr"`.
+- **Rendered user text** (captions, comments, bios, outputs) takes `dir` from `textDirection()` in `shared/rules/direction.ts`, never `dir="auto"`. Inputs keep `dir="auto"` while typing. Prompts, code, handles, paths, repo names and URLs are always `dir="ltr"`.
 
 ## Reuse, don't rebuild
 
 | Need | Use |
 |---|---|
-| Prompt / output block | `src/features/post-card/PromptBlock.tsx`, `OutputBlock.tsx`, `OutputMarkdown.tsx` |
-| The three post forms | `PromptCard.tsx`, `PostRow.tsx`, `src/features/live/LargeTile.tsx`, `src/features/github/RepoCard.tsx` |
-| Likers line, actions, caption | `LikersLine.tsx`, `PostActions.tsx`, `Caption.tsx` |
-| Cards, buttons, tabs, inputs, dialogs | `src/components/ui/*` (shadcn, restyled), `Card`, `FilterPill`, `ConfirmDialog` |
-| Avatar, logo | `src/components/Avatar.tsx`, `LogoMark.tsx` |
+| Prompt / output block | `src/features/post-card/PromptBlock.tsx` (copy button moves out), `OutputBlock.tsx`, `OutputMarkdown.tsx` |
+| Post header, body, caption, video | `PostHeader.tsx`, `PostBody.tsx`, `Caption.tsx`, `VideoEmbed.tsx` |
+| Likers line, actions | `LikersLine.tsx` (counts row), `PostActions.tsx` (becomes the action bar with Copy prompt) |
+| Repo | `src/features/github/RepoCard.tsx` (becomes the project card; add the attachment form) |
+| Buttons, tabs, inputs, dialogs, menus | `src/components/ui/*` (shadcn, restyled), `FilterPill` (the "All posts" menu), `ConfirmDialog` |
+| Avatar, logo, GitHub logo | `src/components/Avatar.tsx`, `LogoMark.tsx`, `GitHubLogo.tsx` |
 | Loading/empty/error/offline | `src/components/DataStates.tsx` |
 | Class merging | `cn` **only** from `@/lib/utils` (its type, radius and shadow lists must match `tokens.css`) |
+
+Shelves-only pieces (`feed/Shelves.tsx`, `feed/FilteredGrid.tsx`, `post-card/PromptCard.tsx`, `post-card/PostRow.tsx`, `live/LargeTile.tsx`) are replaced by the post card and the side columns; delete them once nothing imports them.
 
 The dev gallery at `/dev/ui` shows each piece in light/dark and LTR/RTL; extend it when you add a shared component.
 
 ## How to build or change a screen
 
-1. Read the relevant part of `docs/design/CLEAN-PASS.md` and look at the mockup for that screen.
+1. Read the relevant part of `docs/design/NETWORK.md` and look at that screen in `docs/design/network.html`.
 2. Reuse an existing component; if one is almost right, extend it rather than copying it.
 3. Write the test first for behaviour (states: loading, empty, error, offline, plus the happy path); class and contrast tests for tokens.
 4. Build with tokens, the type roles and the three radii; logical CSS; i18n keys in both languages.
-5. Check it at 390, 640, 820 and 1280 px, light and dark, English and Hebrew.
+5. Check it at 390, 640, 820, 1120 and 1280 px, light and dark, English and Hebrew.
 6. Run `npm run check`, then the e2e specs for the area with `npx playwright test <spec> --workers=1` (the machine is short of memory).
 7. For a milestone, run the `ui-verifier` agent against the mockups and keep screenshots under `.verify/<milestone>/`.
 
 ## Checklist before saying "done"
 
+- [ ] Colours, logo and icons unchanged: tokens only, Ring P untouched, lucide and simple-icons only.
 - [ ] One solid violet action per view/card/row; secondary buttons neutral.
 - [ ] Only the type roles above; only pill / 16 / 12 radii; no hex in `.tsx`.
 - [ ] Every target at least 44 × 44 px; visible focus ring (violet, 2 px, offset 2).
 - [ ] Contrast AA in light and dark; marks use `--brand-mark`.
+- [ ] Post cards: one form everywhere; counts row hidden at zero; Copy prompt only on prompt posts; "Show full prompt" only when clamped.
+- [ ] Side columns only from 1120 px; each hidden when empty.
 - [ ] No horizontal page scroll at 390 px; nothing clipped in Hebrew.
-- [ ] RTL mirrors layout and direction icons; prompts, code and URLs stay LTR; user text uses `textDirection`.
-- [ ] Counts of 0 hidden; empty, loading, error and offline states exist.
+- [ ] RTL mirrors layout and direction icons; prompts, code, handles and URLs stay LTR; user text uses `textDirection`.
+- [ ] Empty, loading, error and offline states exist.
 - [ ] en and he keys match; Hebrew impersonal; plurals handled.
 - [ ] Gallery updated if a shared component changed.
 
 ## When the design changes
 
-The owner decides design changes. Record each one in `docs/SPEC.md` §13.1 and the relevant `docs/design/*.md`, update `src/design/tokens.css` and its tests, then **update this skill** so it stays a faithful summary.
+The owner decides design changes. Record each one in `docs/SPEC.md` §13.1 and the relevant `docs/design/*.md`, update `src/design/tokens.css` and its tests if a value changes, then **update this skill** so it stays a faithful summary.
