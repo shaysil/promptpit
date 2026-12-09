@@ -34,6 +34,7 @@
       "copied": "הועתק",
       "copyFailed": "לא ניתן היה להעתיק את הפרומפט. אפשר לנסות שוב.",
       "copyShort": "העתקה",
+      "copyButton": "העתקה",
       "showFull": "הצגת הפרומפט המלא"
     },
     "output": "פלט",
@@ -62,6 +63,9 @@
       "video": "וידאו"
     },
     "likers": {
+      "short_one": "{{name}} ועוד אחד",
+      "short_two": "{{name}} ועוד שניים",
+      "short_other": "{{name}} ועוד {{count}}",
       "solo": "לייק מאת {{name}}",
       "others_one": "לייק מאת {{name}} ועוד אדם אחד",
       "others_two": "לייק מאת {{name}} ועוד שני אנשים",
@@ -271,7 +275,8 @@
     "minutes": "{{n}} דק׳",
     "hours": "{{n}} שע׳",
     "days": "{{n}} ימ׳",
-    "weeks": "{{n}} שב׳"
+    "weeks": "{{n}} שב׳",
+    "ago": "לפני {{time}}"
   },
   "states": {
     "offline": "אין חיבור לאינטרנט",

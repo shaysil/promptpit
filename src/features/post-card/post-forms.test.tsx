@@ -146,6 +146,7 @@ describe('PostRow', () => {
 
 describe('LikersLine', () => {
   const text = () => screen.queryByRole('button')?.textContent?.replace(/[⁨⁩]/g, '')
+  const name = () => screen.queryByRole('button')?.getAttribute('aria-label')?.replace(/[⁨⁩]/g, '')
   const line = (count: number) => render(<LikersLine name="Sofia Alvarez" count={count} onOpen={() => {}} />)
 
   it('is absent with no likes', () => {
@@ -154,23 +155,33 @@ describe('LikersLine', () => {
   })
 
   it.each([
-    [1, 'Sofia Alvarez likes this'],
-    [2, 'Sofia Alvarez and 1 other like this'],
-    [3, 'Sofia Alvarez and 2 others like this'],
-  ])('%i likes in English', (count, expected) => {
+    [1, 'Sofia Alvarez', 'Sofia Alvarez likes this'],
+    [2, 'Sofia Alvarez and 1 other', 'Sofia Alvarez and 1 other like this'],
+    [3, 'Sofia Alvarez and 2 others', 'Sofia Alvarez and 2 others like this'],
+  ])('%i likes in English', (count, visible, accessible) => {
     line(count)
-    expect(text()).toBe(expected)
+    expect(text()).toBe(visible)
+    expect(name()).toBe(accessible)
   })
 
   it.each([
-    [1, 'לייק מאת Sofia Alvarez'],
-    [2, 'לייק מאת Sofia Alvarez ועוד אדם אחד'],
-    [3, 'לייק מאת Sofia Alvarez ועוד שני אנשים'],
-    [23, 'לייק מאת Sofia Alvarez ועוד 22 אנשים'],
-  ])('%i likes in Hebrew (impersonal)', async (count, expected) => {
+    [1, 'Sofia Alvarez', 'לייק מאת Sofia Alvarez'],
+    [2, 'Sofia Alvarez ועוד אחד', 'לייק מאת Sofia Alvarez ועוד אדם אחד'],
+    [3, 'Sofia Alvarez ועוד שניים', 'לייק מאת Sofia Alvarez ועוד שני אנשים'],
+    [23, 'Sofia Alvarez ועוד 22', 'לייק מאת Sofia Alvarez ועוד 22 אנשים'],
+  ])('%i likes in Hebrew (impersonal)', async (count, visible, accessible) => {
     await initI18n('he')
     line(count)
-    expect(text()).toBe(expected)
+    expect(text()).toBe(visible)
+    expect(name()).toBe(accessible)
+  })
+
+  it('without a way to open the list, is plain text that still reads "like this" to a screen reader', () => {
+    const { container } = render(<LikersLine name="Sofia Alvarez" count={2} />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    const strip = (value: string | null) => value?.replace(/[⁨⁩]/g, '')
+    expect(strip(container.querySelector('.sr-only')!.textContent)).toBe('Sofia Alvarez and 1 other like this')
+    expect(strip(container.querySelector('p > span[aria-hidden]:last-of-type')!.textContent)).toBe('Sofia Alvarez and 1 other')
   })
 
   it('wraps instead of cutting a name, isolates it, is 44 px tall and opens the likers', () => {

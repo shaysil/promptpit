@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { textDirection } from '@shared/rules/direction.ts'
 import { useUiDir } from '@/lib/useUiDir'
@@ -22,6 +23,12 @@ export function OutputBlock({ output, children, clamp = false, className }: Outp
   const [expanded, setExpanded] = useState(false)
   const clamped = clamp && !expanded
   const [bodyRef, overflowing] = useOverflow<HTMLDivElement>(clamped, output)
+
+  // The button removes itself, so the focus goes to what it revealed instead of dropping to <body>.
+  function expand() {
+    flushSync(() => setExpanded(true))
+    bodyRef.current?.focus()
+  }
   return (
     <div
       role="group"
@@ -35,6 +42,7 @@ export function OutputBlock({ output, children, clamp = false, className }: Outp
       <div
         ref={bodyRef}
         data-slot="output-body"
+        tabIndex={expanded ? -1 : undefined}
         dir={textDirection(output, uiDir)}
         // 4 lines of 16/1.5 = 6rem. Not `line-clamp`: the rendered Markdown holds block elements.
         className={cn(
@@ -48,7 +56,7 @@ export function OutputBlock({ output, children, clamp = false, className }: Outp
       {overflowing ? (
         <button
           type="button"
-          onClick={() => setExpanded(true)}
+          onClick={expand}
           className="relative z-10 mt-1 h-8 self-start rounded-pill text-label text-brand-text hit-area"
         >
           {t('postCard.showMore')}

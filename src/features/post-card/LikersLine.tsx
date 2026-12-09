@@ -14,18 +14,22 @@ interface LikersLineProps {
 }
 
 /**
- * The counts row's likers (NETWORK §4): a 20 px `--brand` circle with a filled white heart, then "Sofia Alvarez and
- * 2 others like this". It wraps and never cuts a name; absent with no likes.
+ * The counts row's likers (NETWORK §4): a 20 px `--brand` circle with a filled white heart, then "Sofia Alvarez" or
+ * "Maya Rosen and 1 other"; the accessible name says that they "like this". It wraps and never cuts a name; absent
+ * with no likes.
  */
 export function LikersLine({ name, count, onOpen, className }: LikersLineProps) {
   const { t } = useTranslation()
   if (count < 1) return null
-  const values = { name: isolate(name ?? '') }
-  const text = !name
-    ? t('postCard.likes', { count })
+  const person = isolate(name ?? '')
+  const others = { name: person, count: count - 1 }
+  // Without a name (not loaded yet) the line only counts, and reads the same to everyone.
+  const visible = !name ? t('postCard.likes', { count }) : count === 1 ? person : t('postCard.likers.short', others)
+  const spoken = !name
+    ? visible
     : count === 1
-      ? t('postCard.likers.solo', values)
-      : t('postCard.likers.others', { ...values, count: count - 1 })
+      ? t('postCard.likers.solo', { name: person })
+      : t('postCard.likers.others', others)
   const line = (
     <>
       <span
@@ -35,13 +39,22 @@ export function LikersLine({ name, count, onOpen, className }: LikersLineProps) 
       >
         <HeartIcon className="size-3 fill-current text-brand-foreground" />
       </span>
-      <span className="min-w-0">{text}</span>
+      <span aria-hidden={onOpen ? undefined : true} className="min-w-0">
+        {visible}
+      </span>
     </>
   )
   const style = cn('flex min-h-11 min-w-11 items-center gap-2 text-start text-meta break-words text-muted', className)
-  if (!onOpen) return <p className={cn('m-0', style)}>{line}</p>
+  if (!onOpen) {
+    return (
+      <p className={cn('m-0', style)}>
+        <span className="sr-only">{spoken}</span>
+        {line}
+      </p>
+    )
+  }
   return (
-    <button type="button" onClick={onOpen} className={style}>
+    <button type="button" onClick={onOpen} aria-label={spoken} className={style}>
       {line}
     </button>
   )

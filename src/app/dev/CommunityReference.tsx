@@ -472,9 +472,41 @@ function PostCards({ sample }: { sample: Sample }) {
   )
 }
 
-/** The post card in light and dark, LTR and RTL. The phone's full-bleed edges follow the window, not the frame. */
+/**
+ * The phone's full-bleed state: no radius, no side borders, no shadow, edge to edge. The card's own `max-sm:` classes
+ * follow the window, not the frame, so the frame applies them itself (`-mx-3` cancels the frame's padding).
+ */
+function PhonePostCards({ sample }: { sample: Sample }) {
+  const common = { author: { displayName: sample.author, handle: 'maya-rosen' }, now: NOW, onToggleLike: () => {} }
+  const bleed = '-mx-3 rounded-none border-x-0 shadow-none'
+  return (
+    <>
+      <PostCardView
+        {...common}
+        liked
+        likerName={sample.liker}
+        onOpenLikers={() => {}}
+        className={bleed}
+        post={{ ...demoPrompt(sample), id: 'phone-prompt' }}
+      />
+      <PostCardView
+        {...common}
+        liked={false}
+        className={bleed}
+        post={{ ...BASE, id: 'phone-text', type: 'text', caption: sample.noteCaption, likeCount: 0, commentCount: 0 }}
+      />
+    </>
+  )
+}
+
+/** The post card in light and dark, LTR and RTL: the column form, then the phone's full-bleed form. */
 export function PostCardReference() {
-  return <FrameSet width="desktop">{(sample) => <PostCards sample={sample} />}</FrameSet>
+  return (
+    <div className="flex flex-col gap-8">
+      <FrameSet width="desktop">{(sample) => <PostCards sample={sample} />}</FrameSet>
+      <FrameSet width="phone">{(sample) => <PhonePostCards sample={sample} />}</FrameSet>
+    </div>
+  )
 }
 
 /** A shelf of large tiles that scrolls sideways (tiles 264 px). */

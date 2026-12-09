@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { CheckIcon, CopyIcon, HeartIcon, MessageCircleIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -26,9 +27,10 @@ function CopyPrompt({ prompt }: { prompt: string }) {
   const Icon = copied ? CheckIcon : CopyIcon
   return (
     <div className="contents">
-      <button type="button" onClick={copy} className={BUTTON}>
-        <Icon aria-hidden className="size-5" />
-        {copied ? t('postCard.prompt.copied') : t('postCard.prompt.copy')}
+      {/* A short visible label (a third of a phone is narrow); the full action is the accessible name. */}
+      <button type="button" onClick={copy} aria-label={copied ? undefined : t('postCard.prompt.copy')} className={BUTTON}>
+        <Icon aria-hidden className="size-5 shrink-0" />
+        <span className="min-w-0 truncate">{copied ? t('postCard.prompt.copied') : t('postCard.prompt.copyButton')}</span>
       </button>
       <span className="sr-only" role="status" aria-live="polite">
         {copied ? t('postCard.prompt.copied') : ''}
@@ -44,6 +46,12 @@ function CopyPrompt({ prompt }: { prompt: string }) {
  */
 export function ActionBar({ liked, onToggleLike, href, onComment, prompt }: ActionBarProps) {
   const { t } = useTranslation()
+  // The like "pop" (SPEC §6.7, §7.3): only after the viewer's own like, never for a post that arrives liked.
+  const [popping, setPopping] = useState(false)
+  function like() {
+    if (!liked) setPopping(true)
+    onToggleLike()
+  }
   const comment = (
     <>
       <MessageCircleIcon aria-hidden className="size-5 rtl:-scale-x-100" />
@@ -55,8 +63,12 @@ export function ActionBar({ liked, onToggleLike, href, onComment, prompt }: Acti
       data-slot="action-bar"
       className={cn('relative mx-2 grid gap-1 border-t border-line py-1', prompt === undefined ? 'grid-cols-2' : 'grid-cols-3')}
     >
-      <button type="button" aria-pressed={liked} onClick={onToggleLike} className={cn(BUTTON, liked && 'text-brand-text')}>
-        <HeartIcon aria-hidden className={cn('size-5', liked && 'fill-current')} />
+      <button type="button" aria-pressed={liked} onClick={like} className={cn(BUTTON, liked && 'text-brand-text')}>
+        <HeartIcon
+          aria-hidden
+          onAnimationEnd={() => setPopping(false)}
+          className={cn('size-5', liked && 'fill-current', liked && popping && 'motion-safe:animate-like-pop motion-reduce:animate-like-fade')}
+        />
         {t('postCard.like')}
       </button>
       {onComment ? (

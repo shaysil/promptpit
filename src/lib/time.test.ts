@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { i18n, initI18n } from '@/i18n'
-import { longAgo, shortAgo } from './time'
+import { longAgo, shortAgo, shortAgoPhrase } from './time'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -44,6 +44,22 @@ describe('shortAgo', () => {
     expect(shortAgo(ago(120), he, 'he', NOW)).toBe('2 שע׳')
     expect(shortAgo(ago(3 * 24 * 60), he, 'he', NOW)).toBe('3 ימ׳')
     expect(shortAgo(ago(14 * 24 * 60), he, 'he', NOW)).toBe('2 שב׳')
+  })
+})
+
+describe('shortAgoPhrase (the post card header)', () => {
+  it.each([
+    [0, 'now'],
+    [5 * 60, '5 h ago'],
+    [4 * 24 * 60, '4 d ago'],
+    [14 * 24 * 60, '2 w ago'],
+  ])('%i minutes ago reads "%s"', (minutes, text) => {
+    expect(shortAgoPhrase(ago(minutes), i18n.t, 'en', NOW)).toBe(text)
+  })
+
+  it('has no "ago" on a date, and uses the Hebrew units with their own order', () => {
+    expect(shortAgoPhrase(ago(52 * 7 * 24 * 60), i18n.t, 'en', NOW)).toBe('Dec 9, 2025')
+    expect(shortAgoPhrase(ago(5 * 60), i18n.getFixedT('he'), 'he', NOW)).toBe('לפני 5 שע׳')
   })
 })
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { textDirection } from '@shared/rules/direction.ts'
@@ -38,6 +39,12 @@ export function PromptBlock({ prompt, model, clamp = 'none', copyable = false, c
 
   const Icon = copied ? CheckIcon : CopyIcon
 
+  // The button removes itself, so the focus goes to what it revealed instead of dropping to <body>.
+  function expand() {
+    flushSync(() => setExpanded(true))
+    textRef.current?.focus()
+  }
+
   return (
     <div
       role="group"
@@ -75,6 +82,7 @@ export function PromptBlock({ prompt, model, clamp = 'none', copyable = false, c
       </div>
       <p
         ref={textRef}
+        tabIndex={expanded ? -1 : undefined}
         dir="ltr"
         className={cn('m-0 font-mono text-code break-words whitespace-pre-wrap', clamped && CLAMP_CLASS[clamp])}
       >
@@ -83,7 +91,7 @@ export function PromptBlock({ prompt, model, clamp = 'none', copyable = false, c
       {overflowing ? (
         <button
           type="button"
-          onClick={() => setExpanded(true)}
+          onClick={expand}
           className="relative z-10 h-8 self-start rounded-pill text-label text-brand-text hit-area"
         >
           {t('postCard.prompt.showFull')}

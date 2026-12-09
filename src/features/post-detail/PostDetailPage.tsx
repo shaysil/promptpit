@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeftIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
@@ -33,11 +33,17 @@ interface PostWithCommentsProps {
   onDraft(value: string): void
 }
 
+/** On phones the card is full-bleed: it reaches past the page's 10 px gutter (AppLayout). */
+const BLEED = 'max-sm:-mx-2.5'
+
 /** The post card with nothing clamped, every comment and the comment field; "Comment" in the card focuses the field. */
 function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
   const field = useRef<HTMLTextAreaElement | null>(null)
   const focused = useRef(false)
-  const focusComment = (useLocation().state as { focusComment?: boolean } | null)?.focusComment === true
+  const [arrived, setArrived] = useState(false)
+  const navigate = useNavigate()
+  const { pathname, search, hash, state } = useLocation()
+  const focusComment = (state as { focusComment?: boolean } | null)?.focusComment === true
   // Arriving from a feed card's Comment: the field gets focus once, when it first appears (after the author loads).
   const setField = useCallback(
     (el: HTMLTextAreaElement | null) => {
@@ -45,13 +51,18 @@ function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
       if (el && focusComment && !focused.current) {
         focused.current = true
         el.focus()
+        setArrived(true)
       }
     },
     [focusComment],
   )
+  // The request is used up: Back, Forward or a reload must not pull the focus into the field again.
+  useEffect(() => {
+    if (arrived && focusComment) void navigate({ pathname, search, hash }, { replace: true, state: null, preventScrollReset: true })
+  }, [arrived, focusComment, navigate, pathname, search, hash])
 
   return (
-    <PostCard post={post} full onComment={() => field.current?.focus()}>
+    <PostCard post={post} full onComment={() => field.current?.focus()} className={BLEED}>
       <CommentList postId={post.id} onRemoved={() => field.current?.focus()} />
       <CommentComposer postId={post.id} value={draft} onChange={onDraft} fieldRef={setField} />
     </PostCard>
@@ -77,7 +88,7 @@ function PostView({ postId }: { postId: string }) {
       </div>
     )
   } else if (status === 'error') content = <ErrorState onRetry={refetch} />
-  else content = <PostCardSkeleton />
+  else content = <PostCardSkeleton className={BLEED} />
 
   return (
     <div className="mx-auto w-full max-w-[720px]">

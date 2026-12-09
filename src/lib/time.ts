@@ -17,6 +17,13 @@ export function shortAgo(iso: string, t: TFunction, lang: string, now: Date = ne
   return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
 }
 
+/** The post card header's time (NETWORK §4): "5 h ago" from the short units; "now" and a date stand on their own. */
+export function shortAgoPhrase(iso: string, t: TFunction, lang: string, now: Date = new Date()): string {
+  const minutes = minutesSince(iso, now)
+  const short = shortAgo(iso, t, lang, now)
+  return minutes < 1 || minutes >= 52 * 7 * 24 * 60 ? short : t('time.ago', { time: short })
+}
+
 /** The relative time in words ("yesterday", "3 hours ago"), in the given language. */
 export function longAgo(iso: string, lang: string, now: Date = new Date()): string {
   const minutes = minutesSince(iso, now)

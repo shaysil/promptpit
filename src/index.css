@@ -10,6 +10,22 @@
   --container-post: 33.75rem;
 }
 
+/* The like pop (SPEC §6.7, §7.3): a short scale on the heart; under reduced motion it only fades in. */
+@theme {
+  --animate-like-pop: like-pop 180ms ease-out;
+  --animate-like-fade: like-fade 180ms ease-out;
+  @keyframes like-pop {
+    50% {
+      scale: 1.35;
+    }
+  }
+  @keyframes like-fade {
+    from {
+      opacity: 0.2;
+    }
+  }
+}
+
 @custom-variant dark (&:is(.dark *):not(.light *));
 
 /* Phone shell geometry (SPEC §6.1, §7.4), shared by the tab bar, the page's bottom padding and the toasts, so they

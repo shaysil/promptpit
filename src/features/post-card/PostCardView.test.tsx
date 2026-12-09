@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, MemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Post, RepoRef } from '@shared/domain/types.ts'
@@ -67,14 +68,14 @@ function overflowing(hidden: boolean) {
 
 describe('header', () => {
   it.each([
-    ['a prompt', PROMPT, 'Shared a prompt, 5 hours ago'],
-    ['a project', LINK_REPO, 'Shared a project, 5 hours ago'],
-    ['a link', LINK, 'Shared a link, 5 hours ago'],
-    ['a video', VIDEO, 'Shared a video, 5 hours ago'],
-    ['a thought', TEXT, 'Shared a thought, 5 hours ago'],
+    ['a prompt', PROMPT, 'Shared a prompt, 5 h ago'],
+    ['a project', LINK_REPO, 'Shared a project, 5 h ago'],
+    ['a link', LINK, 'Shared a link, 5 h ago'],
+    ['a video', VIDEO, 'Shared a video, 5 h ago'],
+    ['a thought', TEXT, 'Shared a thought, 5 h ago'],
   ])('says "%s" and when', (_name, post, meta) => {
     view(post)
-    const time = within(card()).getByText('5 hours ago')
+    const time = within(card()).getByText('5 h ago')
     expect(time.tagName).toBe('TIME')
     expect(time).toHaveAttribute('datetime', BASE.createdAt)
     expect(time.closest('p')).toHaveTextContent(meta)
@@ -104,7 +105,7 @@ describe('header', () => {
   it('words the meta in Hebrew', async () => {
     await initI18n('he')
     view(PROMPT)
-    expect(within(card()).getByText('לפני 5 שעות').closest('p')).toHaveTextContent('שיתוף פרומפט, לפני 5 שעות')
+    expect(within(card()).getByText('לפני 5 שע׳').closest('p')).toHaveTextContent('שיתוף פרומפט, לפני 5 שע׳')
   })
 
   it('sets the caption direction from its letters, not dir="auto"', () => {
@@ -146,6 +147,8 @@ describe('prompt post', () => {
     const text = screen.getByText(/You are a senior reviewer/)
     expect(text).toHaveClass('line-clamp-4', 'sm:line-clamp-6')
     fireEvent.click(screen.getByRole('button', { name: 'Show full prompt' }))
+    expect(text).toHaveFocus()
+    expect(text).toHaveAttribute('tabindex', '-1')
     expect(text.className).not.toMatch(/line-clamp/)
     expect(screen.queryByRole('button', { name: 'Show full prompt' })).not.toBeInTheDocument()
   })
@@ -154,6 +157,21 @@ describe('prompt post', () => {
     overflowing(false)
     view(PROMPT)
     expect(screen.queryByRole('button', { name: 'Show full prompt' })).not.toBeInTheDocument()
+  })
+
+  it('measures again once the fonts are ready, since DM Mono can wrap more than its fallback', async () => {
+    let ready!: () => void
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: new Promise<void>((r) => (ready = r)) } })
+    try {
+      overflowing(false)
+      view(PROMPT)
+      expect(screen.queryByRole('button', { name: 'Show full prompt' })).not.toBeInTheDocument()
+      overflowing(true)
+      await act(async () => ready())
+      expect(screen.getByRole('button', { name: 'Show full prompt' })).toBeInTheDocument()
+    } finally {
+      Reflect.deleteProperty(document, 'fonts')
+    }
   })
 
   it('shows the whole prompt with no clamp and no button on the post page', () => {
@@ -172,6 +190,8 @@ describe('prompt post', () => {
     const body = output.querySelector('[data-slot="output-body"]')!
     expect(body).toHaveClass('max-h-24', 'overflow-y-hidden')
     fireEvent.click(within(output).getByRole('button', { name: 'Show more' }))
+    expect(body).toHaveFocus()
+    expect(body).toHaveAttribute('tabindex', '-1')
     expect(body).not.toHaveClass('max-h-24')
     expect(within(output).queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument()
   })
@@ -245,7 +265,7 @@ describe('counts row', () => {
     const { container } = view({ ...PROMPT, likeCount: 2 }, { likerName: 'Sofia Alvarez', onOpenLikers })
     const row = container.querySelector('[data-slot="counts-row"]')!
     const likers = within(row as HTMLElement).getByRole('button', { name: /Sofia Alvarez.* and 1 other like this/ })
-    expect(strip(likers.textContent)).toBe('Sofia Alvarez and 1 other like this')
+    expect(strip(likers.textContent)).toBe('Sofia Alvarez and 1 other')
     const heart = likers.querySelector('[data-slot="likers-heart"]')!
     expect(heart).toHaveClass('size-5', 'bg-brand', 'rounded-pill')
     expect(heart.querySelector('svg')).toHaveClass('fill-current')
@@ -277,11 +297,13 @@ describe('counts row', () => {
   })
 
   it.each([
-    [1, 'Sofia Alvarez likes this'],
-    [3, 'Sofia Alvarez and 2 others like this'],
-  ])('names the liker for %i likes', (count, text) => {
+    [1, 'Sofia Alvarez', 'Sofia Alvarez likes this'],
+    [3, 'Sofia Alvarez and 2 others', 'Sofia Alvarez and 2 others like this'],
+  ])('names the liker for %i likes, and says "like this" in the accessible name only', (count, visible, name) => {
     view({ ...PROMPT, likeCount: count }, { likerName: 'Sofia Alvarez', onOpenLikers: () => {} })
-    expect(strip(screen.getByRole('button', { name: /like this|likes this/ }).textContent)).toBe(text)
+    const button = screen.getByRole('button', { name: /like this|likes this/ })
+    expect(strip(button.textContent)).toBe(visible)
+    expect(strip(button.getAttribute('aria-label'))).toBe(name)
   })
 
   it('falls back to the like count while the liker is unknown', () => {
@@ -331,10 +353,41 @@ describe('action bar', () => {
     expect(onToggleLike).toHaveBeenCalledOnce()
   })
 
-  it('Comment leads to the post page and asks for the comment field', () => {
-    view(TEXT)
+  it('Comment leads to the post page and asks for the comment field', async () => {
+    const router = createMemoryRouter([
+      { path: '/', element: <PostCardView post={TEXT} author={AUTHOR} liked={false} onToggleLike={() => {}} /> },
+      { path: '/p/:postId', element: <p>post screen</p> },
+    ])
+    render(<RouterProvider router={router} />)
     const comment = within(card()).getByRole('link', { name: 'Comment' })
     expect(comment).toHaveAttribute('href', '/p/p1')
+    await act(async () => void fireEvent.click(comment))
+    expect(router.state.location.pathname).toBe('/p/p1')
+    expect(router.state.location.state).toEqual({ focusComment: true })
+  })
+
+  it('pops the heart only when the viewer likes, and only fades it under reduced motion', () => {
+    const card = (liked: boolean) => (
+      <MemoryRouter>
+        <PostCardView post={TEXT} author={AUTHOR} liked={liked} onToggleLike={() => {}} now={NOW} />
+      </MemoryRouter>
+    )
+    const { rerender } = render(card(false))
+    const heart = () => screen.getByRole('button', { name: 'Like' }).querySelector('svg')!
+    fireEvent.click(screen.getByRole('button', { name: 'Like' }))
+    rerender(card(true))
+    expect(heart()).toHaveClass('motion-safe:animate-like-pop', 'motion-reduce:animate-like-fade')
+    // jsdom has no AnimationEvent, so React listens for the prefixed name there.
+    fireEvent(heart(), new Event('webkitAnimationEnd', { bubbles: true }))
+    expect(heart().getAttribute('class')).not.toMatch(/animate-/)
+  })
+
+  it('does not pop a post that is already liked, or on unlike', () => {
+    view(TEXT, { liked: true })
+    const like = screen.getByRole('button', { name: 'Like' })
+    expect(like.querySelector('svg')!.getAttribute('class')).not.toMatch(/animate-/)
+    fireEvent.click(like)
+    expect(like.querySelector('svg')!.getAttribute('class')).not.toMatch(/animate-/)
   })
 
   it('on the post page, Comment is a button that calls onComment', () => {
@@ -408,11 +461,23 @@ describe('action bar', () => {
     expect(error).not.toHaveBeenCalled()
   })
 
-  it('is worded in Hebrew, with every visible label inside its accessible name', async () => {
+  it.each([
+    ['en', 'Copy prompt', 'Copy prompt'],
+    ['he', 'העתקה', 'העתקה של הפרומפט'],
+  ] as const)('in %s shows a short Copy label that starts its accessible name and truncates', async (lang, label, name) => {
+    await initI18n(lang)
+    view(PROMPT)
+    const copy = screen.getByRole('button', { name })
+    expect(copy).toHaveTextContent(label)
+    expect(copy.textContent).toBe(label)
+    expect(name.startsWith(label)).toBe(true)
+    expect(within(copy).getByText(label)).toHaveClass('truncate', 'min-w-0')
+  })
+
+  it('is worded in Hebrew', async () => {
     await initI18n('he')
     view(PROMPT)
     expect(screen.getByRole('button', { name: 'לייק' })).toBeInTheDocument()
     expect(within(card()).getByRole('link', { name: 'תגובה' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'העתקה של הפרומפט' })).toBeInTheDocument()
   })
 })

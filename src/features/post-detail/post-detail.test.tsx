@@ -3,9 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { delay } from 'msw'
 import { http } from 'msw/http'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { useFocusMainOnNavigate } from '@/app/layouts/useFocusMainOnNavigate'
+import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { createHttpDataLayer, DataProvider } from '@/data'
 import { COMMENT, INFO, ME, OTHER, PATHS, data, empty, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { Comment, Post } from '@/data/types'
@@ -68,6 +70,16 @@ function open(state?: unknown) {
     </QueryClientProvider>,
   )
   return router
+}
+
+/** The app's focus-main-on-navigate rule around the same routes. */
+function Shell() {
+  useFocusMainOnNavigate()
+  return (
+    <main id={MAIN_ID} tabIndex={-1}>
+      <Outlet />
+    </main>
+  )
 }
 
 const card = () => screen.findByRole('article')
@@ -156,10 +168,10 @@ describe('post card', () => {
       return data({ liked: true, likeCount: 4 })
     }))
     open()
-    expect(await screen.findByText(/Omar.* and 2 others like this/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Omar.* and 2 others like this/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Like' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Like' })).toHaveAttribute('aria-pressed', 'true'))
-    expect(await screen.findByText(/Omar.* and 3 others like this/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Omar.* and 3 others like this/ })).toBeInTheDocument()
   })
 
   it('focuses the comment field from Comment in the card, and on arrival from a feed card\'s Comment', async () => {
@@ -174,6 +186,40 @@ describe('post card', () => {
     open({ focusComment: true })
     await card()
     expect(field()).toHaveFocus()
+  })
+
+  it('keeps the focus in the comment field when the page is already cached, then forgets the request', async () => {
+    queryClient = new QueryClient()
+    const router = createMemoryRouter([
+      {
+        element: <Shell />,
+        children: [
+          { path: '/', element: <p>feed screen</p> },
+          { path: '/p/:postId', element: <PostDetailPage /> },
+        ],
+      },
+    ], { initialEntries: ['/p/p1'] })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DataProvider layer={createHttpDataLayer({ queryClient })}>
+          <RouterProvider router={router} />
+        </DataProvider>
+      </QueryClientProvider>,
+    )
+    await card()
+    await act(() => router.navigate('/'))
+    await act(() => router.navigate('/p/p1', { state: { focusComment: true } }))
+    await card()
+    expect(field()).toHaveFocus()
+    await waitFor(() => expect(router.state.location.state).toBeNull())
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(router.state.location.pathname).toBe('/p/p1')
+    expect(field()).toHaveFocus()
+  })
+
+  it('is full-bleed on phones: the card reaches past the page gutter', async () => {
+    open()
+    expect(await card()).toHaveClass('max-sm:-mx-2.5')
   })
 
   it('opens the likers list from the likers line (the list itself is M4.1)', async () => {

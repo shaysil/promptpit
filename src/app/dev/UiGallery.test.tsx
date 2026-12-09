@@ -95,8 +95,15 @@ describe('Community look reference sections', () => {
       </MemoryRouter>,
     )
     const frames = [...container.querySelectorAll<HTMLElement>('[data-frame]')]
-    expect(frames).toHaveLength(4)
-    for (const frame of frames) {
+    expect(frames).toHaveLength(8)
+    const phones = frames.filter((frame) => frame.dataset.frame!.endsWith('phone'))
+    expect(phones).toHaveLength(4)
+    for (const frame of phones) {
+      const cards = frame.querySelectorAll('[data-slot="post-card"]')
+      expect(cards).toHaveLength(2)
+      for (const card of cards) expect(card).toHaveClass('rounded-none', 'border-x-0', 'shadow-none', '-mx-3')
+    }
+    for (const frame of frames.filter((f) => f.dataset.frame!.endsWith('desktop'))) {
       expect(frame.querySelectorAll('[data-slot="post-card"]')).toHaveLength(4)
       for (const slot of ['prompt-block', 'repo-attachment', 'repo-card', 'counts-row', 'action-bar']) {
         expect(frame.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull()

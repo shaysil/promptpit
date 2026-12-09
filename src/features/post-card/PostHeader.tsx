@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useCurrentUser, useData } from '@/data'
 import type { Post } from '@/data/types'
-import { longAgo } from '@/lib/time'
+import { shortAgoPhrase } from '@/lib/time'
 import { useUiDir } from '@/lib/useUiDir'
 import type { PostAuthor } from './types'
 
@@ -65,7 +65,7 @@ function kindOf(post: Post): 'text' | 'prompt' | 'project' | 'video' | 'link' {
 }
 
 /**
- * Avatar (48), name (to the profile), "Shared a prompt, 5 hours ago", "edited" and the menu slot (NETWORK §4). The menu
+ * Avatar (48), name (to the profile), "Shared a prompt, 5 h ago", "edited" and the menu slot (NETWORK §4). The menu
  * is `PostMenu`, which renders nothing unless the viewer has an action in it.
  */
 export function PostHeader({ post, author, menu, now }: { post: Post; author: PostAuthor; menu?: ReactNode; now?: Date }) {
@@ -86,7 +86,7 @@ export function PostHeader({ post, author, menu, now }: { post: Post; author: Po
           <span>
             <Trans
               i18nKey="post.meta"
-              values={{ kind: t(`post.kind.${kindOf(post)}`), when: longAgo(post.createdAt, i18n.language, now) }}
+              values={{ kind: t(`post.kind.${kindOf(post)}`), when: shortAgoPhrase(post.createdAt, t, i18n.language, now) }}
               components={{ time: <time dateTime={post.createdAt} /> }}
             />
           </span>
