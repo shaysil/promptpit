@@ -22,7 +22,7 @@ function trackPosts(page: Page) {
   return { ids, cleanup }
 }
 
-/** The Post tab on phones, the New post button elsewhere. Returns where the form is. */
+/** The Post tab on phones, the Post item of the top bar elsewhere. Returns where the form is. */
 async function openComposer(page: Page, testInfo: TestInfo, t: Strings) {
   await page.goto('/')
   if (testInfo.project.name === 'phone') {
@@ -30,7 +30,7 @@ async function openComposer(page: Page, testInfo: TestInfo, t: Strings) {
     await expect(page).toHaveURL(/\/compose$/)
     return page.locator('main')
   }
-  await page.getByRole('banner').getByRole('button', { name: t.nav.newPost }).click()
+  await page.getByRole('banner').getByRole('button', { name: t.nav.post }).click()
   const dialog = page.getByRole('dialog', { name: t.composer.title })
   await expect(dialog).toBeVisible()
   return dialog
@@ -137,7 +137,7 @@ test.describe('where the composer lives', () => {
     await expect(page).toHaveURL(/\/people$/)
   })
 
-  test('desktop: /compose opens the dialog over the feed, and focus returns to New post', async ({ page }, testInfo) => {
+  test('desktop: /compose opens the dialog over the feed, and focus returns to Post', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the dialog is the wide layout')
     await page.goto('/compose')
     await expect(page).toHaveURL(/\/\?view=compose$/)
@@ -148,7 +148,7 @@ test.describe('where the composer lives', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(/\/$/)
     // Opened from the button, the dialog starts in the caption and gives focus back to the button.
-    const button = page.getByRole('banner').getByRole('button', { name: en.nav.newPost })
+    const button = page.getByRole('banner').getByRole('button', { name: en.nav.post })
     await button.click()
     await expect(dialog.getByRole('textbox', { name: en.composer.caption.text })).toBeFocused()
     await page.keyboard.press('Escape')

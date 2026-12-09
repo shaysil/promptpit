@@ -15,38 +15,70 @@ async function expectLinkNames(links: Locator, names: string[]) {
 
 const noSidewaysScroll = (page: Page) => page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)
 
-/** The top bar from 640 px (SPEC §6.1): logo, three links, New post, the avatar; one row, nothing beside the content. */
-async function expectTopBar(page: Page, names: { nav: string; links: string[]; newPost: string; profile: string }) {
+/**
+ * The top bar and page columns from 640 px (SPEC §6.1, NETWORK §2): the logo and the five items (Feed, People, Post,
+ * Alerts, Profile) in one 60 px row; from 1120 px three columns (232 / feed / 288) in at most 1176 px, below that one
+ * centred column of at most 560 px; no sideways scroll.
+ */
+async function expectTopBar(page: Page, names: { nav: string; items: string[]; profile: string }) {
   const bar = page.getByRole('banner')
   const nav = bar.getByRole('navigation', { name: names.nav })
   await expect(page.getByRole('navigation')).toHaveCount(1)
   await expect(page.getByRole('complementary')).toHaveCount(0)
-  await expectLinkNames(nav.getByRole('link'), names.links)
+  const items = nav.locator('a, button')
+  await expectLinkNames(items, names.items)
   const logo = bar.getByRole('link', { name: 'PromptPit' })
-  const post = bar.getByRole('button', { name: names.newPost })
-  const me = bar.getByRole('link', { name: names.profile, exact: true })
-  const row = [logo, ...(await nav.getByRole('link').all()), post, me]
-  for (const item of row) {
+  await expect(logo).toBeVisible()
+  const logoBox = (await logo.boundingBox())!
+  expect(logoBox.height).toBeGreaterThanOrEqual(44)
+  expect(Math.abs(logoBox.y + logoBox.height / 2 - 30)).toBeLessThanOrEqual(1)
+  for (const item of await items.all()) {
     await expect(item).toBeVisible()
     const box = (await item.boundingBox())!
-    expect(box.height).toBeGreaterThanOrEqual(44)
-    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.width).toBeGreaterThanOrEqual(76)
+    expect(Math.round(box.height)).toBe(60)
     // One row: every control is centred on the same line.
-    expect(Math.abs(box.y + box.height / 2 - 32)).toBeLessThanOrEqual(1)
+    expect(Math.abs(box.y + box.height / 2 - 30)).toBeLessThanOrEqual(1)
+    // A 22 px icon (or the 28 px avatar) over a 12 px label.
+    await expect(item.locator('span').last()).toHaveCSS('font-size', '12px')
   }
-  await expect(me).toHaveAttribute('href', '/u/me')
-  await expect(post).toHaveCSS('background-color', BRAND)
-  expect(Math.round((await bar.boundingBox())!.height)).toBe(65)
-  // The content is centred and at most 1184 px wide.
+  await expect(bar.getByRole('link', { name: names.profile, exact: true })).toHaveAttribute('href', '/u/me')
+  expect(Math.round((await bar.boundingBox())!.height)).toBe(61)
+  await expect(page.getByRole('button', { name: /New post|פוסט חדש/ })).toHaveCount(0)
+  // The active item is violet with a 2 px --brand-mark bar on its bottom edge.
+  const active = nav.locator('a[aria-current="page"]')
+  await expect(active).toHaveCSS('color', BRAND)
+  await expect(active).toHaveCSS('font-weight', '600')
+  const mark = active.locator('[data-slot="nav-active-bar"]')
+  await expect(mark).toHaveCSS('background-color', BRAND)
+  const markBox = (await mark.boundingBox())!
+  const activeBox = (await active.boundingBox())!
+  expect(Math.round(markBox.height)).toBe(2)
+  expect(Math.abs(markBox.y + markBox.height - (activeBox.y + activeBox.height))).toBeLessThanOrEqual(1)
+
   const viewport = page.viewportSize()!
   const main = (await page.getByRole('main').boundingBox())!
-  expect(main.width).toBeLessThanOrEqual(1184)
-  expect(Math.abs(main.x - (viewport.width - main.x - main.width))).toBeLessThanOrEqual(1)
+  const slots = page.locator('[data-slot="columns"]')
+  if (viewport.width >= 1120) {
+    const grid = (await slots.boundingBox())!
+    expect(grid.width).toBeLessThanOrEqual(1176)
+    expect(Math.abs(grid.x - (viewport.width - grid.x - grid.width))).toBeLessThanOrEqual(1)
+    expect(Math.round((await page.locator('[data-slot="profile-summary-column"]').boundingBox())!.width)).toBe(232)
+    expect(Math.round((await page.locator('[data-slot="side-column"]').boundingBox())!.width)).toBe(288)
+    expect(main.width).toBeLessThanOrEqual(560)
+    if (viewport.width >= 1176) expect(Math.round(main.width)).toBe(560)
+    // The logo and the first column start on the same line (24 px padding).
+    expect(Math.round(logoBox.x)).toBe(Math.round(grid.x + 24))
+  } else {
+    await expect(slots).toHaveCount(0)
+    expect(Math.round(main.width)).toBe(560)
+    expect(Math.abs(main.x - (viewport.width - main.x - main.width))).toBeLessThanOrEqual(1)
+  }
   expect(await noSidewaysScroll(page)).toBe(true)
 }
 
-const TOP_EN = { nav: 'Main', links: ['Home', 'People', 'Alerts'], newPost: 'New post', profile: 'Profile' }
-const TOP_HE = { nav: 'ראשי', links: ['בית', 'אנשים', 'התראות'], newPost: 'פוסט חדש', profile: 'פרופיל' }
+const TOP_EN = { nav: 'Main', items: ['Feed', 'People', 'Post', 'Alerts', 'Profile'], profile: 'Profile' }
+const TOP_HE = { nav: 'ראשי', items: ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל'], profile: 'פרופיל' }
 
 test.describe('app shell (English)', () => {
   test('phone shows a logo-only top bar and five tabs (Post in the middle); desktop shows one top bar', async ({ page }, testInfo) => {
@@ -86,19 +118,14 @@ test.describe('app shell (English)', () => {
       expect(await noSidewaysScroll(page)).toBe(true)
     } else {
       await expectTopBar(page, TOP_EN)
-      // The active link is on --brand-soft with violet text; the page is --page.
-      await expect(nav.getByRole('link', { name: 'Home' })).toHaveCSS('background-color', 'rgb(245, 243, 255)')
-      await expect(nav.getByRole('link', { name: 'Home' })).toHaveCSS('color', BRAND)
+      // The page is --page, Feed is active and People is muted; the feed is the 560 px middle column at 1280 px.
+      await expect(nav.getByRole('link', { name: 'People' })).not.toHaveCSS('color', BRAND)
       await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(247, 248, 250)')
-      expect(Math.round((await page.getByRole('main').boundingBox())!.width)).toBe(1184)
-      // The logo and the page content start on the same line. (The feed's heading is for screen readers only.)
-      const logo = (await page.getByRole('banner').getByRole('link', { name: 'PromptPit' }).boundingBox())!
-      const contentStart = await page.getByRole('main').evaluate((el) => el.getBoundingClientRect().x + parseFloat(getComputedStyle(el).paddingLeft))
-      expect(Math.round(logo.x)).toBe(Math.round(contentStart))
+      expect(Math.round((await page.locator('[data-slot="columns"]').boundingBox())!.width)).toBe(1176)
     }
   })
 
-  test('tapping Home (the Feed tab) on the home screen scrolls to the top and keeps the URL', async ({ page }, testInfo) => {
+  test('tapping Feed on the home screen scrolls to the top and keeps the URL', async ({ page }) => {
     await page.goto('/?tab=friends')
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
     // The feed is a placeholder until M3, so stand in for a long page.
@@ -109,8 +136,7 @@ test.describe('app shell (English)', () => {
       window.scrollTo(0, 800)
     })
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(800)
-    const name = testInfo.project.name === 'phone' ? 'Feed' : 'Home'
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click()
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Feed' }).click()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
     await expect(page).toHaveURL(/\/\?tab=friends$/)
   })
@@ -118,6 +144,7 @@ test.describe('app shell (English)', () => {
   test('there is no floating New post button; the phone Post tab is a plain tab-bar link to /compose', async ({ page }, testInfo) => {
     await page.goto('/')
     await expect(page.getByRole('link', { name: 'New post' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'New post' })).toHaveCount(0)
     if (testInfo.project.name === 'phone') {
       const post = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Post' })
       await expect(post).toHaveAttribute('href', '/compose')
@@ -172,13 +199,13 @@ test.describe('app shell (English)', () => {
     await expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('aria-current', 'page')
     await nav.getByRole('link', { name: 'Alerts' }).click()
     await expect(page).toHaveURL(/\/alerts$/)
-    // Profile is a tab on phones and the avatar in the top bar elsewhere.
+    // Profile is the fifth item of the tab bar and of the top bar.
     await page.getByRole('link', { name: 'Profile', exact: true }).click()
     await expect(page).toHaveURL(/\/u\/me$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
   })
 
-  test('Post goes to /compose on phones and New post opens the compose dialog once elsewhere', async ({ page }, testInfo) => {
+  test('Post goes to /compose on phones and opens the compose dialog once elsewhere', async ({ page }, testInfo) => {
     await page.goto('/people')
     if (testInfo.project.name === 'phone') {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Post' }).click()
@@ -192,7 +219,7 @@ test.describe('app shell (English)', () => {
       await expect(page).toHaveURL(/\/people$/)
       await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Post' })).toBeVisible()
     } else {
-      const post = page.getByRole('banner').getByRole('button', { name: 'New post' })
+      const post = page.getByRole('banner').getByRole('button', { name: 'Post' })
       await post.click()
       await expect(page.getByRole('dialog', { name: 'New post' })).toBeVisible()
       await expect(page).toHaveURL(/\/people\?view=compose$/)
@@ -211,7 +238,7 @@ test.describe('app shell (English)', () => {
       // is modal, so the button is out of the accessibility tree and only a scripted click can reach it.
       await page.goto('/people?view=compose')
       await expect(page.getByRole('dialog')).toHaveCount(1)
-      await page.locator('header:has(nav[aria-label="Main"])').getByRole('button', { name: 'New post', includeHidden: true }).evaluate((el) => (el as HTMLElement).click())
+      await page.locator('header:has(nav[aria-label="Main"])').getByRole('button', { name: 'Post', includeHidden: true }).evaluate((el) => (el as HTMLElement).click())
       await expect(page.getByRole('dialog')).toHaveCount(1)
       await expect(page).toHaveURL(/\/people\?view=compose$/)
     }
@@ -286,7 +313,7 @@ test.describe('app shell (English)', () => {
   })
 })
 
-/** Feed/Home is the first nav item, so in RTL it sits at the right (start) edge. */
+/** Feed is the first nav item, so in RTL it sits at the right (start) edge. */
 async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
   const nav = page.getByRole('navigation', { name: 'ראשי' })
   const viewport = page.viewportSize()!
@@ -299,31 +326,38 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
     const post = (await nav.getByRole('link', { name: 'פרסום' }).boundingBox())!
     expect(Math.abs(post.x + post.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1)
   } else {
-    // Top bar mirrored: logo at the right, then בית; New post and the avatar at the left (inline-end).
-    const logo = (await page.getByRole('banner').getByRole('link', { name: 'PromptPit' }).boundingBox())!
-    const home = (await nav.getByRole('link', { name: 'בית' }).boundingBox())!
-    const post = (await page.getByRole('banner').getByRole('button', { name: 'פוסט חדש' }).boundingBox())!
-    const me = (await page.getByRole('banner').getByRole('link', { name: 'פרופיל' }).boundingBox())!
-    expect(logo.x).toBeGreaterThan(home.x)
-    expect(home.x).toBeGreaterThan(viewport.width / 2)
-    expect(post.x + post.width).toBeLessThan(viewport.width / 2)
-    expect(me.x).toBeLessThan(post.x)
+    // Top bar mirrored: the logo at the right (inline-start), the five items at the left, Feed the right-most of them.
+    const bar = page.getByRole('banner')
+    const logo = (await bar.getByRole('link', { name: 'PromptPit' }).boundingBox())!
+    const x = async (name: string, role: 'link' | 'button') => (await bar.getByRole(role, { name, exact: true }).boundingBox())!.x
+    const feed = await x('פיד', 'link')
+    const people = await x('אנשים', 'link')
+    const post = await x('פרסום', 'button')
+    const alerts = await x('התראות', 'link')
+    const me = await x('פרופיל', 'link')
+    expect(logo.x).toBeGreaterThan(feed)
+    expect(feed).toBeGreaterThan(people)
+    expect(people).toBeGreaterThan(post)
+    expect(post).toBeGreaterThan(alerts)
+    expect(alerts).toBeGreaterThan(me)
+    expect(feed).toBeLessThan(viewport.width / 2)
   }
 }
 
-// The two other widths of the top bar. They set their own viewport, so one project is enough.
-for (const width of [640, 820]) {
+// The widths of the top bar and the page columns (NETWORK §2): one column below 1120 px, three columns from it. They set
+// their own viewport, so one project is enough.
+for (const width of [640, 820, 1119, 1120]) {
   for (const [lang, names] of [['en', TOP_EN], ['he', TOP_HE]] as const) {
     test.describe(`top bar at ${width} px (${lang})`, () => {
       test.use({ lang, viewport: { width, height: 1180 } })
 
-      test('is one row with every control, and New post opens the dialog', async ({ page }, testInfo) => {
+      test('is one row with every item, the right columns, and Post opens the dialog', async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== 'desktop', 'this test sets its own viewport')
         await page.goto('/')
         await expect(page.getByRole('navigation', { name: names.nav })).toBeVisible()
         await expectTopBar(page, names)
-        await page.getByRole('banner').getByRole('button', { name: names.newPost }).click()
-        await expect(page.getByRole('dialog', { name: names.newPost })).toBeVisible()
+        await page.getByRole('banner').getByRole('button', { name: names.items[2], exact: true }).click()
+        await expect(page.getByRole('dialog', { name: lang === 'en' ? 'New post' : 'פוסט חדש' })).toBeVisible()
         await page.goBack()
         await expect(page.getByRole('dialog')).toHaveCount(0)
       })
@@ -376,7 +410,7 @@ test.describe('app shell (Hebrew, RTL)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'הדף לא נמצא' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'חזרה לפיד' })).toBeVisible()
     if (testInfo.project.name === 'desktop') {
-      await page.getByRole('banner').getByRole('button', { name: 'פוסט חדש' }).click()
+      await page.getByRole('banner').getByRole('button', { name: 'פרסום' }).click()
       await expect(page.getByRole('dialog', { name: 'פוסט חדש' })).toBeVisible()
       await page.goBack()
       await expect(page.getByRole('dialog')).toHaveCount(0)

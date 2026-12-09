@@ -6,7 +6,7 @@ import { createMemoryRouter, Link } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { OverlayHost } from '@/app/OverlayHost'
-import { NewPostButton } from '@/app/layouts/NewPostButton'
+import { PostButton } from '@/app/layouts/PostButton'
 import { createHttpDataLayer, DataProvider } from '@/data'
 import { PATHS, data, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
@@ -41,7 +41,7 @@ function open(initial: string) {
         path: '/',
         element: (
           <>
-            <NewPostButton />
+            <PostButton />
             <Link to="/compose">go</Link>
             <OverlayHost />
           </>
@@ -97,20 +97,22 @@ describe('from 640 px', () => {
     expect(dialog).toContainElement(screen.getByRole('textbox', { name: en.composer.video.label }))
     // Focus starts in the caption.
     await waitFor(() => expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveFocus())
-    // The New post button behind the dialog does not push another entry.
+    // The Post button behind the dialog does not push another entry.
     const { key } = router.state.location
     const action = router.state.historyAction
-    await act(async () => screen.getByRole('button', { name: en.nav.newPost, hidden: true }).click())
+    // The dialog has its own Post (submit) button; the top bar's opens a dialog.
+    const topBarPost = screen.getAllByRole('button', { name: en.nav.post, hidden: true }).find((b) => b.getAttribute('aria-haspopup') === 'dialog')!
+    await act(async () => topBarPost.click())
     expect(router.state.location.key).toBe(key)
     expect(router.state.historyAction).toBe(action)
     expect(router.state.location.search).toBe('?view=compose&type=video')
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
-  it('opens from New post, and Escape closes it and returns focus to the button', async () => {
+  it('opens from Post, and Escape closes it and returns focus to the button', async () => {
     width(true)
     const router = open('/')
-    const button = screen.getByRole('button', { name: en.nav.newPost })
+    const button = screen.getByRole('button', { name: en.nav.post })
     await userEvent.click(button)
     expect(await screen.findByRole('dialog', { name: en.composer.title })).toBeInTheDocument()
     expect(router.state.location.search).toBe('?view=compose')

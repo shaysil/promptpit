@@ -8,16 +8,23 @@ import { scrollTopIfHome } from './scrollHome'
 
 export type NavVariant = 'bottom' | 'top'
 
-// SPEC §7.4. Tab bar: 12 px labels, 500 (active 600), muted to violet. Top bar: 44 px text pills, 14 px, 500 (active 600) on `--brand-soft`.
-const BASE = 'relative flex items-center transition-colors'
-const VARIANT: Record<NavVariant, string> = {
-  bottom: 'h-full flex-col justify-center gap-[3px] text-small text-muted-foreground',
-  top: 'h-11 gap-2 rounded-pill px-3 text-label font-medium whitespace-nowrap text-ink hover:bg-surface lg:px-4',
+/**
+ * The top bar item (NETWORK §2): a 22 px icon over a 12 px label, at least 76 by 60 px, muted. The active one is
+ * `--brand-text` at 600 with a 2 px `--brand-mark` bar at the bottom. Shared with the Post button.
+ */
+export const TOP_ITEM_CLASS =
+  'relative flex h-[60px] min-w-[76px] flex-col items-center justify-center gap-1 px-2 text-small text-muted-foreground transition-colors hover:text-ink'
+export const TOP_ITEM_ACTIVE_CLASS = 'font-semibold text-brand-text hover:text-brand-text'
+export const TOP_ICON_CLASS = 'size-[22px]'
+
+/** The 2 px bar under the active top bar item. */
+export function ActiveBar() {
+  return <span data-slot="nav-active-bar" aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-mark" />
 }
-const ACTIVE: Record<NavVariant, string> = {
-  bottom: 'font-semibold text-nav-on',
-  top: 'bg-brand-soft font-semibold text-nav-on hover:bg-brand-soft',
-}
+
+// SPEC §7.4. Tab bar: 12 px labels, 500 (active 600), muted to violet.
+const BOTTOM = 'relative flex h-full flex-col items-center justify-center gap-[3px] text-small text-muted-foreground transition-colors'
+const BOTTOM_ACTIVE = 'font-semibold text-nav-on'
 
 interface NavItemProps {
   item: NavConfigItem
@@ -34,12 +41,15 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
   const bottom = variant === 'bottom'
   const srLabel = badge > 0 ? t('nav.alertsUnread', { label, count: badge }) : undefined
 
-  // The tab bar pins the badge to the icon; the top bar has it after the label.
+  // Both bars pin the badge to the icon's top corner.
   const badgeEl =
     badge > 0 ? (
       <Badge
         variant="brand"
-        className={cn('h-[18px] min-w-[18px] px-[5px] text-small font-semibold', bottom && 'absolute -top-1.5 start-3')}
+        className={cn(
+          'absolute h-[18px] min-w-[18px] px-[5px] text-small font-semibold',
+          bottom ? '-top-1.5 start-3' : '-top-[5px] -end-[9px]',
+        )}
       >
         <span aria-hidden>{badge > 99 ? '99+' : badge}</span>
       </Badge>
@@ -50,32 +60,32 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
       to={item.to}
       end={item.end}
       onClick={item.to === '/' ? (e) => scrollTopIfHome(e, pathname) : undefined}
-      className={({ isActive }) => cn(BASE, VARIANT[variant], isActive && ACTIVE[variant])}
+      className={({ isActive }) =>
+        bottom ? cn(BOTTOM, isActive && BOTTOM_ACTIVE) : cn(TOP_ITEM_CLASS, isActive && TOP_ITEM_ACTIVE_CLASS)
+      }
     >
       {({ isActive }) => (
         <>
-          {bottom ? (
-            // One 28 px box for icons and the avatar, so the five labels share a baseline.
-            <span className="relative inline-flex h-7 items-center">
-              {item.id === 'profile' ? (
-                <MyAvatar size={28} />
-              ) : (
-                <Icon
-                  className={cn(
-                    'size-[23px]',
-                    isActive && (item.fillWhenActive ? 'fill-current' : 'stroke-[2.75]'),
-                    isActive && item.openLastPath && '[&>path:last-child]:fill-none',
-                  )}
-                  aria-hidden
-                />
-              )}
-              {badgeEl}
-            </span>
-          ) : null}
+          {/* One 28 px box for icons and the avatar on the tab bar, so the five labels share a baseline. */}
+          <span className={cn('relative inline-flex items-center', bottom ? 'h-7' : 'h-7 justify-center')}>
+            {item.id === 'profile' ? (
+              <MyAvatar size={28} />
+            ) : (
+              <Icon
+                className={cn(
+                  bottom ? 'size-[23px]' : TOP_ICON_CLASS,
+                  bottom && isActive && (item.fillWhenActive ? 'fill-current' : 'stroke-[2.75]'),
+                  bottom && isActive && item.openLastPath && '[&>path:last-child]:fill-none',
+                )}
+                aria-hidden
+              />
+            )}
+            {badgeEl}
+          </span>
           {/* With a badge the whole name is one translated string ("Alerts, 3 unread alerts"). */}
           <span aria-hidden={srLabel ? true : undefined}>{label}</span>
-          {bottom ? null : badgeEl}
           {srLabel ? <span className="sr-only">{srLabel}</span> : null}
+          {!bottom && isActive ? <ActiveBar /> : null}
         </>
       )}
     </NavLink>

@@ -1,23 +1,54 @@
 import { Outlet, useMatches } from 'react-router'
 import { cn } from '@/lib/utils'
-import { useBreakpoint } from '../useBreakpoint'
+import { useBreakpoint, useThreeColumns } from '../useBreakpoint'
 import { BottomNav } from './BottomNav'
 import { MAIN_ID, SkipLink } from './SkipLink'
 import { TopBar } from './TopBar'
 import { Wordmark } from './Wordmark'
 
-/** Route `handle.chrome === false` hides the phone top bar and tab bar (full-screen pages). */
+/**
+ * Route `handle.chrome === false` hides the phone top bar and tab bar (full-screen pages). `handle.columns` is the
+ * network layout of NETWORK §2 (home): from 1120 px three columns, from 640 px one centred column.
+ */
 export interface RouteHandle {
   chrome?: boolean
+  columns?: boolean
 }
 
-/** The signed-in shell (SPEC §6.1): phones get a logo-only top bar and the five-tab bar; from 640 px, one top bar. */
+/**
+ * The signed-in shell (SPEC §6.1, NETWORK §2): phones get a logo-only top bar and the five-tab bar; from 640 px, one
+ * top bar. A column route (home) is 232 / up to 560 / 288 px in at most 1176 px from 1120 px, one column of at most
+ * 560 px from 640 px. The two side slots are empty here: the profile summary and the side column fill them (MN.3).
+ */
 export function AppLayout() {
   const bp = useBreakpoint()
   const phone = bp === 'phone'
+  const handles = useMatches().map((m) => m.handle as RouteHandle | undefined)
   // /compose is full screen on phones: no top bar, no tab bar.
-  const chrome = !useMatches().some((m) => (m.handle as RouteHandle | undefined)?.chrome === false)
+  const chrome = !handles.some((h) => h?.chrome === false)
   const phoneChrome = phone && chrome
+  const columnRoute = handles.some((h) => h?.columns === true)
+  const threeColumns = useThreeColumns() && !phone && columnRoute
+  const oneColumn = !phone && !threeColumns && columnRoute
+
+  const main = (
+    <main
+      id={MAIN_ID}
+      tabIndex={-1}
+      className={cn(
+        'w-full min-w-0 outline-none',
+        // The last row must scroll clear of the tab bar (--phone-bottom-clearance, index.css).
+        phone && (chrome ? 'px-2.5 pt-3 pb-[var(--phone-bottom-clearance)]' : 'px-2.5 pt-3 pb-6'),
+        // One centred column: the feed card is the whole 560 px, so it has no side padding (at 640 px that leaves 40 px).
+        oneColumn && 'mx-auto max-w-[560px] py-4',
+        !phone && !threeColumns && !oneColumn && 'mx-auto max-w-[1176px] px-4 py-4 lg:px-6',
+        threeColumns && 'py-4',
+      )}
+    >
+      <Outlet />
+    </main>
+  )
+
   return (
     <div className="min-h-dvh bg-page text-ink">
       <SkipLink />
@@ -27,17 +58,18 @@ export function AppLayout() {
         </header>
       ) : null}
       {phone ? null : <TopBar />}
-      <main
-        id={MAIN_ID}
-        tabIndex={-1}
-        className={cn(
-          'mx-auto w-full max-w-[1184px] min-w-0 outline-none',
-          // The last row must scroll clear of the tab bar (--phone-bottom-clearance, index.css).
-          phone ? (chrome ? 'px-2.5 pt-3 pb-[var(--phone-bottom-clearance)]' : 'px-2.5 pt-3 pb-6') : 'px-4 py-4 lg:px-6',
-        )}
-      >
-        <Outlet />
-      </main>
+      {threeColumns ? (
+        <div
+          data-slot="columns"
+          className="mx-auto grid w-full max-w-[1176px] grid-cols-[232px_minmax(0,560px)_288px] items-start justify-center gap-6 px-6"
+        >
+          <div data-slot="profile-summary-column" className="min-w-0 py-4" />
+          {main}
+          <div data-slot="side-column" className="min-w-0 py-4" />
+        </div>
+      ) : (
+        main
+      )}
       {phoneChrome ? <BottomNav /> : null}
     </div>
   )

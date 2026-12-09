@@ -54,7 +54,7 @@ export const routes: RouteObject[] = [
           </RequireSession>
         ),
         children: [
-          { index: true, element: <HomePage /> },
+          { index: true, element: <HomePage />, handle: { columns: true } satisfies RouteHandle },
           { path: 'p/:postId', lazy: page(() => import('@/features/post-detail/PostDetailPage'), 'PostDetailPage') },
           {
             path: 'compose',

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { NavItem } from './NavItem'
-import { PHONE_TABS } from './nav-config'
+import { NAV_ITEMS } from './nav-config'
 import { useUnreadAlerts } from './useUnreadAlerts'
 
 /** Phone tab bar (< 640 px, SPEC §7.4): 64 px `--panel`, 1 px top `--line`, five labelled items, an upward card shadow. */
@@ -14,7 +14,7 @@ export function BottomNav() {
     >
       {/* The items plus the 1 px border make the 64 px bar (--tabbar-h). */}
       <ul className="grid h-[calc(var(--tabbar-h)-1px)] grid-cols-5">
-        {PHONE_TABS.map((item) => (
+        {NAV_ITEMS.map((item) => (
           <li key={item.id} className="contents">
             <NavItem item={item} variant="bottom" badge={item.id === 'alerts' ? unread : 0} />
           </li>

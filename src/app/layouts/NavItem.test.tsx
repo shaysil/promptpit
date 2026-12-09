@@ -4,13 +4,13 @@ import { MemoryRouter } from 'react-router'
 import i18n, { initI18n } from '@/i18n'
 import { Providers } from '../providers'
 import { NavItem } from './NavItem'
-import { PHONE_TABS, TOP_BAR_ITEMS, type NavConfigItem } from './nav-config'
+import { NAV_ITEMS, type NavConfigItem } from './nav-config'
 
 beforeAll(async () => {
   await initI18n('en')
 })
 
-const alerts = PHONE_TABS.find((i) => i.id === 'alerts')!
+const alerts = NAV_ITEMS.find((i) => i.id === 'alerts')!
 
 function renderAlerts(badge: number) {
   render(
@@ -48,10 +48,9 @@ describe('NavItem Alerts badge', () => {
 })
 
 describe('NavItem variants (SPEC §6.1, §7.4)', () => {
-  const feed = PHONE_TABS.find((i) => i.id === 'feed')!
-  const people = PHONE_TABS.find((i) => i.id === 'people')!
-  const profile = PHONE_TABS.find((i) => i.id === 'profile')!
-  const home = TOP_BAR_ITEMS.find((i) => i.id === 'home')!
+  const feed = NAV_ITEMS.find((i) => i.id === 'feed')!
+  const people = NAV_ITEMS.find((i) => i.id === 'people')!
+  const profile = NAV_ITEMS.find((i) => i.id === 'profile')!
 
   function renderItem(item: NavConfigItem, variant: 'bottom' | 'top', path: string, badge = 0) {
     render(
@@ -64,14 +63,9 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
     return screen.getByRole('link')
   }
 
-  it('the top bar has Home, People and Alerts; Home goes to /', () => {
-    expect(TOP_BAR_ITEMS.map((i) => i.id)).toEqual(['home', 'people', 'alerts'])
-    expect(home.to).toBe('/')
-  })
-
-  it('the phone tab bar adds Post in the middle: Feed, People, Post, Alerts, Profile, Post linking to /compose', () => {
-    expect(PHONE_TABS.map((i) => i.id)).toEqual(['feed', 'people', 'post', 'alerts', 'profile'])
-    expect(PHONE_TABS.find((i) => i.id === 'post')!.to).toBe('/compose')
+  it('the top bar and the phone tab bar share the five items: Feed, People, Post, Alerts, Profile; Post links to /compose on phones', () => {
+    expect(NAV_ITEMS.map((i) => i.id)).toEqual(['feed', 'people', 'post', 'alerts', 'profile'])
+    expect(NAV_ITEMS.find((i) => i.id === 'post')!.to).toBe('/compose')
   })
 
   it('the Profile tab is a 28 px avatar with the label as its name', () => {
@@ -115,25 +109,42 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
     expect(active.querySelector('svg')).not.toHaveClass('[&>path:last-child]:fill-none')
   })
 
-  it('top bar link: a 44 px text pill without an icon, 14 px at 500; the active one on --brand-soft in violet at 600', () => {
+  it('top bar item: a 22 px icon over a 12 px label, at least 76 by 60 px, muted and unfilled when idle, no active bar', () => {
     const idle = renderItem(people, 'top', '/')
-    expect(idle).toHaveClass('h-11', 'rounded-pill', 'text-label', 'font-medium', 'text-ink')
-    expect(idle).not.toHaveClass('bg-brand-soft')
-    expect(idle.querySelector('svg')).toBeNull()
+    expect(idle).toHaveClass('min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
+    expect(idle).not.toHaveClass('font-semibold')
+    expect(idle.querySelector('svg')).toHaveClass('size-[22px]')
+    expect(idle.querySelector('svg')).not.toHaveClass('fill-current', 'stroke-[2.75]')
+    expect(idle.querySelector('[data-slot="nav-active-bar"]')).toBeNull()
   })
 
-  it('top bar link: the badge follows the label and the name counts the unread alerts', () => {
+  it('top bar item: the active one is --brand-text at 600 with a 2 px --brand-mark bar at the bottom and an unfilled icon', () => {
+    const active = renderItem(feed, 'top', '/')
+    expect(active).toHaveAttribute('aria-current', 'page')
+    expect(active).toHaveClass('text-brand-text', 'font-semibold')
+    expect(active.querySelector('svg')).not.toHaveClass('fill-current')
+    const bar = active.querySelector('[data-slot="nav-active-bar"]')!
+    expect(bar).toHaveClass('h-0.5', 'bottom-0', 'inset-x-0', 'bg-brand-mark')
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('top bar item: the Profile item is the 28 px avatar with the label as its name', () => {
+    const link = renderItem(profile, 'top', '/')
+    expect(link).toHaveAccessibleName('Profile')
+    expect(link.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
+    expect(link.querySelector('svg')).toBeNull()
+  })
+
+  it('top bar item: the badge sits on the icon corner and the name counts the unread alerts', () => {
     const active = renderItem(alerts, 'top', '/alerts', 3)
-    expect(active).toHaveClass('bg-brand-soft', 'text-nav-on', 'font-semibold')
     const badge = screen.getByText('3').parentElement!
-    expect(badge).toHaveClass('bg-brand')
-    expect(badge).not.toHaveClass('absolute')
+    expect(badge).toHaveClass('bg-brand', 'absolute', '-top-[5px]', '-end-[9px]')
     expect(active).toHaveAccessibleName('Alerts, 3 unread alerts')
   })
 
-  it('Home is named in Hebrew too', async () => {
+  it('the top bar items are named in Hebrew too', async () => {
     await i18n.changeLanguage('he')
-    expect(renderItem(home, 'top', '/')).toHaveAccessibleName('בית')
+    expect(renderItem(feed, 'top', '/')).toHaveAccessibleName('פיד')
     await i18n.changeLanguage('en')
   })
 })

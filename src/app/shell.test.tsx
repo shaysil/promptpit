@@ -96,6 +96,8 @@ describe('breakpoints', () => {
     [640, 'wide'],
     [1023, 'wide'],
     [1024, 'wide'],
+    [1119, 'wide'],
+    [1120, 'wide'],
     [1280, 'wide'],
   ])('at %i px there is one navigation and one top bar: the %s shell', async (width, kind) => {
     setWidth(width)
@@ -105,11 +107,12 @@ describe('breakpoints', () => {
     const bar = screen.getByRole('banner')
     expect(screen.queryByRole('complementary')).toBeNull()
     expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
-    // Phones: the tab bar below, and the top bar has the logo only. From 640 px the links are in the top bar.
+    // Phones: the tab bar below, and the top bar has the logo only. From 640 px the five items are in the top bar.
     expect(bar.contains(nav)).toBe(kind === 'wide')
-    expect(Boolean(within(bar).queryByRole('button', { name: 'New post' }))).toBe(kind === 'wide')
+    expect(Boolean(within(bar).queryByRole('button', { name: 'Post' }))).toBe(kind === 'wide')
     expect(Boolean(within(bar).queryByRole('link', { name: 'Profile' }))).toBe(kind === 'wide')
     expect(Boolean(within(nav).queryByRole('link', { name: 'Post' }))).toBe(kind === 'phone')
+    expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
   })
 })
@@ -284,39 +287,46 @@ describe('phone /compose Close', () => {
   })
 })
 
-describe.each([800, 1280])('top bar layout at %i px', (width) => {
-  it('has Home, People and Alerts in order, New post, the avatar to Profile, and no side columns', async () => {
+describe.each([640, 800, 1119, 1280])('top bar layout at %i px', (width) => {
+  it('has Feed, People, Post, Alerts and Profile in order at the inline-end, and no New post button', async () => {
     setWidth(width)
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'Main' })
-    expectLinkNames(within(nav).getAllByRole('link'), ['Home', 'People', 'Alerts'])
-    const post = within(bar).getByRole('button', { name: 'New post' })
-    expect(post).toHaveClass('bg-brand')
-    expect(post).toHaveTextContent('New post')
+    const items = within(nav).getAllByRole('listitem')
+    expect(items).toHaveLength(5)
+    const names = ['Feed', 'People', 'Post', 'Alerts', 'Profile']
+    items.forEach((li, i) => expect(within(li).getByRole(i === 2 ? 'button' : 'link')).toHaveAccessibleName(names[i]))
+    // The logo is the first thing in the row, then the nav; the row spreads them to the two ends.
+    expect(bar.firstElementChild).toHaveClass('justify-between')
+    expect(bar.firstElementChild!.firstElementChild).toBe(within(bar).getByRole('link', { name: 'PromptPit' }))
     const me = within(bar).getByRole('link', { name: 'Profile' })
     expect(me).toHaveAttribute('href', '/u/me')
-    expect(me).toHaveClass('size-11')
-    expect(me.querySelector('[data-slot="avatar"]')).toBeInTheDocument()
+    expect(me.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
+    expect(me.querySelector('svg')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
     expect(screen.queryByRole('complementary')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Post' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Feed' })).toBeNull()
   })
 
-  it('marks the active link on --brand-soft and centres the content at most 1184 px wide', async () => {
+  it('marks the active item with --brand-text, 600 and a 2 px --brand-mark bar, and the others muted', async () => {
     setWidth(width)
     await renderAt('/')
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveClass('bg-brand-soft', 'text-nav-on')
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'People' })).not.toHaveClass('bg-brand-soft')
-    expect(screen.getByRole('main')).toHaveClass('mx-auto', 'max-w-[1184px]')
-    expect(screen.getByRole('main').parentElement).toHaveClass('bg-page')
+    const feed = screen.getByRole('link', { name: 'Feed' })
+    expect(feed).toHaveClass('text-brand-text', 'font-semibold')
+    expect(feed).toHaveAttribute('aria-current', 'page')
+    expect(feed.querySelector('[data-slot="nav-active-bar"]')).toHaveClass('h-0.5', 'bg-brand-mark')
+    const people = screen.getByRole('link', { name: 'People' })
+    expect(people).toHaveClass('text-muted-foreground')
+    expect(people.querySelector('[data-slot="nav-active-bar"]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Post' }).querySelector('[data-slot="nav-active-bar"]')).toBeNull()
+    expect(screen.getAllByRole('link').flatMap((l) => [...l.querySelectorAll('[data-slot="nav-active-bar"]')])).toHaveLength(1)
+    expect(screen.getByRole('banner').parentElement).toHaveClass('bg-page')
   })
 
-  it('opens the compose overlay once from New post, keeping the query, and not again while it is open', async () => {
+  it('opens the compose overlay once from Post, keeping the query, and not again while it is open', async () => {
     setWidth(width)
     const router = await renderAt('/people?tab=x')
-    const post = within(screen.getByRole('banner')).getByRole('button', { name: 'New post' })
+    const post = within(screen.getByRole('banner')).getByRole('button', { name: 'Post' })
     await userEvent.click(post)
     expect(await screen.findByRole('dialog', { name: 'New post' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/people')
@@ -328,11 +338,24 @@ describe.each([800, 1280])('top bar layout at %i px', (width) => {
     expect(router.state.location.key).toBe(key)
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
+})
 
-  it('has no New post button on /compose', async () => {
-    setWidth(width)
-    await renderAt('/compose')
-    expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
+describe('top bar layout in Hebrew', () => {
+  afterEach(async () => {
+    await initI18n('en')
+  })
+
+  it('names the five items in the same order (the bar mirrors through CSS), with logical spacing only', async () => {
+    await initI18n('he')
+    setWidth(1280)
+    await renderAt('/')
+    const bar = screen.getByRole('banner')
+    const nav = within(bar).getByRole('navigation', { name: 'ראשי' })
+    const items = within(nav).getAllByRole('listitem')
+    const names = ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל']
+    items.forEach((li, i) => expect(within(li).getByRole(i === 2 ? 'button' : 'link')).toHaveAccessibleName(names[i]))
+    expect(bar.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-/)
+    expect(bar.outerHTML).not.toMatch(/text-left|text-right/)
   })
 })
 
@@ -345,7 +368,7 @@ describe('the unread badge in the top bar at 640 px', () => {
   it.each([
     ['en', 'Alerts, 99 unread alerts'],
     ['he', 'התראות, 99 התראות שלא נקראו'],
-  ] as const)('shows 99 on the Alerts link (%s) beside New post and the avatar', async (lang, name) => {
+  ] as const)('shows 99 on the Alerts item (%s), pinned to the icon corner', async (lang, name) => {
     await initI18n(lang)
     unread.count = 99
     setWidth(640)
@@ -353,24 +376,64 @@ describe('the unread badge in the top bar at 640 px', () => {
     const bar = screen.getByRole('banner')
     const alerts = within(bar).getByRole('link', { name })
     expect(within(alerts).getByText('99')).toBeVisible()
-    expect(within(alerts).getByText('99').parentElement).toHaveClass('bg-brand')
+    expect(within(alerts).getByText('99').parentElement).toHaveClass('bg-brand', 'absolute', '-end-[9px]')
     expect(bar.querySelector('[data-slot="avatar"]')).toBeInTheDocument()
   })
 })
 
-describe('the top-bar avatar', () => {
-  const avatar = () => within(screen.getByRole('banner')).getByRole('link', { name: 'Profile' }).querySelector('[data-slot="avatar"]')
+describe('the page columns (NETWORK 2)', () => {
+  const columns = () => document.querySelector('[data-slot="columns"]')
 
-  it('has a --brand-mark ring on the own profile only', async () => {
+  it.each([1120, 1280, 1600])('at %i px home is three columns in at most 1176 px: 232 / up to 560 / 288 with 24 px gaps', async (width) => {
+    setWidth(width)
+    await renderAt('/')
+    const grid = columns()!
+    expect(grid).toHaveClass('max-w-[1176px]', 'mx-auto', 'gap-6', 'px-6', 'grid-cols-[232px_minmax(0,560px)_288px]')
+    // Profile summary slot, the feed (main) and the side column slot, in that order; the slots stay empty until MN.3.
+    expect([...grid.children].map((c) => c.getAttribute('data-slot') ?? c.tagName.toLowerCase())).toEqual([
+      'profile-summary-column',
+      'main',
+      'side-column',
+    ])
+    expect(grid.children[0]).toBeEmptyDOMElement()
+    expect(grid.children[2]).toBeEmptyDOMElement()
+    expect(screen.getByRole('main').parentElement).toBe(grid)
+  })
+
+  it.each([640, 820, 1119])('at %i px home is one centred column of at most 560 px with no slots', async (width) => {
+    setWidth(width)
+    await renderAt('/')
+    expect(columns()).toBeNull()
+    expect(document.querySelector('[data-slot="profile-summary-column"]')).toBeNull()
+    expect(document.querySelector('[data-slot="side-column"]')).toBeNull()
+    expect(screen.getByRole('main')).toHaveClass('mx-auto', 'max-w-[560px]', 'w-full')
+  })
+
+  it('at 390 px the phone layout has no columns and the main padding is unchanged', async () => {
+    setWidth(390)
+    await renderAt('/')
+    expect(columns()).toBeNull()
+    expect(screen.getByRole('main')).toHaveClass('px-2.5', 'pt-3', 'pb-[var(--phone-bottom-clearance)]')
+    expect(screen.getByRole('main')).not.toHaveClass('max-w-[560px]')
+  })
+
+  it('other screens keep one wide column for now (the profile, post page and people widths come with MN.5)', async () => {
     setWidth(1280)
-    const router = await renderAt('/u/me')
-    expect(avatar()).toHaveClass('ring-2', 'ring-brand-mark')
-    await act(() => router.navigate('/people'))
-    await waitFor(() => expect(avatar()).not.toHaveClass('ring-2'))
+    await renderAt('/people')
+    expect(columns()).toBeNull()
+    expect(screen.getByRole('main')).toHaveClass('mx-auto', 'max-w-[1176px]')
+  })
+
+  it('the three columns mirror in Hebrew through the grid: the same DOM order, no physical sides', async () => {
+    await initI18n('he')
+    setWidth(1280)
+    await renderAt('/')
+    expect(columns()!.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-/)
+    await initI18n('en')
   })
 })
 
-describe('tapping Home or Feed on the home screen (SPEC 6.1)', () => {
+describe('tapping Feed on the home screen (SPEC 6.1)', () => {
   const scrollTo = vi.fn()
   beforeEach(() => {
     scrollTo.mockClear()
@@ -380,7 +443,7 @@ describe('tapping Home or Feed on the home screen (SPEC 6.1)', () => {
 
   it.each([
     [390, 'Feed'],
-    [1280, 'Home'],
+    [1280, 'Feed'],
   ])('at %i px %s scrolls to the top and keeps the URL', async (width, name) => {
     setWidth(width)
     const router = await renderAt('/?tab=friends')
@@ -413,7 +476,7 @@ describe('tapping Home or Feed on the home screen (SPEC 6.1)', () => {
 
   it.each([
     [390, 'Feed'],
-    [1280, 'Home'],
+    [1280, 'Feed'],
   ])('at %i px %s from another page just navigates home', async (width, name) => {
     setWidth(width)
     const router = await renderAt('/people')

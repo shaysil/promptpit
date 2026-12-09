@@ -322,7 +322,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 
 **Superseded by MN:** CP.2 (top bar items and the New post button), CP.3 (`PromptCard`, `PostRow`, large tiles, the Copy button inside `PromptBlock`), M3.5 (Shelves `HomePage`, filter chips), the M3.3 static repo card (becomes the attachment and the project card), M2.x/M3.x notes about shelves. M5.3 comes back (below).
 
-- [ ] **MN.1 Shell: five-item top bar and three columns** (§6.1; NETWORK §2)
+- [x] **MN.1 Shell: five-item top bar and three columns** (§6.1; NETWORK §2)
   - `TopBar` from 640 px: mark and wordmark at the inline-start; Feed, People, Post, Alerts (unread badge), Profile (avatar 28) at the inline-end, 22 px icon over a 12 px label, at least 76 × 60 px, active `--brand-text` weight 600 with a 2 px `--brand-mark` bar; Post opens the composer dialog; no New post button.
   - From 1120 px three columns in max 1176 px (232 / up to 560 / 288, 24 px gaps) with slots for the profile summary and side column; 640 to 1119 px one centred column (max 560). Phone unchanged.
   - Tests: component tests per width, RTL; `shell.spec.ts` updated at 390, 820 and 1280 px.

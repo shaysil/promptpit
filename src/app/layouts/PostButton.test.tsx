@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter, useLocation } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import i18n, { initI18n } from '@/i18n'
-import { NewPostButton } from './NewPostButton'
+import { PostButton } from './PostButton'
 
 // Register stand-ins so an overlay (`?view=compose`) is a real, rendered one.
 vi.mock('../overlay-registry', () => ({ overlayRegistry: { compose: () => null, likers: () => null } }))
@@ -21,7 +21,7 @@ function Probe() {
   return (
     <>
       <output data-testid="url">{pathname + search}</output>
-      <NewPostButton />
+      <PostButton />
     </>
   )
 }
@@ -34,18 +34,20 @@ function renderAt(path: string) {
 
 const url = () => screen.getByTestId('url').textContent
 
-describe('NewPostButton', () => {
-  it('is a primary button named "New post" that is 44 px', () => {
+describe('PostButton (the top bar Post item)', () => {
+  it('is a button named "Post" laid out like the other top bar items, not a violet button', () => {
     renderAt('/people?tab=x')
-    const button = screen.getByRole('button', { name: 'New post' })
-    expect(button).toHaveClass('bg-brand', 'text-brand-foreground', 'rounded-pill')
-    expect(button).toHaveClass('h-11')
-    expect(button).not.toHaveClass('shadow-fab')
+    const button = screen.getByRole('button', { name: 'Post' })
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(button).toHaveClass('min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
+    expect(button).not.toHaveClass('bg-brand')
+    expect(button.querySelector('svg')).toHaveClass('size-[22px]')
+    expect(button).toHaveTextContent('Post')
   })
 
   it('opens the compose overlay once, keeping the page and its query', async () => {
     const router = renderAt('/people?tab=x')
-    await userEvent.click(screen.getByRole('button', { name: 'New post' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Post' }))
     await waitFor(() => expect(url()).toBe('/people?tab=x&view=compose'))
     expect(router.state.location.pathname).toBe('/people')
   })
@@ -53,30 +55,24 @@ describe('NewPostButton', () => {
   it('does not open it a second time while it is already open', async () => {
     const router = renderAt('/people?view=compose')
     const key = router.state.location.key
-    await userEvent.click(screen.getByRole('button', { name: 'New post' }))
-    await userEvent.click(screen.getByRole('button', { name: 'New post' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Post' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Post' }))
     // A second open() would navigate again (new key, a pushed history entry).
     expect(router.state.location.key).toBe(key)
     expect(router.state.historyAction).toBe('POP')
     expect(url()).toBe('/people?view=compose')
   })
 
-  it('is absent on /compose', () => {
-    renderAt('/compose')
-    expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
-  })
-
   it('stays mounted behind an overlay, so the dialog can return focus to it', () => {
     renderAt('/people?view=compose')
-    expect(screen.getByRole('button', { name: 'New post' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Post' })).toBeInTheDocument()
   })
 })
 
-
-describe('NewPostButton in Hebrew', () => {
+describe('PostButton in Hebrew', () => {
   it('shows the impersonal label', async () => {
     await i18n.changeLanguage('he')
     renderAt('/')
-    expect(screen.getByRole('button', { name: 'פוסט חדש' })).toHaveTextContent('פוסט חדש')
+    expect(screen.getByRole('button', { name: 'פרסום' })).toHaveTextContent('פרסום')
   })
 })
