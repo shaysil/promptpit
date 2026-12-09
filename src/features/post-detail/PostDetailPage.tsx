@@ -62,7 +62,13 @@ function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
   }, [arrived, focusComment, navigate, pathname, search, hash])
 
   return (
-    <PostCard post={post} full onComment={() => field.current?.focus()} className={BLEED}>
+    <PostCard
+      post={post}
+      full
+      onComment={() => field.current?.focus()}
+      onDeleted={() => void navigate('/', { replace: true })}
+      className={BLEED}
+    >
       <CommentList postId={post.id} onRemoved={() => field.current?.focus()} />
       <CommentComposer postId={post.id} value={draft} onChange={onDraft} fieldRef={setField} />
     </PostCard>

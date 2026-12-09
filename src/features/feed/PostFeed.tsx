@@ -20,10 +20,11 @@ export function PostFeed({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) 
   if (feed.status === 'error') return <ErrorState onRetry={feed.refetch} />
 
   const posts = held.visible(feed.data)
-  // The pill goes away when used, so focus moves on to the list it filled.
+  // The pill goes away when used, and a deleted card takes its menu with it: focus moves on to the list.
+  const focusList = () => list.current?.focus({ preventScroll: true })
   const reveal = () => {
     flushSync(held.reveal)
-    list.current?.focus({ preventScroll: true })
+    focusList()
   }
 
   return (
@@ -40,7 +41,7 @@ export function PostFeed({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) 
         >
           {posts.map((post) => (
             <li key={post.id} className="min-w-0">
-              <PostCard post={post} />
+              <PostCard post={post} onDeleted={focusList} />
             </li>
           ))}
         </ul>

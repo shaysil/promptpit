@@ -74,13 +74,15 @@ interface PromptFieldsProps {
   errors: Partial<Record<'prompt' | 'model' | 'output' | 'repo' | 'liveUrl', ErrorKey>>
   set(name: string, value: string): void
   touch(name: 'prompt' | 'model' | 'output' | 'repo' | 'liveUrl'): void
+  /** An edit cannot change the repository (SPEC §6.4.4). */
+  withRepo?: boolean
 }
 
 /**
  * The Prompt post's fields (SPEC §6.4.1): the prompt in the prompt block's look (always left to right, like the
  * post), the model, the output (`--surface`, Markdown), and an optional GitHub repository.
  */
-export function PromptFields({ field, errors, set, touch }: PromptFieldsProps) {
+export function PromptFields({ field, errors, set, touch, withRepo = true }: PromptFieldsProps) {
   const { t } = useTranslation()
   const bind = (name: 'prompt' | 'model' | 'output' | 'repo') => ({
     value: field(name),
@@ -108,14 +110,16 @@ export function PromptFields({ field, errors, set, touch }: PromptFieldsProps) {
         label={t('composer.prompt.output')}
         placeholder={t('composer.prompt.outputPlaceholder')}
       />
-      <RepoField
-        {...bind('repo')}
-        withInput
-        liveUrl={field('liveUrl')}
-        liveError={errors.liveUrl}
-        onLiveUrlChange={(value) => set('liveUrl', value)}
-        onLiveUrlBlur={() => touch('liveUrl')}
-      />
+      {withRepo ? (
+        <RepoField
+          {...bind('repo')}
+          withInput
+          liveUrl={field('liveUrl')}
+          liveError={errors.liveUrl}
+          onLiveUrlChange={(value) => set('liveUrl', value)}
+          onLiveUrlBlur={() => touch('liveUrl')}
+        />
+      ) : null}
     </div>
   )
 }

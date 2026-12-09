@@ -1,8 +1,9 @@
 import { DATA_ROUTES, type FeedPageWire } from '@shared/data-api.ts'
+import { DataError } from '@shared/domain/errors.ts'
 import type { PostsRepo } from '../repos'
 import type { FeedPage } from '../types'
 import { orUndefined, type HttpContext } from './context'
-import { keys } from './keys'
+import { keys, patchPost } from './keys'
 import * as wire from './wire'
 
 export function createPosts(ctx: HttpContext): PostsRepo {
@@ -39,6 +40,16 @@ export function createPosts(ctx: HttpContext): PostsRepo {
     ctx.invalidate(keys.feeds, keys.userPostsAll, keys.posts, keys.models, keys.live, keys.postCountsAll)
   }
 
+  /** A refused edit or delete means this copy of the post is out of date: read it again. */
+  async function onOwnPost<T>(write: Promise<T>): Promise<T> {
+    try {
+      return await write
+    } catch (error) {
+      if (error instanceof DataError && (error.code === 'forbidden' || error.code === 'not_found')) await changed()
+      throw error
+    }
+  }
+
   return {
     async feed(viewerId, q) {
       await ctx.me(viewerId)
@@ -64,13 +75,14 @@ export function createPosts(ctx: HttpContext): PostsRepo {
     },
     async update(actorId, id, patch) {
       await ctx.me(actorId)
-      const post = await ctx.call('PATCH', DATA_ROUTES.post(id), wire.post, patch)
+      const post = await onOwnPost(ctx.call('PATCH', DATA_ROUTES.post(id), wire.post, patch))
       await changed()
+      patchPost(queryClient, id, () => post)
       return post
     },
     async remove(actorId, id) {
       await ctx.me(actorId)
-      await ctx.call('DELETE', DATA_ROUTES.post(id), wire.nothing)
+      await onOwnPost(ctx.call('DELETE', DATA_ROUTES.post(id), wire.nothing))
       await dropPolls()
       queryClient.removeQueries({ queryKey: keys.post(id) })
       ctx.invalidate(keys.feeds, keys.userPostsAll, keys.models, keys.notifications, keys.live, keys.postCountsAll)

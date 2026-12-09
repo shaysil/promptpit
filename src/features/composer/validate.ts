@@ -3,7 +3,8 @@
 import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { newPostInputSchema } from '@shared/domain/schemas.ts'
 import type { NewPostInput, PostType, RepoRef } from '@shared/domain/types.ts'
-import { isHttpUrl, parseGitHubRepoUrl, parseVideoUrl } from '@/lib/urls'
+import { repoRefFromUrl } from '@shared/rules/github.ts'
+import { isHttpUrl, parseVideoUrl } from '@/lib/urls'
 
 export interface ComposerState {
   type: PostType
@@ -27,15 +28,11 @@ export type ErrorKey =
 
 export type FieldErrors = Partial<Record<FieldName, ErrorKey>>
 
+export { repoRefFromUrl }
+
 export const EMPTY_STATE: ComposerState = { type: 'text', caption: '', fields: {} }
 
 const field = (state: ComposerState, name: string) => state.fields[name] ?? ''
-
-/** `https://github.com/<owner>/<name>` for any GitHub address that names a repository, else null. */
-export function repoRefFromUrl(value: string): RepoRef | null {
-  const parsed = parseGitHubRepoUrl(value)
-  return parsed ? { owner: parsed.owner, name: parsed.repo, url: `https://github.com/${parsed.owner}/${parsed.repo}` } : null
-}
 
 /** The repository address field that holds the repo: the Link URL, or the Prompt's own repo field. */
 export function repoSource(state: ComposerState): string {

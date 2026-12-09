@@ -7,4 +7,5 @@ export const overlayRegistry: Partial<
   Record<OverlayView, ComponentType<{ overlay: OverlayState; onClose(): void }>>
 > = {
   compose: lazy(() => import('@/features/composer/ComposerDialog').then((m) => ({ default: m.ComposerDialog }))),
+  edit: lazy(() => import('@/features/post-card/EditPostDialog').then((m) => ({ default: m.EditPostDialog }))),
 }

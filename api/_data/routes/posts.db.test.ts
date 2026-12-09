@@ -482,6 +482,30 @@ describe('PATCH /posts/:id', () => {
     expect(changed.data.caption).toBeUndefined()
     expect(changed.data.editedAt).toEqual(expect.any(String))
   })
+
+  it("makes a link post's repo follow its new url, so the card and the projects filter never show the old one", async () => {
+    const live = { ...REPO, liveUrl: 'https://mdn.github.io/dom-examples/', liveUrlSource: 'author' as const }
+    const { id } = (await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'link', url: REPO.url, repo: live })).data
+    const edit = async (url: string) => {
+      const res = await as(a)<Post & { repo?: unknown }>('PATCH', DATA_ROUTES.post(id), { url })
+      const [row] = await db().select().from(posts).where(eq(posts.id, id))
+      return { repo: res.data.repo, hasRepo: row!.hasRepo }
+    }
+    // Another address of the same repository keeps what is known about it.
+    expect(await edit(`${REPO.url}/tree/main`)).toEqual({ repo: live, hasRepo: true })
+    expect(await edit('https://github.com/mdn/webaudio-examples.git')).toEqual({
+      repo: { owner: 'mdn', name: 'webaudio-examples', url: 'https://github.com/mdn/webaudio-examples' },
+      hasRepo: true,
+    })
+    expect(await edit('https://example.com/b')).toEqual({ repo: undefined, hasRepo: false })
+    expect(await edit(REPO.url)).toEqual({ repo: REPO, hasRepo: true })
+  })
+
+  it("leaves a prompt post's repo alone when its text is edited", async () => {
+    const { id } = (await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'prompt', prompt: 'one', repo: REPO })).data
+    const res = await as(a)<Post & { repo?: unknown }>('PATCH', DATA_ROUTES.post(id), { prompt: 'two' })
+    expect(res.data.repo).toEqual(REPO)
+  })
 })
 
 describe('DELETE /posts/:id', () => {

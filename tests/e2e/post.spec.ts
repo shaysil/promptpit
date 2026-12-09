@@ -111,6 +111,59 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         await page.goto(`/p/${id}`)
         await expect(page.getByText(t.post.notFound)).toBeVisible()
       })
+
+      test('edits and then deletes their post from the feed, staying on it', async ({ page }, testInfo) => {
+        await page.goto('/')
+        const prompt = `Edit me ${lang} ${testInfo.project.name} ${Date.now()}`
+        const id = await page.evaluate(async (text) => {
+          const response = await fetch('/api/data/posts', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ type: 'prompt', prompt: text, model: 'Claude' }),
+          })
+          return ((await response.json()) as { data: { id: string } }).data.id
+        }, prompt)
+        try {
+          await page.reload()
+          const mine = card(page).filter({ hasText: prompt })
+          const more = mine.getByRole('button', { name: t.post.more })
+          const dialog = page.getByRole('dialog', { name: t.post.edit })
+          const caption = dialog.getByRole('textbox', { name: t.composer.caption.optional })
+          const edit = async () => {
+            await more.click()
+            await page.getByRole('menuitem', { name: t.post.edit }).click()
+            await expect(caption).toBeFocused()
+          }
+
+          // Back closes the dialog and stays on the feed (SPEC §6.1), and focus returns to the menu button.
+          await edit()
+          await page.goBack()
+          await expect(dialog).toHaveCount(0)
+          await expect(page).toHaveURL(/\/$/)
+          await expect(more).toBeFocused()
+
+          await edit()
+          await expect(dialog.getByRole('textbox', { name: t.composer.prompt.label })).toHaveCSS('direction', 'ltr')
+          expect(await noSidewaysScroll(page)).toBe(true)
+          if (testInfo.project.name === 'phone') expect(await smallTargets(page)).toEqual([])
+          await caption.fill('A better caption')
+          await dialog.getByRole('button', { name: t.common.save, exact: true }).click()
+          await expect(dialog).toHaveCount(0)
+          await expect(mine).toContainText('A better caption')
+          await expect(mine.getByText(t.post.edited, { exact: true })).toBeVisible()
+          await page.reload()
+          await expect(mine).toContainText('A better caption')
+          await expect(mine.getByText(t.post.edited, { exact: true })).toBeVisible()
+
+          await more.click()
+          await page.getByRole('menuitem', { name: t.post.delete }).click()
+          await page.getByRole('dialog').getByRole('button', { name: t.common.delete, exact: true }).click()
+          await expect(mine).toHaveCount(0)
+          await expect(page).toHaveURL(/\/$/)
+        } finally {
+          await page.evaluate((postId) => fetch(`/api/data/posts/${postId}`, { method: 'DELETE' }), id)
+        }
+      })
     })
   })
 }

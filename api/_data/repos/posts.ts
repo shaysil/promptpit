@@ -13,6 +13,7 @@ import type { Comment, FeedQuery, NewPostInput, Post, PostPatch, RepoRef, User }
 import { LIMITS } from '../../../shared/domain/limits.ts'
 import { canDeletePost, canEditPost } from '../../../shared/rules/permissions.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
+import { repoRefFromUrl } from '../../../shared/rules/github.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, Tx } from '../../_db/client.ts'
 import { postRow, toComment, toPost, toUser } from '../../_db/mappers.ts'
@@ -231,16 +232,24 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           if (value === '') delete body[key]
           else body[key] = value
         }
+        let hasRepo = row.hasRepo
         if (fields.url !== undefined && fields.url !== body.url) {
           body.url = fields.url
           delete body.preview // it describes the old address
+          // The repo follows the address; the same repository keeps what is known about it.
+          const next = repoRefFromUrl(fields.url)
+          const current = body.repo as RepoRef | undefined
+          const same = next && current && `${next.owner}/${next.name}`.toLowerCase() === `${current.owner}/${current.name}`.toLowerCase()
+          if (!next) delete body.repo
+          else if (!same) body.repo = next
+          hasRepo = next !== null
         }
 
         const changed = caption !== row.caption || JSON.stringify(body) !== JSON.stringify(row.body)
         if (!changed) return toPost(row)
         const [updated] = await tx
           .update(posts)
-          .set({ caption, body: body as PostBodyJson, editedAt: at })
+          .set({ caption, body: body as PostBodyJson, hasRepo, editedAt: at })
           .where(eq(posts.id, id))
           .returning()
         return toPost(updated!)

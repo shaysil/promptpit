@@ -162,6 +162,42 @@ describe('Live this week', () => {
   })
 })
 
+describe('editing and deleting a post', () => {
+  const lists = () => ({ pages: [page([post('p1', { caption: 'old' })])], pageParams: [undefined] })
+  const seed = () => {
+    queryClient.setQueryData(keys.feed('everyone', 'all'), lists())
+    queryClient.setQueryData(keys.post('p1'), post('p1', { caption: 'old' }))
+  }
+  const stale = () => [keys.feed('everyone', 'all'), keys.post('p1')].map((key) => queryClient.getQueryState(key)?.isInvalidated)
+
+  it('shows a saved edit in every cached copy at once', async () => {
+    seed()
+    server.use(http.patch('*/api/data/posts/p1', () => data(post('p1', { caption: 'new', editedAt: '2026-01-05T00:00:00.000Z' }) as never)))
+    await layer.posts.update('me', 'p1', { caption: 'new' })
+    expect(queryClient.getQueryData(keys.post('p1'))).toMatchObject({ caption: 'new', editedAt: '2026-01-05T00:00:00.000Z' })
+    expect(queryClient.getQueryData<ReturnType<typeof lists>>(keys.feed('everyone', 'all'))?.pages[0]?.items[0]).toMatchObject({ caption: 'new' })
+  })
+
+  it.each<[string, number, string, (l: DataLayer) => Promise<unknown>]>([
+    ['update', 403, 'forbidden', (l) => l.posts.update('me', 'p1', { caption: 'new' })],
+    ['update', 404, 'not_found', (l) => l.posts.update('me', 'p1', { caption: 'new' })],
+    ['remove', 403, 'forbidden', (l) => l.posts.remove('me', 'p1')],
+    ['remove', 404, 'not_found', (l) => l.posts.remove('me', 'p1')],
+  ])('%s answered %i makes the cached copies stale, so the server version is read again', async (_name, status, code, run) => {
+    seed()
+    server.use(http.all('*/api/data/posts/p1', () => failure(status, code)))
+    await expect(run(layer)).rejects.toMatchObject({ code })
+    expect(stale()).toEqual([true, true])
+  })
+
+  it('keeps the caches as they are when the server fails', async () => {
+    seed()
+    server.use(http.patch('*/api/data/posts/p1', () => failure(500, 'server')))
+    await expect(layer.posts.update('me', 'p1', { caption: 'new' })).rejects.toMatchObject({ code: 'server' })
+    expect(stale()).toEqual([false, false])
+  })
+})
+
 describe('acting as someone else', () => {
   it.each<[string, (l: DataLayer) => Promise<unknown>]>([
     ['posts.create', (l) => l.posts.create('u2', { type: 'text', caption: 'x' })],

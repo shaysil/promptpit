@@ -6,8 +6,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useHasLiked, useLatestLiker } from '@/data'
 import type { Post } from '@/data/types'
 import { cn } from '@/lib/utils'
-import { PostMenu } from './PostHeader'
 import { PostCardView } from './PostCardView'
+import { PostMenu } from './PostMenu'
 import { useAuthor } from './useAuthor'
 import { useToggleLike } from './useToggleLike'
 
@@ -16,6 +16,8 @@ interface PostCardProps {
   /** The post page: nothing is clamped, and Comment moves focus to the comment field. */
   full?: boolean
   onComment?: () => void
+  /** After the viewer deleted this post from its menu. */
+  onDeleted?: () => void
   /** What the post page puts under the action bar: the comments and the comment field. */
   children?: ReactNode
   className?: string
@@ -41,7 +43,7 @@ export function PostCardSkeleton({ className }: { className?: string }) {
 }
 
 /** The one post card for the feed, the profile and the post page (SPEC §6.4.3, NETWORK §4). */
-export function PostCard({ post, full, onComment, children, className }: PostCardProps) {
+export function PostCard({ post, full, onComment, onDeleted, children, className }: PostCardProps) {
   const author = useAuthor(post.authorId)
   const liked = useHasLiked(post.id) ?? false
   const liker = useLatestLiker(post.id)
@@ -60,7 +62,7 @@ export function PostCard({ post, full, onComment, children, className }: PostCar
       onOpenLikers={() => open({ view: 'likers', postId: post.id })}
       full={full}
       onComment={onComment}
-      menu={<PostMenu post={post} />}
+      menu={<PostMenu post={post} onDeleted={onDeleted} />}
       className={className}
     >
       {children}
