@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptPit: sign in with GitHub and Google (mockup)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..800&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+  /* Reference frame. Values inside .shot copy src/design/tokens.css. A picture only: nothing here submits or signs in. */
+  body { margin: 0; background: #e7e8eb; color: #1e2126; font-family: Rubik, system-ui, sans-serif; line-height: 1.5; }
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 28px 20px 72px; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  h2 { margin: 36px 0 12px; font-size: 18px; }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 10px 0; background: #e7e8eb; }
+  .bar button { font: 600 14px Rubik, sans-serif; border: 1px solid #c4c9d2; background: #fff; color: #212121; border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: #212121; color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figcaption { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+
+  .shot { --page:#f7f8fa; --bg:#fff; --surface:#f7f8fa; --ink:#212121; --muted:#5b7083; --line:#ebeef0; --line-strong:#d9dee3; --brand:#7c3aed; --brand-text:#7c3aed; --brand-soft:#f5f3ff; --danger:#b3261e; --success:#1e7b4a; --shadow:0 2px 12px rgb(113 128 150 / .1); --tint:#dcebfb;
+          width: 390px; max-width: 100%; box-sizing: border-box; background: var(--page); color: var(--ink); border-radius: 28px; box-shadow: 0 0 0 1px #c4c9d2; padding: 24px 16px; }
+  .dark .shot { --page:#121216; --bg:#1c1c22; --surface:#24242c; --ink:#ededf0; --muted:#a2a9b8; --line:#2e2e38; --line-strong:#3a3a46; --brand-text:#a78bfa; --brand-soft:#2a2340; --danger:#ff8a80; --success:#4cc38a; --shadow:0 2px 12px rgb(0 0 0 / .35); --tint:#1e3550; }
+  .shot.wide { width: 720px; border-radius: 16px; }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 20px; }
+  .card + .card { margin-top: 16px; }
+  .brandline { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 16px; font-size: 24px; font-weight: 800; letter-spacing: -.025em; direction: ltr; }
+  .title { font-size: 24px; font-weight: 800; letter-spacing: -.025em; line-height: 1.15; margin: 0; }
+  .heading { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .meta { font-size: 14px; color: var(--muted); margin: 4px 0 0; }
+  .stack { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
+  .label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 4px; }
+  .input { height: 46px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); }
+  .code { border-color: var(--brand-text); }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; height: 48px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.small { height: 34px; padding: 0 16px; }
+  .btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+  .btn.link { border: 0; background: none; color: var(--brand-text); }
+  .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
+  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+  .error { color: var(--danger); font-size: 14px; margin: 0; }
+  .lang { display: flex; justify-content: center; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .item:first-of-type { border-top: 0; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-size: 14px; font-weight: 600; }
+  .ok { color: var(--success); font-size: 14px; font-weight: 600; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--tint); display: grid; place-items: center; font-weight: 600; flex: none; }
+  .mail { font: 13px "DM Mono", monospace; color: var(--muted); direction: ltr; display: block; overflow: hidden; text-overflow: ellipsis; }
+  .badge { font-size: 12px; font-weight: 600; color: var(--danger); border: 1px solid var(--danger); border-radius: 999px; padding: 1px 8px; margin-inline-start: 6px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  [dir="rtl"] .mail { text-align: right; }
+  .shot.desk { width: 1280px; border-radius: 12px; padding: 48px 16px; }
+  .shot.desk > * { max-width: 420px; margin-inline: auto; }
+  svg.i { width: 18px; height: 18px; flex: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sign in with GitHub and Google</h1>
+  <div>Mockup for approval, not the built app. Design: docs/superpowers/specs/2026-12-10-social-sign-in-design.md</div>
+  <div class="bar">
+    <button id="lang" aria-pressed="false">עברית</button>
+    <button id="theme" aria-pressed="false">Dark</button>
+  </div>
+  <div id="root"></div>
+</div>
+
+<script>
+const T = {
+  en: { dir:'ltr', welcome:'Welcome to PromptPit', tag:'Share your prompts and the projects you built with your cohort.', gh:'Continue with GitHub', gg:'Continue with Google', or:'or', email:'Email', pass:'Password', signIn:'Sign in', forgot:'Forgot password?', create:'Create account', name:'Name', code:'Invite code', codeHint:'Enter the cohort code your course shared.', passHint:'At least 8 characters.', instead:'Sign in instead', other:'עברית', noAccount:'No account yet. Create one with the cohort code.', badCode:"That invite code doesn't match. Ask your course admin for the current one.", exists:'There is already an account with this email. Sign in with your password, then connect it in Settings.', settings:'Settings', connected:'Connected sign-ins', connectedHint:'Sign in with one tap on any device.', isOn:'Connected', connect:'Connect', changePass:'Change password', signOut:'Sign out', accounts:'Accounts', accountsHint:'Only the course admin sees this.', reset:'Reset password', block:'Block', unblock:'Unblock', blocked:'Blocked', blockTitle:'Block Noa Levi?', blockBody:'They are signed out everywhere and can’t sign in until unblocked. Their posts stay.', cancel:'Cancel',
+        s1:'1. Sign in', s2:'2. Create account (code first)', s3:'4. Messages', s4:'3. Settings', s5:'5. Admin: accounts and blocking', desk:'6. Desktop', s3a:'Sign in with a provider that has no account', s3b:'Create account with a wrong code', s3c:'Provider email already has a password account' },
+  he: { dir:'rtl', welcome:'ברוכים הבאים ל-PromptPit', tag:'שיתוף פרומפטים ופרויקטים עם המחזור.', gh:'כניסה עם GitHub', gg:'כניסה עם Google', or:'או', email:'אימייל', pass:'סיסמה', signIn:'כניסה', forgot:'שכחת את הסיסמה?', create:'יצירת חשבון', name:'שם', code:'קוד הזמנה', codeHint:'קוד המחזור שהתקבל בקורס.', passHint:'לפחות 8 תווים.', instead:'כניסה לחשבון קיים', other:'English', noAccount:'אין עדיין חשבון. אפשר ליצור אחד עם קוד המחזור.', badCode:'קוד ההזמנה לא תואם. את הקוד העדכני אפשר לקבל ממנהל הקורס.', exists:'כבר יש חשבון עם האימייל הזה. אפשר להיכנס עם הסיסמה ואז לחבר בהגדרות.', settings:'הגדרות', connected:'דרכי כניסה מחוברות', connectedHint:'כניסה בלחיצה אחת מכל מכשיר.', isOn:'מחובר', connect:'חיבור', changePass:'שינוי סיסמה', signOut:'התנתקות', accounts:'חשבונות', accountsHint:'מוצג רק למנהל הקורס.', reset:'איפוס סיסמה', block:'חסימה', unblock:'ביטול חסימה', blocked:'חסום', blockTitle:'לחסום את Noa Levi?', blockBody:'החשבון ינותק מכל המכשירים ולא תהיה אפשרות להיכנס עד לביטול החסימה. הפוסטים יישארו.', cancel:'ביטול',
+        s1:'1. כניסה', s2:'2. יצירת חשבון (הקוד קודם)', s3:'4. הודעות', s4:'3. הגדרות', s5:'5. ניהול: חשבונות וחסימה', desk:'6. מחשב', s3a:'כניסה עם ספק ללא חשבון קיים', s3b:'יצירת חשבון עם קוד שגוי', s3c:'לאימייל של הספק כבר יש חשבון עם סיסמה' }
+};
+const logo = '<svg viewBox="0 0 96 96" width="30" height="30" aria-hidden="true"><g transform="translate(-1 -1)"><path fill="currentColor" d="M25 12A9 9 0 0 1 34 21V77A9 9 0 0 1 16 77V21A9 9 0 0 1 25 12Z"/><circle cx="56" cy="38" r="18" fill="none" stroke="currentColor" stroke-width="16"/><circle cx="56" cy="38" r="5.5" fill="var(--brand-text)"/></g></svg>';
+const GH = '<svg class="i" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>';
+const GG = '<svg class="i" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
+function render(t) {
+  const field = (label, hint, cls='') => `<div><span class="label">${label}</span><div class="input ${cls}"></div>${hint ? `<p class="meta">${hint}</p>` : ''}</div>`;
+  const providers = `<div class="btn">${GH}<span>${t.gh}</span></div><div class="btn">${GG}<span>${t.gg}</span></div>`;
+  const shot = (caption, body, wide='') => `<figure><figcaption>${caption}</figcaption><div class="shot ${wide}" dir="${t.dir}">${body}</div></figure>`;
+  const head = `<div class="brandline">${logo}<span>PromptPit</span></div>`;
+
+  const signIn = (error='') => head + `<div class="card"><h3 class="title">${t.welcome}</h3><p class="meta">${t.tag}</p><div class="stack">
+    ${error ? `<p class="error">${error}</p>` : ''}${providers}<div class="or">${t.or}</div>${field(t.email)}${field(t.pass)}
+    <div class="btn primary">${t.signIn}</div><div class="btn link">${t.forgot}</div><div class="btn">${t.create}</div><div class="lang"><div class="btn link">${t.other}</div></div></div></div>`;
+
+  const createAcc = (error='') => head + `<div class="card"><h3 class="title">${t.create}</h3><div class="stack">
+    ${field(t.code, t.codeHint, 'code')}${error ? `<p class="error">${error}</p>` : ''}${providers}<div class="or">${t.or}</div>
+    ${field(t.name)}${field(t.email)}${field(t.pass, t.passHint)}<div class="btn primary">${t.create}</div><div class="btn link">${t.instead}</div></div></div>`;
+
+  const message = (title, error) => `<div class="card"><h3 class="title">${title}</h3><div class="stack"><p class="error">${error}</p>${providers}</div></div>`;
+
+  const settings = `<h3 class="title" style="margin-bottom:16px">${t.settings}</h3>
+    <div class="card"><h4 class="heading">${t.connected}</h4><p class="meta">${t.connectedHint}</p>
+      <div class="stack" style="gap:0;margin-top:8px">
+        <div class="item">${GH}<span class="grow name">GitHub</span><span class="ok">${t.isOn}</span></div>
+        <div class="item">${GG}<span class="grow name">Google</span><div class="btn small">${t.connect}</div></div>
+      </div></div>
+    <div class="card"><div class="actions" style="justify-content:flex-start"><div class="btn">${t.changePass}</div><div class="btn">${t.signOut}</div></div></div>`;
+
+  const person = (initials, name, mail, hasPassword, blocked) => `<div class="item"><div class="avatar">${initials}</div>
+    <div class="grow"><span class="name">${name}</span>${blocked ? `<span class="badge">${t.blocked}</span>` : ''}<span class="mail">${mail}</span></div>
+    <div class="actions">${hasPassword ? `<div class="btn small">${t.reset}</div>` : ''}<div class="btn small ${blocked ? '' : 'danger'}">${blocked ? t.unblock : t.block}</div></div></div>`;
+  const admin = `<div class="card"><h4 class="heading">${t.accounts}</h4><p class="meta">${t.accountsHint}</p><div class="stack" style="gap:0;margin-top:8px">
+    ${person('NL','Noa Levi','noa@example.com', true, false)}${person('DC','Dan Cohen','dan@example.com', false, false)}${person('MA','Maya Azulay','maya@example.com', false, true)}</div></div>`;
+  const confirm = `<div class="card"><h4 class="heading">${t.blockTitle}</h4><p class="meta">${t.blockBody}</p><div class="actions" style="margin-top:16px"><div class="btn">${t.cancel}</div><div class="btn danger">${t.block}</div></div></div>`;
+
+  const desk = `<h2 dir="${t.dir}">${t.desk}</h2><div class="row">${shot(t.s1, signIn(), 'desk')}</div>`;
+  return `<div class="row">${shot(t.s1, signIn())}${shot(t.s2, createAcc())}${shot(t.s4, settings)}</div>
+    <h2 dir="${t.dir}">${t.s3}</h2><div class="row">${shot(t.s3a, signIn(t.noAccount).replace(head,''))}${shot(t.s3b, message(t.create, t.badCode))}${shot(t.s3c, message(t.welcome, t.exists))}</div>
+    <h2 dir="${t.dir}">${t.s5}</h2><div class="row">${shot(t.accounts, admin, 'wide')}${shot(t.block, confirm)}</div>` + desk;
+}
+
+let lang = location.hash.includes('he') ? 'he' : 'en';
+let dark = location.hash.includes('dark');
+function paint() {
+  const root = document.getElementById('root');
+  root.innerHTML = render(T[lang]);
+  root.className = dark ? 'dark' : '';
+  const l = document.getElementById('lang'), d = document.getElementById('theme');
+  l.setAttribute('aria-pressed', lang === 'he');
+  d.setAttribute('aria-pressed', dark);
+}
+document.getElementById('lang').onclick = () => { lang = lang === 'he' ? 'en' : 'he'; paint(); };
+document.getElementById('theme').onclick = () => { dark = !dark; paint(); };
+paint();
+</script>
+</body>
+</html>

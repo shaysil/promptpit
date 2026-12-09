@@ -18,7 +18,7 @@
 
 **Spec:** `docs/SPEC.md` (cite §). Design for the 2026-12-04 change: `docs/superpowers/specs/2026-12-04-shared-database-design.md`. Visual reference: `docs/design/visual-directions.html`, column A. Orchestration: `PROMPT.md`.
 
-**Order of delivery:** M0, M1, M2, M3, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
+**Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
 
 ## Global constraints
 - Node ≥ 22.22 (this machine: 24.14). Package majors as in §8.1. Never install `react-router-dom`; import from `react-router` / `react-router/dom`. No `baseUrl` in tsconfig.
@@ -337,6 +337,17 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 - [ ] **MN.5 Profile and post page** (§6.9, §6.4.3; NETWORK §6, §7)
   - Profile: header card (band, avatar 112, name, handle, bio, inline counts, friend action or Edit profile), tabs Posts and Friends, Projects card (grid, 2 columns from 640 px) then post cards. Post page: Back, one post card up to 720 px, no clamps, comments and the comment field. People and Alerts rows follow NETWORK §4 and §5.
   - Gate: `npm run check`, e2e for home, the post page and the profile, ui-verifier across phone/desktop, light/dark, en/he; screenshots under `.verify/network/`.
+
+## MS: GitHub and Google sign-in (owner decision 2026-12-10)
+
+Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps: `docs/superpowers/plans/2026-12-10-social-sign-in.md`. Runs after M3 and before the first deploy.
+
+- [ ] **MS.1** Server: sign-in and sign-up behind the invite code (§6.2)
+- [ ] **MS.2** Server: connect, accounts list, reset, block (§6.12)
+- [ ] **MS.3** Data layer (§8.3)
+- [ ] **MS.4** Sign in and Create account screens (§6.2)
+- [ ] **MS.5** Settings: connected sign-ins and admin accounts (§6.10, §6.12)
+- [ ] **MS.6** e2e, spec amendments and owner setup (§13.1)
 
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
