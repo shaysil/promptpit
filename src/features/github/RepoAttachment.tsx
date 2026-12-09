@@ -47,7 +47,7 @@ export function RepoAttachment({ repo, onViewCode, onOpenLive, className }: Repo
         </span>
       </button>
       {repo.liveUrl ? (
-        <Button size="sm" className="shrink-0" onClick={onOpenLive}>
+        <Button size="sm" className="shrink-0" aria-label={t('repo.openAppLabel')} onClick={onOpenLive}>
           <PlayIcon aria-hidden className="size-3 fill-current" />
           {t('repo.openApp')}
         </Button>

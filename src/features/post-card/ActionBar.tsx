@@ -9,7 +9,7 @@ import { useCopyPrompt } from './useCopyPrompt'
 const FOCUS_COMMENT_STATE = { focusComment: true } as const
 
 const BUTTON =
-  'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-panel px-1 text-label whitespace-nowrap text-muted hover:bg-surface'
+  'flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-panel text-label whitespace-nowrap text-muted hover:bg-surface'
 
 interface ActionBarProps {
   liked: boolean
@@ -61,7 +61,7 @@ export function ActionBar({ liked, onToggleLike, href, onComment, prompt }: Acti
   return (
     <div
       data-slot="action-bar"
-      className={cn('relative mx-2 grid gap-1 border-t border-line py-1', prompt === undefined ? 'grid-cols-2' : 'grid-cols-3')}
+      className={cn('relative mx-2 grid border-t border-line py-1', prompt === undefined ? 'grid-cols-2' : 'grid-cols-3')}
     >
       <button type="button" aria-pressed={liked} onClick={like} className={cn(BUTTON, liked && 'text-brand-text')}>
         <HeartIcon
