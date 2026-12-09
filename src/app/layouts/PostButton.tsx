@@ -25,7 +25,7 @@ export function PostButton() {
       <span className="inline-flex h-7 items-center justify-center">
         <Icon className={TOP_ICON_CLASS} aria-hidden />
       </span>
-      <span>{t('nav.post')}</span>
+      <span data-slot="nav-label">{t('nav.post')}</span>
     </button>
   )
 }

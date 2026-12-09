@@ -44,21 +44,50 @@ beforeAll(async () => {
 
 const original = window.matchMedia
 
-/** Makes matchMedia report the given min-width queries as matching. */
+let viewportWidth = 0
+let listeners: { query: string; wasMatching: boolean; fn: () => void }[] = []
+const matchesAt = (query: string) => {
+  const min = /min-width:\s*(\d+)px/.exec(query)
+  return min ? viewportWidth >= Number(min[1]) : false
+}
+
+/** Makes matchMedia report the given min-width queries as matching, and keeps the `change` listeners for `resizeTo`. */
 function setWidth(px: number) {
+  viewportWidth = px
+  listeners = []
   window.matchMedia = ((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)
-    return {
-      matches: min ? px >= Number(min[1]) : false,
+    const mql = {
+      get matches() {
+        return matchesAt(query)
+      },
       media: query,
       onchange: null,
       addListener: () => {},
       removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
+      addEventListener: (_type: string, fn: () => void) => {
+        listeners.push({ query, wasMatching: matchesAt(query), fn })
+      },
+      removeEventListener: (_type: string, fn: () => void) => {
+        listeners = listeners.filter((l) => l.fn !== fn)
+      },
       dispatchEvent: () => false,
-    } as MediaQueryList
+    }
+    return mql as unknown as MediaQueryList
   }) as typeof window.matchMedia
+}
+
+/** Changes the width after the app is rendered and fires `change` on every query that crosses its threshold. */
+async function resizeTo(px: number) {
+  viewportWidth = px
+  await act(async () => {
+    for (const l of listeners) {
+      const now = matchesAt(l.query)
+      if (now !== l.wasMatching) {
+        l.wasMatching = now
+        l.fn()
+      }
+    }
+  })
 }
 
 afterEach(() => {
@@ -407,6 +436,20 @@ describe('the page columns (NETWORK 2)', () => {
     expect(document.querySelector('[data-slot="profile-summary-column"]')).toBeNull()
     expect(document.querySelector('[data-slot="side-column"]')).toBeNull()
     expect(screen.getByRole('main')).toHaveClass('mx-auto', 'max-w-[560px]', 'w-full')
+  })
+
+  it('follows the window across 1120 px: the columns appear and disappear without a reload', async () => {
+    setWidth(1119)
+    await renderAt('/')
+    expect(columns()).toBeNull()
+    await resizeTo(1120)
+    expect(columns()).not.toBeNull()
+    expect(screen.getByRole('main').parentElement).toBe(columns())
+    await resizeTo(1000)
+    expect(columns()).toBeNull()
+    expect(screen.getByRole('main')).toHaveClass('max-w-[560px]')
+    await resizeTo(390)
+    expect(screen.getByRole('main')).not.toHaveClass('max-w-[560px]')
   })
 
   it('at 390 px the phone layout has no columns and the main padding is unchanged', async () => {

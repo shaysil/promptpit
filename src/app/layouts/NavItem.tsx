@@ -83,7 +83,7 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
             {badgeEl}
           </span>
           {/* With a badge the whole name is one translated string ("Alerts, 3 unread alerts"). */}
-          <span aria-hidden={srLabel ? true : undefined}>{label}</span>
+          <span data-slot="nav-label" aria-hidden={srLabel ? true : undefined}>{label}</span>
           {srLabel ? <span className="sr-only">{srLabel}</span> : null}
           {!bottom && isActive ? <ActiveBar /> : null}
         </>

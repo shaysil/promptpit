@@ -40,7 +40,7 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
     // One row: every control is centred on the same line.
     expect(Math.abs(box.y + box.height / 2 - 30)).toBeLessThanOrEqual(1)
     // A 22 px icon (or the 28 px avatar) over a 12 px label.
-    await expect(item.locator('span').last()).toHaveCSS('font-size', '12px')
+    await expect(item.locator('[data-slot="nav-label"]')).toHaveCSS('font-size', '12px')
   }
   await expect(bar.getByRole('link', { name: names.profile, exact: true })).toHaveAttribute('href', '/u/me')
   expect(Math.round((await bar.boundingBox())!.height)).toBe(61)
@@ -68,7 +68,10 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
     expect(main.width).toBeLessThanOrEqual(560)
     if (viewport.width >= 1176) expect(Math.round(main.width)).toBe(560)
     // The logo and the first column start on the same line (24 px padding).
-    expect(Math.round(logoBox.x)).toBe(Math.round(grid.x + 24))
+    // In Hebrew the logo is at the inline-end (the right), so its right edge meets the grid's padding edge.
+    const rtl = (await page.locator('html').getAttribute('dir')) === 'rtl'
+    if (rtl) expect(Math.round(logoBox.x + logoBox.width)).toBe(Math.round(grid.x + grid.width - 24))
+    else expect(Math.round(logoBox.x)).toBe(Math.round(grid.x + 24))
   } else {
     await expect(slots).toHaveCount(0)
     expect(Math.round(main.width)).toBe(560)
