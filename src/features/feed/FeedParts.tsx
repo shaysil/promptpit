@@ -1,58 +1,24 @@
-import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { ArrowUpIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ErrorState } from '@/components/DataStates'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, useFriends, type PagedState } from '@/data'
+import { PostCardSkeleton } from '@/features/post-card/PostCard'
 import type { FeedFilter, FeedTab } from '@/data/types'
 import { homeHref } from './params'
 
 const LINK = 'inline-flex h-11 min-w-11 items-center justify-center text-label text-brand-text'
 
-interface ShelfProps {
-  title: string
-  viewAll?: string
-  /** Makes the heading a place focus can be sent to. */
-  headingRef?: Ref<HTMLHeadingElement>
-  children: ReactNode
-}
-
-export function Shelf({ title, viewAll, headingRef, children }: ShelfProps) {
-  const { t } = useTranslation()
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="sm:mb-3">
-      <div className="flex h-11 items-center justify-between gap-2">
-        <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-heading">
-          {title}
-        </h2>
-        {viewAll ? (
-          <Link to={viewAll} aria-label={t('feed.viewAllOf', { shelf: title })} className={LINK}>
-            {t('feed.viewAll')}
-          </Link>
-        ) : null}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-/** One row of 3 on desktop; below 1024 px it scrolls sideways, from the inline-start edge, to the screen's edges. */
-export function ShelfRow({ children }: { children: ReactNode }) {
-  return (
-    <ul className="relative -mx-2.5 flex scroll-px-2.5 gap-3 overflow-x-auto px-2.5 pt-0.5 pb-3 [scrollbar-width:none] sm:-mx-4 sm:scroll-px-4 sm:px-4 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-1">
-      {children}
-    </ul>
-  )
-}
-
+/** Only when the poll found new posts: scrolls to the top and shows them (NETWORK §3). */
 export function NewPostsPill({ count, onReveal }: { count: number; onReveal: () => void }) {
   const { t } = useTranslation()
   return (
     <div aria-live="polite" className="flex justify-center">
       {count ? (
-        <Button variant="secondary" className="my-1" onClick={onReveal}>
+        <Button className="shadow-card max-sm:mt-2 sm:mb-3" onClick={onReveal}>
+          <ArrowUpIcon aria-hidden className="size-4" />
           {t('feed.newPosts', { count })}
         </Button>
       ) : null}
@@ -63,15 +29,13 @@ export function NewPostsPill({ count, onReveal }: { count: number; onReveal: () 
 export function FeedSkeleton() {
   const { t } = useTranslation()
   return (
-    <div role="status" aria-label={t('feed.loading')} className="flex flex-col gap-3 pt-2">
-      <Skeleton className="h-6 w-40" />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Skeleton className="h-48 rounded-card" />
-        <Skeleton className="h-48 rounded-card max-sm:hidden" />
-        <Skeleton className="h-48 rounded-card max-lg:hidden" />
+    <div role="status" aria-label={t('feed.loading')} className="max-sm:-mx-2.5 max-sm:mt-2">
+      {/* The one status above speaks for the cards. */}
+      <div aria-hidden className="flex flex-col gap-3 max-sm:gap-2">
+        <PostCardSkeleton />
+        <PostCardSkeleton />
+        <PostCardSkeleton />
       </div>
-      <Skeleton className="h-6 w-40" />
-      <Skeleton className="h-52 rounded-card" />
     </div>
   )
 }
@@ -113,8 +77,8 @@ export function LoadMore({ feed }: { feed: PagedState }) {
   if (!hasMore) return null
   if (loadMoreError) return <ErrorState onRetry={feed.loadMore} />
   return (
-    <div ref={sentinel} data-testid="load-more" className="min-h-px pt-3">
-      {loadingMore ? <Skeleton className="h-24 rounded-card" /> : null}
+    <div ref={sentinel} data-testid="load-more" className="min-h-px pt-3 max-sm:-mx-2.5 max-sm:pt-2">
+      {loadingMore ? <PostCardSkeleton /> : null}
     </div>
   )
 }

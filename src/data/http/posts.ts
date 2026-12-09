@@ -36,7 +36,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
 
   const changed = async () => {
     await dropPolls()
-    ctx.invalidate(keys.feeds, keys.userPostsAll, keys.posts, keys.models)
+    ctx.invalidate(keys.feeds, keys.userPostsAll, keys.posts, keys.models, keys.live, keys.postCountsAll)
   }
 
   return {
@@ -73,12 +73,13 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       await ctx.call('DELETE', DATA_ROUTES.post(id), wire.nothing)
       await dropPolls()
       queryClient.removeQueries({ queryKey: keys.post(id) })
-      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.models, keys.notifications)
+      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.models, keys.notifications, keys.live, keys.postCountsAll)
     },
     async refreshRepoRef(postId, repo) {
       await ctx.call('PUT', DATA_ROUTES.postRepo(postId), wire.nothing, repo)
       ctx.invalidate(keys.feeds, keys.userPostsAll, keys.post(postId))
     },
     usedModels: () => ctx.call('GET', DATA_ROUTES.models(), wire.strings),
+    countsByAuthor: (authorId) => ctx.call('GET', DATA_ROUTES.userPostCounts(authorId), wire.postCounts),
   }
 }

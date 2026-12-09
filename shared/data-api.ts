@@ -47,6 +47,12 @@ export interface FeedPageWire extends FeedPage {
 /** `GET /posts/:id`: the post, with its newest liker in the same shape as the feed page. */
 export type PostWire = Post & Pick<FeedPageWire, 'latestLiker'>
 
+/** `GET /users/:id/post-counts`: the profile summary's counts. A prompt with a repo is both a prompt and a project. */
+export interface PostCounts {
+  prompts: number
+  projects: number
+}
+
 /** `PUT` and `DELETE /posts/:id/like`. */
 export interface LikeResult {
   liked: boolean
@@ -159,6 +165,7 @@ export const DATA_ROUTES = {
   feed: (q: Partial<FeedQuery> = {}) => `/api/data/feed${query({ tab: q.tab, filter: q.filter, limit: q.limit, before: q.before })}`,
   userPosts: (userId: string, q: { limit?: number; before?: string } = {}) =>
     `/api/data/users/${id(userId)}/posts${query({ limit: q.limit, before: q.before })}`,
+  userPostCounts: (userId: string) => `/api/data/users/${id(userId)}/post-counts`,
   posts: () => '/api/data/posts',
   post: (postId: string) => `/api/data/posts/${id(postId)}`,
   postRepo: (postId: string) => `/api/data/posts/${id(postId)}/repo`,

@@ -5,26 +5,33 @@ import { delay } from 'msw'
 import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { toast } from 'sonner'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { matchesFilter } from '@shared/rules/feed.ts'
+import { AppLayout } from '@/app/layouts/AppLayout'
 import { createHttpDataLayer, DataProvider } from '@/data'
 import { ME, OTHER, PATHS, data, failure, page, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
-import type { FeedFilter, Post } from '@/data/types'
+import type { FeedFilter, Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
-import he from '@/i18n/he.json'
+import { isolate } from '@/lib/bidi'
+import { HOME_HANDLE } from './home-handle'
 import { HomePage } from './HomePage'
 
+const addChen = 'Add friend: ' + isolate('Chen Wei')
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString()
 const repo = (name: string, liveUrl?: string) => ({ owner: 'o', name, url: `https://github.com/o/${name}`, ...(liveUrl ? { liveUrl } : {}) })
 const prompt = (id: string, h: number, extra: Record<string, unknown> = {}) =>
-  post(id, { type: 'prompt', prompt: `prompt of ${id}`, caption: `caption ${id}`, createdAt: hoursAgo(h), authorId: 'u2', ...extra } as Partial<Post>)
+  post(id, { type: 'prompt', prompt: `prompt of ${id}`, createdAt: hoursAgo(h), authorId: 'u2', ...extra } as Partial<Post>)
 const note = (id: string, h: number, extra: Partial<Post> = {}) => post(id, { createdAt: hoursAgo(h), authorId: 'u2', ...extra })
-const project = (id: string, h: number, liveUrl?: string) =>
-  post(id, { type: 'link', url: `https://github.com/o/${id}`, repo: repo(id, liveUrl), createdAt: hoursAgo(h), authorId: 'u2' } as Partial<Post>)
+const project = (id: string, h: number, liveUrl?: string, name = id) =>
+  post(id, { type: 'link', url: `https://github.com/o/${name}`, repo: repo(name, liveUrl), createdAt: hoursAgo(h), authorId: 'u2' } as Partial<Post>)
+const person = (id: string, displayName: string): User => ({ ...OTHER, id, handle: id, displayName })
 
 let posts: Post[]
-let friends: unknown[]
+let friends: User[]
+let suggestions: User[]
+let counts: { prompts: number; projects: number }
 let seen: Seen[]
 let queryClient: QueryClient
 const original = window.matchMedia
@@ -68,13 +75,17 @@ beforeAll(async () => {
 afterAll(() => server.close())
 beforeEach(() => {
   setWidth(1280)
-  posts = [prompt('p1', 1), prompt('p2', 2), prompt('p3', 3), prompt('p4', 4), note('n1', 5), project('app', 6, 'https://app.example'), project('lib', 7)]
+  posts = [prompt('p1', 1), note('n1', 5), project('app', 6, 'https://app.example'), project('lib', 7)]
   friends = [OTHER]
+  suggestions = []
+  counts = { prompts: 5, projects: 2 }
   server.use(
     ...sessionHandlers(),
     feedHandler,
     http.get(`*${PATHS.userFriends}`, () => data(friends as never)),
     http.get(`*${PATHS.user}`, () => data(OTHER as never)),
+    http.get(`*${PATHS.userPostCounts}`, () => data(counts)),
+    http.get(`*${PATHS.friendSuggestions}`, () => data(suggestions as never)),
   )
   seen = record()
 })
@@ -90,7 +101,10 @@ afterEach(() => {
 function open(path = '/') {
   queryClient = new QueryClient()
   const layer = createHttpDataLayer({ queryClient })
-  const router = createMemoryRouter([{ path: '/', element: <HomePage /> }], { initialEntries: [path] })
+  const router = createMemoryRouter(
+    [{ element: <AppLayout />, children: [{ path: '/', element: <HomePage />, handle: HOME_HANDLE }] }],
+    { initialEntries: [path] },
+  )
   render(
     <QueryClientProvider client={queryClient}>
       <DataProvider layer={layer}>
@@ -101,119 +115,116 @@ function open(path = '/') {
   return router
 }
 
-/** A shelf once its authors have loaded. */
-async function shelf(name: string) {
-  const region = await screen.findByRole('region', { name })
-  await waitFor(() => expect(region.querySelector('[data-slot="skeleton"]')).toBeNull())
-  return region
-}
-const links = (el: HTMLElement) => within(el).getAllByRole('link', { name: /^Open the post/ }).map((a) => a.getAttribute('href'))
+const cards = () => [...document.querySelectorAll<HTMLElement>('main [data-slot="post-card"]')]
+/** The ids of the posts on screen, top to bottom (each card's Comment link names its post). */
+const shown = () => cards().map((card) => card.querySelector('[data-slot="action-bar"] a')!.getAttribute('href')!.slice('/p/'.length))
+const loaded = () => waitFor(() => expect(cards().length).toBeGreaterThan(0))
+const feedList = () => screen.getByRole('list', { name: 'Posts' })
+const composerCard = () => screen.queryByRole('region', { name: 'Create a post' })
+const liveRow = () => screen.queryByRole('link', { name: /went live this week/ })
+const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+const tabs = () => screen.getByRole('group', { name: 'Whose posts' })
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 
-describe('shelves', () => {
-  it('shows the three shelves, 3 prompts on desktop, and the rest in Latest posts', async () => {
+describe('composer card', () => {
+  it('from 640 px has the avatar, the pill and the three shortcuts', async () => {
+    setWidth(820)
     open()
-    expect(links(await shelf('New prompts'))).toEqual(['/p/p1', '/p/p2', '/p/p3'])
-    expect(links(await shelf('Latest posts'))).toEqual(['/p/p4', '/p/n1', '/p/app', '/p/lib'])
-    const live = await shelf('Live this week')
-    expect(within(live).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['app'])
-    expect(within(live).getByRole('link', { name: 'View all: Live this week' })).toHaveAttribute('href', '/?filter=projects')
+    await loaded()
+    const card = composerCard()!
+    await waitFor(() => expect(card.querySelector('[data-slot="avatar"]')).toHaveClass('size-12'))
+    expect(within(card).getByRole('button', { name: 'Share a prompt or a project' })).toHaveClass('h-12', 'rounded-pill')
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Share a prompt or a project', 'Prompt', 'Repo', 'Video'])
   })
 
-  it('takes up to 6 prompts below 1024 px', async () => {
-    setWidth(800)
-    open()
-    expect(links(await shelf('New prompts'))).toEqual(['/p/p1', '/p/p2', '/p/p3', '/p/p4'])
-    expect(links(await shelf('Latest posts'))).not.toContain('/p/p4')
+  it.each([
+    ['Share a prompt or a project', '?view=compose'],
+    ['Prompt', '?view=compose&type=prompt'],
+    ['Repo', '?view=compose&type=link'],
+    ['Video', '?view=compose&type=video'],
+  ])('"%s" opens the composer', async (name, search) => {
+    const router = open()
+    await loaded()
+    await userEvent.click(within(composerCard()!).getByRole('button', { name }))
+    expect(router.state.location.search).toBe(search)
   })
 
-  it('hides an empty shelf', async () => {
-    posts = [note('n1', 1)]
+  it('is not on phones', async () => {
+    setWidth(390)
     open()
-    await shelf('Latest posts')
-    expect(screen.queryByRole('region', { name: 'Live this week' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'New prompts' })).not.toBeInTheDocument()
-  })
-
-  it('takes the authors from the feed pages, with no request per author', async () => {
-    open()
-    await shelf('Latest posts')
-    await shelf('New prompts')
-    expect(seen.filter((s) => s.path.startsWith(`${PATHS.users}/`))).toEqual([])
-  })
-
-  it('opens the live app in a new tab', async () => {
-    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
-    open()
-    await userEvent.click(await screen.findByRole('button', { name: 'Open live app' }))
-    expect(opened).toHaveBeenCalledWith('https://app.example', '_blank', 'noopener,noreferrer')
-  })
-
-  it('likes a prompt from its card', async () => {
-    server.use(http.put(`*${PATHS.postLike}`, () => data({ liked: true, likeCount: 1 })))
-    open()
-    const card = (await shelf('New prompts')).querySelector('[data-slot="prompt-card"]') as HTMLElement
-    await userEvent.click(within(card).getByRole('button', { name: 'Like' }))
-    await waitFor(() => expect(seen.some((s) => s.method === 'PUT' && s.path === PATHS.postLike.replace(':id', 'p1'))).toBe(true))
-    expect(within(card).getByRole('button', { name: 'Like, 1 like' })).toHaveAttribute('aria-pressed', 'true')
+    await loaded()
+    expect(composerCard()).not.toBeInTheDocument()
   })
 })
 
-describe('tabs and filters', () => {
-  it('keeps the tab and filter in the URL', async () => {
+describe('tabs and filter', () => {
+  it('keeps the tab and the filter in the URL, with one "All posts" menu and no chips', async () => {
     const router = open()
-    await shelf('Latest posts')
-    await userEvent.click(screen.getByRole('link', { name: 'Friends' }))
+    await loaded()
+    expect(within(tabs()).getByRole('link', { name: 'Everyone' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Prompts' })).toBeNull()
+    await userEvent.click(within(tabs()).getByRole('link', { name: 'Friends' }))
     await waitFor(() => expect(router.state.location.search).toBe('?tab=friends'))
-    await userEvent.click(screen.getByRole('link', { name: 'Prompts' }))
+    const menu = screen.getByRole('button', { name: 'Filter: All posts' })
+    expect(menu).toHaveTextContent(/^All posts$/)
+    await userEvent.click(menu)
+    expect((await screen.findAllByRole('menuitemradio')).map((i) => i.textContent)).toEqual(['All posts', 'Prompts', 'Projects'])
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Prompts' }))
     await waitFor(() => expect(router.state.location.search).toBe('?tab=friends&filter=prompts'))
     await waitFor(() => expect(seen.some((s) => s.path.includes('tab=friends&filter=prompts'))).toBe(true))
+    expect(screen.getByRole('button', { name: 'Filter: Prompts' })).toHaveTextContent(/^Prompts$/)
+  })
+})
+
+describe('the feed', () => {
+  it('is one post card per post, newest first, 10 a page', async () => {
+    open()
+    await loaded()
+    await waitFor(() => expect(shown()).toEqual(['p1', 'n1', 'app', 'lib']))
+    expect(feedList()).toHaveClass('flex', 'flex-col', 'gap-3', 'max-sm:gap-2', 'max-sm:-mx-2.5')
+    expect(seen.find((s) => s.path.startsWith(PATHS.feed))!.path).toContain('limit=10')
   })
 
-  it('the prompts filter shows only prompt cards', async () => {
-    open('/?filter=prompts')
-    await waitFor(() => expect(document.querySelectorAll('[data-slot="prompt-card"]')).toHaveLength(4))
-    expect(document.querySelector('[data-slot="large-tile"], [data-slot="post-row"]')).toBeNull()
+  it('takes the authors from the feed page, with no request per author', async () => {
+    open()
+    await loaded()
+    await settle()
+    expect(seen.filter((s) => s.path === PATHS.user.replace(':id', OTHER.id))).toEqual([])
   })
 
-  it('the projects filter shows tiles, with View code where there is no live app', async () => {
-    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
-    open('/?filter=projects')
-    await userEvent.click(await screen.findByRole('button', { name: 'View code' }))
-    expect(opened).toHaveBeenCalledWith('https://github.com/o/lib', '_blank', 'noopener,noreferrer')
-    expect(document.querySelectorAll('[data-slot="large-tile"]')).toHaveLength(2)
-  })
-
-  it('phones filter from a pill menu', async () => {
-    setWidth(390)
-    const router = open()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter: All posts' }))
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Projects' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?filter=projects'))
+  it.each([
+    ['prompts', ['p1']],
+    ['projects', ['app', 'lib']],
+  ])('filter=%s is the same list, filtered', async (filter, ids) => {
+    open(`/?filter=${filter}`)
+    await waitFor(() => expect(shown()).toEqual(ids))
   })
 })
 
 describe('states', () => {
-  it('shows skeletons while loading', async () => {
+  it('shows skeleton cards while loading', async () => {
     server.use(http.get(`*${PATHS.feed}`, () => delay('infinite')))
     open()
-    expect(await screen.findByRole('status', { name: 'Loading posts' })).toBeInTheDocument()
+    const status = await screen.findByRole('status', { name: 'Loading posts' })
+    expect(status.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(3)
   })
 
   it('offers Retry when the feed fails', async () => {
     server.use(http.get(`*${PATHS.feed}`, () => failure(400, 'invalid')))
+    setWidth(390)
     open()
     const retry = await screen.findByRole('button', { name: 'Retry' })
     server.use(feedHandler)
     await userEvent.click(retry)
-    await shelf('Latest posts')
+    await loaded()
   })
 
   it('offline shows the offline state and no cards', async () => {
     open()
-    await shelf('Latest posts')
+    await loaded()
     act(() => onlineManager.setOnline(false))
     expect(await screen.findByText("You're offline")).toBeInTheDocument()
-    expect(document.querySelector('[data-slot="prompt-card"], [data-slot="post-row"]')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('an empty Friends tab with no friends links to People', async () => {
@@ -232,64 +243,37 @@ describe('states', () => {
 
 describe('new posts and more posts', () => {
   const refresh = () => act(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
+  const pill = () => screen.findByRole('button', { name: /^\d+ new posts?$/ })
 
-  it("holds others' new posts behind the pill, and shows your own at once", async () => {
+  it("holds others' new posts behind a primary pill, shows your own at once, and focuses the list when used", async () => {
     const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     open()
-    await shelf('Latest posts')
+    await loaded()
+    expect(screen.queryByRole('button', { name: /new post/ })).toBeNull()
     posts = [note('theirs', 0), note('mine', 0, { authorId: ME.id }), ...posts]
     await refresh()
-    const pill = await screen.findByRole('button', { name: 'New post (1)' })
-    expect(links(await shelf('Latest posts'))).toContain('/p/mine')
-    expect(links(await shelf('Latest posts'))).not.toContain('/p/theirs')
-    await userEvent.click(pill)
-    expect(links(await shelf('Latest posts'))).toContain('/p/theirs')
-    expect(scrolled).toHaveBeenCalledWith({ top: 0 })
-  })
-
-  const pill = () => screen.findByRole('button', { name: /^New posts? \(\d+\)$/ })
-  const newer = note('newer', 1) // one object: a poll must find the same time again
-  const pages = (older: () => Response) =>
-    http.get(`*${PATHS.feed}`, ({ request }) => {
-      const query = new URL(request.url).searchParams
-      if (query.get('filter') !== 'all') return data(page([]) as never)
-      if (query.has('before')) return older()
-      return data(page([newer], { hasMore: true, nextCursor: 'c1' }) as never)
-    })
-  const nextPageReads = () => seen.filter((s) => s.path.includes('before=')).length
-
-  it('moves focus to the Latest posts heading when the pill is used', async () => {
-    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    open()
-    await shelf('Latest posts')
-    posts = [note('theirs', 0), ...posts]
-    await refresh()
-    await userEvent.click(await pill())
-    expect(screen.getByRole('heading', { level: 2, name: 'Latest posts' })).toHaveFocus()
-  })
-
-  it("holds another's new prompt out of New prompts until the pill is used", async () => {
-    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    open()
-    await shelf('New prompts')
-    posts = [prompt('fresh', 0), ...posts]
-    await refresh()
     const button = await pill()
-    expect(links(await shelf('New prompts'))).toEqual(['/p/p1', '/p/p2', '/p/p3'])
-    expect(links(await shelf('Latest posts'))).not.toContain('/p/fresh')
+    expect(button).toHaveTextContent('1 new post')
+    expect(button).toHaveClass('bg-brand', 'shadow-card')
+    expect(button.querySelector('svg')).toHaveClass('lucide-arrow-up')
+    await waitFor(() => expect(shown()).toContain('mine'))
+    expect(shown()).not.toContain('theirs')
     await userEvent.click(button)
-    expect(links(await shelf('New prompts'))).toEqual(['/p/fresh', '/p/p1', '/p/p2'])
+    await waitFor(() => expect(shown()).toContain('theirs'))
+    expect(scrolled).toHaveBeenCalledWith({ top: 0 })
+    expect(feedList()).toHaveFocus()
+    expect(screen.queryByRole('button', { name: /new post/ })).toBeNull()
   })
 
   it('compares times, not text: a post half a second newer is new', async () => {
     const at = (time: string) => new Date().toISOString().slice(0, 11) + time
     posts = [note('shown', 0, { createdAt: at('00:00:00Z') })]
     open()
-    await shelf('Latest posts')
+    await loaded()
     posts = [note('later', 0, { createdAt: at('00:00:00.500Z') }), ...posts]
     server.use(http.get(`*${PATHS.feed}`, () => data(page(posts) as never)))
     await refresh()
-    expect(await pill()).toHaveTextContent('New post (1)')
+    expect(await pill()).toHaveTextContent('1 new post')
   })
 
   it('holds new posts behind the pill when the first page was empty', async () => {
@@ -298,15 +282,25 @@ describe('new posts and more posts', () => {
     await screen.findByText(en.feed.empty.all)
     posts = [note('first', 0)]
     await refresh()
-    expect(await pill()).toHaveTextContent('New post (1)')
-    expect(screen.queryByRole('region', { name: 'Latest posts' })).not.toBeInTheDocument()
+    expect(await pill()).toHaveTextContent('1 new post')
+    expect(cards()).toEqual([])
   })
+
+  const newer = note('newer', 1) // one object: a poll must find the same time again
+  const pages = (older: () => Response) =>
+    http.get(`*${PATHS.feed}`, ({ request }) => {
+      const query = new URL(request.url).searchParams
+      if (query.get('filter') !== 'all') return data(page([]) as never)
+      if (query.has('before')) return older()
+      return data(page([newer], { hasMore: true, nextCursor: 'c1', authors: { [OTHER.id]: OTHER } }) as never)
+    })
+  const nextPageReads = () => seen.filter((s) => s.path.includes('filter=all') && s.path.includes('before=')).length
 
   it('loads the next page when the end of the list comes near', async () => {
     sentinelsInView()
-    server.use(pages(() => data(page([note('older', 9)]) as never)))
+    server.use(pages(() => data(page([note('older', 9)], { authors: { [OTHER.id]: OTHER } }) as never)))
     open()
-    await waitFor(async () => expect(links(await shelf('Latest posts'))).toEqual(['/p/newer', '/p/older']))
+    await waitFor(() => expect(shown()).toEqual(['newer', 'older']))
   })
 
   it('a failed next page offers Retry and is not asked for again by itself', async () => {
@@ -316,16 +310,61 @@ describe('new posts and more posts', () => {
     const retry = await screen.findByRole('button', { name: 'Retry' })
     // A poll of the first page must not clear the failure and so ask again.
     await act(() => queryClient.refetchQueries({ queryKey: ['feedHead', 'everyone', 'all'] }))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    await settle()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(nextPageReads()).toBe(1)
-    expect(links(await shelf('Latest posts'))).toEqual(['/p/newer'])
+    expect(shown()).toEqual(['newer'])
 
-    server.use(pages(() => data(page([note('older', 9)]) as never)))
+    server.use(pages(() => data(page([note('older', 9)], { authors: { [OTHER.id]: OTHER } }) as never)))
     await userEvent.click(retry)
-    await waitFor(async () => expect(links(await shelf('Latest posts'))).toEqual(['/p/newer', '/p/older']))
+    await waitFor(() => expect(shown()).toEqual(['newer', 'older']))
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
     expect(nextPageReads()).toBe(2)
+  })
+})
+
+describe('the Live this week row', () => {
+  beforeEach(() => {
+    posts = [
+      project('a', 1, 'https://a.example'),
+      project('a2', 2, 'https://a.example', 'a'), // the same repo: one app
+      project('b', 3, 'https://b.example'),
+      project('old', 8 * 24, 'https://old.example'),
+      project('lib', 4),
+    ]
+  })
+
+  it('on phones follows the tabs and opens the projects filter', async () => {
+    setWidth(390)
+    open('/?tab=friends')
+    const row = await screen.findByRole('link', { name: '2 apps went live this week' })
+    expect(row).toHaveAttribute('href', '/?filter=projects')
+    expect(row).toHaveClass('h-14')
+    expect(before(tabs(), row)).toBe(true)
+  })
+
+  it('from 640 to 1119 px sits under the composer card, above the tabs', async () => {
+    setWidth(820)
+    open()
+    const row = await screen.findByRole('link', { name: '2 apps went live this week' })
+    expect(before(composerCard()!, row)).toBe(true)
+    expect(before(row, tabs())).toBe(true)
+  })
+
+  it('is not shown with the side columns', async () => {
+    open()
+    await loaded()
+    await settle()
+    expect(liveRow()).toBeNull()
+  })
+
+  it('is hidden when nothing went live this week', async () => {
+    setWidth(390)
+    posts = [note('n1', 1), project('lib', 2), project('old', 8 * 24, 'https://old.example')]
+    open()
+    await loaded()
+    await settle()
+    expect(liveRow()).toBeNull()
   })
 
   const projectPages = (firstAgeHours: number) =>
@@ -335,42 +374,179 @@ describe('new posts and more posts', () => {
       if (query.has('before')) return data(page([project('app', firstAgeHours + 1, 'https://app.example')]) as never)
       return data(page([project('lib', firstAgeHours)], { hasMore: true, nextCursor: 'c1' }) as never)
     })
+  const olderProjects = () => seen.filter((s) => s.path.includes('filter=projects') && s.path.includes('before=')).length
 
-  it('loads more projects for Live this week while they are still inside the 7 days', async () => {
+  it('reads further pages of projects while they are still inside the 7 days', async () => {
+    setWidth(390)
     server.use(projectPages(2))
     open()
-    const live = await shelf('Live this week')
-    expect(within(live).getByRole('heading', { level: 3 })).toHaveTextContent('app')
-    expect(nextPageReads()).toBe(1)
+    expect(await screen.findByRole('link', { name: '1 app went live this week' })).toBeInTheDocument()
+    expect(olderProjects()).toBe(1)
   })
 
-  it('does not load more projects once they are older than 7 days', async () => {
+  it('stops once the projects are older than 7 days', async () => {
+    setWidth(390)
     server.use(projectPages(8 * 24))
     open()
-    await shelf('Latest posts')
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
-    expect(nextPageReads()).toBe(0)
+    await loaded()
+    await settle()
+    expect(olderProjects()).toBe(0)
+  })
+})
+
+describe('side columns (from 1120 px)', () => {
+  const summary = () => screen.findByRole('complementary', { name: 'Your profile' })
+  const side = () => screen.queryByRole('complementary', { name: 'Cohort highlights' })
+
+  it('are not there below 1120 px, and ask for nothing', async () => {
+    setWidth(820)
+    open()
+    await loaded()
+    await settle()
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(seen.filter((s) => /post-counts|suggestions/.test(s.path))).toEqual([])
+  })
+
+  it('the profile summary has the name, handle, bio and counts that open the profile', async () => {
+    server.use(http.get(`*${PATHS.me}`, () => data({ user: { ...ME, bio: 'Building a recipe scaler.' }, email: 'm@x.test', onboarded: true } as never)))
+    friends = [OTHER, person('u3', 'Chen Wei'), person('u4', 'Ben Carter')]
+    open()
+    const aside = await summary()
+    expect(aside.closest('[data-slot="profile-summary-column"]')).not.toBeNull()
+    expect(within(aside).getByRole('link', { name: 'Maya' })).toHaveAttribute('href', '/u/maya')
+    expect(within(aside).getByText('@maya')).toHaveAttribute('dir', 'ltr')
+    expect(within(aside).getByText('Building a recipe scaler.')).toHaveAttribute('dir', 'ltr')
+    expect(aside.querySelector('[data-slot="avatar"]')).toHaveClass('size-16')
+    expect(await within(aside).findByRole('link', { name: 'Prompts 5' })).toHaveAttribute('href', '/u/maya?tab=posts')
+    expect(within(aside).getByRole('link', { name: 'Projects 2' })).toHaveAttribute('href', '/u/maya?tab=posts')
+    expect(await within(aside).findByRole('link', { name: 'Friends 3' })).toHaveAttribute('href', '/u/maya?tab=friends')
+  })
+
+  it('hides a count of 0 but keeps the row', async () => {
+    counts = { prompts: 0, projects: 0 }
+    friends = []
+    open()
+    const aside = await summary()
+    await settle()
+    for (const name of ['Prompts', 'Projects', 'Friends']) {
+      expect(within(aside).getByRole('link', { name })).toBeInTheDocument()
+    }
+    expect(aside).not.toHaveTextContent('0')
+  })
+
+  it('Live this week has up to 3 rows, one per repo, that open the live app', async () => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    server.use(http.get(`*${PATHS.user}`, () => data({ ...OTHER, displayName: 'Omar Haddad' } as never)))
+    server.use(
+      http.get(`*${PATHS.feed}`, () =>
+        data(
+          page(
+            [
+              project('a', 1, 'https://a.example'),
+              project('a2', 2, 'https://a.example', 'a'),
+              project('b', 3, 'https://b.example'),
+              project('c', 4, 'https://c.example'),
+              project('d', 5, 'https://d.example'),
+            ],
+            { authors: { [OTHER.id]: { ...OTHER, displayName: 'Omar Haddad' } } },
+          ) as never,
+        ),
+      ),
+    )
+    open()
+    const live = await screen.findByRole('region', { name: 'Live this week' })
+    expect(live.closest('[data-slot="side-column"]')).not.toBeNull()
+    await waitFor(() => expect(within(live).getAllByRole('button')).toHaveLength(3))
+    const rows = within(live).getAllByRole('button')
+    expect(rows.map((row) => row.querySelector('[dir="ltr"]')!.textContent)).toEqual(['a', 'b', 'c'])
+    await waitFor(() => expect(rows[0]!.textContent!.replace(/[⁨⁩]/g, '')).toContain('by Omar'))
+    expect(rows[0]).not.toHaveTextContent('Haddad')
+    await userEvent.click(rows[1]!)
+    expect(opened).toHaveBeenCalledWith('https://b.example', '_blank', 'noopener,noreferrer')
+    expect(within(live).getByRole('link', { name: 'All projects' })).toHaveAttribute('href', '/?filter=projects')
+  })
+
+  it('has no side column at all when nothing is live and there is nobody to suggest', async () => {
+    posts = [note('n1', 1)]
+    open()
+    await loaded()
+    await settle()
+    expect(side()).toBeNull()
+  })
+
+  const three = () => [person('u3', 'Maya Rosen'), person('u4', 'אלי מזרחי'), person('u5', 'Chen Wei')]
+
+  it('People in your cohort suggests 3 people with Add friend, and See everyone', async () => {
+    posts = [note('n1', 1)]
+    suggestions = three()
+    open()
+    const cohort = await screen.findByRole('region', { name: 'People in your cohort' })
+    expect(seen.some((s) => s.path.endsWith('/friends/suggestions?limit=3'))).toBe(true)
+    expect(screen.queryByRole('region', { name: 'Live this week' })).toBeNull()
+    expect(within(cohort).getByRole('link', { name: 'Chen Wei' })).toHaveAttribute('href', '/u/u5')
+    expect(within(cohort).getByText('@u5')).toHaveAttribute('dir', 'ltr')
+    expect(within(cohort).getByRole('link', { name: 'אלי מזרחי' })).toHaveAttribute('dir', 'rtl')
+    const add = within(cohort).getByRole('button', { name: addChen })
+    expect(add).toHaveTextContent(/^Add friend$/)
+    expect(add).toHaveClass('border-line-strong', 'hit-area', 'h-8')
+    expect(within(cohort).getByRole('link', { name: 'See everyone' })).toHaveAttribute('href', '/people')
+  })
+
+  it('Add friend sends one request on a double tap, and the person leaves the list', async () => {
+    const success = vi.spyOn(toast, 'success').mockReturnValue('id')
+    suggestions = three()
+    server.use(
+      http.post(`*${PATHS.friendRequests}`, async () => {
+        await delay(20)
+        suggestions = suggestions.filter((s) => s.id !== 'u5')
+        return data({ id: 'r1', fromId: ME.id, toId: 'u5', status: 'pending', createdAt: hoursAgo(0) })
+      }),
+    )
+    open()
+    const cohort = await screen.findByRole('region', { name: 'People in your cohort' })
+    await userEvent.dblClick(within(cohort).getByRole('button', { name: addChen }))
+    await waitFor(() => expect(within(cohort).queryByRole('link', { name: 'Chen Wei' })).toBeNull())
+    const sends = seen.filter((s) => s.method === 'POST' && s.path === PATHS.friendRequests)
+    expect(sends.map((s) => s.body)).toEqual([{ toId: 'u5' }])
+    expect(success).toHaveBeenCalledExactlyOnceWith('Request sent')
+    expect(within(cohort).getByRole('heading', { name: 'People in your cohort' })).toHaveFocus()
+  })
+
+  it('a failed Add friend says so and can be tried again', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    suggestions = three()
+    server.use(http.post(`*${PATHS.friendRequests}`, () => failure(429, 'rate_limited')))
+    open()
+    const add = await screen.findByRole('button', { name: addChen })
+    await userEvent.click(add)
+    await waitFor(() => expect(error).toHaveBeenCalledExactlyOnceWith(en.common.actionFailed))
+    expect(add).toBeEnabled()
   })
 })
 
 describe('Hebrew', () => {
   afterAll(() => initI18n('en'))
 
-  it('names the shelves in Hebrew and keeps the prompt LTR', async () => {
+  it('words the screen in Hebrew and keeps the prompt LTR', async () => {
     await initI18n('he')
     open()
-    expect(await shelf('פרומפטים חדשים')).toBeInTheDocument()
+    await loaded()
     expect(screen.getByRole('link', { name: 'כולם' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: 'סינון: כל הפוסטים' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'שיתוף פרומפט או פרויקט' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'עלו לאוויר השבוע' })).toBeInTheDocument()
     expect(screen.getByText('prompt of p1')).toHaveAttribute('dir', 'ltr')
   })
 
-  it('counts two new posts with the dual form', async () => {
+  it('counts two new posts and two live apps with the dual form', async () => {
     await initI18n('he')
+    setWidth(390)
+    posts = [project('a', 1, 'https://a.example'), project('b', 2, 'https://b.example')]
     open()
-    await shelf('פרומפטים חדשים')
-    posts = [note('a', 0), note('b', 0), ...posts]
+    await loaded()
+    expect(await screen.findByRole('link', { name: 'שתי אפליקציות עלו לאוויר השבוע' })).toBeInTheDocument()
+    posts = [note('x', 0), note('y', 0), ...posts]
     await act(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
-    const name = he.feed.newPosts_two.replace('{{count}}', '2')
-    expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'שני פוסטים חדשים' })).toBeInTheDocument()
   })
 })

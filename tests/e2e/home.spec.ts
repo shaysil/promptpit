@@ -1,4 +1,5 @@
-// The Shelves home screen over the seeded database (SPEC §6.3, CLEAN-PASS §4 and §7).
+// The home screen of the network layout over the seeded database (SPEC §6.3, NETWORK §3 and §5), at 390, 820 and
+// 1280 px. Other specs post as the same account while this runs, so nothing here counts on being first or alone.
 import type { Page } from '@playwright/test'
 import { SEED_POSTS } from '../../api/_db/seed/posts.ts'
 import { WELCOME_PACKAGE } from '../../api/_db/seed/welcome.ts'
@@ -7,113 +8,153 @@ import he from '../../src/i18n/he.json' with { type: 'json' }
 import { expect, test } from './fixtures.ts'
 import { smallTargets } from './targets.ts'
 
-const rows = (page: Page) => page.locator('[data-slot="post-row"]')
-const shelfHeading = (page: Page, name: string) => page.getByRole('heading', { level: 2, name })
+const cards = (page: Page) => page.locator('main [data-slot="post-card"]')
+const card = (page: Page, id: string) => cards(page).filter({ has: page.locator(`a[href="/p/${id}"]`) })
+const toEnd = (page: Page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
 
 // Against the set viewport: a phone widens `window.innerWidth` to fit content that overflows.
 const noSidewaysScroll = (page: Page) =>
   page.evaluate((width) => document.documentElement.scrollWidth <= width, page.viewportSize()!.width)
 
-/** The ids of the posts the screen links to (prompt cards and rows), sorted. */
-const shownPosts = (page: Page) =>
-  page
-    .locator('a[href^="/p/"]')
-    .evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!.slice(3)))].sort())
+/** The seeded posts on screen, sorted (each card's Comment link names its post). */
+const shownSeedPosts = (page: Page) =>
+  page.locator('main [data-slot="action-bar"] a[href^="/p/p-"]').evaluateAll((links) =>
+    links.map((a) => a.getAttribute('href')!.slice(3)).sort(),
+  )
 
-/** A new member's friends come with the welcome package; the e2e member has posted nothing. */
+/** A new member's friends come with the welcome package. */
 const friendsPosts = SEED_POSTS.filter((p) => WELCOME_PACKAGE.friends.includes(p.authorId))
   .map((p) => p.id)
   .sort()
 
-const promptCard = (page: Page, id: string) => page.locator(`[data-slot="prompt-card"]:has(a[href="/p/${id}"])`)
-const fitsWidth = (element: Element) => element.scrollWidth <= element.clientWidth
+/** Scrolls on until the post's card is there: the feed loads 10 at a time. */
+async function scrollTo(page: Page, id: string) {
+  await expect(async () => {
+    await toEnd(page)
+    await expect(card(page, id)).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await card(page, id).scrollIntoViewIfNeeded()
+  return card(page, id)
+}
+
+const WIDTHS = [
+  { width: 390, height: 844, project: 'phone' },
+  { width: 820, height: 900, project: 'desktop' },
+  { width: 1280, height: 800, project: 'desktop' },
+] as const
 
 for (const [lang, t] of [['en', en], ['he', he]] as const) {
-  test.describe(`home (${lang})`, () => {
-    test.use({ lang })
+  for (const { width, height, project } of WIDTHS) {
+    test.describe(`home (${lang}, ${width} px)`, () => {
+      test.use({ lang, viewport: { width, height } })
 
-    test.beforeEach(async ({ page }) => {
-      await page.goto('/')
-      await expect(shelfHeading(page, t.feed.shelf.latest)).toBeVisible()
-    })
+      test.beforeEach(async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== project, `${width} px runs in the ${project} project`)
+        await page.goto('/')
+        await expect(cards(page).first()).toBeVisible()
+      })
 
-    test('shows the three shelves and loads more posts on scroll', async ({ page }) => {
-      await expect(page.locator('html')).toHaveAttribute('dir', lang === 'he' ? 'rtl' : 'ltr')
-      await expect(shelfHeading(page, t.feed.shelf.live)).toBeVisible()
-      await expect(shelfHeading(page, t.feed.shelf.prompts)).toBeVisible()
-      // Prompts are always left to right, also on the Hebrew page.
-      await expect(page.locator('[data-slot="prompt-block"] p').first()).toHaveCSS('direction', 'ltr')
+      const composer = (page: Page) => page.getByRole('region', { name: t.feed.composer.label })
+      const liveRow = (page: Page) => page.locator('main a[href="/?filter=projects"]')
+      const tabs = (page: Page) => page.getByRole('group', { name: t.feed.tabsLabel })
 
-      await expect(rows(page).first()).toBeVisible()
-      const first = await rows(page).count()
-      await expect(async () => {
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-        expect(await rows(page).count()).toBeGreaterThan(first)
-      }).toPass()
-      expect(await noSidewaysScroll(page)).toBe(true)
-    })
+      test('lays out the composer, Live this week and the side columns for the width', async ({ page }) => {
+        await expect(page.locator('html')).toHaveAttribute('dir', lang === 'he' ? 'rtl' : 'ltr')
+        const summary = page.getByRole('complementary', { name: t.feed.side.profileLabel })
+        const side = page.getByRole('complementary', { name: t.feed.side.label })
+        const top = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!.y
 
-    test('the Friends tab and the filters live in the URL', async ({ page }) => {
-      await page.getByRole('link', { name: t.feed.tab.friends, exact: true }).click()
-      await expect(page).toHaveURL(/\?tab=friends$/)
-      await expect(shelfHeading(page, t.feed.shelf.latest)).toBeVisible()
-      // Only the friends' posts, and all of them.
-      await expect(async () => {
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-        expect(await shownPosts(page)).toEqual(friendsPosts)
-      }).toPass()
+        if (width === 390) {
+          await expect(composer(page)).toHaveCount(0)
+          await expect(liveRow(page)).toBeVisible()
+          expect(await top(tabs(page))).toBeLessThan(60)
+          expect(await top(liveRow(page))).toBeGreaterThan(await top(tabs(page)))
+          // Full-bleed cards.
+          expect((await cards(page).first().boundingBox())!.width).toBe(width)
+        } else if (width === 820) {
+          await expect(composer(page)).toBeVisible()
+          await expect(liveRow(page)).toBeVisible()
+          expect(await top(liveRow(page))).toBeGreaterThan(await top(composer(page)))
+          expect(await top(tabs(page))).toBeGreaterThan(await top(liveRow(page)))
+          await expect(page.getByRole('complementary')).toHaveCount(0)
+        } else {
+          await expect(composer(page)).toBeVisible()
+          await expect(liveRow(page)).toHaveCount(0)
+          await expect(summary.locator('a[href$="?tab=friends"]')).toContainText(t.feed.tab.friends)
+          await expect(side.getByRole('region', { name: t.feed.side.live })).toBeVisible()
+          const cohort = side.getByRole('region', { name: t.feed.side.cohort })
+          await expect(cohort.getByRole('button', { name: new RegExp(`^${t.feed.side.addFriend}`) })).toHaveCount(3)
+          await expect(cohort.getByRole('link', { name: t.feed.side.seeEveryone })).toHaveAttribute('href', '/people')
+          // The summary is at the inline-start of the feed, the side column at its inline-end.
+          const x = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!.x
+          const [start, middle, end] = [await x(summary), await x(page.locator('main')), await x(side)]
+          if (lang === 'he') expect(start > middle && middle > end).toBe(true)
+          else expect(start < middle && middle < end).toBe(true)
+        }
+        expect(await noSidewaysScroll(page)).toBe(true)
+      })
 
-      const phone = page.viewportSize()!.width < 640
-      if (phone) {
+      test('loads more posts on scroll', async ({ page }) => {
+        // Prompts are always left to right, also on the Hebrew page.
+        await expect(page.locator('main [data-slot="prompt-block"] p').first()).toHaveCSS('direction', 'ltr')
+        const first = await cards(page).count()
+        await expect(async () => {
+          await toEnd(page)
+          expect(await cards(page).count()).toBeGreaterThan(first)
+        }).toPass()
+        expect(await noSidewaysScroll(page)).toBe(true)
+      })
+
+      test('the Friends tab and the filter live in the URL', async ({ page }) => {
+        await tabs(page).getByRole('link', { name: t.feed.tab.friends, exact: true }).click()
+        await expect(page).toHaveURL(/\?tab=friends$/)
+        // Only the friends' seeded posts, and all of them.
+        await expect(async () => {
+          await toEnd(page)
+          expect(await shownSeedPosts(page)).toEqual(friendsPosts)
+        }).toPass()
+
         await page.getByRole('button', { name: t.feed.filterButton.replace('{{filter}}', t.feed.filter.allPosts) }).click()
         await page.getByRole('menuitemradio', { name: t.feed.filter.projects }).click()
-      } else {
-        await page.getByRole('link', { name: t.feed.filter.projects, exact: true }).click()
-      }
-      await expect(page).toHaveURL(/\?tab=friends&filter=projects$/)
-      await expect(page.locator('[data-slot="large-tile"]').first()).toBeVisible()
-      await expect(rows(page)).toHaveCount(0)
-      expect(await noSidewaysScroll(page)).toBe(true)
-    })
-
-    test('long and mixed-direction content stays inside the screen', async ({ page }) => {
-      const width = page.viewportSize()!.width
-      // p-35: the 6,000-character prompt. p-32: a Hebrew caption with English words above an English prompt.
-      for (const id of ['p-35', 'p-32']) {
-        const card = promptCard(page, id)
-        await card.scrollIntoViewIfNeeded()
-        const text = card.locator('[data-slot="prompt-block"] p')
-        await expect(text).toHaveAttribute('dir', 'ltr')
-        await expect(text).toHaveCSS('direction', 'ltr')
-        expect(await text.evaluate(fitsWidth)).toBe(true)
-        expect((await card.boundingBox())!.width).toBeLessThanOrEqual(width)
+        await expect(page).toHaveURL(/\?tab=friends&filter=projects$/)
+        // Every card left carries a repo: a project card or an attachment.
+        await expect(cards(page).first()).toBeVisible()
+        await expect(
+          cards(page).filter({ hasNot: page.locator('[data-slot="repo-card"], [data-slot="repo-attachment"]') }),
+        ).toHaveCount(0)
         expect(await noSidewaysScroll(page)).toBe(true)
-      }
-      await expect(promptCard(page, 'p-32').locator(':scope > p')).toHaveCSS('direction', 'rtl')
+      })
 
-      // p-20: the 300-character unbroken URL, further down the list.
-      const row = page.locator('[data-slot="post-row"]:has(a[href="/p/p-20"])')
-      await expect(async () => {
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-        await expect(row).toBeVisible({ timeout: 1000 })
-      }).toPass()
-      await row.scrollIntoViewIfNeeded()
-      await expect(row.locator('[data-slot="mono-line"]')).toHaveCSS('direction', 'ltr')
-      expect(await row.evaluate(fitsWidth)).toBe(true)
-      expect(await noSidewaysScroll(page)).toBe(true)
-    })
+      test('long and mixed-direction content stays inside the screen', async ({ page }) => {
+        // p-35: the 6,000-character prompt. p-32: a Hebrew caption above an English prompt. p-20: an unbroken URL.
+        for (const id of ['p-35', 'p-32', 'p-20']) {
+          const found = await scrollTo(page, id)
+          expect((await found.boundingBox())!.width).toBeLessThanOrEqual(width)
+          expect(await found.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+          expect(await noSidewaysScroll(page)).toBe(true)
+        }
+        await expect(card(page, 'p-32').locator('[data-slot="prompt-block"] p')).toHaveCSS('direction', 'ltr')
+        await expect(card(page, 'p-32').getByText(/^מבקשת/)).toHaveCSS('direction', 'rtl')
+        await card(page, 'p-35').getByRole('button', { name: t.postCard.prompt.showFull }).click()
+        await expect(card(page, 'p-35').getByRole('button', { name: t.postCard.prompt.showFull })).toHaveCount(0)
+        expect(await noSidewaysScroll(page)).toBe(true)
+      })
 
-    test('a compact row opens its post', async ({ page }) => {
-      await rows(page).first().click()
-      await expect(page).toHaveURL(/\/p\/[^/]+$/)
-    })
+      test('a composer shortcut opens the composer on its type', async ({ page }) => {
+        test.skip(width === 390, 'phones have no composer card')
+        await composer(page).getByRole('button', { name: t.feed.composer.video, exact: true }).click()
+        await expect(page).toHaveURL(/\?view=compose&type=video$/)
+        const dialog = page.getByRole('dialog', { name: t.composer.title })
+        await expect(dialog.getByRole('textbox', { name: t.composer.video.label })).toBeVisible()
+        await page.goBack()
+        await expect(dialog).toHaveCount(0)
+      })
 
-    test('on a phone the first shelf heading is near the top and every target is 44 px', async ({ page }, testInfo) => {
-      test.skip(testInfo.project.name !== 'phone', 'a 390 x 844 phone check')
-      const box = await page.getByRole('heading', { level: 2 }).first().boundingBox()
-      expect(box!.y).toBeLessThanOrEqual(120)
-      await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0)
-      expect(await smallTargets(page)).toEqual([])
+      test('every target on the phone is 44 px', async ({ page }) => {
+        test.skip(width !== 390, 'a 390 x 844 phone check')
+        await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0)
+        expect(await smallTargets(page)).toEqual([])
+      })
     })
-  })
+  }
 }

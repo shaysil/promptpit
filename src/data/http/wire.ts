@@ -1,7 +1,7 @@
 // Response schemas for the data routes (shapes: shared/data-api.ts). Loose objects: unknown keys pass through, a
 // missing or mistyped field fails the response.
 import { z } from 'zod'
-import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostWire, SessionInfo, UnreadCount } from '@shared/data-api.ts'
+import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, SessionInfo, UnreadCount } from '@shared/data-api.ts'
 import type { AlertPrefs, Comment, FriendRequest, FriendState, Post, User } from '@shared/domain/types.ts'
 
 const str = z.string()
@@ -72,6 +72,8 @@ export const comment: z.ZodType<Comment> = z.looseObject({
   editedAt: opt,
 })
 export const comments = z.array(comment)
+
+export const postCounts: z.ZodType<PostCounts> = z.looseObject({ prompts: z.number(), projects: z.number() })
 
 const latestLiker = z.record(str, user)
 

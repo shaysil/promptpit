@@ -16,6 +16,10 @@ export const keys = {
   post: (postId: string) => ['post', postId] as const,
   latestLiker: (postId: string) => ['latestLiker', postId] as const,
   models: ['models'] as const,
+  /** Not under `feed`: those caches hold pages, and `patchPost` walks them. */
+  live: ['live'] as const,
+  postCountsAll: ['postCounts'] as const,
+  postCounts: (userId: string) => ['postCounts', userId] as const,
   commentsAll: ['comments'] as const,
   commentsOf: (postId: string) => ['comments', postId] as const,
   comments: (postId: string, latest?: number) => ['comments', postId, latest ?? 'all'] as const,

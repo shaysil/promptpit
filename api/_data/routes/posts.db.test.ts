@@ -55,6 +55,25 @@ async function insertPost(
 const feed = (p: Person, q: Parameters<typeof DATA_ROUTES.feed>[0] = {}) => as(p)<FeedPageWire>('GET', DATA_ROUTES.feed(q))
 const REPO = { owner: 'mdn', name: 'dom-examples', url: 'https://github.com/mdn/dom-examples' }
 
+describe('GET /users/:id/post-counts', () => {
+  const counts = (viewer: Person, id: string) => as(viewer)<{ prompts: number; projects: number }>('GET', DATA_ROUTES.userPostCounts(id))
+
+  it("counts one person's prompt posts and posts with a repo; a prompt with a repo is both", async () => {
+    await insertPost(a.id, 5)
+    await insertPost(a.id, 4, { type: 'prompt', prompt: 'one' })
+    await insertPost(a.id, 3, { type: 'prompt', prompt: 'two', repo: REPO })
+    await insertPost(a.id, 2, { type: 'link', url: REPO.url, repo: REPO })
+    await insertPost(a.id, 1, { type: 'link', url: 'https://example.com' })
+    await insertPost(b.id, 1, { type: 'prompt', prompt: 'someone else' })
+    expect((await counts(b, a.id)).data).toEqual({ prompts: 2, projects: 2 })
+  })
+
+  it('is zeros for a person with no posts, and 404 for no such person', async () => {
+    expect((await counts(a, d.id)).data).toEqual({ prompts: 0, projects: 0 })
+    expect((await counts(a, 'nobody')).status).toBe(404)
+  })
+})
+
 describe('GET /feed', () => {
   it('lists everyone newest first, with the viewer, counts and no email', async () => {
     const old = await insertPost(a.id, 5)

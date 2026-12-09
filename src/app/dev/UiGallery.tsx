@@ -83,9 +83,7 @@ import { detectLanguage, setLanguage, type Lang } from '@/i18n'
 import { cn } from '@/lib/utils'
 import {
   AvatarGrid,
-  FeedTopReference,
   FontSpecimens,
-  LargeTilesReference,
   PostCardReference,
   PostPiecesReference,
   TokenSwatches,
@@ -569,20 +567,12 @@ function Gallery() {
         <AvatarGrid />
       </Section>
 
-      <Section title="Post forms: prompt card, rows, blocks, repo card, likers line">
+      <Section title="Post pieces: blocks, repo card, likers line">
         <PostPiecesReference />
       </Section>
 
       <Section title="Post card: one form, by type and state">
         <PostCardReference />
-      </Section>
-
-      <Section title="Large tiles">
-        <LargeTilesReference />
-      </Section>
-
-      <Section title="Underlined tabs with the filter pill">
-        <FeedTopReference />
       </Section>
 
       <Section title="Cards">

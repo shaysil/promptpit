@@ -461,6 +461,52 @@ describe('action bar', () => {
     expect(error).not.toHaveBeenCalled()
   })
 
+  it('a second copy restarts the 2 s window', async () => {
+    vi.useFakeTimers()
+    view(PROMPT)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
+    await act(async () => {})
+    act(() => void vi.advanceTimersByTime(1500))
+    const button = screen.getByRole('button', { name: 'Copied' })
+    fireEvent.click(button)
+    await act(async () => {})
+    act(() => void vi.advanceTimersByTime(1500))
+    expect(button).toHaveTextContent(/^Copied$/)
+    act(() => void vi.advanceTimersByTime(500))
+    expect(button).toHaveTextContent(/^Copy prompt$/)
+  })
+
+  it('also reports a missing clipboard (an insecure context) as a failure', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+    view(PROMPT)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
+    await act(async () => {})
+    expect(error).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Copy prompt' })).toBeInTheDocument()
+  })
+
+  it('words a refused copy in Hebrew when the page is Hebrew', async () => {
+    await initI18n('he')
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    writeText.mockRejectedValue(new Error('denied'))
+    view(PROMPT)
+    fireEvent.click(screen.getByRole('button', { name: 'העתקה של הפרומפט' }))
+    await act(async () => {})
+    expect(error).toHaveBeenCalledExactlyOnceWith('לא ניתן היה להעתיק את הפרומפט. אפשר לנסות שוב.')
+  })
+
+  it('a failed write after unmount stays silent too', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id')
+    let reject!: (e: Error) => void
+    writeText.mockReturnValue(new Promise<void>((_, r) => (reject = r)))
+    const { unmount } = view(PROMPT)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }))
+    unmount()
+    await act(async () => reject(new Error('denied')))
+    expect(error).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['en', 'Copy prompt', 'Copy prompt'],
     ['he', 'העתקה', 'העתקה של הפרומפט'],

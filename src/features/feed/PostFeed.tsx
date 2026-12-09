@@ -1,0 +1,51 @@
+import { useRef } from 'react'
+import { flushSync } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { ErrorState, OfflineState } from '@/components/DataStates'
+import { useFeed } from '@/data'
+import type { FeedFilter, FeedTab } from '@/data/types'
+import { PostCard } from '@/features/post-card/PostCard'
+import { EmptyNotice, FeedSkeleton, LoadMore, NewPostsPill } from './FeedParts'
+import { useNewPosts } from './feed-state'
+
+/** One post card each, newest first, 10 at a time (SPEC §6.3). Give it a key per tab and filter. */
+export function PostFeed({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) {
+  const { t } = useTranslation()
+  const feed = useFeed(tab, filter)
+  const held = useNewPosts(feed.data)
+  const list = useRef<HTMLUListElement>(null)
+
+  if (feed.status === 'offline') return <OfflineState />
+  if (feed.status === 'loading') return <FeedSkeleton />
+  if (feed.status === 'error') return <ErrorState onRetry={feed.refetch} />
+
+  const posts = held.visible(feed.data)
+  // The pill goes away when used, so focus moves on to the list it filled.
+  const reveal = () => {
+    flushSync(held.reveal)
+    list.current?.focus({ preventScroll: true })
+  }
+
+  return (
+    <>
+      <NewPostsPill count={held.count} onReveal={reveal} />
+      <EmptyNotice tab={tab} filter={filter} empty={!posts.length && !held.count && !feed.hasMore} />
+      {posts.length ? (
+        // On phones the cards are full-bleed: they reach past the page's 10 px gutter (AppLayout).
+        <ul
+          ref={list}
+          tabIndex={-1}
+          aria-label={t('feed.postsLabel')}
+          className="flex flex-col gap-3 outline-none max-sm:-mx-2.5 max-sm:mt-2 max-sm:gap-2"
+        >
+          {posts.map((post) => (
+            <li key={post.id} className="min-w-0">
+              <PostCard post={post} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <LoadMore feed={feed} />
+    </>
+  )
+}

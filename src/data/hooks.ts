@@ -6,10 +6,13 @@ import {
   type AccountSummary,
   type IncomingRequest,
   type NotificationWire,
+  type PostCounts,
   type SessionInfo,
 } from '@shared/data-api.ts'
+import { liveTiles, type LiveTileEntry } from '@shared/rules/feed.ts'
 import { DataError } from './errors'
 import { STALE_MS, keys } from './http/keys'
+import { LIMITS } from './limits'
 import { useOnline } from './online'
 import { useData } from './provider'
 import type { AlertPrefs, Comment, FeedFilter, FeedPage, FeedTab, FriendState, Post, User } from './types'
@@ -175,6 +178,38 @@ export function useFeed(tab: FeedTab, filter: FeedFilter): PagedState {
     },
   })
   return state
+}
+
+const LIVE_DAYS = 7
+/** A bound on one read: 500 projects in a week is far beyond a cohort. */
+const LIVE_PAGES_MAX = 10
+
+/**
+ * "Live this week" (SPEC §6.3): the cohort's posts of the last 7 days whose repo has a live URL, newest first, one per
+ * repo. The week can run past one page of projects, so it reads on until a page reaches back beyond it.
+ */
+export function useLiveThisWeek(): DataState<LiveTileEntry[]> {
+  const data = useData()
+  return useRead(keys.live, async (me) => {
+    const now = new Date()
+    const since = now.getTime() - LIVE_DAYS * 86_400_000
+    const posts: Post[] = []
+    let before: string | undefined
+    for (let read = 0; read < LIVE_PAGES_MAX; read++) {
+      const page = await data.posts.feed(me, { tab: 'everyone', filter: 'projects', limit: LIMITS.feedPageMax, before })
+      posts.push(...page.items)
+      const oldest = page.items.at(-1)
+      if (!page.hasMore || !page.nextCursor || !oldest || Date.parse(oldest.createdAt) < since) break
+      before = page.nextCursor
+    }
+    return liveTiles(posts, now, { days: LIVE_DAYS, max: Infinity })
+  })
+}
+
+/** `userId` undefined waits, with no request. */
+export function usePostCounts(userId: string | undefined): DataState<PostCounts> {
+  const data = useData()
+  return useRead(keys.postCounts(userId ?? ''), () => data.posts.countsByAuthor(userId!), { enabled: userId !== undefined })
 }
 
 export function useUserPosts(userId: string): PagedState {

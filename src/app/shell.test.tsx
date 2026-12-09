@@ -20,7 +20,13 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterAll(() => server.close())
 // The home screen behind `/` reads the feed; here it is empty.
 const emptyFeed = () => http.get(`*${PATHS.feed}`, () => data(page([]) as never))
-beforeEach(() => server.use(...sessionHandlers(), emptyFeed()))
+// Its side columns read counts, friends and suggestions; here there are none.
+const emptyColumns = () => [
+  http.get(`*${PATHS.userFriends}`, () => data([])),
+  http.get(`*${PATHS.userPostCounts}`, () => data({ prompts: 0, projects: 0 })),
+  http.get(`*${PATHS.friendSuggestions}`, () => data([])),
+]
+beforeEach(() => server.use(...sessionHandlers(), emptyFeed(), ...emptyColumns()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {
@@ -134,7 +140,10 @@ describe('breakpoints', () => {
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const bar = screen.getByRole('banner')
-    expect(screen.queryByRole('complementary')).toBeNull()
+    // The home side columns are landmarks of their own, only from 1120 px (the side column is empty here).
+    expect(screen.queryAllByRole('complementary').map((a) => a.getAttribute('aria-label'))).toEqual(
+      width >= 1120 ? ['Your profile'] : [],
+    )
     expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
     // Phones: the tab bar below, and the top bar has the logo only. From 640 px the five items are in the top bar.
     expect(bar.contains(nav)).toBe(kind === 'wide')
@@ -334,7 +343,7 @@ describe.each([640, 800, 1119, 1280])('top bar layout at %i px', (width) => {
     expect(me.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
     expect(me.querySelector('svg')).toBeNull()
     expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
-    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(within(bar).queryByRole('complementary')).toBeNull()
   })
 
   it('marks the active item with --brand-text, 600 and a 2 px --brand-mark bar, and the others muted', async () => {
@@ -418,13 +427,14 @@ describe('the page columns (NETWORK 2)', () => {
     await renderAt('/')
     const grid = columns()!
     expect(grid).toHaveClass('max-w-[1176px]', 'mx-auto', 'gap-6', 'px-6', 'grid-cols-[232px_minmax(0,560px)_288px]')
-    // Profile summary slot, the feed (main) and the side column slot, in that order; the slots stay empty until MN.3.
+    // Profile summary slot, the feed (main) and the side column slot, in that order.
     expect([...grid.children].map((c) => c.getAttribute('data-slot') ?? c.tagName.toLowerCase())).toEqual([
       'profile-summary-column',
       'main',
       'side-column',
     ])
-    expect(grid.children[0]).toBeEmptyDOMElement()
+    expect(grid.children[0]).toContainElement(screen.getByRole('complementary', { name: 'Your profile' }))
+    // Nothing is live and there is nobody to suggest, so the side column has nothing in it.
     expect(grid.children[2]).toBeEmptyDOMElement()
     expect(screen.getByRole('main').parentElement).toBe(grid)
   })

@@ -9,8 +9,6 @@ import {
   AvatarGrid,
   contrastLabel,
   contrastRatio,
-  FeedTopReference,
-  LargeTilesReference,
   PostCardReference,
   PostPiecesReference,
   TokenSwatches,
@@ -65,7 +63,7 @@ describe('Community look reference sections', () => {
     expect(avatars.some((el) => el.classList.contains('bg-brand'))).toBe(false)
   })
 
-  it('Post forms: light and dark, LTR and RTL, at phone and desktop width, each in its own language', () => {
+  it('Post pieces: light and dark, LTR and RTL, at phone and desktop width, each in its own language', () => {
     const { container } = render(
       <MemoryRouter>
         <PostPiecesReference />
@@ -76,12 +74,10 @@ describe('Community look reference sections', () => {
       new Set(['light', 'dark'].flatMap((t) => ['ltr', 'rtl'].flatMap((d) => [`${t}-${d}-phone`, `${t}-${d}-desktop`]))),
     )
     for (const frame of frames) {
-      for (const slot of ['prompt-card', 'post-row', 'prompt-block', 'output-block', 'repo-card']) {
+      for (const slot of ['prompt-block', 'output-block', 'repo-card']) {
         expect(frame.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull()
       }
-      const name = frame.dir === 'rtl' ? 'העתקה של הפרומפט' : 'Copy prompt'
-      // The Shelves PromptCard only: the prompt block itself has no Copy button.
-      expect(within(frame).getAllByRole('button', { name })).toHaveLength(1)
+      expect(within(frame).getByRole('group', { name: frame.dir === 'rtl' ? 'פרומפט' : 'Prompt' })).toBeInTheDocument()
       for (const block of frame.querySelectorAll('[data-slot="prompt-block"]')) {
         expect(block.querySelector('p')).toHaveAttribute('dir', 'ltr')
       }
@@ -115,27 +111,16 @@ describe('Community look reference sections', () => {
 
   it('light frames carry the `light` scope and dark frames `dark`, so a light frame stays light on a dark page', () => {
     document.documentElement.classList.add('dark')
-    const { container } = render(<LargeTilesReference />)
+    const { container } = render(
+      <MemoryRouter>
+        <PostPiecesReference />
+      </MemoryRouter>,
+    )
     for (const frame of container.querySelectorAll<HTMLElement>('[data-frame]')) {
       const dark = frame.dataset.frame!.startsWith('dark')
       expect(frame.classList.contains('dark'), frame.dataset.frame).toBe(dark)
       expect(frame.classList.contains('light'), frame.dataset.frame).toBe(!dark)
     }
-  })
-
-  it('Large tiles scroll sideways, and the first row of the feed is tabs with the filter pill', () => {
-    const { container } = render(
-      <>
-        <LargeTilesReference />
-        <FeedTopReference />
-      </>,
-    )
-    const tiles = container.querySelectorAll('[data-slot="large-tile"]')
-    expect(tiles).toHaveLength(12)
-    expect(tiles[0]!.parentElement).toHaveClass('overflow-x-auto', 'relative')
-    expect(screen.getAllByRole('tab', { name: /^(Everyone|כולם)$/ })).toHaveLength(4)
-    expect(container.querySelectorAll('[data-slot="filter-pill"]')).toHaveLength(4)
-    expect(container.querySelector('[data-slot="composer-card"]')).toBeNull()
   })
 
   it('Color tokens: every swatch has its contrast labels, and the values match src/design/tokens.css', () => {
@@ -202,10 +187,8 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
       'Scroll area',
       'Toasts',
       'Avatars',
-      'Post forms: prompt card, rows, blocks, repo card, likers line',
+      'Post pieces: blocks, repo card, likers line',
       'Post card: one form, by type and state',
-      'Large tiles',
-      'Underlined tabs with the filter pill',
       'Cards',
     ]) {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()

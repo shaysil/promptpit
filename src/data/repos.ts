@@ -1,7 +1,7 @@
 // Repository interfaces: the Phase 2 boundary (SPEC §8.3, PLAN M2.2). The UI depends only on these.
 // UI prefs are synchronous (localStorage); everything else is async. The implementation is src/data/http/.
 
-import type { AccountSummary, NotificationWire, SessionInfo } from '@shared/data-api.ts'
+import type { AccountSummary, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 import type {
   AlertPrefs,
   Comment,
@@ -58,6 +58,8 @@ export interface PostsRepo {
   remove(actorId: string, id: string): Promise<void>
   refreshRepoRef(postId: string, repo: RepoRef): Promise<void>
   usedModels(): Promise<string[]>
+  /** How many prompt posts and posts with a repo a person has. */
+  countsByAuthor(authorId: string): Promise<PostCounts>
 }
 
 export interface CommentsRepo {

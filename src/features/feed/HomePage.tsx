@@ -1,28 +1,43 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
+import { useBreakpoint, useThreeColumns } from '@/app/useBreakpoint'
 import { useScrollToTopOnPosted } from '@/features/composer/posted'
+import { ComposerCard } from './ComposerCard'
 import { FeedControls } from './FeedControls'
-import { FilteredGrid } from './FilteredGrid'
+import { LiveRow } from './LiveRow'
 import { readParams } from './params'
-import { Shelves } from './Shelves'
+import { PostFeed } from './PostFeed'
 
-/** The home screen, "Shelves" (SPEC §6.3). `?tab=` and `?filter=` hold its state. */
+/**
+ * The home screen's feed column (SPEC §6.3, NETWORK §3). `?tab=` and `?filter=` hold its state. The side columns come
+ * from the route's handle; without them (below 1120 px) Live this week is the one-line row.
+ */
 export function HomePage() {
   const { t } = useTranslation()
   const [search] = useSearchParams()
   const { tab, filter } = readParams(search)
+  const phone = useBreakpoint() === 'phone'
+  const columns = useThreeColumns() && !phone
   useScrollToTopOnPosted()
+  const controls = <FeedControls tab={tab} filter={filter} />
   return (
-    // On phones the first row sits closer to the top bar, so the first shelf heading starts by 120 px.
-    <div className="max-sm:-mt-2">
+    <>
       <title>{`${t('feed.title')} | ${t('app.name')}`}</title>
       <h1 className="sr-only">{t('feed.title')}</h1>
-      <FeedControls tab={tab} filter={filter} />
-      {filter === 'all' ? (
-        <Shelves key={tab} tab={tab} />
+      {phone ? (
+        // The tabs and the row run edge to edge, right under the top bar.
+        <div className="-mx-2.5 -mt-3">
+          {controls}
+          <LiveRow />
+        </div>
       ) : (
-        <FilteredGrid key={`${tab}:${filter}`} tab={tab} filter={filter} />
+        <>
+          <ComposerCard />
+          {columns ? null : <LiveRow />}
+          {controls}
+        </>
       )}
-    </div>
+      <PostFeed key={`${tab}:${filter}`} tab={tab} filter={filter} />
+    </>
   )
 }

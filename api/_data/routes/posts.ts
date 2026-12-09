@@ -35,6 +35,14 @@ export function postsRoutes(deps: RouteDeps): Route[] {
     },
     {
       method: 'GET',
+      path: '/users/:id/post-counts',
+      async handler({ request, params }) {
+        await member(request)
+        return json(await posts().countsByAuthor(params.id!))
+      },
+    },
+    {
+      method: 'GET',
       path: '/models',
       async handler({ request }) {
         await member(request)

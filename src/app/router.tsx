@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { Outlet, createBrowserRouter, type RouteObject } from 'react-router'
 import { RequireSession } from '@/features/auth-ui/RequireSession'
 import { SignedOutOnly } from '@/features/auth-ui/SignedOutOnly'
+import { HOME_HANDLE } from '@/features/feed/home-handle'
 import { HomePage } from '@/features/feed/HomePage'
 import { RootLayout } from './RootLayout'
 import { AppLayout, type RouteHandle } from './layouts/AppLayout'
@@ -54,7 +55,7 @@ export const routes: RouteObject[] = [
           </RequireSession>
         ),
         children: [
-          { index: true, element: <HomePage />, handle: { columns: true } satisfies RouteHandle },
+          { index: true, element: <HomePage />, handle: HOME_HANDLE },
           { path: 'p/:postId', lazy: page(() => import('@/features/post-detail/PostDetailPage'), 'PostDetailPage') },
           {
             path: 'compose',

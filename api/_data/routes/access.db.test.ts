@@ -26,6 +26,7 @@ type Row = { method: string; path: string; pattern: string; body?: unknown }
 const ROUTES: Row[] = [
   { method: 'GET', path: DATA_ROUTES.feed(), pattern: '/feed' },
   { method: 'GET', path: DATA_ROUTES.userPosts('u1'), pattern: '/users/:id/posts' },
+  { method: 'GET', path: DATA_ROUTES.userPostCounts('u1'), pattern: '/users/:id/post-counts' },
   { method: 'GET', path: DATA_ROUTES.post('p1'), pattern: '/posts/:id' },
   { method: 'POST', path: DATA_ROUTES.posts(), pattern: '/posts', body: text },
   { method: 'PATCH', path: DATA_ROUTES.post('p1'), pattern: '/posts/:id', body: { caption: 'y' } },

@@ -32,31 +32,18 @@
       "copy": "Copy prompt",
       "copied": "Copied",
       "copyFailed": "Couldn't copy the prompt. Try again.",
-      "copyShort": "Copy",
       "copyButton": "Copy prompt",
       "showFull": "Show full prompt"
     },
     "output": "Output",
     "showMore": "Show more",
-    "openPost": "Open the post by {{name}}",
     "by": "by {{name}}",
     "like": "Like",
     "comment": "Comment",
-    "likeLabel_one": "Like, {{count}} like",
-    "likeLabel_other": "Like, {{count}} likes",
-    "commentLabel_one": "Comment, {{count}} comment",
-    "commentLabel_other": "Comment, {{count}} comments",
     "likes_one": "{{count}} like",
     "likes_other": "{{count}} likes",
     "comments_one": "{{count}} comment",
     "comments_other": "{{count}} comments",
-    "chip": {
-      "prompt": "Prompt",
-      "project": "Project",
-      "note": "Note",
-      "link": "Link",
-      "video": "Video"
-    },
     "likers": {
       "short_one": "{{name}} and {{count}} other",
       "short_other": "{{name}} and {{count}} others",
@@ -92,27 +79,18 @@
   "feed": {
     "title": "Feed",
     "tabsLabel": "Whose posts",
-    "filterLabel": "Filter",
     "filterButton": "Filter: {{filter}}",
     "tab": {
       "everyone": "Everyone",
       "friends": "Friends"
     },
     "filter": {
-      "all": "All",
       "allPosts": "All posts",
       "prompts": "Prompts",
       "projects": "Projects"
     },
-    "shelf": {
-      "live": "Live this week",
-      "prompts": "New prompts",
-      "latest": "Latest posts"
-    },
-    "viewAll": "View all",
-    "viewAllOf": "View all: {{shelf}}",
-    "newPosts_one": "New post ({{count}})",
-    "newPosts_other": "New posts ({{count}})",
+    "newPosts_one": "{{count}} new post",
+    "newPosts_other": "{{count}} new posts",
     "loading": "Loading posts",
     "unknownAuthor": "Unknown person",
     "empty": {
@@ -123,7 +101,29 @@
       "noFriends": "You have no friends here yet.",
       "findPeople": "Find people"
     },
-    "clearFilter": "Clear filter"
+    "clearFilter": "Clear filter",
+    "postsLabel": "Posts",
+    "liveRow_one": "{{count}} app went live this week",
+    "liveRow_other": "{{count}} apps went live this week",
+    "composer": {
+      "label": "Create a post",
+      "share": "Share a prompt or a project",
+      "prompt": "Prompt",
+      "repo": "Repo",
+      "video": "Video"
+    },
+    "side": {
+      "profileLabel": "Your profile",
+      "label": "Cohort highlights",
+      "live": "Live this week",
+      "openLive": "Open live app",
+      "allProjects": "All projects",
+      "cohort": "People in your cohort",
+      "addFriend": "Add friend",
+      "addFriendNamed": "Add friend: {{name}}",
+      "requestSent": "Request sent",
+      "seeEveryone": "See everyone"
+    }
   },
   "people": {
     "title": "People"

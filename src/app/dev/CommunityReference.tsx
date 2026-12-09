@@ -1,23 +1,18 @@
 // Dev-gallery reference pieces for the clean pass (SPEC §6.4.3, §7, docs/design/CLEAN-PASS.md): token swatches with
-// contrast labels, both fonts, the avatar grid, and the real post forms (prompt card, compact rows, prompt and output
-// blocks, repo card, likers line, large tiles) in light and dark, LTR and RTL. Literal English demo labels are allowed
+// contrast labels, both fonts, the avatar grid, the post card and its pieces (prompt and output blocks, repo card,
+// likers line) in light and dark, LTR and RTL. Literal English demo labels are allowed
 // here (SPEC §9 exception for src/app/dev); the shared components use i18n, and each RTL frame renders them in Hebrew.
 import { useMemo, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
-import type { Post, RepoRef } from '@shared/domain/types.ts'
+import type { RepoRef } from '@shared/domain/types.ts'
 import { TINTS, tintFor, type Tint } from '@shared/rules/avatar.ts'
 import { Avatar } from '@/components/Avatar'
-import { FilterPill } from '@/components/FilterPill'
 import { Card } from '@/components/ui/card'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RepoCard } from '@/features/github/RepoCard'
-import { LargeTile } from '@/features/live/LargeTile'
 import { LikersLine } from '@/features/post-card/LikersLine'
 import { OutputBlock } from '@/features/post-card/OutputBlock'
 import { PostCardView } from '@/features/post-card/PostCardView'
-import { PostRow } from '@/features/post-card/PostRow'
 import { PromptBlock } from '@/features/post-card/PromptBlock'
-import { PromptCard } from '@/features/post-card/PromptCard'
 import type { PromptPost } from '@/features/post-card/types'
 import { i18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -273,11 +268,6 @@ interface Sample {
   noteCaption: string
   output: string
   repoDescription: string
-  liveHeading: string
-  viewAll: string
-  tabEveryone: string
-  tabFriends: string
-  filterAll: string
 }
 
 const SAMPLE_PROMPT = `Build a habit tracker as a single-page React + Vite app.
@@ -298,11 +288,6 @@ const SAMPLES: Record<'en' | 'he', Sample> = {
     noteCaption: 'Office hours moved to Thursday this week.',
     output: 'Created 9 files. HabitGrid renders 84 day cells per habit.',
     repoDescription: 'A 12-week habit heatmap for your phone',
-    liveHeading: 'Live this week',
-    viewAll: 'View all',
-    tabEveryone: 'Everyone',
-    tabFriends: 'Friends',
-    filterAll: 'All posts',
   },
   he: {
     author: 'יעל כהן',
@@ -311,11 +296,6 @@ const SAMPLES: Record<'en' | 'he', Sample> = {
     noteCaption: '"No date" במקום לנחש, זה השינוי הכי חכם פה',
     output: 'נוצרו 9 קבצים. HabitGrid מציג 84 תאי יום לכל הרגל.',
     repoDescription: 'מפת חום של הרגלים ל-12 שבועות',
-    liveHeading: 'עלו לאוויר השבוע',
-    viewAll: 'להצגת הכול',
-    tabEveryone: 'כולם',
-    tabFriends: 'חברים',
-    filterAll: 'כל הפוסטים',
   },
 }
 
@@ -398,23 +378,10 @@ function FrameSet({ width, children }: { width: FrameProps['width']; children: F
 // ---------------------------------------------------------------------------------------------------------------------
 // The pieces
 
-/** A prompt card, compact rows, then the pieces of the post page (SPEC §6.4.3). */
-function PostForms({ sample, width }: { sample: Sample; width: 'phone' | 'desktop' }) {
-  const author = { displayName: sample.author, handle: 'maya-rosen' }
-  const prompt = demoPrompt(sample)
-  const rows: Post[] = [
-    prompt,
-    { ...BASE, id: 'project', type: 'link', url: demoRepo(sample).url, repo: demoRepo(sample), commentCount: 0 },
-    { ...BASE, id: 'note', type: 'text', caption: sample.noteCaption, likeCount: 0, commentCount: 0 },
-  ]
+/** The pieces of a post (SPEC §6.4.3): prompt and output blocks, repo card in its states, likers line. */
+function PostPieces({ sample }: { sample: Sample }) {
   return (
     <>
-      <PromptCard post={prompt} author={author} href="/p/demo" liked onToggleLike={() => {}} clamp={width === 'phone' ? 3 : 5} now={NOW} />
-      <Card className="divide-y divide-line overflow-hidden p-0">
-        {rows.map((post) => (
-          <PostRow key={post.id} post={post} author={author} href="/p/demo" liked={post.type === 'prompt'} now={NOW} />
-        ))}
-      </Card>
       <Card className="flex flex-col gap-3">
         <PromptBlock prompt={SAMPLE_PROMPT} model="Claude Opus 5.5" />
         <OutputBlock output={sample.output} />
@@ -427,13 +394,13 @@ function PostForms({ sample, width }: { sample: Sample; width: 'phone' | 'deskto
   )
 }
 
-/** Prompt card, compact rows, blocks, repo card and likers line: phone and desktop width, light and dark, LTR and RTL. */
+/** Blocks, repo card and likers line: phone and desktop width, light and dark, LTR and RTL. */
 export function PostPiecesReference() {
   return (
     <div className="flex flex-col gap-8">
       {(['phone', 'desktop'] as const).map((width) => (
         <FrameSet key={width} width={width}>
-          {(sample, w) => <PostForms sample={sample} width={w} />}
+          {(sample) => <PostPieces sample={sample} />}
         </FrameSet>
       ))}
     </div>
@@ -506,55 +473,5 @@ export function PostCardReference() {
       <FrameSet width="desktop">{(sample) => <PostCards sample={sample} />}</FrameSet>
       <FrameSet width="phone">{(sample) => <PhonePostCards sample={sample} />}</FrameSet>
     </div>
-  )
-}
-
-/** A shelf of large tiles that scrolls sideways (tiles 264 px). */
-export function LargeTilesReference() {
-  return (
-    <FrameSet width="phone">
-      {(sample) => (
-        <section aria-label={sample.liveHeading} className="flex flex-col">
-          <div className="flex h-11 items-center justify-between px-1">
-            <h3 className="text-heading">{sample.liveHeading}</h3>
-            <a href="#view-all" className="flex min-h-11 items-center text-label text-brand-text">
-              {sample.viewAll}
-            </a>
-          </div>
-          {/* `relative`: anything sr-only inside must be clipped by the row, or it widens the page. */}
-          <div className="relative -mx-3 flex gap-3 overflow-x-auto px-3 pb-1">
-            {['habit-heatmap', 'shiur-bot', 'a-very-long-repository-name-that-is-ellipsised'].map((name, i) => (
-              <LargeTile
-                key={name}
-                className="w-[264px] shrink-0"
-                repo={demoRepo(sample, name, i !== 1)}
-                authorName={sample.author}
-                onOpenLive={() => {}}
-                onViewCode={() => {}}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-    </FrameSet>
-  )
-}
-
-/** The feed's first row on a phone: underlined tabs with the filter pill. */
-export function FeedTopReference() {
-  return (
-    <FrameSet width="phone">
-      {(sample) => (
-        <Tabs defaultValue="everyone" className="gap-0">
-          <div className="flex items-end border-b border-line px-1">
-            <TabsList className="w-auto flex-1 border-b-0">
-              <TabsTrigger value="everyone">{sample.tabEveryone}</TabsTrigger>
-              <TabsTrigger value="friends">{sample.tabFriends}</TabsTrigger>
-            </TabsList>
-            <FilterPill className="mb-1.5 ms-auto">{sample.filterAll}</FilterPill>
-          </div>
-        </Tabs>
-      )}
-    </FrameSet>
   )
 }

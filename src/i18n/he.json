@@ -33,43 +33,28 @@
       "copy": "העתקה של הפרומפט",
       "copied": "הועתק",
       "copyFailed": "לא ניתן היה להעתיק את הפרומפט. אפשר לנסות שוב.",
-      "copyShort": "העתקה",
       "copyButton": "העתקה",
       "showFull": "הצגת הפרומפט המלא"
     },
     "output": "פלט",
     "showMore": "הצגת עוד",
-    "openPost": "פתיחת הפוסט מאת {{name}}",
     "by": "מאת {{name}}",
     "like": "לייק",
     "comment": "תגובה",
-    "likeLabel_one": "לייק, {{count}} לייק",
-    "likeLabel_two": "לייק, {{count}} לייקים",
-    "likeLabel_other": "לייק, {{count}} לייקים",
-    "commentLabel_one": "תגובה, {{count}} תגובה",
-    "commentLabel_two": "תגובה, {{count}} תגובות",
-    "commentLabel_other": "תגובה, {{count}} תגובות",
     "likes_one": "לייק אחד",
     "likes_two": "שני לייקים",
     "likes_other": "{{count}} לייקים",
     "comments_one": "תגובה אחת",
     "comments_two": "שתי תגובות",
     "comments_other": "{{count}} תגובות",
-    "chip": {
-      "prompt": "פרומפט",
-      "project": "פרויקט",
-      "note": "פתק",
-      "link": "קישור",
-      "video": "וידאו"
-    },
     "likers": {
       "short_one": "{{name}} ועוד אחד",
       "short_two": "{{name}} ועוד שניים",
       "short_other": "{{name}} ועוד {{count}}",
       "solo": "לייק מאת {{name}}",
-      "others_one": "לייק מאת {{name}} ועוד אדם אחד",
-      "others_two": "לייק מאת {{name}} ועוד שני אנשים",
-      "others_other": "לייק מאת {{name}} ועוד {{count}} אנשים"
+      "others_one": "לייק מאת {{name}} ועוד אחד",
+      "others_two": "לייק מאת {{name}} ועוד שניים",
+      "others_other": "לייק מאת {{name}} ועוד {{count}}"
     }
   },
   "notFound": {
@@ -100,28 +85,19 @@
   "feed": {
     "title": "פיד",
     "tabsLabel": "פוסטים של",
-    "filterLabel": "סינון",
     "filterButton": "סינון: {{filter}}",
     "tab": {
       "everyone": "כולם",
       "friends": "חברים"
     },
     "filter": {
-      "all": "הכול",
       "allPosts": "כל הפוסטים",
       "prompts": "פרומפטים",
       "projects": "פרויקטים"
     },
-    "shelf": {
-      "live": "עלו לאוויר השבוע",
-      "prompts": "פרומפטים חדשים",
-      "latest": "פוסטים אחרונים"
-    },
-    "viewAll": "להצגת הכול",
-    "viewAllOf": "להצגת הכול: {{shelf}}",
-    "newPosts_one": "פוסט חדש ({{count}})",
-    "newPosts_two": "פוסטים חדשים ({{count}})",
-    "newPosts_other": "פוסטים חדשים ({{count}})",
+    "newPosts_one": "פוסט חדש אחד",
+    "newPosts_two": "שני פוסטים חדשים",
+    "newPosts_other": "{{count}} פוסטים חדשים",
     "loading": "הפוסטים בטעינה",
     "unknownAuthor": "משתמש לא ידוע",
     "empty": {
@@ -132,7 +108,30 @@
       "noFriends": "אין עדיין חברים ברשימה.",
       "findPeople": "לחיפוש אנשים"
     },
-    "clearFilter": "ניקוי הסינון"
+    "clearFilter": "ניקוי הסינון",
+    "postsLabel": "פוסטים",
+    "liveRow_one": "אפליקציה אחת עלתה לאוויר השבוע",
+    "liveRow_two": "שתי אפליקציות עלו לאוויר השבוע",
+    "liveRow_other": "{{count}} אפליקציות עלו לאוויר השבוע",
+    "composer": {
+      "label": "יצירת פוסט",
+      "share": "שיתוף פרומפט או פרויקט",
+      "prompt": "פרומפט",
+      "repo": "מאגר",
+      "video": "סרטון"
+    },
+    "side": {
+      "profileLabel": "הפרופיל האישי",
+      "label": "מה חדש במחזור",
+      "live": "עלו לאוויר השבוע",
+      "openLive": "פתיחת האפליקציה",
+      "allProjects": "כל הפרויקטים",
+      "cohort": "אנשים מהמחזור",
+      "addFriend": "הוספה לחברים",
+      "addFriendNamed": "הוספה לחברים: {{name}}",
+      "requestSent": "הבקשה נשלחה",
+      "seeEveryone": "להצגת כולם"
+    }
   },
   "people": {
     "title": "אנשים"
@@ -193,10 +192,10 @@
       "captionRequired": "יש לכתוב משהו כדי לפרסם",
       "tooLong": "זה ארוך מדי. המגבלה היא {{max}} תווים.",
       "video": "יש להדביק קישור ל-YouTube או ל-Vimeo",
-      "url": "יש להזין כתובת אינטרנט שמתחילה ב-\u2066https://\u2069",
+      "url": "יש להזין כתובת אינטרנט שמתחילה ב-⁦https://⁩",
       "promptRequired": "יש לכתוב את הפרומפט כדי לפרסם",
-      "repo": "יש להזין קישור למאגר ב-GitHub, כמו \u2066https://github.com/owner/name\u2069",
-      "liveUrl": "יש להזין כתובת אינטרנט שמתחילה ב-\u2066https://\u2069",
+      "repo": "יש להזין קישור למאגר ב-GitHub, כמו ⁦https://github.com/owner/name⁩",
+      "liveUrl": "יש להזין כתובת אינטרנט שמתחילה ב-⁦https://⁩",
       "invalid": "עדיין אי אפשר לפרסם את זה. כדאי לבדוק ולנסות שוב.",
       "offline": "אין חיבור לרשת. הטיוטה נשמרה.",
       "offlineUnsaved": "אין חיבור לרשת, ואחסון המכשיר מלא, ולכן הטיוטה לא נשמרת. כדאי להשאיר את החלון פתוח ולנסות שוב.",

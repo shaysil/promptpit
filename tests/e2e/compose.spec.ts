@@ -52,10 +52,10 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await form.getByRole('button', { name: t.composer.post, exact: true }).click()
       await expect(page.getByText(t.composer.posted, { exact: true })).toBeVisible()
       await expect(page).toHaveURL(/\/$/)
-      const first = page.locator('[data-slot="post-row"]').first()
+      const first = page.locator('main [data-slot="post-card"]').first()
       await expect(first).toContainText(caption)
       await page.reload()
-      await expect(page.locator('[data-slot="post-row"]').first()).toContainText(caption)
+      await expect(page.locator('main [data-slot="post-card"]').first()).toContainText(caption)
     }
 
     test('creates a text post that shows first in the feed and survives a reload', async ({ page }, testInfo) => {

@@ -1,7 +1,7 @@
 // Posts on the server (PLAN M2.8, SPEC §6.3, §6.4, §6.12). Each function takes the acting person from the route's
 // `requireMember`, never from input, and checks permission with the shared rules. Server-only; takes an injected Db.
 import { and, desc, eq, gt, inArray, isNotNull, lte, max, or, sql, type SQL, getTableColumns } from 'drizzle-orm'
-import type { FeedPageWire, PostWire } from '../../../shared/data-api.ts'
+import type { FeedPageWire, PostCounts, PostWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import {
   feedQuerySchema,
@@ -126,7 +126,25 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
     return row
   }
 
+  async function requireAuthor(authorId: string): Promise<void> {
+    const [found] = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.userId, authorId))
+    if (!found) throw new DataError('not_found', 'Person not found')
+  }
+
   return {
+    /** How many prompt posts and posts with a repo one person has. An unknown person is `not_found`. */
+    async countsByAuthor(authorId: string): Promise<PostCounts> {
+      await requireAuthor(authorId)
+      const [row] = await db
+        .select({
+          prompts: sql<number>`(count(*) filter (where ${posts.type} = 'prompt'))::int`,
+          projects: sql<number>`(count(*) filter (where ${posts.hasRepo}))::int`,
+        })
+        .from(posts)
+        .where(eq(posts.authorId, authorId))
+      return row!
+    },
+
     /** `everyone` = all posts; `friends` = the viewer's friends plus the viewer. Newest first, keyset-paginated. */
     async feed(me: SessionUser, q: FeedQuery): Promise<FeedPageWire> {
       const parsed = feedQuerySchema.safeParse(q)
@@ -147,8 +165,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
 
     /** Everything one person posted, newest first. An unknown person is `not_found`. */
     async byAuthor(me: SessionUser, authorId: string, q: { limit: number; before?: string }): Promise<FeedPageWire> {
-      const [exists] = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.userId, authorId))
-      if (!exists) throw new DataError('not_found', 'Person not found')
+      await requireAuthor(authorId)
       return page(me, eq(posts.authorId, authorId), q)
     },
 

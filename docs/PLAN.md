@@ -329,9 +329,10 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 - [x] **MN.2 The post card (one form)** (§6.4.3, §6.5.3, §6.7; NETWORK §4)
   - Header with meta by type, caption, body by type (prompt block with clamp and "Show full prompt"; output clamp; repo attachment with Open app or View code; project card with tint band, meta row and language dot; video, link, text as before), counts row with likers line, action bar (Like, Comment, Copy prompt), phone full-bleed variant. Gallery states in `/dev/ui`.
   - Tests: each type, each state (liked, copied, clamped, no counts), he and en plurals, double-tap Like and Copy.
-- [ ] **MN.3 Home** (§6.3; NETWORK §3, §5)
+- [x] **MN.3 Home** (§6.3; NETWORK §3, §5)
   - Composer card with the three shortcuts; tabs with the "All posts" menu; "N new posts" pill; phone Live row; one feed of post cards (10 at a time, skeletons); side columns (profile summary, Live this week, People in your cohort with Add friend); empty states.
   - Delete the Shelves-only components and strings once unused. `home.spec.ts` rewritten, en and he.
+  - Notes (2026-12-10): new route `GET /api/data/users/:id/post-counts`. A Live this week row opens the app in a new tab until the live-app viewer (M6) exists; the count and rows are cohort-wide on both tabs. Prompts and Projects in the profile summary both open the profile's Posts tab (MN.5 may add anchors). `home.spec.ts` and the selector updates in the compose, post and gallery-a11y specs have **not been run** (run them in MN.4).
 - [ ] **MN.4 Checkpoint: owner review.** Screenshots of home at 390, 820 and 1280 px, light and dark, en and he, saved under `.verify/network/`; **stop and wait for the owner's OK** before MN.5.
 - [ ] **MN.5 Profile and post page** (§6.9, §6.4.3; NETWORK §6, §7)
   - Profile: header card (band, avatar 112, name, handle, bio, inline counts, friend action or Edit profile), tabs Posts and Friends, Projects card (grid, 2 columns from 640 px) then post cards. Post page: Back, one post card up to 720 px, no clamps, comments and the comment field. People and Alerts rows follow NETWORK §4 and §5.
