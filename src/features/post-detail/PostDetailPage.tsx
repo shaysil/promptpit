@@ -77,7 +77,7 @@ function PostCard({ post, draft, onDraft }: PostCardProps) {
           <LikersLine name={liker.displayName} count={post.likeCount} className="ms-auto min-w-0 justify-end text-end" />
         ) : null}
       </div>
-      <CommentList postId={post.id} />
+      <CommentList postId={post.id} onRemoved={() => field.current?.focus()} />
       <CommentComposer postId={post.id} value={draft} onChange={onDraft} fieldRef={field} />
     </Card>
   )

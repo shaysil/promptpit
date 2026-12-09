@@ -13,8 +13,8 @@ function dom<T extends ExtraProps>({ node: _node, ...props }: T) {
 
 const LINK = 'break-words text-brand-text underline'
 
-function Heading(props: ComponentProps<'h3'> & ExtraProps) {
-  return <h3 {...dom(props)} className="text-name" />
+function Heading(props: ComponentProps<'h2'> & ExtraProps) {
+  return <h2 {...dom(props)} className="text-name" />
 }
 
 const components: Components = {

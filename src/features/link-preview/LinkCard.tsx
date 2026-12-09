@@ -50,9 +50,15 @@ export function LinkCard({ url, preview }: { url: string; preview?: LinkPreview 
         ) : null}
         <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
           {preview?.favicon ? <RemoteImage src={preview.favicon} width={16} height={16} className="size-4 shrink-0" /> : null}
-          <span dir="ltr" className="min-w-0 truncate">
-            {preview?.siteName ?? hostOf(url)}
-          </span>
+          {preview?.siteName ? (
+            <span dir={textDirection(preview.siteName, uiDir)} className="min-w-0 truncate">
+              {preview.siteName}
+            </span>
+          ) : (
+            <span dir="ltr" className="min-w-0 truncate">
+              {hostOf(url)}
+            </span>
+          )}
         </span>
         {preview ? null : (
           <span dir="ltr" className="line-clamp-2 self-start font-mono text-code break-all text-muted">

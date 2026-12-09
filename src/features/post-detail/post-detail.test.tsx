@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay } from 'msw'
 import { http } from 'msw/http'
@@ -45,6 +45,7 @@ beforeEach(() => {
   seen = record()
 })
 afterEach(() => {
+  window.matchMedia = originalMatchMedia
   server.resetHandlers()
   server.events.removeAllListeners()
   onlineManager.setOnline(true)
@@ -72,6 +73,19 @@ function open() {
 const card = () => screen.findByRole('article')
 const field = () => screen.getByRole('textbox', { name: en.comments.field })
 const sent = (method: string) => seen.filter((r) => r.method === method)
+
+const originalMatchMedia = window.matchMedia
+/** From 640 px up: Enter sends. Restored after each test. */
+function wide() {
+  window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as never
+}
+function slowComment() {
+  return http.post(`*${PATHS.postComments}`, async () => {
+    await delay(50)
+    comments = [comment('c9', 'me', 'Once')]
+    return data(comments[0] as never, 201)
+  })
+}
 
 describe('post page states', () => {
   it('shows a skeleton while loading, with Back already there', async () => {
@@ -129,6 +143,7 @@ describe('post card', () => {
     const article = await card()
     expect(within(article).queryByRole('button', { name: en.post.more })).toBeNull()
     expect(within(article).getByRole('button', { name: en.postCard.like })).toHaveTextContent('')
+    expect(within(article).getByRole('button', { name: en.postCard.comment })).toHaveTextContent('')
     expect(within(article).queryByText(/likes? this/)).toBeNull()
   })
 
@@ -143,6 +158,22 @@ describe('post card', () => {
     expect(await screen.findByText(/Omar.* and 2 others like this/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Like, 3 likes' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Like, 4 likes' })).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('sends one request on a double tap on Like', async () => {
+    server.use(http.put(`*${PATHS.postLike}`, async () => {
+      await delay(50)
+      return data({ liked: true, likeCount: 1 })
+    }))
+    open()
+    await card()
+    const like = screen.getByRole('button', { name: en.postCard.like })
+    act(() => {
+      fireEvent.click(like)
+      fireEvent.click(like)
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Like, 1 like/ })).toHaveAttribute('aria-pressed', 'true'))
+    expect(sent('PUT')).toHaveLength(1)
   })
 
   it.each([
@@ -187,8 +218,7 @@ describe('comments', () => {
   })
 
   it('sends with Enter from 640 px and clears the field', async () => {
-    const original = window.matchMedia
-    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as never
+    wide()
     server.use(http.post(`*${PATHS.postComments}`, () => {
       comments = [comment('c9', 'me', 'Great')]
       return data(comments[0] as never, 201)
@@ -200,7 +230,64 @@ describe('comments', () => {
     expect(await screen.findByRole('region', { name: en.comments.title })).toHaveTextContent('Great')
     expect(field()).toHaveValue('')
     expect(sent('POST')[0]!.body).toEqual({ body: 'Great' })
-    window.matchMedia = original
+  })
+
+  it('sends once on a double click', async () => {
+    server.use(slowComment())
+    open()
+    await card()
+    await userEvent.type(field(), 'Once')
+    const button = screen.getByRole('button', { name: en.comments.send })
+    // Both clicks land before React re-renders, so only a ref guard can stop the second.
+    act(() => {
+      fireEvent.click(button)
+      fireEvent.click(button)
+    })
+    await waitFor(() => expect(field()).toHaveValue(''))
+    expect(sent('POST')).toHaveLength(1)
+  })
+
+  it('sends once on a double Enter', async () => {
+    wide()
+    server.use(slowComment())
+    open()
+    await card()
+    await userEvent.type(field(), 'Once')
+    act(() => {
+      fireEvent.keyDown(field(), { key: 'Enter' })
+      fireEvent.keyDown(field(), { key: 'Enter' })
+    })
+    await waitFor(() => expect(field()).toHaveValue(''))
+    expect(sent('POST')).toHaveLength(1)
+  })
+
+  it('lets an admin delete another member\'s comment', async () => {
+    comments = [comment('c1', 'u2', 'Theirs')]
+    server.use(
+      http.get(`*${PATHS.me}`, () => data({ ...INFO, user: { ...ME, role: 'admin' as const } } as never)),
+      http.delete(`*${PATHS.comment}`, () => {
+        comments = []
+        return empty()
+      }),
+    )
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: /Delete the comment/ }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.common.delete }))
+    await waitFor(() => expect(screen.queryByText('Theirs')).toBeNull())
+    expect(sent('DELETE').map((r) => r.path)).toEqual([PATHS.comment.replace(':id', 'c1')])
+  })
+
+  it('moves focus to the comment field after a comment is deleted', async () => {
+    comments = [comment('c2', 'me', 'Mine')]
+    server.use(http.delete(`*${PATHS.comment}`, () => {
+      comments = []
+      return empty()
+    }))
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: /Delete the comment/ }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.common.delete }))
+    await waitFor(() => expect(screen.queryByText('Mine')).toBeNull())
+    await waitFor(() => expect(field()).toHaveFocus())
   })
 
   it('keeps the text and says why when sending fails', async () => {

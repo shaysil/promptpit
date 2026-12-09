@@ -19,9 +19,21 @@ describe('OutputMarkdown', () => {
     render(<OutputMarkdown markdown={'## Result\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nconst a = 1\n```'} />)
     const table = screen.getByRole('table')
     expect(table.parentElement).toHaveClass('overflow-x-auto')
-    expect(screen.getByRole('heading', { level: 3, name: 'Result' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Result' })).toBeInTheDocument()
     expect(screen.getByText('const a = 1', { exact: false }).closest('pre')).toHaveAttribute('dir', 'ltr')
     expect(document.body.textContent).not.toMatch(/\|---|```|##/)
+  })
+
+  it.each([
+    ['a data: link', '[x](data:text/html,<script>alert(1)</script>)'],
+    ['a vbscript: link', '[x](vbscript:msgbox(1))'],
+    ['an iframe', '<iframe src="https://evil.example"></iframe>'],
+    ['an onclick handler', '<a href="https://a.example" onclick="alert(1)">x</a>'],
+  ])('lets %s nowhere near the page', (_name, markdown) => {
+    const { container } = render(<OutputMarkdown markdown={markdown} />)
+    expect(container.querySelector('iframe, script, [onclick]')).toBeNull()
+    expect(container.querySelector('a[href^="data:"], a[href^="vbscript:"]')).toBeNull()
+    expect(container.innerHTML).not.toMatch(/data:text|vbscript:|onclick|<iframe/i)
   })
 
   it('drops scripts, raw HTML and javascript: links, loads no image, and opens links in a new tab', () => {
@@ -59,6 +71,8 @@ describe('PostBody', () => {
     const frame = container.querySelector('iframe')!
     expect(frame.getAttribute('src')).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/)
     expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox')
+    expect(frame).toHaveFocus()
   })
 
   it('plays Vimeo with dnt=1 and the key of an unlisted video', async () => {
@@ -73,6 +87,13 @@ describe('PostBody', () => {
     const { container } = render(<PostBody post={link(preview.url, { preview })} />)
     expect(screen.getByRole('button', { name: 'Play A talk' })).toBeInTheDocument()
     expect(container.querySelector('img')).toHaveAttribute('src', preview.image)
+  })
+
+  it('sets a site name in its own direction, and only the host fallback left to right', () => {
+    const { rerender } = render(<PostBody post={link('https://www.example.com/a', { preview: { url: 'x', title: 'T', siteName: 'האתר שלי', fetchedAt: 'now' } })} />)
+    expect(screen.getByText('האתר שלי')).toHaveAttribute('dir', 'rtl')
+    rerender(<PostBody post={link('https://www.example.com/a', { preview: { url: 'x', title: 'T', siteName: 'Example', fetchedAt: 'now' } })} />)
+    expect(screen.getByText('Example')).toHaveAttribute('dir', 'ltr')
   })
 
   it('puts the repo card first', () => {

@@ -17,7 +17,7 @@ import { isolate } from '@/lib/bidi'
 import { shortAgo } from '@/lib/time'
 import { useUiDir } from '@/lib/useUiDir'
 
-function CommentItem({ comment }: { comment: Comment }) {
+function CommentItem({ comment, onRemoved }: { comment: Comment; onRemoved?: () => void }) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const data = useData()
@@ -63,7 +63,10 @@ function CommentItem({ comment }: { comment: Comment }) {
             title={t('comments.deleteTitle')}
             confirmLabel={t('common.delete')}
             tone="danger"
-            onConfirm={() => data.comments.remove(me.id, comment.id)}
+            onConfirm={async () => {
+              await data.comments.remove(me.id, comment.id)
+              onRemoved?.()
+            }}
           />
         </>
       ) : null}
@@ -72,7 +75,7 @@ function CommentItem({ comment }: { comment: Comment }) {
 }
 
 /** Every comment, oldest first (SPEC §6.4.3). */
-export function CommentList({ postId }: { postId: string }) {
+export function CommentList({ postId, onRemoved }: { postId: string; onRemoved?: () => void }) {
   const { t } = useTranslation()
   const { data: comments, status, refetch } = useComments(postId)
   if (status === 'error') return <ErrorState onRetry={refetch} />
@@ -90,7 +93,7 @@ export function CommentList({ postId }: { postId: string }) {
       <ul className="flex flex-col gap-3">
         {comments.map((comment) => (
           <li key={comment.id}>
-            <CommentItem comment={comment} />
+            <CommentItem comment={comment} onRemoved={onRemoved} />
           </li>
         ))}
       </ul>

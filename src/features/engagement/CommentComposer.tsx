@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent, type Ref } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { charCount, LIMITS } from '@shared/domain/limits.ts'
 import { useBreakpoint } from '@/app/useBreakpoint'
@@ -30,6 +30,8 @@ export function CommentComposer({ postId, value, onChange, fieldRef }: CommentCo
   const me = useCurrentUser()
   const phone = useBreakpoint() === 'phone'
   const [sending, setSending] = useState(false)
+  // Set at once, before React re-renders: a double click or double Enter sends one comment.
+  const inFlight = useRef(false)
   const [failure, setFailure] = useState<ReturnType<typeof errorKey>>()
   const length = charCount(value)
   const tooLong = length > LIMITS.comment
@@ -37,7 +39,8 @@ export function CommentComposer({ postId, value, onChange, fieldRef }: CommentCo
 
   async function send(event?: FormEvent) {
     event?.preventDefault()
-    if (!ready) return
+    if (!ready || inFlight.current) return
+    inFlight.current = true
     setSending(true)
     setFailure(undefined)
     try {
@@ -46,6 +49,7 @@ export function CommentComposer({ postId, value, onChange, fieldRef }: CommentCo
     } catch (error) {
       setFailure(errorKey(error))
     }
+    inFlight.current = false
     setSending(false)
   }
 
