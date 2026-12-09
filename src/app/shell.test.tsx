@@ -33,7 +33,7 @@ beforeAll(async () => {
     import('@/features/auth-ui/OnboardingPage'),
     import('@/features/post-detail/PostDetailPage'),
     import('@/features/composer/ComposerPage'),
-    import('@/features/composer/ComposeOverlay'),
+    import('@/features/composer/ComposerDialog'),
     import('@/features/people/PeoplePage'),
     import('@/features/profile/ProfilePage'),
     import('@/features/alerts/AlertsPage'),

@@ -6,5 +6,5 @@ import type { OverlayState, OverlayView } from './overlay'
 export const overlayRegistry: Partial<
   Record<OverlayView, ComponentType<{ overlay: OverlayState; onClose(): void }>>
 > = {
-  compose: lazy(() => import('@/features/composer/ComposeOverlay').then((m) => ({ default: m.ComposeOverlay }))),
+  compose: lazy(() => import('@/features/composer/ComposerDialog').then((m) => ({ default: m.ComposerDialog }))),
 }

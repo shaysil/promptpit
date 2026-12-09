@@ -3,6 +3,8 @@ import { act, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createBrowserRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { DataProvider, type DataLayer } from '@/data'
 import { initI18n } from '@/i18n'
 import { OverlayHost } from './OverlayHost'
 import { overlayRegistry } from './overlay-registry'
@@ -11,7 +13,7 @@ import { parseOverlay, useOverlay, withoutOverlay, type OverlayState } from './o
 beforeAll(async () => {
   await initI18n('en')
   // Warm the lazy compose chunk so the compose test doesn't pay its cold transform inside the timeout.
-  await import('@/features/composer/ComposeOverlay')
+  await import('@/features/composer/ComposerDialog')
 })
 
 type OverlayApi = ReturnType<typeof useOverlay>
@@ -177,10 +179,18 @@ describe('OverlayHost', () => {
     }
   })
 
-  it('renders the compose placeholder dialog', async () => {
+  it('renders the composer dialog', async () => {
     window.history.replaceState(null, '', '/?view=compose')
     const router = createBrowserRouter([{ path: '*', element: <OverlayHost /> }])
-    const { findByRole } = render(<RouterProvider router={router} />)
+    // The composer reads the session and the used models; nobody is signed in here.
+    const layer = { session: { current: async () => null, subscribe: () => () => {} }, posts: { usedModels: async () => [] } } as unknown as DataLayer
+    const { findByRole } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DataProvider layer={layer}>
+          <RouterProvider router={router} />
+        </DataProvider>
+      </QueryClientProvider>,
+    )
     expect(await findByRole('dialog', { name: 'New post' })).toBeInTheDocument()
   })
 })

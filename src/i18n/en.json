@@ -132,7 +132,64 @@
     "title": "Post"
   },
   "composer": {
-    "title": "New post"
+    "title": "New post",
+    "description": "Write a post and share it with your cohort.",
+    "post": "Post",
+    "posted": "Posted",
+    "type": {
+      "label": "Post type",
+      "text": "Text",
+      "video": "Video",
+      "link": "Link",
+      "prompt": "Prompt"
+    },
+    "caption": {
+      "text": "Your post",
+      "optional": "Caption (optional)",
+      "textPlaceholder": "What do you want to share?",
+      "placeholder": "Add a few words about it"
+    },
+    "video": {
+      "label": "YouTube or Vimeo link"
+    },
+    "link": {
+      "label": "Link"
+    },
+    "prompt": {
+      "label": "Prompt",
+      "placeholder": "The prompt itself, exactly as you used it",
+      "model": "Model (optional)",
+      "modelPlaceholder": "For example Claude Sonnet 5.5",
+      "modelOptions": "Model suggestions",
+      "output": "Output (optional)",
+      "outputPlaceholder": "What it produced. Markdown works."
+    },
+    "repo": {
+      "label": "GitHub repository (optional)",
+      "detected": "GitHub repository",
+      "liveLabel": "Live site (optional)",
+      "noLive": "No live site found. Add a link to it?"
+    },
+    "draft": {
+      "saved": "Draft saved on this device",
+      "quota": "Your device storage is full, so this draft isn't saved. You can still post it.",
+      "discard": "Discard draft",
+      "discardTitle": "Discard this draft?",
+      "discardBody": "What you wrote is deleted from this device. This cannot be undone.",
+      "discardConfirm": "Discard"
+    },
+    "error": {
+      "captionRequired": "Write something to post",
+      "tooLong": "This is too long. The limit is {{max}} characters.",
+      "video": "Paste a YouTube or Vimeo link",
+      "url": "Enter a web address that starts with https://",
+      "promptRequired": "Write the prompt to post",
+      "repo": "Enter a GitHub repository link, like https://github.com/owner/name",
+      "liveUrl": "Enter a web address that starts with https://",
+      "offline": "You're offline. Your draft is saved.",
+      "rateLimited": "You're posting fast. Wait a few minutes and try again.",
+      "signedOut": "Your session ended. Your draft is saved and waits here after signing in again."
+    }
   },
   "auth": {
     "welcome": {

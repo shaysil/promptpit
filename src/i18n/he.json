@@ -140,7 +140,64 @@
     "title": "פוסט"
   },
   "composer": {
-    "title": "פוסט חדש"
+    "title": "פוסט חדש",
+    "description": "כתיבת פוסט ושיתוף שלו עם הקבוצה.",
+    "post": "פרסום",
+    "posted": "פורסם",
+    "type": {
+      "label": "סוג הפוסט",
+      "text": "טקסט",
+      "video": "סרטון",
+      "link": "קישור",
+      "prompt": "פרומפט"
+    },
+    "caption": {
+      "text": "הפוסט",
+      "optional": "כיתוב (לא חובה)",
+      "textPlaceholder": "מה לשתף?",
+      "placeholder": "כמה מילים על זה"
+    },
+    "video": {
+      "label": "קישור ל-YouTube או ל-Vimeo"
+    },
+    "link": {
+      "label": "קישור"
+    },
+    "prompt": {
+      "label": "פרומפט",
+      "placeholder": "הפרומפט עצמו, בדיוק כפי שהשתמשו בו",
+      "model": "מודל (לא חובה)",
+      "modelPlaceholder": "למשל Claude Sonnet 5.5",
+      "modelOptions": "הצעות למודל",
+      "output": "פלט (לא חובה)",
+      "outputPlaceholder": "מה שהתקבל. אפשר להשתמש ב-Markdown."
+    },
+    "repo": {
+      "label": "מאגר ב-GitHub (לא חובה)",
+      "detected": "מאגר ב-GitHub",
+      "liveLabel": "אתר חי (לא חובה)",
+      "noLive": "לא נמצא אתר חי. להוסיף קישור אליו?"
+    },
+    "draft": {
+      "saved": "הטיוטה נשמרה במכשיר הזה",
+      "quota": "אחסון המכשיר מלא, ולכן הטיוטה הזו לא נשמרת. אפשר לפרסם אותה בכל זאת.",
+      "discard": "מחיקת הטיוטה",
+      "discardTitle": "למחוק את הטיוטה?",
+      "discardBody": "מה שנכתב יימחק מהמכשיר הזה. אי אפשר לבטל את הפעולה.",
+      "discardConfirm": "מחיקה"
+    },
+    "error": {
+      "captionRequired": "יש לכתוב משהו כדי לפרסם",
+      "tooLong": "זה ארוך מדי. המגבלה היא {{max}} תווים.",
+      "video": "יש להדביק קישור ל-YouTube או ל-Vimeo",
+      "url": "יש להזין כתובת אינטרנט שמתחילה ב-https://",
+      "promptRequired": "יש לכתוב את הפרומפט כדי לפרסם",
+      "repo": "יש להזין קישור למאגר ב-GitHub, כמו https://github.com/owner/name",
+      "liveUrl": "יש להזין כתובת אינטרנט שמתחילה ב-https://",
+      "offline": "אין חיבור לרשת. הטיוטה נשמרה.",
+      "rateLimited": "הפרסום מהיר מדי. כדאי להמתין כמה דקות ולנסות שוב.",
+      "signedOut": "ההתחברות הסתיימה. הטיוטה נשמרה והיא תחכה כאן אחרי התחברות מחדש."
+    }
   },
   "auth": {
     "welcome": {

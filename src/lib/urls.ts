@@ -16,6 +16,35 @@ function parse(value: string): URL | null {
   }
 }
 
+/** True for a well-formed http or https address with no spaces (the composer's Link and live-site fields). */
+export function isHttpUrl(value: string): boolean {
+  const text = value.trim()
+  return parse(text) !== null && !/\s/.test(text)
+}
+
+/** GitHub's own top-level pages: `github.com/<these>/x` is not a repository. */
+const NOT_OWNERS = new Set([
+  'about', 'apps', 'codespaces', 'collections', 'contact', 'customer-stories', 'enterprise', 'events', 'explore',
+  'features', 'issues', 'login', 'marketplace', 'new', 'notifications', 'orgs', 'pricing', 'pull', 'pulls', 'search',
+  'security', 'settings', 'site', 'sponsors', 'team', 'topics', 'trending',
+])
+
+/**
+ * The owner and repository of a github.com address, whatever follows them (`/tree/main`, `.git`, a query or a hash).
+ * Null for a profile, an issue or pull request page on its own, a gist and any other host.
+ */
+export function parseGitHubRepoUrl(value: string): { owner: string; repo: string } | null {
+  const text = value.trim()
+  const url = parse(text)
+  if (!url || /\s/.test(text)) return null
+  if (url.hostname !== 'github.com' && url.hostname !== 'www.github.com') return null
+  const [owner, rawRepo] = url.pathname.split('/').filter(Boolean)
+  const repo = rawRepo?.replace(/\.git$/, '')
+  if (!owner || !repo || NOT_OWNERS.has(owner.toLowerCase())) return null
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(owner) || !/^(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/.test(repo)) return null
+  return { owner, repo }
+}
+
 export function hostOf(url: string): string {
   return parse(url)?.host.replace(/^www\./, '') ?? url
 }

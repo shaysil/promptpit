@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostOf, linkify, parseVideoUrl, vimeoEmbedUrl, youtubeEmbedUrl } from './urls'
+import { hostOf, isHttpUrl, linkify, parseGitHubRepoUrl, parseVideoUrl, vimeoEmbedUrl, youtubeEmbedUrl } from './urls'
 
 describe('parseVideoUrl', () => {
   const id = 'dQw4w9WgXcQ'
@@ -49,5 +49,40 @@ describe('hostOf', () => {
   it('drops www and survives junk', () => {
     expect(hostOf('https://www.example.com/a')).toBe('example.com')
     expect(hostOf('junk')).toBe('junk')
+  })
+})
+
+describe('parseGitHubRepoUrl', () => {
+  const base = { owner: 'Maya-Rosen', repo: 'habit-heatmap' }
+  it.each([
+    'https://github.com/Maya-Rosen/habit-heatmap',
+    'https://github.com/Maya-Rosen/habit-heatmap/tree/main/src',
+    'https://github.com/Maya-Rosen/habit-heatmap.git',
+    'https://github.com/Maya-Rosen/habit-heatmap?tab=readme',
+    'https://github.com/Maya-Rosen/habit-heatmap#readme',
+    'http://github.com/Maya-Rosen/habit-heatmap',
+    'https://www.github.com/Maya-Rosen/habit-heatmap/',
+    '  https://github.com/Maya-Rosen/habit-heatmap  ',
+  ])('reads %s', (url) => expect(parseGitHubRepoUrl(url)).toEqual(base))
+
+  it.each([
+    'https://github.com/maya',
+    'https://github.com/issues/3',
+    'https://github.com/pull/1',
+    'https://gist.github.com/a/b',
+    'https://example.com/a/b',
+    'github.com/a/b',
+    'https://github.com/a b/c',
+  ])('is null for %s', (url) => expect(parseGitHubRepoUrl(url)).toBeNull())
+})
+
+describe('isHttpUrl', () => {
+  it('accepts http and https only', () => {
+    expect(isHttpUrl('https://a.example/x')).toBe(true)
+    expect(isHttpUrl('http://a.example')).toBe(true)
+    expect(isHttpUrl('ftp://a.example')).toBe(false)
+    expect(isHttpUrl('javascript:alert(1)')).toBe(false)
+    expect(isHttpUrl('a.example')).toBe(false)
+    expect(isHttpUrl('https://a.example/a b')).toBe(false)
   })
 })

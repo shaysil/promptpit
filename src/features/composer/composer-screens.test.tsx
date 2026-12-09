@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http } from 'msw/http'
+import { createMemoryRouter, Link } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { OverlayHost } from '@/app/OverlayHost'
+import { NewPostButton } from '@/app/layouts/NewPostButton'
+import { createHttpDataLayer, DataProvider } from '@/data'
+import { PATHS, data, server, sessionHandlers } from '@/data/http/test-server'
+import { initI18n } from '@/i18n'
+import en from '@/i18n/en.json'
+import { ComposerPage } from './ComposerPage'
+
+const original = window.matchMedia
+const width = (wide: boolean) => {
+  window.matchMedia = ((query: string) => ({ matches: wide, media: query, addEventListener() {}, removeEventListener() {} })) as never
+}
+
+beforeAll(async () => {
+  server.listen({ onUnhandledFrame: 'error' })
+  await initI18n('en')
+  await import('./ComposerDialog')
+})
+afterAll(() => server.close())
+beforeEach(() => {
+  localStorage.clear()
+  server.use(...sessionHandlers(), http.get(`*${PATHS.models}`, () => data([])))
+})
+afterEach(() => {
+  window.matchMedia = original
+  server.resetHandlers()
+})
+
+function open(initial: string) {
+  const queryClient = new QueryClient()
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/',
+        element: (
+          <>
+            <NewPostButton />
+            <Link to="/compose">go</Link>
+            <OverlayHost />
+          </>
+        ),
+      },
+      { path: '/compose', element: <ComposerPage /> },
+    ],
+    { initialEntries: [initial] },
+  )
+  render(
+    <QueryClientProvider client={queryClient}>
+      <DataProvider layer={createHttpDataLayer({ queryClient })}>
+        <RouterProvider router={router} />
+      </DataProvider>
+    </QueryClientProvider>,
+  )
+  return router
+}
+
+describe('on a phone', () => {
+  it('shows the composer as a screen with a Close that goes back', async () => {
+    width(false)
+    const router = open('/')
+    await userEvent.click(screen.getByRole('link', { name: 'go' }))
+    expect(await screen.findByRole('heading', { level: 1, name: en.composer.title })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.composer.type.text })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: en.common.close }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  })
+
+  it('preselects ?type=', async () => {
+    width(false)
+    open('/compose?type=link')
+    expect(await screen.findByRole('textbox', { name: en.composer.link.label })).toBeInTheDocument()
+  })
+})
+
+describe('from 640 px', () => {
+  it('turns /compose into the dialog over the feed, without a second history entry for the button', async () => {
+    width(true)
+    const router = open('/compose?type=video')
+    const dialog = await screen.findByRole('dialog', { name: en.composer.title })
+    expect(router.state.location.pathname).toBe('/')
+    expect(router.state.location.search).toBe('?view=compose&type=video')
+    expect(dialog).toContainElement(screen.getByRole('textbox', { name: en.composer.video.label }))
+    // Focus starts in the caption.
+    await waitFor(() => expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveFocus())
+    // The New post button behind the dialog does not push another entry.
+    const length = router.state.historyAction
+    screen.getByRole('button', { name: en.nav.newPost, hidden: true }).click()
+    expect(router.state.historyAction).toBe(length)
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
+  it('opens from New post, and Escape closes it and returns focus to the button', async () => {
+    width(true)
+    const router = open('/')
+    const button = screen.getByRole('button', { name: en.nav.newPost })
+    await userEvent.click(button)
+    expect(await screen.findByRole('dialog', { name: en.composer.title })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?view=compose')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(button).toHaveFocus()
+  })
+})

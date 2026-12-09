@@ -75,6 +75,8 @@ export const PATHS = {
   user: '/api/data/users/:id',
   userFriends: '/api/data/users/:id/friends',
   feed: '/api/data/feed',
+  posts: '/api/data/posts',
+  models: '/api/data/models',
   postLike: '/api/data/posts/:id/like',
   post: '/api/data/posts/:id',
   postComments: '/api/data/posts/:id/comments',
