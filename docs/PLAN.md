@@ -985,7 +985,8 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 **Done when:** all four post types (text, video link, link, prompt) can be composed (with validation and drafts) and render correctly, stored in the database through the M2 data layer; tabs, filters, infinite scroll and the polled "New posts" pill work; edit and delete work.
 **Changed 2026-12-04:** no image posts, output screenshots, uploaded videos, lightbox or media tools (§6.4.1). The `lightbox` member of `OverlayView` (M1.4) is unused; M3.2 removes it from the union and the registry. Components read data through the M2.10 hooks (`DataState<T>`: render skeletons for `loading`, the shared offline state for `offline`, an error row with Retry for `error`).
 
-- [ ] **M3.1 URL and format utilities** (§6.4.1, §6.5.1, §6.4.3, §9)
+- [x] **M3.1 URL and format utilities** (§6.4.1, §6.5.1, §6.4.3, §9)
+  - **Closed 2026-12-10:** already built during M3.2-M3.7 as `src/lib/urls.ts` and `src/lib/time.ts` (89 tests pass). `format.ts`, `formatRelative` and `formatCount` were not written: `time.ts` covers dates and nothing calls a count formatter.
   - **Files:** `src/lib/{urls,format}.ts`, each with tests.
   - **Produces:**
     ```ts
