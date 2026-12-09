@@ -422,16 +422,26 @@ describe('side columns (from 1120 px)', () => {
     expect(await within(aside).findByRole('link', { name: 'Friends 3' })).toHaveAttribute('href', '/u/maya?tab=friends')
   })
 
-  it('hides a count of 0 but keeps the row', async () => {
+  it('shows a count of 0 too: every row always has its number', async () => {
     counts = { prompts: 0, projects: 0 }
     friends = []
     open()
     const aside = await summary()
-    await settle()
+    for (const name of ['Prompts 0', 'Projects 0', 'Friends 0']) {
+      expect(await within(aside).findByRole('link', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('has no number before the counts have arrived', async () => {
+    server.use(
+      http.get(`*${PATHS.userPostCounts}`, () => delay('infinite')),
+      http.get(`*${PATHS.userFriends}`, () => delay('infinite')),
+    )
+    open()
+    const aside = await summary()
     for (const name of ['Prompts', 'Projects', 'Friends']) {
       expect(within(aside).getByRole('link', { name })).toBeInTheDocument()
     }
-    expect(aside).not.toHaveTextContent('0')
   })
 
   it('Live this week has up to 3 rows, one per repo, that open the live app', async () => {
@@ -510,6 +520,25 @@ describe('side columns (from 1120 px)', () => {
     expect(sends.map((s) => s.body)).toEqual([{ toId: 'u5' }])
     expect(success).toHaveBeenCalledExactlyOnceWith('Request sent')
     expect(within(cohort).getByRole('heading', { name: 'People in your cohort' })).toHaveFocus()
+  })
+
+  it.each([
+    ['the whole column', [note('n1', 1)]],
+    ['only its card', [project('a', 1, 'https://a.example')]],
+  ])('when the last suggestion takes %s with it, focus goes to the feed', async (_what, feed) => {
+    vi.spyOn(toast, 'success').mockReturnValue('id')
+    posts = feed
+    suggestions = [person('u5', 'Chen Wei')]
+    server.use(
+      http.post(`*${PATHS.friendRequests}`, () => {
+        suggestions = []
+        return data({ id: 'r1', fromId: ME.id, toId: 'u5', status: 'pending', createdAt: hoursAgo(0) })
+      }),
+    )
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: addChen }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'People in your cohort' })).toBeNull())
+    expect(screen.getByRole('main')).toHaveFocus()
   })
 
   it('a failed Add friend says so and can be tried again', async () => {

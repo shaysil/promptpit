@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { ChevronRightIcon, PlayIcon, UserPlusIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { avatarSrc, tintFor } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import type { LiveTileEntry } from '@shared/rules/feed.ts'
+import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { Avatar } from '@/components/Avatar'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -152,6 +153,13 @@ function Suggestion({ person, onSent }: { person: User; onSent: () => void }) {
 function Cohort({ people }: { people: User[] }) {
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
+  // The last suggestion takes the card (and maybe the column) with it: focus on its heading goes on to the feed.
+  useLayoutEffect(() => {
+    const node = heading.current
+    return () => {
+      if (node && document.activeElement === node) document.getElementById(MAIN_ID)?.focus({ preventScroll: true })
+    }
+  }, [])
   return (
     <SideCard title={t('feed.side.cohort')} headingRef={heading} more={{ to: '/people', label: t('feed.side.seeEveryone') }}>
       <ul className="flex flex-col gap-3.5">

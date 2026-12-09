@@ -20,11 +20,14 @@ const noSidewaysScroll = (page: Page) => page.locator('html').evaluate((el) => e
  * Alerts, Profile) in one 60 px row; from 1120 px three columns (232 / feed / 288) in at most 1176 px, below that one
  * centred column of at most 560 px; no sideways scroll.
  */
-async function expectTopBar(page: Page, names: { nav: string; items: string[]; profile: string }) {
+async function expectTopBar(page: Page, names: { nav: string; items: string[]; profile: string; columns: string[] }) {
   const bar = page.getByRole('banner')
   const nav = bar.getByRole('navigation', { name: names.nav })
   await expect(page.getByRole('navigation')).toHaveCount(1)
-  await expect(page.getByRole('complementary')).toHaveCount(0)
+  // Home's side columns are there from 1120 px only.
+  const columns = page.viewportSize()!.width >= 1120 ? names.columns : []
+  await expect(page.getByRole('complementary')).toHaveCount(columns.length)
+  for (const name of columns) await expect(page.getByRole('complementary', { name })).toBeVisible()
   const items = nav.locator('a, button')
   await expectLinkNames(items, names.items)
   const logo = bar.getByRole('link', { name: 'PromptPit' })
@@ -80,8 +83,18 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
   expect(await noSidewaysScroll(page)).toBe(true)
 }
 
-const TOP_EN = { nav: 'Main', items: ['Feed', 'People', 'Post', 'Alerts', 'Profile'], profile: 'Profile' }
-const TOP_HE = { nav: 'ראשי', items: ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל'], profile: 'פרופיל' }
+const TOP_EN = {
+  nav: 'Main',
+  items: ['Feed', 'People', 'Post', 'Alerts', 'Profile'],
+  profile: 'Profile',
+  columns: ['Your profile', 'Cohort highlights'],
+}
+const TOP_HE = {
+  nav: 'ראשי',
+  items: ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל'],
+  profile: 'פרופיל',
+  columns: ['הפרופיל האישי', 'מה חדש במחזור'],
+}
 
 test.describe('app shell (English)', () => {
   test('phone shows a logo-only top bar and five tabs (Post in the middle); desktop shows one top bar', async ({ page }, testInfo) => {

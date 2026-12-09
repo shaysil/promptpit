@@ -153,6 +153,15 @@ describe('each method sends the expected request', () => {
   })
 })
 
+describe('Live this week', () => {
+  it('a refreshed repo makes it stale: its live URL is what puts a post there', async () => {
+    server.use(http.put('*/api/data/posts/p1/repo', empty))
+    queryClient.setQueryData(keys.live, [])
+    await layer.posts.refreshRepoRef('p1', { owner: 'a', name: 'b', url: 'https://github.com/a/b' })
+    expect(queryClient.getQueryState(keys.live)?.isInvalidated).toBe(true)
+  })
+})
+
 describe('acting as someone else', () => {
   it.each<[string, (l: DataLayer) => Promise<unknown>]>([
     ['posts.create', (l) => l.posts.create('u2', { type: 'text', caption: 'x' })],

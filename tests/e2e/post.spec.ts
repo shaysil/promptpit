@@ -27,6 +27,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     test('opens from home, shows the whole post and goes back', async ({ page }) => {
       await page.goto('/')
       await page.locator('main [data-slot="post-card"]').first().getByRole('link', { name: t.postCard.comment, exact: true }).click()
+      await expect(page).toHaveURL(/\/p\/[^/?#]+$/)
       await expect(card(page)).toBeVisible()
       await page.getByRole('link', { name: t.common.back, exact: true }).click()
       await expect(page).toHaveURL(/\/$/)

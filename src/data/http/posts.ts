@@ -77,7 +77,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
     },
     async refreshRepoRef(postId, repo) {
       await ctx.call('PUT', DATA_ROUTES.postRepo(postId), wire.nothing, repo)
-      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.post(postId))
+      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.post(postId), keys.live)
     },
     usedModels: () => ctx.call('GET', DATA_ROUTES.models(), wire.strings),
     countsByAuthor: (authorId) => ctx.call('GET', DATA_ROUTES.userPostCounts(authorId), wire.postCounts),

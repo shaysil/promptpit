@@ -53,7 +53,7 @@ export function ProfileSummary() {
             <li key={label}>
               <Link to={to} className="relative flex h-10 items-center justify-between gap-2 text-meta text-muted hit-area">
                 <span>{label}</span>{' '}
-                {count ? <span className="text-label text-brand-text">{count.toLocaleString(i18n.language)}</span> : null}
+                {count === undefined ? null : <span className="text-label text-brand-text">{count.toLocaleString(i18n.language)}</span>}
               </Link>
             </li>
           ))}
