@@ -178,6 +178,17 @@ describe('editing and deleting a post', () => {
     expect(queryClient.getQueryData<ReturnType<typeof lists>>(keys.feed('everyone', 'all'))?.pages[0]?.items[0]).toMatchObject({ caption: 'new' })
   })
 
+  it('takes a deleted post out of the cached feed and profile pages at once', async () => {
+    const two = () => ({ pages: [page([post('p1'), post('p2')])], pageParams: [undefined] })
+    const cached = [keys.feed('everyone', 'all'), keys.userPosts('me')]
+    for (const key of cached) queryClient.setQueryData(key, two())
+    server.use(http.delete('*/api/data/posts/p1', empty))
+    await layer.posts.remove('me', 'p1')
+    for (const key of cached) {
+      expect(queryClient.getQueryData<ReturnType<typeof two>>(key)?.pages[0]?.items.map((p) => p.id)).toEqual(['p2'])
+    }
+  })
+
   it.each<[string, number, string, (l: DataLayer) => Promise<unknown>]>([
     ['update', 403, 'forbidden', (l) => l.posts.update('me', 'p1', { caption: 'new' })],
     ['update', 404, 'not_found', (l) => l.posts.update('me', 'p1', { caption: 'new' })],

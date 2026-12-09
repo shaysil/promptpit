@@ -8,7 +8,7 @@ import { ErrorState, OfflineState } from '@/components/DataStates'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DataError, useCurrentUser, useData, usePost } from '@/data'
+import { DataError, useData, usePost, useSession } from '@/data'
 import type { Post } from '@/data/types'
 import { CaptionField } from '@/features/composer/fields/CaptionField'
 import { LinkField } from '@/features/composer/fields/LinkField'
@@ -18,13 +18,15 @@ import { refusalKey } from './refusal'
 
 interface EditFormProps {
   post: Post
+  /** The signed-in person, as the form opened: going offline hides who it is. */
+  actorId: string
   captionRef: RefObject<HTMLTextAreaElement | null>
   /** Set while a save is on its way: the dialog does not close under it. */
   busyRef: RefObject<boolean>
   onClose(): void
 }
 
-function EditForm({ post, captionRef, busyRef, onClose }: EditFormProps) {
+function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps) {
   const { t } = useTranslation()
   const data = useData()
   const [state, setState] = useState(() => editState(post))
@@ -61,7 +63,7 @@ function EditForm({ post, captionRef, busyRef, onClose }: EditFormProps) {
     setSaving(true)
     setFailure(undefined)
     try {
-      await data.posts.update(post.authorId, post.id, patch)
+      await data.posts.update(actorId, post.id, patch)
       toast.success(t('post.saved'))
     } catch (error) {
       const code = error instanceof DataError ? error.code : undefined
@@ -111,18 +113,27 @@ function EditForm({ post, captionRef, busyRef, onClose }: EditFormProps) {
   )
 }
 
-function EditPost({ postId, captionRef, busyRef, onClose }: Omit<EditFormProps, 'post'> & { postId: string }) {
+function Notice({ message }: { message: 'post.cantChange' | 'post.notFound' }) {
   const { t } = useTranslation()
-  const me = useCurrentUser()
+  return <p className="m-0 py-4 text-center text-muted">{t(message)}</p>
+}
+
+type EditPostProps = Pick<EditFormProps, 'captionRef' | 'busyRef' | 'onClose'> & { postId: string }
+
+function EditPost({ postId, captionRef, busyRef, onClose }: EditPostProps) {
+  const { t } = useTranslation()
+  const session = useSession()
+  const me = session.data?.user
   const { data: post, status, error, refetch } = usePost(postId)
   // The post as it was when the form opened: a refresh or a lost connection must not touch what is being typed.
-  const [original, setOriginal] = useState<Post>()
-  if (!original && post && me && canEditPost(me, post)) setOriginal(post)
+  const [opened, setOpened] = useState<{ post: Post; actorId: string }>()
+  if (!opened && post && me && canEditPost(me, post)) setOpened({ post, actorId: me.id })
 
-  if (original) return <EditForm post={original} captionRef={captionRef} busyRef={busyRef} onClose={onClose} />
+  if (opened) return <EditForm {...opened} captionRef={captionRef} busyRef={busyRef} onClose={onClose} />
   if (status === 'offline') return <OfflineState />
-  const message = post && me ? 'post.cantChange' : error?.code === 'not_found' ? 'post.notFound' : undefined
-  if (message) return <p className="m-0 py-4 text-center text-muted">{t(message)}</p>
+  // Signed out, the post is never read, so waiting for it would not end.
+  if (post || (session.status === 'ready' && !me)) return <Notice message="post.cantChange" />
+  if (error?.code === 'not_found') return <Notice message="post.notFound" />
   if (status === 'error') return <ErrorState onRetry={refetch} />
   return (
     <div role="status" aria-label={t('post.loading')} className="flex flex-col gap-3">
@@ -137,7 +148,7 @@ export function EditPostDialog({ overlay, onClose }: { overlay: OverlayState; on
   const { t } = useTranslation()
   const captionRef = useRef<HTMLTextAreaElement>(null)
   const busyRef = useRef(false)
-  const postId = overlay.postId ?? ''
+  const { postId } = overlay
   return (
     <Dialog open disablePointerDismissal onOpenChange={(open) => !open && !busyRef.current && onClose()}>
       <DialogContent initialFocus={captionRef} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[560px]">
@@ -145,7 +156,11 @@ export function EditPostDialog({ overlay, onClose }: { overlay: OverlayState; on
           <DialogTitle>{t('post.edit')}</DialogTitle>
           <DialogDescription className="sr-only">{t('post.editDescription')}</DialogDescription>
         </DialogHeader>
-        <EditPost key={postId} postId={postId} captionRef={captionRef} busyRef={busyRef} onClose={onClose} />
+        {postId ? (
+          <EditPost key={postId} postId={postId} captionRef={captionRef} busyRef={busyRef} onClose={onClose} />
+        ) : (
+          <Notice message="post.notFound" />
+        )}
       </DialogContent>
     </Dialog>
   )

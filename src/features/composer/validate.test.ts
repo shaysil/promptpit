@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_STATE, buildInput, fieldErrors, isBlank, issueError, repoRefFromUrl, type ComposerState } from './validate'
+import { EMPTY_STATE, buildInput, fieldErrors, isBlank, issueError, type ComposerState } from './validate'
 
 const state = (type: ComposerState['type'], caption = '', fields: Record<string, string> = {}): ComposerState => ({ type, caption, fields })
-
-describe('repoRefFromUrl', () => {
-  it('gives the canonical repo address', () => {
-    expect(repoRefFromUrl('https://github.com/a/b/tree/main')).toEqual({ owner: 'a', name: 'b', url: 'https://github.com/a/b' })
-    expect(repoRefFromUrl('https://github.com/a')).toBeNull()
-  })
-})
 
 describe('text posts', () => {
   it('need words', () => {

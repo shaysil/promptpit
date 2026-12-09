@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { delay } from 'msw'
+import { delay, HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import { createMemoryRouter, Outlet } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -292,6 +292,25 @@ describe('editing', () => {
     expect(within(dialog).queryByRole('textbox')).toBeNull()
     expect(within(dialog).queryByRole('button', { name: en.common.save })).toBeNull()
   })
+
+  it('says the post was not found, and asks for none, when the address names no post', async () => {
+    open('/?view=edit')
+    const dialog = await editDialog()
+    // The feed behind the dialog has loaded, so the session is known and a post read would have gone out.
+    await screen.findByText('First words')
+    expect(within(dialog).getByText(en.post.notFound)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('textbox')).toBeNull()
+    expect(seen.filter((r) => /^\/api\/data\/posts\/?$/.test(r.path))).toEqual([])
+  })
+
+  it('refuses, rather than loading for ever, when nobody is signed in', async () => {
+    server.use(http.get(`*${PATHS.session}`, () => HttpResponse.json(null)))
+    open('/?view=edit&post=p1')
+    const dialog = await editDialog()
+    expect(await within(dialog).findByText(en.post.cantChange)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('status')).toBeNull()
+    expect(within(dialog).queryByRole('textbox')).toBeNull()
+  })
 })
 
 describe('deleting from the feed', () => {
@@ -317,6 +336,21 @@ describe('deleting from the feed', () => {
     expect(await screen.findByText(en.post.deleted)).toBeInTheDocument()
     expect(router.state.location.search).toBe('?tab=everyone')
     // The card with the menu is gone; focus goes to the list rather than nowhere.
+    await waitFor(() => expect(screen.getByRole('list', { name: en.feed.postsLabel })).toHaveFocus())
+  })
+
+  it('removes the card even when the feed cannot be read again', async () => {
+    open()
+    await card('First words')
+    server.use(
+      http.delete(`*${PATHS.post}`, empty),
+      http.get(`*${PATHS.feed}`, () => failure(500, 'server')),
+    )
+    await choose(en.post.delete)
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.common.delete }))
+    await waitFor(() => expect(screen.queryByText('First words')).toBeNull())
+    expect(screen.getByText('Not mine')).toBeInTheDocument()
+    expect(await screen.findByText(en.post.deleted)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('list', { name: en.feed.postsLabel })).toHaveFocus())
   })
 

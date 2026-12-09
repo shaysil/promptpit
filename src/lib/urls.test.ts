@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newPostInputSchema } from '@shared/domain/schemas.ts'
+import { parseGitHubRepoUrl as shared } from '@shared/rules/github.ts'
 import { hostOf, isHttpUrl, linkify, parseGitHubRepoUrl, parseVideoUrl, vimeoEmbedUrl, youtubeEmbedUrl } from './urls'
 
 describe('parseVideoUrl', () => {
@@ -53,28 +54,9 @@ describe('hostOf', () => {
   })
 })
 
+// The parser's cases are in shared/rules/github.test.ts.
 describe('parseGitHubRepoUrl', () => {
-  const base = { owner: 'Maya-Rosen', repo: 'habit-heatmap' }
-  it.each([
-    'https://github.com/Maya-Rosen/habit-heatmap',
-    'https://github.com/Maya-Rosen/habit-heatmap/tree/main/src',
-    'https://github.com/Maya-Rosen/habit-heatmap.git',
-    'https://github.com/Maya-Rosen/habit-heatmap?tab=readme',
-    'https://github.com/Maya-Rosen/habit-heatmap#readme',
-    'http://github.com/Maya-Rosen/habit-heatmap',
-    'https://www.github.com/Maya-Rosen/habit-heatmap/',
-    '  https://github.com/Maya-Rosen/habit-heatmap  ',
-  ])('reads %s', (url) => expect(parseGitHubRepoUrl(url)).toEqual(base))
-
-  it.each([
-    'https://github.com/maya',
-    'https://github.com/issues/3',
-    'https://github.com/pull/1',
-    'https://gist.github.com/a/b',
-    'https://example.com/a/b',
-    'github.com/a/b',
-    'https://github.com/a b/c',
-  ])('is null for %s', (url) => expect(parseGitHubRepoUrl(url)).toBeNull())
+  it('is the shared parser', () => expect(parseGitHubRepoUrl).toBe(shared))
 })
 
 describe('isHttpUrl', () => {

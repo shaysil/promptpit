@@ -159,6 +159,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
           await page.getByRole('menuitem', { name: t.post.delete }).click()
           await page.getByRole('dialog').getByRole('button', { name: t.common.delete, exact: true }).click()
           await expect(mine).toHaveCount(0)
+          await expect(page.getByRole('list', { name: t.feed.postsLabel })).toBeFocused()
           await expect(page).toHaveURL(/\/$/)
         } finally {
           await page.evaluate((postId) => fetch(`/api/data/posts/${postId}`, { method: 'DELETE' }), id)

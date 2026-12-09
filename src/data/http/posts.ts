@@ -3,7 +3,7 @@ import { DataError } from '@shared/domain/errors.ts'
 import type { PostsRepo } from '../repos'
 import type { FeedPage } from '../types'
 import { orUndefined, type HttpContext } from './context'
-import { keys, patchPost } from './keys'
+import { dropPost, keys, patchPost } from './keys'
 import * as wire from './wire'
 
 export function createPosts(ctx: HttpContext): PostsRepo {
@@ -84,6 +84,8 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       await ctx.me(actorId)
       await onOwnPost(ctx.call('DELETE', DATA_ROUTES.post(id), wire.nothing))
       await dropPolls()
+      // Gone from the screen now, not when the feed has been read again (which may fail).
+      dropPost(queryClient, id)
       queryClient.removeQueries({ queryKey: keys.post(id) })
       ctx.invalidate(keys.feeds, keys.userPostsAll, keys.models, keys.notifications, keys.live, keys.postCountsAll)
     },

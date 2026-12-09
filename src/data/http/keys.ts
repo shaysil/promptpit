@@ -1,4 +1,4 @@
-// TanStack Query keys for app data, and the cache edit more than one place makes.
+// TanStack Query keys for app data, and the edits of cached posts.
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import type { FeedFilter, FeedPage, FeedTab, Post } from '@shared/domain/types.ts'
 
@@ -43,10 +43,21 @@ export const keys = {
   accounts: ['accounts'] as const,
 }
 
+const postLists = [keys.feeds, keys.userPostsAll]
+
+/** Takes one post out of the cached feeds and profile lists. */
+export function dropPost(queryClient: QueryClient, postId: string): void {
+  for (const queryKey of postLists) {
+    queryClient.setQueriesData<InfiniteData<FeedPage>>({ queryKey }, (data) =>
+      data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((p) => p.id !== postId) })) },
+    )
+  }
+}
+
 /** Applies `patch` to every cached copy of one post: its own query, the feeds and the profile lists. */
 export function patchPost(queryClient: QueryClient, postId: string, patch: (post: Post) => Post): void {
   queryClient.setQueryData<Post>(keys.post(postId), (post) => post && patch(post))
-  for (const queryKey of [keys.feeds, keys.userPostsAll]) {
+  for (const queryKey of postLists) {
     queryClient.setQueriesData<InfiniteData<FeedPage>>({ queryKey }, (data) =>
       data && {
         ...data,
