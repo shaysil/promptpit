@@ -1,0 +1,70 @@
+# Network layout: the clean pass with a professional-network feed
+
+| | |
+|---|---|
+| Status | Owner decision 2026-12-09, from the "D2" mockups. To be folded into `docs/SPEC.md`; until then this file wins over SPEC §6 and §7 and over `CLEAN-PASS.md` where they differ. |
+| Revises | `CLEAN-PASS.md` (the Shelves home and the three post forms). Everything in it that this file does not change still applies. |
+| Mockups | `docs/design/network.html` (home desktop light and dark, phone, phone in Hebrew, profile) |
+| Unchanged | **All colour tokens, both themes** (`src/design/tokens.css`), the three radii (pill, 16, 12), the card and dialog shadows, Rubik and DM Mono, the type scale, the **Ring P logo and icons** (`docs/design/icons/`, `public/`), lucide icons and simple-icons brand logos, routes, query params, data, the five-tab phone bar, the prompt and output blocks, the direction rule |
+
+## 1. The idea
+
+A calm professional-network layout (profile summary, one feed of full posts, a side column), made for sharing code: every post is one card, the prompt is the highlighted block, a repo reads as a project, and every card ends with the same large action bar. Violet keeps its one job from the clean pass.
+
+## 2. Shell
+
+- **Top bar from 640 px:** the Ring P mark and wordmark at the inline-start; at the inline-end the **same five items as the phone tab bar: Feed, People, Post, Alerts, Profile**. Each item is a lucide icon (22) over a label (12), at least 76 × 60 px. Active: `--brand-text`, weight 600, a 2 px `--brand-mark` bar at the bottom. Alerts carries the unread badge; Profile shows the user's avatar (28). Post opens the composer dialog. No separate New post button.
+- **1120 px and up:** three columns centred in max 1176 px (24 px padding and gaps): profile summary (232 px), feed (up to 560 px), side column (288 px).
+- **640 to 1119 px:** one centred column (max 560 px). The profile summary and the side column are hidden; Live this week shows as the one-line row from the phone, under the composer card.
+- **Under 640 px:** a top bar with the mark and wordmark only, and the five-tab bar (unchanged).
+
+## 3. Home (`/`)
+
+Top to bottom in the feed column:
+
+1. **Composer card** (from 640 px): the user's avatar (48) and a 48 px pill "Share a prompt or a project" (opens the composer), then three equal shortcuts, each a 28 px tinted square with an icon plus a label: **Prompt** (`--brand-soft`, lucide `Terminal` in `--brand-text`) → `type=prompt`; **Repo** (sky tint, GitHub logo in `--on-tint`) → `type=link`; **Video** (blush tint, lucide `Video` in `--on-tint`) → `type=video`.
+2. **Phone only:** the first row is the tabs and filter, then the **Live this week row** (56 px): a 32 px `--brand-soft` circle with `Play` in `--brand-text`, "N apps went live this week", `ChevronRight`. It opens `filter=projects` and is hidden when there are none.
+3. **Tabs and filter:** Everyone and Friends underlined tabs; at the inline-end one text button "All posts" with `ChevronDown` that opens a menu: All posts, Prompts, Projects (the existing `filter` param).
+4. **"N new posts" pill:** only when the poll finds new posts. Primary violet pill, `ArrowUp` + "3 new posts", centred above the first post, `--card-shadow`. It scrolls to the top and shows them.
+5. **Posts:** one post card each (§4), newest first, 12 px apart (8 px on phones), loading 10 at a time with skeleton cards. `filter=prompts` and `filter=projects` show the same list filtered.
+
+## 4. The post card (one form everywhere)
+
+- **Card:** `--bg`, 1 px `--line`, 16 px radius, `--card-shadow`. On phones the card is full-bleed: no radius, no side borders, 1 px `--line` top and bottom.
+- **Header:** avatar 48; name (16/600, link to the profile); meta (14, `--muted`) "Shared a prompt, 5 h ago", by type: a prompt, a project (link post with a GitHub repo), a link, a video, a thought (text). Edited marker as before. The "more" button (`Ellipsis`) only when the viewer has an action in it.
+- **Caption:** 16/400, direction from `textDirection()`.
+- **Body by type:**
+  - **Prompt:** the prompt block from the clean pass (`--brand-soft`, 1 px `--brand-line`, 12 px radius, 12 by 14 padding). Header row: "Prompt" (12/600, `--brand-text`) and the model (12/500, `--muted`). **Copy moves to the action bar**, so the block has no button. Body DM Mono 13/1.6, LTR. In the feed: clamp 6 lines (4 on phones) with a "Show full prompt" text button that expands in place, shown only when something is hidden. Output, if any: the output block below, clamped to 4 lines with "Show more".
+  - **Repo on a prompt post:** a one-line attachment box (1 px `--line`, 12 px radius): the GitHub logo on a 40 px `--surface` square, `owner/name` (DM Mono 13) and the description (14, `--muted`, one line); this part opens the code viewer. At the inline-end a primary pill **Open app** (`Play`) when there is a live URL, otherwise a secondary **View code**.
+  - **Project** (link post with a GitHub repo): the project card. A preview band (112 px; 96 on the profile) in the repo's tint from `tintFor`, with the GitHub logo, the short name (24/800) and `owner/name` (DM Mono 13) in `--on-tint`; then the description (14, two lines), the meta row (language with a 10 px colour dot, `Star` + stars, last update; items wrap whole), and **View code** (secondary, `CodeXml`) and **Open live app** (primary, `Play`, only with a live URL).
+  - **Video, link, text:** as in the clean pass (video preview never a black box; link preview card with 12 px radius; text is the caption only).
+- **Counts row** (44 px, hidden when there are no likes and no comments): at the inline-start a 20 px `--brand` circle with a filled white `Heart`, then the likers ("Sofia Alvarez", "Maya Rosen and 1 other", real plurals; accessible name "… like this"), which opens the likers list. At the inline-end "1 comment" / "N comments", which opens the post page.
+- **Action bar:** a 1 px `--line` on top, inset 8 px from the card edges; equal-width 44 px buttons with a 20 px icon and a 14/600 `--muted` label: **Like** (`Heart`; liked: filled, `--brand-text`, `aria-pressed`), **Comment** (`MessageCircle`; opens the post page with the comment field focused), and on prompt posts **Copy prompt** (`Copy`, then `Check` + "Copied" for 2 s).
+- No comments inside feed cards; they live on the post page.
+
+## 5. Side columns (1120 px and up)
+
+- **Profile summary** (inline-start): a 56 px `--brand-soft` band, the avatar (64) with a 3 px `--bg` ring overlapping it, name (18/600, link to the profile), handle (DM Mono 13, `--muted`), bio (14), then under a 1 px `--line` three 40 px rows: Prompts, Projects, Friends, with the count in `--brand-text` 600. Each row opens that part of the user's profile.
+- **Live this week** (inline-end, first): up to 3 rows (56 px): a 40 px square in the repo's tint with `Play` in `--on-tint`, the short repo name (DM Mono 13), "by <first name>" (12/500, `--muted`), `ChevronRight`. A row opens the live-app viewer. "All projects" (text link) opens `filter=projects`. Same data rule as before (last 7 days, one per repo). Hidden when empty.
+- **People in your cohort** (inline-end, second): up to 3 members who are not friends and have no pending request: avatar 44, name (14/600), handle (DM Mono 13), and a secondary pill **Add friend** (`UserPlus`, 32 px inside a 44 px hit area). "See everyone" opens People. Hidden when empty.
+- Card headings in the side columns are 16/600.
+
+## 6. Profile (`/u/:handle`)
+
+- One centred column (max 760 px of content).
+- **Header card:** a 112 px `--brand-soft` band, the avatar (112) with a 4 px `--bg` ring overlapping it, name (24/800), handle (DM Mono 13), bio (16, `textDirection`), counts inline (number 14/600 `--ink` + label 14 `--muted`: prompts, projects, friends; links), and at the inline-end the friend action from §6.8 (Add friend primary; pending and friends states secondary). On the user's own profile: **Edit profile** (secondary, to Settings).
+- Underlined tabs **Posts** and **Friends** (48 px) at the bottom of the header card.
+- **Posts tab:** a **Projects** card (project cards in a grid, 2 columns from 640 px, hidden when none; this replaces "Live apps"), then the user's posts as post cards.
+
+## 7. Post page, People, Alerts
+
+- **Post page:** a Back link, then one post card up to 720 px: the whole prompt and output (no clamp), and every comment (avatar 32, `--surface` bubble with a 12 px radius, name 14/600, text 16) with the comment field (48 px).
+- **People and Alerts:** unchanged in content; their rows and cards follow §4 and §5 (People rows like the cohort rows, wider).
+
+## 8. What goes away
+
+The Shelves home (Live this week tiles, New prompts shelf, Latest posts rows), large tiles, prompt cards, compact rows, the filter chips, the top-bar New post button and the copy button inside the prompt block. Remove the components that only they use once nothing imports them.
+
+## 9. Contrast
+
+No colour token changes, so the checked pairs from `CLEAN-PASS.md` and `COMMUNITY-LOOK.md` hold. New pairs in this layout: white heart on `--brand` 5.70:1; `--on-tint` on every tint at least 8.9:1 in both themes; `--muted` on `--bg` 5.13:1 light, 7.19:1 dark. Language dots are GitHub's language colours (data, like the GitHub logo), always next to the language name.

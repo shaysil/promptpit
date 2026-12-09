@@ -3,7 +3,7 @@
 A private, bilingual (English/Hebrew), Facebook-style PWA where AI-dev course students share prompts and the GitHub projects they built. Phase 1 uses a shared Postgres database behind session-checked `api/` routes, seeded with dummy people and posts.
 
 Spec: `docs/SPEC.md` (cite §). Plan and task state: `docs/PLAN.md`. Build orchestration: `PROMPT.md`.
-Visual reference: `docs/design/CLEAN-PASS.md` with mockups `docs/design/clean-pass-shelves.html` (owner decision 2026-12-08), on top of `COMMUNITY-LOOK.md`; SPEC §7. Use the `promptpit-design` skill (`.claude/skills/promptpit-design/`) for any UI work: it summarizes this design and how to build and check a screen.
+Visual reference: `docs/design/NETWORK.md` with mockups `docs/design/network.html` (owner decision 2026-12-09, the network layout; it wins where SPEC differs), on top of `CLEAN-PASS.md` and `COMMUNITY-LOOK.md` for what it does not change; SPEC §7. Use the `promptpit-design` skill (`.claude/skills/promptpit-design/`) for any UI work: it summarizes this design and how to build and check a screen.
 
 ## Commands
 | Command | What it does |

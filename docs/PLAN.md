@@ -300,7 +300,9 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
   - **Files:** copy `favicon.svg` (replacing the current one), `favicon.ico` and `apple-touch-icon.png` to `public/` (strip the embedded `<metadata>` content-credentials block from the SVG copies if it adds weight; keep the drawing identical); `index.html` gets `<link rel="icon" href="/favicon.svg" type="image/svg+xml">`, `<link rel="icon" href="/favicon.ico" sizes="48x48">` (or `any`) and `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`; new `src/components/LogoMark.tsx`: inline SVG from the README geometry (`currentColor` for the P, `--brand-text` for the dot, `aria-hidden`, never mirrored: `dir="ltr"` and no `rtl:` flip), used before the text in `src/app/layouts/Wordmark.tsx` (and the auth layout header if it shows the wordmark); keep `docs/design/icons/app-icon.svg` noted as the M9.2 PWA source (PLAN M9.2 `public/pwa-icon.svg` = that file).
   - **Tests:** LogoMark renders with `currentColor` and a token class for the dot, has no hex literal, and stays LTR in a Hebrew page; `index.html` references the three icon files and they exist in `public/`; the wordmark's accessible name is still "PromptPit".
 
-## CP: Clean pass and Shelves (owner decision 2026-12-08)
+## CP: Clean pass and Shelves (owner decision 2026-12-08; the Shelves home and post forms are superseded by MN, 2026-12-09)
+
+> **Superseded 2026-12-09:** the Shelves home, large tiles, prompt cards, compact rows, filter chips, the top-bar New post button and the copy button inside the prompt block give way to the network layout (MN below). Tokens, type scale, radii, the direction rule and the prompt and output block looks from CP.1 to CP.3 stay.
 
 `docs/design/CLEAN-PASS.md` (SPEC §6, §7, §9 as amended) with mockups `docs/design/clean-pass-shelves.html` and the approved preview `.verify/feed-preview.html` (screenshots `.verify/clean-pass/`). CP.1 to CP.3 need no data and run now; the home screen and post page themselves are M3 (they need M2.9 to M2.11). Routes, query params, data and fonts do not change.
 
@@ -313,6 +315,27 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
   - `src/features/post-card/`: `PromptBlock` (replaces `PromptBubble`; clamp prop 3 | 5 | none; Copy → Copied 2 s; failure toast), `OutputBlock` (replaces `OutputBubble`), `PromptCard`, `PostRow`, `LikersLine` (plurals en and he); `src/features/github/RepoCard`; `src/features/live/LargeTile` (replaces `LiveTile`). Props are plain data; no data hooks. i18n for every string. Gallery shows each in light/dark, LTR/RTL. Sanitized Markdown with tables is M3.3.
   - Gate for CP: `npm run verify`, then ui-verifier on `/dev/ui` and the shell.
   - **For owner review (Hebrew wording):** short-time units "שע׳" (hours), "ימ׳" (days), "שב׳" (weeks); button names "העתקה של הפרומפט", and like and comment names with digits for 1 and 2 ("לייק, 1 לייק").
+
+## MN: Network layout (owner decision 2026-12-09)
+
+`docs/design/NETWORK.md` (wins where SPEC or CLEAN-PASS differ; SPEC §6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7.4 and §13.1 amended) with mockups `docs/design/network.html` and the skill `.claude/skills/promptpit-design/`. **Do not change** any value in `src/design/tokens.css`, `LogoMark`, `docs/design/icons/` or the icons in `public/`. The only new colours are the GitHub language dots, kept in `src/design/` (NETWORK §9). Every task: failing test first, then spec review; one implementer at a time. Delete a Shelves-only component only when nothing imports it.
+
+**Superseded by MN:** CP.2 (top bar items and the New post button), CP.3 (`PromptCard`, `PostRow`, large tiles, the Copy button inside `PromptBlock`), M3.5 (Shelves `HomePage`, filter chips), the M3.3 static repo card (becomes the attachment and the project card), M2.x/M3.x notes about shelves. M5.3 comes back (below).
+
+- [ ] **MN.1 Shell: five-item top bar and three columns** (§6.1; NETWORK §2)
+  - `TopBar` from 640 px: mark and wordmark at the inline-start; Feed, People, Post, Alerts (unread badge), Profile (avatar 28) at the inline-end, 22 px icon over a 12 px label, at least 76 × 60 px, active `--brand-text` weight 600 with a 2 px `--brand-mark` bar; Post opens the composer dialog; no New post button.
+  - From 1120 px three columns in max 1176 px (232 / up to 560 / 288, 24 px gaps) with slots for the profile summary and side column; 640 to 1119 px one centred column (max 560). Phone unchanged.
+  - Tests: component tests per width, RTL; `shell.spec.ts` updated at 390, 820 and 1280 px.
+- [ ] **MN.2 The post card (one form)** (§6.4.3, §6.5.3, §6.7; NETWORK §4)
+  - Header with meta by type, caption, body by type (prompt block with clamp and "Show full prompt"; output clamp; repo attachment with Open app or View code; project card with tint band, meta row and language dot; video, link, text as before), counts row with likers line, action bar (Like, Comment, Copy prompt), phone full-bleed variant. Gallery states in `/dev/ui`.
+  - Tests: each type, each state (liked, copied, clamped, no counts), he and en plurals, double-tap Like and Copy.
+- [ ] **MN.3 Home** (§6.3; NETWORK §3, §5)
+  - Composer card with the three shortcuts; tabs with the "All posts" menu; "N new posts" pill; phone Live row; one feed of post cards (10 at a time, skeletons); side columns (profile summary, Live this week, People in your cohort with Add friend); empty states.
+  - Delete the Shelves-only components and strings once unused. `home.spec.ts` rewritten, en and he.
+- [ ] **MN.4 Checkpoint: owner review.** Screenshots of home at 390, 820 and 1280 px, light and dark, en and he, saved under `.verify/network/`; **stop and wait for the owner's OK** before MN.5.
+- [ ] **MN.5 Profile and post page** (§6.9, §6.4.3; NETWORK §6, §7)
+  - Profile: header card (band, avatar 112, name, handle, bio, inline counts, friend action or Edit profile), tabs Posts and Friends, Projects card (grid, 2 columns from 640 px) then post cards. Post page: Back, one post card up to 720 px, no clamps, comments and the comment field. People and Alerts rows follow NETWORK §4 and §5.
+  - Gate: `npm run check`, e2e for home, the post page and the profile, ui-verifier across phone/desktop, light/dark, en/he; screenshots under `.verify/network/`.
 
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
@@ -1182,7 +1205,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
     - The form rejects a 161-character bio, `ftp://x` as a website and `ab` as a handle.
     - Saving updates the header; `users.update` rejecting with `handle_taken` shows the message.
     - Avatar: with `githubUsername` set, the `<img>` src is `https://github.com/<u>.png?size=192`; firing `error` on it shows the initials.
-- [x] **M5.3 Desktop right rail** — **dropped 2026-12-08** (clean pass: no right rail; friend requests and suggestions live on People and in Alerts).
+- [x] **M5.3 Desktop right rail** — dropped 2026-12-08 (clean pass), **brought back 2026-12-09 as the side columns** of the network layout: the profile summary, Live this week and People in your cohort are built in **MN.3** (NETWORK §5); nothing is left to do here except what MN.3 lists.
   - **Files:** `src/app/layouts/RightRail.tsx`, test.
   - **Behavior:**
     - Friend requests: at most 3, with inline Accept/Decline, plus "See all" linking to `/people`.
@@ -1538,6 +1561,8 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 ---
 
 ## Notes and deviations
+
+- **2026-12-09 Network layout** (owner decision, `docs/design/NETWORK.md`): SPEC amended (§6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7.4, §13.1), CLAUDE.md and ui-verifier point to NETWORK.md and network.html, the design skill was replaced, and plan milestone MN was added after CP. The Shelves tasks (CP.2 top bar items, CP.3 prompt card and post row, M3.5) are superseded; M5.3 returns as the side columns (MN.3). Colour tokens, the Ring P logo and the icons are untouched.
 _(The orchestrator appends dated entries here: deviations from the spec, skipped review nits, Lighthouse numbers, owner decisions.)_
 
 - **2026-11-29 Plan approval.** The owner said "start the build from PROMPT.md"; taken as approval of this plan.
