@@ -1,5 +1,6 @@
 // Server configuration (SPEC §8.6). Server-only: never import this from src/.
 // Error messages name a variable and never include its value.
+import { SOCIAL_PROVIDERS, type SocialProvider } from '../../shared/domain/social.ts'
 
 export const LOCAL_DB_URL = 'postgres://promptpit:promptpit@127.0.0.1:5432/promptpit'
 
@@ -45,6 +46,8 @@ export interface ServerEnv {
   inviteCode: string | undefined
   adminEmails: string[]
   githubToken: string | undefined
+  /** The sign-in providers that are on: those with both a client id and a client secret (SPEC §6.2). */
+  oauth: Partial<Record<SocialProvider, { clientId: string; clientSecret: string }>>
   onVercel: boolean
   devTools: boolean
 }
@@ -54,6 +57,16 @@ type Source = Record<string, string | undefined>
 function read(source: Source, name: string): string | undefined {
   const value = source[name]?.trim()
   return value ? value : undefined
+}
+
+function readOAuth(source: Source): ServerEnv['oauth'] {
+  const oauth: ServerEnv['oauth'] = {}
+  for (const provider of SOCIAL_PROVIDERS) {
+    const clientId = read(source, `${provider.toUpperCase()}_CLIENT_ID`)
+    const clientSecret = read(source, `${provider.toUpperCase()}_CLIENT_SECRET`)
+    if (clientId && clientSecret) oauth[provider] = { clientId, clientSecret }
+  }
+  return oauth
 }
 
 function parse(source: Source): ServerEnv {
@@ -108,6 +121,7 @@ function parse(source: Source): ServerEnv {
       .map((email) => email.trim().toLowerCase())
       .filter(Boolean),
     githubToken: read(source, 'GITHUB_TOKEN'),
+    oauth: readOAuth(source),
     onVercel,
     devTools: !onVercel && local,
   }

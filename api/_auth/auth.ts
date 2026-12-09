@@ -2,7 +2,7 @@
 // `getAuth()` reads the process environment.
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { addOAuthServerContext, APIError, createAuthMiddleware, getIP, getOAuthState } from 'better-auth/api'
 import { admin } from 'better-auth/plugins'
 import { isIP } from 'node:net'
 import { eq } from 'drizzle-orm'
@@ -14,6 +14,7 @@ import { ensureProfile } from '../_data/repos/profile.ts'
 import { DEV_AUTH_URL, type ServerEnv, serverEnv } from '../_lib/env.ts'
 import { isAdminEmail } from './admin-emails.ts'
 import { inviteCodeMatches } from './invite.ts'
+import { providerDisplayName } from './social.ts'
 
 export const AUTH_BASE_PATH = '/api/auth'
 
@@ -38,6 +39,7 @@ export const IP_HEADERS = ['x-real-ip', 'x-vercel-forwarded-for']
 export const RATE_LIMIT_RULES = {
   '/sign-in/email': { window: 60, max: 20 },
   '/sign-up/email': { window: 3600, max: 30 },
+  '/sign-in/social': { window: 60, max: 20 },
 } as const
 
 /** With no trusted IP header every caller shares one bucket per path, so that bucket allows this many times the limit. */
@@ -50,6 +52,17 @@ export function hasTrustedIp(headers: Headers): boolean {
     return value !== undefined && value !== '' && isIP(value) !== 0
   })
 }
+
+/** The caller's address as Better Auth's limiter keys it (IPv6 by /64), or null when no trusted header holds one. */
+export function trustedIp(headers: Headers): string | null {
+  return hasTrustedIp(headers) ? getIP(headers, { advanced: { ipAddress: { ipAddressHeaders: IP_HEADERS } } }) : null
+}
+
+// Never repeats the code.
+const badInvite = () => APIError.from('FORBIDDEN', { message: 'Invalid invite code', code: 'BAD_INVITE' })
+
+/** Provider access, refresh and ID tokens are only needed during the callback, so none is ever stored. */
+const NO_TOKENS = { accessToken: null, refreshToken: null, idToken: null }
 
 function customRules() {
   const rule = (base: { window: number; max: number }) => (request: Request) => ({
@@ -78,6 +91,14 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
       minPasswordLength: 8,
       maxPasswordLength: 128,
     },
+    // A provider with no credentials is not registered. `disableImplicitSignUp`: only a start that asked to sign up
+    // (Create account, with the invite code) may create an account.
+    socialProviders: {
+      ...(env.oauth.github ? { github: { ...env.oauth.github, disableImplicitSignUp: true } } : {}),
+      ...(env.oauth.google ? { google: { ...env.oauth.google, disableImplicitSignUp: true } } : {}),
+    },
+    // A callback that cannot return to the screen it started from (used or expired state) lands on Sign in.
+    onAPIError: { errorURL: new URL('/welcome', env.authUrl).href },
     plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] })],
     rateLimit: { enabled: true, storage: 'database', customRules: customRules() },
     advanced: {
@@ -85,6 +106,8 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
       useSecureCookies: env.authUrl.startsWith('https://'),
       defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', path: '/' },
       ipAddress: { ipAddressHeaders: IP_HEADERS },
+      // Better Auth turns its callbackURL check off under NODE_ENV=test unless told otherwise.
+      disableOriginCheck: false,
     },
     // Only the message: error objects carry SQL parameters (emails, hashes) that must not reach the logs.
     logger: {
@@ -96,12 +119,21 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/social') {
+          const body = (ctx.body ?? {}) as { idToken?: unknown; requestSignUp?: unknown; additionalData?: { inviteCode?: unknown } | null }
+          // The ID-token variant signs in without the redirect, so without the invite proof in the state. Not used.
+          if (body.idToken !== undefined) throw APIError.from('FORBIDDEN', { message: 'Not allowed', code: 'ID_TOKEN_NOT_ALLOWED' })
+          if (!body.requestSignUp) return
+          const inviteCode = body.additionalData?.inviteCode
+          if (!inviteCodeMatches(inviteCode, env.inviteCode)) throw badInvite()
+          // Kept server-side with the OAuth state; the client cannot write `serverContext`.
+          await addOAuthServerContext({ inviteCode })
+          return
+        }
         if (ctx.path !== '/sign-up/email') return
         const body = (ctx.body ?? {}) as { inviteCode?: unknown; name?: unknown; image?: unknown }
-        // Before any row is written. The message never repeats the code.
-        if (!inviteCodeMatches(body.inviteCode, env.inviteCode)) {
-          throw APIError.from('FORBIDDEN', { message: 'Invalid invite code', code: 'BAD_INVITE' })
-        }
+        // Before any row is written.
+        if (!inviteCodeMatches(body.inviteCode, env.inviteCode)) throw badInvite()
         // The same display-name rule as a profile edit: trimmed, 1 to 60 code points. The trimmed value is what is stored.
         const name = displayNameSchema.safeParse(body.name)
         if (!name.success) throw APIError.from('BAD_REQUEST', { message: 'Invalid name', code: 'INVALID_NAME' })
@@ -115,8 +147,19 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
     databaseHooks: {
       user: {
         create: {
-          // No profile pictures (the hook above refused any), so `image` is always null, never ''.
-          before: async (created) => ({ data: { ...created, image: null, role: roleFor(created.email) } }),
+          // The gate on every new account, whatever route asks for it (fail closed): email sign-up (checked by the hook
+          // above), or a provider callback whose server-side state proves a still-current invite code, with a verified
+          // email. No profile pictures, so `image` is always null (a provider's photo is dropped), never ''.
+          before: async (created, ctx) => {
+            const data = { ...created, image: null, role: roleFor(created.email) }
+            if (ctx?.path === '/sign-up/email') return { data }
+            if (ctx?.path !== '/callback/:id') throw APIError.from('FORBIDDEN', { message: 'Not allowed', code: 'SIGN_UP_NOT_ALLOWED' })
+            if (!inviteCodeMatches((await getOAuthState())?.serverContext?.inviteCode, env.inviteCode)) throw badInvite()
+            if (created.emailVerified !== true) {
+              throw APIError.from('FORBIDDEN', { message: 'Email not verified', code: 'email_not_verified' })
+            }
+            return { data: { ...data, name: providerDisplayName(created.name, created.email) } }
+          },
           // Runs after the sign-up transaction commits (Better Auth queues it), so it cannot be part of it. The profile,
           // the alert preferences and the welcome package go in one transaction of their own and are idempotent: a
           // failure here is logged by name and repaired on the next sign-in or `GET /me` (ensureProfile).
@@ -128,6 +171,10 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
             }
           },
         },
+      },
+      account: {
+        create: { before: async (row) => ({ data: { ...row, ...NO_TOKENS } }) },
+        update: { before: async (row) => ({ data: { ...row, ...NO_TOKENS } }) },
       },
       session: {
         create: {

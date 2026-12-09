@@ -3,13 +3,14 @@
 // Server-only.
 import { eq } from 'drizzle-orm'
 import { DataError } from '../../shared/domain/errors.ts'
+import { SOCIAL_PROVIDERS } from '../../shared/domain/social.ts'
 import type { ApiErrorCode } from '../../shared/http.ts'
 import { decodeSegments, resolvePrefixedPath } from '../_data/router.ts'
 import type { Db } from '../_db/client.ts'
 import { user } from '../_db/schema.ts'
 import { apiError, handle, sameOrigin } from '../_lib/http.ts'
-import { AUTH_BASE_PATH, type Auth } from './auth.ts'
-import { lockoutRetryAfter, recordSignInFailure } from './lockout.ts'
+import { AUTH_BASE_PATH, type Auth, trustedIp } from './auth.ts'
+import { inviteRetryAfter, lockoutRetryAfter, recordInviteFailure, recordSignInFailure } from './lockout.ts'
 
 /**
  * The Better Auth endpoints the app uses; everything else (update-user, the admin plugin's own routes, list-sessions,
@@ -21,6 +22,11 @@ const ALLOWED: Record<string, 'GET' | 'POST'> = {
   '/sign-in/email': 'POST',
   '/sign-out': 'POST',
   '/change-password': 'POST',
+  '/sign-in/social': 'POST',
+  '/callback/github': 'GET',
+  '/callback/google': 'GET',
+  // Not a Better Auth route: answered below.
+  '/providers': 'GET',
 }
 
 /**
@@ -101,10 +107,38 @@ async function errorResponse(response: Response, ctx: { path: string; db: Db; re
     const email = await emailFromBody(ctx.request)
     if (email) await recordSignInFailure(ctx.db, email).catch(() => console.error('[auth] could not record a failed sign-in'))
   }
+  if (ctx.path === '/sign-in/social' && code === 'BAD_INVITE') {
+    await recordInviteFailure(ctx.db, trustedIp(ctx.request.headers)).catch(() => console.error('[auth] could not record a wrong invite code'))
+  }
   const result = apiError(mapped.code, mapped.message, mapped.status, mapped.reason)
   const retry = response.headers.get('x-retry-after')
   if (retry && /^\d+$/.test(retry)) result.headers.set('Retry-After', retry)
   return result
+}
+
+/** True when a JSON body asks to create an account (consumes `request`). A body that is not JSON creates nothing. */
+async function asksToSignUp(request: Request): Promise<boolean> {
+  try {
+    const body = (await request.json()) as { requestSignUp?: unknown } | null
+    return Boolean(body?.requestSignUp)
+  } catch {
+    return false
+  }
+}
+
+function tooMany(message: string, retryAfter: number): Response {
+  const response = apiError('rate_limited', message, 429)
+  response.headers.set('Retry-After', String(retryAfter))
+  return response
+}
+
+/**
+ * A callback is a page the browser navigates to, so a failure must land on a screen, not on a JSON error. Better Auth
+ * redirects the failures it knows; this covers the rest.
+ */
+function callbackFailed(auth: Auth): Response {
+  const location = `${auth.options.onAPIError?.errorURL}?error=sign_in_failed`
+  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } })
 }
 
 /** The `email` of a JSON request body (consumes `request`), or undefined. */
@@ -187,18 +221,27 @@ export function createAuthHandler(opts: {
     }
     const normalized = normalizeAuthRequest(request)
     if (normalized instanceof Response) return normalized
-    // Keep a copy for the duplicate-email check: the handler consumes the body.
-    const spare = normalized.path === '/sign-up/email' || normalized.path === '/sign-in/email' ? normalized.request.clone() : undefined
+    if (normalized.path === '/providers') {
+      const configured = opts.auth().options.socialProviders ?? {}
+      const response = Response.json({ providers: SOCIAL_PROVIDERS.filter((provider) => provider in configured) })
+      response.headers.set('Cache-Control', 'no-store')
+      return response
+    }
+    const isCallback = normalized.path.startsWith('/callback/')
+    // Keep a copy for the checks around the call: the handler consumes the body.
+    const spare = ['/sign-up/email', '/sign-in/email', '/sign-in/social'].includes(normalized.path) ? normalized.request.clone() : undefined
+
+    // Too many wrong invite codes from this IP: refuse before the code is looked at. Plain sign-in is not affected.
+    if (normalized.path === '/sign-in/social' && spare && (await asksToSignUp(spare.clone()))) {
+      const retryAfter = await inviteRetryAfter(opts.db(), trustedIp(request.headers))
+      if (retryAfter > 0) return tooMany('Too many wrong invite codes. Try again later.', retryAfter)
+    }
 
     // Too many failed sign-ins for this email: refuse before Better Auth looks at the password.
     if (normalized.path === '/sign-in/email' && spare) {
       const email = await emailFromBody(spare.clone())
       const retryAfter = email ? await lockoutRetryAfter(opts.db(), email) : 0
-      if (retryAfter > 0) {
-        const locked = apiError('rate_limited', 'Too many failed sign-ins for this email. Try again later.', 429)
-        locked.headers.set('Retry-After', String(retryAfter))
-        return locked
-      }
+      if (retryAfter > 0) return tooMany('Too many failed sign-ins for this email. Try again later.', retryAfter)
     }
 
     let response: Response
@@ -207,8 +250,9 @@ export function createAuthHandler(opts: {
     } catch (error) {
       if (error instanceof DataError) throw error
       console.error(`[auth] unhandled ${error instanceof Error ? error.name : typeof error}`)
-      return apiError('server_error', 'Something went wrong', 500)
+      return isCallback ? callbackFailed(opts.auth()) : apiError('server_error', 'Something went wrong', 500)
     }
+    if (isCallback && response.status >= 400) return callbackFailed(opts.auth())
     if (response.status < 400) {
       const trimmed = await trimSuccess(normalized.path, response)
       if (trimmed.headers.has('Cache-Control')) return trimmed

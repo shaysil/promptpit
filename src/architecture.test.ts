@@ -147,7 +147,7 @@ function findSharedViolations(files: Record<string, string>): string[] {
 // src/ ships to the browser, so it must not reach the server's world: api/ (even by relative path), pg, drizzle-orm
 // or a server-only secret. Specifiers are found with the same SPECIFIER pattern as above. This file is exempt: it
 // spells the forbidden strings out.
-const SERVER_ENV = /\bprocess\.env\b|\b(?:GITHUB_TOKEN|DATABASE_URL(?:_UNPOOLED)?|BETTER_AUTH_SECRET|DEV_AUTH_SECRET|INVITE_CODE|ADMIN_EMAILS)\b/
+const SERVER_ENV = /\bprocess\.env\b|\b(?:GITHUB_TOKEN|DATABASE_URL(?:_UNPOOLED)?|BETTER_AUTH_SECRET|DEV_AUTH_SECRET|INVITE_CODE|ADMIN_EMAILS|(?:GITHUB|GOOGLE)_CLIENT_(?:ID|SECRET))\b/
 
 function serverSpecifier(file: string, specifier: string): boolean {
   if (specifier.startsWith('.')) {
@@ -415,6 +415,10 @@ import x from 'cnn'`,
         ['src/a.ts', `const n = process.env.NODE_ENV`],
         ['src/a.ts', `const c = import.meta.env.INVITE_CODE`],
         ['src/a.ts', `const a = 'ADMIN_EMAILS'`],
+        ['src/a.ts', `const id = import.meta.env.GITHUB_CLIENT_ID`],
+        ['src/a.ts', `const s = 'GITHUB_CLIENT_SECRET'`],
+        ['src/a.ts', `const id = 'GOOGLE_CLIENT_ID'`],
+        ['src/a.ts', `const s = import.meta.env.GOOGLE_CLIENT_SECRET`],
         ['src/a.ts', `import {\n  x,\n} from '../api/_lib/env.ts'`],
       ])('flags %s: %s', (file, text) => {
         expect(findSrcServerViolations({ [file]: text })).toHaveLength(1)

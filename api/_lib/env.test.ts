@@ -100,6 +100,20 @@ describe('serverEnv off Vercel', () => {
   })
 })
 
+describe('sign-in providers', () => {
+  it('turns a provider on only when both of its values are set', () => {
+    expect(serverEnv({}).oauth).toEqual({})
+    expect(serverEnv({ GITHUB_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' }).oauth).toEqual({})
+    expect(serverEnv({ GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: '   ' }).oauth).toEqual({})
+    expect(
+      serverEnv({ GITHUB_CLIENT_ID: ' gh-id ', GITHUB_CLIENT_SECRET: 'gh-secret', GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' }).oauth,
+    ).toEqual({ github: { clientId: 'gh-id', clientSecret: 'gh-secret' }, google: { clientId: 'g-id', clientSecret: 'g-secret' } })
+    expect(serverEnv({ GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' }).oauth).toEqual({
+      google: { clientId: 'g-id', clientSecret: 'g-secret' },
+    })
+  })
+})
+
 describe('the committed secrets', () => {
   const e2e = parseEnv(readFileSync(new URL('../../.env.e2e', import.meta.url), 'utf8')).BETTER_AUTH_SECRET!
   const secrets = [
