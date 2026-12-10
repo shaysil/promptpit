@@ -698,6 +698,16 @@ describe('GET /api/auth/list-accounts', () => {
     expect(await res.json()).toStrictEqual([{ providerId: 'credential' }, { providerId: 'github' }])
   })
 
+  it('names a provider once, however many of its accounts are connected', async () => {
+    const me = await member()
+    for (const id of ['3003', '4004']) {
+      fakeProvider('github', { ...WORK, id })
+      await connect('github', me.cookie)
+    }
+    expect(await providersOfUser(me.id)).toEqual(['credential', 'github', 'github'])
+    expect(await (await list(me.cookie)).json()).toStrictEqual([{ providerId: 'credential' }, { providerId: 'github' }])
+  })
+
   it('answers 401 signed out and 405 to a POST', async () => {
     const res = await list()
     expect(res.status).toBe(401)

@@ -77,10 +77,13 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         // with no session nothing new can be connected (the library checks that when the provider returns), and the
         // second round ends a session that a provider sign-in opened before its row was gone.
         await endSessions()
-        await deps
-          .db()
-          .delete(account)
-          .where(and(eq(account.userId, userId), inArray(account.providerId, [...SOCIAL_PROVIDERS])))
+        // Together: a verified email would let a provider with that address link itself back at its next sign-in
+        // (the owner connects again from Settings instead). A provider sign-in already in flight, past its own lookups,
+        // can still write the link or the flag back within milliseconds; that race is accepted.
+        await deps.db().transaction(async (tx) => {
+          await tx.delete(account).where(and(eq(account.userId, userId), inArray(account.providerId, [...SOCIAL_PROVIDERS])))
+          await tx.update(user).set({ emailVerified: false }).where(eq(user.id, userId))
+        })
         await endSessions()
         return json(null, { status: 204 })
       },

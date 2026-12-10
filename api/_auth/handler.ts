@@ -11,6 +11,7 @@ import { user } from '../_db/schema.ts'
 import { apiError, handle, sameOrigin } from '../_lib/http.ts'
 import { AUTH_BASE_PATH, type Auth, SIGN_IN_ERROR_PATH, trustedIp } from './auth.ts'
 import { inviteRetryAfter, lockoutRetryAfter, recordInviteFailure, recordSignInFailure } from './lockout.ts'
+import { findSession } from './session.ts'
 
 /**
  * The Better Auth endpoints the app uses; everything else (update-user, the admin plugin's own routes, list-sessions,
@@ -31,6 +32,9 @@ const ALLOWED: Record<string, 'GET' | 'POST'> = {
   // Not a Better Auth route: answered below.
   '/providers': 'GET',
 }
+
+/** The allowed paths that act on a session someone already has, so they check for a block first (see `findSession`). */
+const BLOCK_CHECKED = new Set(['/get-session', '/link-social', '/list-accounts', '/change-password'])
 
 /**
  * The request Better Auth should see, or a response to send instead. Two URL shapes reach the function (the same two as
@@ -200,9 +204,11 @@ function withBody(response: Response, body: unknown): Response {
  */
 async function trimSuccess(path: string, response: Response): Promise<Response> {
   if (path === '/list-accounts') {
-    // Built from scratch, and an unreadable body throws (500): the library's rows never pass through.
+    // Built from scratch, and an unreadable body throws (500): the library's rows never pass through. Each provider
+    // once, however many of its accounts are connected.
     const rows = (await response.json()) as { providerId: string }[]
-    return withBody(response, rows.map(({ providerId }) => ({ providerId })).sort((a, b) => a.providerId.localeCompare(b.providerId)))
+    const ids = [...new Set(rows.map((row) => row.providerId))].sort()
+    return withBody(response, ids.map((providerId) => ({ providerId })))
   }
   if (path !== '/get-session' && path !== '/sign-up/email' && path !== '/sign-in/email') return response
   let data: unknown
@@ -243,6 +249,14 @@ export function createAuthHandler(opts: {
       const response = Response.json({ providers: SOCIAL_PROVIDERS.filter((provider) => provider in configured) })
       response.headers.set('Cache-Control', 'no-store')
       return response
+    }
+    // `disableRefresh`: renewing is left to the endpoint, which also re-sends the cookie. get-session goes on when
+    // blocked: the session is gone by then, so it answers null and clears the cookie.
+    if (BLOCK_CHECKED.has(normalized.path)) {
+      const found = await findSession(normalized.request.headers, opts.auth(), { disableRefresh: true })
+      if (found === 'blocked' && normalized.path !== '/get-session') {
+        return apiError('forbidden', 'This account is blocked', 403, 'blocked')
+      }
     }
     const isCallback = normalized.path.startsWith('/callback/')
     // Keep a copy for the checks around the call: the handler consumes the body.

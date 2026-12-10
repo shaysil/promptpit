@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { SOCIAL_PROVIDERS } from '../../../shared/domain/social.ts'
-import { account, profiles, session, user } from '../../_db/schema.ts'
+import { account, profiles, session, user, verification } from '../../_db/schema.ts'
 import { seed } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../test/db.ts'
 import { fakeProvider, socialFlow, TEST_OAUTH } from '../../test/oauth.ts'
@@ -202,15 +202,25 @@ describe('accounts with GitHub or Google', () => {
     expect(await methods(maya.id)).toEqual(['credential'])
   })
 
-  it("links a provider back after a reset once it has proven the account's own email (same-email rule)", async () => {
+  it("does not link a provider back after a reset, even one that had proven the account's own email", async () => {
     const owner = await passwordAccount('Owner Person', 'owner@x.io')
     const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
     await connect('google', maya, { id: '2', email: 'maya@x.io' })
     expect((await providerSignIn('google')).signedIn).toBe(true) // marks the account's email verified
+    const verified = async () => (await db().select().from(user).where(eq(user.id, maya.id)))[0]!.emailVerified
+    expect(await verified()).toBe(true)
+
     expect((await resetPassword(maya.id, owner.cookie)).status).toBe(204)
+    expect(await verified()).toBe(false)
+    expect(await providerSignIn('google')).toEqual({ path: '/welcome', error: 'account_not_linked', signedIn: false })
     expect(await methods(maya.id)).toEqual(['credential'])
-    expect(await providerSignIn('google')).toEqual({ path: '/after', error: null, signedIn: true })
+    expect(await sessionsOf(maya.id)).toBe(0)
+
+    // the owner of the account connects it again from Settings
+    const cookie = cookieOf(await app.signIn('maya@x.io', 'brand-new-pass'))
+    await connect('google', { cookie }, { id: '2', email: 'maya@x.io' })
     expect(await methods(maya.id)).toEqual(['credential', 'google'])
+    expect(await providerSignIn('google')).toEqual({ path: '/after', error: null, signedIn: true })
   })
 
   it("a reset touches only that person's sign-ins", async () => {
@@ -319,10 +329,54 @@ describe('block and unblock', () => {
     expect((await app.dataFetch('/api/data/me', { cookie: maya.cookie })).status).toBe(200)
   })
 
-  it('gives a blocked person no data even when a session survived the block (a sign-in racing it)', async () => {
-    const { maya } = await cast()
+})
+
+describe('a session that survived a block (a sign-in racing it)', () => {
+  /** A member whose account is banned while a session of theirs is still in the database. */
+  async function survivor() {
+    const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
     await db().update(user).set({ banned: true }).where(eq(user.id, maya.id))
     expect(await sessionsOf(maya.id)).toBe(1)
+    return maya
+  }
+
+  it('gets no data, and is deleted', async () => {
+    const maya = await survivor()
     expect((await app.dataFetch('/api/data/me', { cookie: maya.cookie })).status).toBe(401)
+    expect(await sessionsOf(maya.id)).toBe(0)
+  })
+
+  it('is not a session to get-session, which clears the cookie and deletes it', async () => {
+    const maya = await survivor()
+    const res = await app.authFetch('/api/auth/get-session', { cookie: maya.cookie })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toBeNull()
+    expect(res.headers.getSetCookie().join('\n')).toMatch(/session_token=;[^\n]*Max-Age=0/i)
+    expect(await sessionsOf(maya.id)).toBe(0)
+  })
+
+  it.each([
+    ['link-social', { body: { provider: 'github', callbackURL: '/after' } }],
+    ['list-accounts', {}],
+    ['change-password', { body: { currentPassword: 'longenough', newPassword: 'brand-new-pass' } }],
+  ])('is refused by %s, and is deleted', async (path, call) => {
+    const maya = await survivor()
+    const [before] = await db().select().from(account).where(eq(account.userId, maya.id))
+    const res = await app.authFetch(`/api/auth/${path}`, { cookie: maya.cookie, ...call })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(await errorOf(res)).toMatchObject({ code: 'forbidden', reason: 'blocked' })
+    expect(await sessionsOf(maya.id)).toBe(0)
+    expect(await db().select().from(account).where(eq(account.userId, maya.id))).toEqual([before])
+    expect(await db().select().from(verification)).toHaveLength(0)
+  })
+
+  it('does not stop get-session from renewing the cookie of someone who is not blocked', async () => {
+    const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
+    // a session old enough to be renewed
+    await db().update(session).set({ expiresAt: new Date(Date.now() + 60 * 60 * 1000) })
+    const res = await app.authFetch('/api/auth/get-session', { cookie: maya.cookie })
+    expect(await res.json()).toMatchObject({ user: { id: maya.id } })
+    expect(res.headers.getSetCookie().join('\n')).toMatch(/session_token=[^;]+;[^\n]*Max-Age=[1-9]/i)
   })
 })

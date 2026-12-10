@@ -1,5 +1,5 @@
 // Who is calling (PLAN M2.7, SPEC §8.5, §6.12). Data routes and the GitHub proxy routes use these, never Better Auth's
-// session objects directly. Server-only.
+// session objects directly (the auth handler uses `findSession` for the block check). Server-only.
 import { eq } from 'drizzle-orm'
 import { DataError } from '../../shared/domain/errors.ts'
 import { ensureProfile } from '../_data/repos/profile.ts'
@@ -18,11 +18,22 @@ export interface SessionUser {
 const roleOf = (role: string | null | undefined): SessionUser['role'] =>
   role?.split(',').some((r) => r.trim() === 'admin') ? 'admin' : 'member'
 
+/**
+ * The session these headers carry, null, or `'blocked'`. The library looks at a ban only when it creates a session, so
+ * one written by a sign-in that raced the block would live on: a blocked person's sessions are deleted on sight. Bans
+ * here never expire (no `banExpiresIn` is ever set), so `banned` alone decides.
+ */
+export async function findSession(headers: Headers, auth: Auth, opts: { disableRefresh?: boolean } = {}) {
+  const found = await auth.api.getSession({ headers, query: opts })
+  if (!found?.user.banned) return found
+  await (await auth.$context).internalAdapter.deleteUserSessions(found.user.id)
+  return 'blocked'
+}
+
 /** The signed-in person, or null: no cookie, an unknown or expired session, a banned account. */
 export async function getSessionUser(request: Request, auth: Auth = getAuth()): Promise<SessionUser | null> {
-  const found = await auth.api.getSession({ headers: request.headers })
-  // Blocking deletes the sessions, but a sign-in already under way can still write one just after.
-  if (!found || found.user.banned) return null
+  const found = await findSession(request.headers, auth)
+  if (!found || found === 'blocked') return null
   return { userId: found.user.id, email: found.user.email, role: roleOf(found.user.role) }
 }
 
