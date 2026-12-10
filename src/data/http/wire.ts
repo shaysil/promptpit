@@ -79,7 +79,7 @@ export const comment: z.ZodType<Comment> = z.looseObject({
 })
 export const comments = z.array(comment)
 
-export const postCounts: z.ZodType<PostCounts> = z.looseObject({ prompts: z.number(), projects: z.number() })
+export const postCounts: z.ZodType<PostCounts> = z.looseObject({ prompts: z.number(), projects: z.number(), posts: z.number() })
 
 const latestLiker = z.record(str, user)
 

@@ -84,7 +84,7 @@ export function LoadMore({ feed }: { feed: PagedState }) {
   )
 }
 
-/** Says a Pit is on screen while its children are (the new-member card steps aside: never two Pit on a screen). */
+/** Says a Pit is on screen, or one may be about to arrive, while its children are (the new-member card steps aside: never two Pit on a screen). */
 export function WithPit({ children }: { children: ReactNode }) {
   useLayoutEffect(() => markFeedPit(), [])
   return children
@@ -125,7 +125,7 @@ function FriendsNotice({ filter, empty }: { filter: FeedFilter; empty: boolean }
   const { t } = useTranslation()
   const me = useCurrentUser()
   const friends = useFriends(me?.id ?? '')
-  if (friends.status === 'loading') return null
+  if (friends.status === 'loading') return <WithPit>{null}</WithPit>
   if (friends.data?.length !== 0) return empty ? <NoResults tab="friends" filter={filter} /> : null
   // With posts of your own below, it is a plain line over them: Pit is gone once a list has content (MASCOT.md §1).
   if (!empty) {

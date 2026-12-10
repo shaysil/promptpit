@@ -55,6 +55,8 @@ export type PostWire = Post & Pick<FeedPageWire, 'latestLiker'>
 export interface PostCounts {
   prompts: number
   projects: number
+  /** Every post of the person, of any type (the new-member card shows while it is 0). */
+  posts: number
 }
 
 /** `PUT` and `DELETE /posts/:id/like`. */

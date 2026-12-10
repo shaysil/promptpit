@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { matchesFilter } from '@shared/rules/feed.ts'
 import { AppLayout } from '@/app/layouts/AppLayout'
-import { createHttpDataLayer, DataProvider } from '@/data'
+import { createHttpDataLayer, DataProvider, type PostCounts } from '@/data'
 import { ME, OTHER, PATHS, data, failure, page, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { FeedFilter, Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
@@ -32,7 +32,7 @@ const person = (id: string, displayName: string): User => ({ ...OTHER, id, handl
 let posts: Post[]
 let friends: User[]
 let suggestions: User[]
-let counts: { prompts: number; projects: number }
+let counts: PostCounts
 let seen: Seen[]
 let queryClient: QueryClient
 const original = window.matchMedia
@@ -79,7 +79,7 @@ beforeEach(() => {
   posts = [prompt('p1', 1), note('n1', 5), project('app', 6, 'https://app.example'), project('lib', 7)]
   friends = [OTHER]
   suggestions = []
-  counts = { prompts: 5, projects: 2 }
+  counts = { prompts: 5, projects: 2, posts: 6 }
   server.use(
     ...sessionHandlers(),
     feedHandler,
@@ -319,7 +319,7 @@ describe('Pit on the empty and problem states (MASCOT.md §3)', () => {
 describe('the new-member card (MASCOT.md §4)', () => {
   const card = () => screen.queryByRole('region', { name: en.feed.start.title })
   const noPosts = () => {
-    counts = { prompts: 0, projects: 0 }
+    counts = { prompts: 0, projects: 0, posts: 0 }
   }
   const pits = () => [...document.querySelectorAll('svg[data-expression]')].map((el) => el.getAttribute('data-expression'))
 
@@ -342,6 +342,15 @@ describe('the new-member card (MASCOT.md §4)', () => {
     expect(within(start).getByRole('button', { name: en.feed.start.action })).toHaveClass('w-full')
   })
 
+  it('is held back while the feed loads, so it does not jump when an empty state arrives', async () => {
+    noPosts()
+    server.use(http.get(`*${PATHS.feed}`, () => delay('infinite')))
+    open()
+    await screen.findByRole('status', { name: 'Loading posts' })
+    await settle()
+    expect(card()).toBeNull()
+  })
+
   it('is hidden until the counts are known', async () => {
     server.use(http.get(`*${PATHS.userPostCounts}`, () => delay('infinite')))
     open()
@@ -350,8 +359,9 @@ describe('the new-member card (MASCOT.md §4)', () => {
   })
 
   it.each([
-    [{ prompts: 1, projects: 0 }],
-    [{ prompts: 0, projects: 1 }],
+    [{ prompts: 1, projects: 0, posts: 1 }],
+    [{ prompts: 0, projects: 1, posts: 1 }],
+    [{ prompts: 0, projects: 0, posts: 1 }], // only a text, link or video post
   ])('is hidden with posts %j', async (value) => {
     counts = value
     open()
@@ -366,7 +376,7 @@ describe('the new-member card (MASCOT.md §4)', () => {
     open()
     await screen.findByRole('region', { name: en.feed.start.title })
     expect(within(card()!).getAllByRole('button')).toHaveLength(1) // no dismiss, only Share a prompt
-    counts = { prompts: 1, projects: 0 }
+    counts = { prompts: 1, projects: 0, posts: 1 }
     await act(() => queryClient.invalidateQueries({ queryKey: ['postCounts'] }))
     await waitFor(() => expect(card()).toBeNull())
     expect(window.localStorage.length).toBe(0)
@@ -428,7 +438,7 @@ describe('the new-member card (MASCOT.md §4)', () => {
 
   it('is not shown beside a filter with nothing in it', async () => {
     noPosts()
-    posts = [note('n1', 1)]
+    posts = [note('n1', 1)] // someone else's text post: this person still has none
     open('/?filter=prompts')
     expect(await screen.findByRole('link', { name: 'Clear filter' })).toBeInTheDocument()
     expect(pits()).toEqual(['wave'])
@@ -642,7 +652,7 @@ describe('side columns (from 1120 px)', () => {
   })
 
   it('shows a count of 0 too: every row always has its number', async () => {
-    counts = { prompts: 0, projects: 0 }
+    counts = { prompts: 0, projects: 0, posts: 0 }
     friends = []
     open()
     const aside = await summary()

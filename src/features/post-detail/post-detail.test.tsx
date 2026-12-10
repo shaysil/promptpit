@@ -111,7 +111,7 @@ describe('post page states', () => {
     current = null
     open()
     expect(await screen.findByText(en.post.notFound)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: en.post.home })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: en.notFound.backToFeed })).toHaveAttribute('href', '/')
     expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
     expect(document.querySelector('svg[data-expression="lost"]')).not.toBeNull()
   })

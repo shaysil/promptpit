@@ -22,7 +22,14 @@ export function PostFeed({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) 
       </WithPit>
     )
   }
-  if (feed.status === 'loading') return <FeedSkeleton />
+  if (feed.status === 'loading') {
+    // The card waits: an empty state with its own Pit may arrive in this place.
+    return (
+      <WithPit>
+        <FeedSkeleton />
+      </WithPit>
+    )
+  }
   if (feed.status === 'error') {
     return (
       <WithPit>

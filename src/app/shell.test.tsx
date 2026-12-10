@@ -23,12 +23,15 @@ const emptyFeed = () => http.get(`*${PATHS.feed}`, () => data(page([]) as never)
 // Its side columns read counts, friends and suggestions; here there are none.
 const emptyColumns = () => [
   http.get(`*${PATHS.userFriends}`, () => data([])),
-  http.get(`*${PATHS.userPostCounts}`, () => data({ prompts: 0, projects: 0 })),
+  http.get(`*${PATHS.userPostCounts}`, () => data({ prompts: 0, projects: 0, posts: 0 })),
   http.get(`*${PATHS.friendSuggestions}`, () => data([])),
 ]
 // People reads the directory and the requests waiting; here both are empty.
 const emptyPeople = () => [http.get(`*${PATHS.users}`, () => data([])), http.get(`*${PATHS.incoming}`, () => data([]))]
-beforeEach(() => server.use(...sessionHandlers(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
+// The sign-in and create-account pages read which social providers are set up; here none is, so the page does not
+// wait on (or retry) a request nothing answers.
+const noProviders = () => http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: [] }))
+beforeEach(() => server.use(...sessionHandlers(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {

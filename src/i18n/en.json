@@ -417,7 +417,6 @@
     "deleteBody": "Its comments and likes are deleted too. This cannot be undone.",
     "deleted": "Post deleted",
     "notFound": "This post doesn't exist or was deleted.",
-    "home": "Go to the feed",
     "loading": "Loading the post"
   },
   "comments": {

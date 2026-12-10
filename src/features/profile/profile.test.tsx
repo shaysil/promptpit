@@ -7,7 +7,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_ROUTES } from '@shared/data-api.ts'
-import { createHttpDataLayer, DataProvider } from '@/data'
+import { createHttpDataLayer, DataProvider, type PostCounts } from '@/data'
 import { data, failure, ME, OTHER, page, PATHS, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
@@ -24,7 +24,7 @@ let people: User[]
 let posts: Post[]
 let projects: Post[]
 let friends: User[]
-let counts: { prompts: number; projects: number }
+let counts: PostCounts
 let seen: Seen[]
 let scrolled: Element[]
 
@@ -55,7 +55,7 @@ beforeEach(() => {
   posts = [post('n1', { authorId: 'u2', caption: 'First note' }), project('p-app', 'app', 'https://app.example')]
   projects = [project('p-app', 'app', 'https://app.example'), project('p-lib', 'lib')]
   friends = [ME]
-  counts = { prompts: 4, projects: 2 }
+  counts = { prompts: 4, projects: 2, posts: 6 }
   scrolled = []
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolled.push(this)
@@ -185,7 +185,7 @@ describe('header card', () => {
   })
 
   it('hides a count of 0', async () => {
-    counts = { prompts: 0, projects: 1 }
+    counts = { prompts: 0, projects: 1, posts: 1 }
     friends = []
     open()
     const card = await header()

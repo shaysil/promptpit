@@ -56,7 +56,7 @@ const feed = (p: Person, q: Parameters<typeof DATA_ROUTES.feed>[0] = {}) => as(p
 const REPO = { owner: 'mdn', name: 'dom-examples', url: 'https://github.com/mdn/dom-examples' }
 
 describe('GET /users/:id/post-counts', () => {
-  const counts = (viewer: Person, id: string) => as(viewer)<{ prompts: number; projects: number }>('GET', DATA_ROUTES.userPostCounts(id))
+  const counts = (viewer: Person, id: string) => as(viewer)<{ prompts: number; projects: number; posts: number }>('GET', DATA_ROUTES.userPostCounts(id))
 
   it("counts one person's prompt posts and posts with a repo; a prompt with a repo is both", async () => {
     await insertPost(a.id, 5)
@@ -65,12 +65,17 @@ describe('GET /users/:id/post-counts', () => {
     await insertPost(a.id, 2, { type: 'link', url: REPO.url, repo: REPO })
     await insertPost(a.id, 1, { type: 'link', url: 'https://example.com' })
     await insertPost(b.id, 1, { type: 'prompt', prompt: 'someone else' })
-    expect((await counts(b, a.id)).data).toEqual({ prompts: 2, projects: 2 })
+    expect((await counts(b, a.id)).data).toEqual({ prompts: 2, projects: 2, posts: 5 })
   })
 
   it('is zeros for a person with no posts, and 404 for no such person', async () => {
-    expect((await counts(a, d.id)).data).toEqual({ prompts: 0, projects: 0 })
+    expect((await counts(a, d.id)).data).toEqual({ prompts: 0, projects: 0, posts: 0 })
     expect((await counts(a, 'nobody')).status).toBe(404)
+  })
+
+  it('counts every kind of post in `posts`, so a text-only author has one and no prompts or projects', async () => {
+    await insertPost(a.id, 2, { type: 'text', caption: 'just words' })
+    expect((await counts(b, a.id)).data).toEqual({ prompts: 0, projects: 0, posts: 1 })
   })
 })
 

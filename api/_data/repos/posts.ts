@@ -133,13 +133,14 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
   }
 
   return {
-    /** How many prompt posts and posts with a repo one person has. An unknown person is `not_found`. */
+    /** How many prompt posts, posts with a repo and posts of any type one person has. An unknown person is `not_found`. */
     async countsByAuthor(authorId: string): Promise<PostCounts> {
       await requireAuthor(authorId)
       const [row] = await db
         .select({
           prompts: sql<number>`(count(*) filter (where ${posts.type} = 'prompt'))::int`,
           projects: sql<number>`(count(*) filter (where ${posts.hasRepo}))::int`,
+          posts: sql<number>`(count(*))::int`,
         })
         .from(posts)
         .where(eq(posts.authorId, authorId))

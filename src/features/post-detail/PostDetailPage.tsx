@@ -92,7 +92,7 @@ function PostView({ postId }: { postId: string }) {
         title={t('post.notFound')}
         action={
           <Link to="/" className={buttonVariants()}>
-            {t('post.home')}
+            {t('notFound.backToFeed')}
           </Link>
         }
       />

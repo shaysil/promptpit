@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { useFeedHasPit } from './feed-pit'
 
 /**
- * Whether to welcome the signed-in person (MASCOT.md §4): they have shared no prompt and no project yet, read from the
+ * Whether to welcome the signed-in person (MASCOT.md §4): they have no post yet (of any type), read from the
  * counts the profile summary already uses (they are invalidated by every post, so the card goes with the first one,
  * with no reload). Nothing is stored and nothing is shown until the counts are known. It steps aside while the feed
  * column shows a Pit of its own: Pit is never twice on a screen.
@@ -23,7 +23,7 @@ export function useShowNewMemberCard(): boolean {
   const counts = usePostCounts(me?.id)
   const feedHasPit = useFeedHasPit()
   const known = counts.status === 'ready' ? counts.data : undefined
-  return !feedHasPit && known !== undefined && known.prompts === 0 && known.projects === 0
+  return !feedHasPit && known !== undefined && known.posts === 0
 }
 
 /**
