@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner, 2026-11-28. Amended 2026-12-04: shared database and basic sign-in (§13.1, design in `docs/superpowers/specs/2026-12-04-shared-database-design.md`) |
-| Scope | Phase 1 (build now) is a **shared app for the cohort**: real accounts (email + password, invite code) and one shared Postgres database, seeded with demo people and posts. Phase 2 (§12) adds richer sign-in, media uploads, push and a clean production database. |
+| Status | Approved by the owner, 2026-11-28. Amended 2026-12-04: shared database and basic sign-in (§13.1, design in `docs/superpowers/specs/2026-12-04-shared-database-design.md`). Amended 2026-12-10: GitHub and Google sign-in, and blocking members (§13.1, design in `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`) |
+| Scope | Phase 1 (build now) is a **shared app for the cohort**: real accounts (email + password, GitHub or Google, invite code) and one shared Postgres database, seeded with demo people and posts. Phase 2 (§12) adds email links and self-service password reset, media uploads, push and a clean production database. |
 | Owner | Course student (project owner, also the platform admin) |
 | Visual reference | `docs/design/show-and-tell.html` (mockups) and `docs/design/SHOW-AND-TELL.md` (exact values): **Show and Tell**, chosen 2026-12-07. It replaced Pit Board (`docs/design/visual-directions.html`, column A). |
 
@@ -15,7 +15,7 @@ Section numbers (§) are stable. Plans, tasks and code comments should cite them
 
 PromptPit is a small, private, Facebook-style social network for the students of the 10x AI-assisted development course. It is the owner's course project, and **the cohort uses it from Phase 1**.
 
-**Phase 1 is a shared app:** classmates sign up with the cohort invite code and use one shared database, so everyone sees each other's posts, likes, comments and friend requests on any device. Seeded demo people and posts make it feel alive on day one. Sign-in is deliberately basic (email + password). It has to be dependable, cheap to run and pleasant on a phone, because it is how classmates first meet the product.
+**Phase 1 is a shared app:** classmates sign up with the cohort invite code and use one shared database, so everyone sees each other's posts, likes, comments and friend requests on any device. Seeded demo people and posts make it feel alive on day one. Sign-in is deliberately basic (email + password, or GitHub or Google). It has to be dependable, cheap to run and pleasant on a phone, because it is how classmates first meet the product.
 
 What makes it different from a generic social network: students show **what they built with AI and the prompts that built it**. The signature content is the *prompt post* (prompt + model + output + the GitHub project it produced), and any GitHub link turns into a live preview of the code and the running app.
 
@@ -25,7 +25,7 @@ What makes it different from a generic social network: students show **what they
 - The owner can show every feature confidently in English and Hebrew, on Android, on iPhone (installed) and on desktop.
 - A classmate can go from a post to reading the repo's code and trying the live app in two taps, without leaving PromptPit.
 - Nothing feels half-built.
-- Phase 2 (richer sign-in, uploads, push) can be added **without rewriting the screens** (see §8.3).
+- Phase 2 (email links, uploads, push) can be added **without rewriting the screens** (see §8.3).
 
 **Over time:**
 - Students open it daily on their phones as an installed app, post their prompts and projects, and react to each other's work.
@@ -35,7 +35,7 @@ What makes it different from a generic social network: students show **what they
 | Who | Notes |
 |---|---|
 | Cohort students | Dozens of people, not thousands. Adults, developers-in-training. Mostly on phones, some on laptops. Write in English and Hebrew, often mixed. |
-| Admin | The owner. Can delete any post or comment and reset a member's password (§6.12). Rotates the invite code by changing an environment variable (an admin screen for it is Phase 2). |
+| Admin | The owner. Can delete any post or comment, reset a member's password and block a member (§6.12). Rotates the invite code by changing an environment variable (an admin screen for it is Phase 2). |
 
 Joining is gated by **one cohort invite code** shared by the admin (rotatable). The server checks it at sign-up (§6.2).
 
@@ -43,7 +43,7 @@ Joining is gated by **one cohort invite code** shared by the admin (rotatable). 
 
 ### 3.1 Goals (Phase 1)
 1. Every feature in §6 that doesn't depend on uploads, **shared across users and devices** through one Postgres database (Neon), seeded with a lively demo world.
-2. Real accounts: email + password sign-in, gated by the cohort invite code (§6.2).
+2. Real accounts: email + password, GitHub or Google sign-in, gated by the cohort invite code (§6.2).
 3. Real GitHub previews (repo card, code viewer, live-app viewer) and real link previews through small server routes.
 4. Installable PWA on Android and iPhone. The app shell opens offline (§6.13).
 5. Bilingual UI (English and Hebrew, full RTL), light and dark themes.
@@ -51,13 +51,14 @@ Joining is gated by **one cohort invite code** shared by the admin (rotatable). 
 7. Near-zero cost: free tiers only.
 
 ### 3.2 Non-goals (Phase 1)
-Google, GitHub or magic-link sign-in, email of any kind (verification, password reset), media uploads of any kind (images, videos, avatars), OS push notifications, realtime sockets, a separate clean production database, disabling or deleting accounts, data export, private repos, chat or messaging, groups, stories, reactions other than like, comment replies, likes on comments, hashtags, @mentions, post search, sharing links to posts, reporting or flagging, analytics, app-store builds.
+magic-link sign-in, passkeys or username sign-in, sign-in providers other than GitHub and Google, disconnecting a provider, setting a password on a GitHub or Google account, importing a provider's photo, sign-in on preview deployments, email of any kind (verification, password reset), media uploads of any kind (images, videos, avatars), OS push notifications, realtime sockets, a separate clean production database, deleting accounts, data export, private repos, chat or messaging, groups, stories, reactions other than like, comment replies, likes on comments, hashtags, @mentions, post search, sharing links to posts, reporting or flagging, analytics, app-store builds.
 
 ### 3.3 Anti-goals (would make this a failure even if it works)
 - **Looks like a generic AI-generated app**: purple/blue gradients, glassmorphism, default shadcn zinc theme, Inter everywhere, rows of identical soft-shadow cards, ALL-CAPS eyebrow labels, "→" in button text. A solid violet accent is the owner-chosen brand colour (2026-12-07), but never as a gradient; soft shadows only on cards, the tab bar and dialogs (§7.3), never stacked or coloured.
 - **The UI talks to storage or the API directly** (outside `src/data/`). That would tie the screens to one backend.
 - Half-working features. Fewer features fully done beats many features 80% done.
-- Leaking secrets (the GitHub token, database credentials, the auth secret, the invite code) to the browser, or proxying arbitrary URLs unsafely (SSRF).
+- Leaking secrets (the GitHub token, database credentials, the auth secret, the invite code, the GitHub and Google client secrets) to the browser, or proxying arbitrary URLs unsafely (SSRF).
+- A person getting in without the invite code, or signing in with GitHub or Google into an account someone else registered.
 - Authorization done only in the browser. Every write is checked on the server.
 - Tests or local development writing to the shared database.
 - Passwords stored or logged in plain text.
@@ -123,18 +124,26 @@ Settings (§6.11) is reached from a **Settings** button on your own profile.
 
 Signed-out visitors to any route other than `/welcome` and `/welcome/create` go to `/welcome`, then back to where they were after signing in. A signed-in account that hasn't finished onboarding goes to `/onboarding`.
 
-Dialogs and full-screen viewers (composer dialog, likers list, code viewer, live-app viewer) **push a history entry**, so the Android back button and browser Back close them instead of leaving the page.
+Dialogs and full-screen viewers (composer dialog, edit dialog, likers list, code viewer, live-app viewer) **push a history entry**, so the Android back button and browser Back close them instead of leaving the page.
 
 ### 6.2 Sign-in, create account and onboarding
 
-Sign-in is real and deliberately basic: **email + password**, no email verification. Google, GitHub and email links may come later (§12).
+Sign-in is real and deliberately basic: **email + password** (no email verification), or **GitHub** or **Google** (added 2026-12-10, design `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`, mockup `docs/design/social-sign-in.html`). Email links may come later (§12).
 
-- `/welcome`: wordmark, one-line description, **Sign in** (email, password), a link to **Create account**, a **Forgot password?** link and the language toggle.
-- `/welcome/create` (Create account): name, email, password (at least 8 characters) and the **invite code** ("Enter the cohort code your course shared"). The server checks the code (trimmed, not case-sensitive) against the `INVITE_CODE` setting; a found URL alone isn't enough to join. Errors say what to fix: wrong invite code, an email that already has an account, a password that's too short.
+- `/welcome`: wordmark, one-line description, **Continue with GitHub**, **Continue with Google**, a divider, **Sign in** (email, password), a link to **Create account**, a **Forgot password?** link and the language toggle.
+- `/welcome/create` (Create account): the **invite code** first ("Enter the cohort code your course shared"), then the two provider buttons and the divider, then name, email and password (at least 8 characters) and **Create account**. The server checks the code (trimmed, not case-sensitive) against the `INVITE_CODE` setting; a found URL alone isn't enough to join. Errors say what to fix: wrong invite code, an email that already has an account (use the password or the GitHub or Google button), a password that's too short.
+- **GitHub and Google:**
+  - On Create account the provider buttons need only the code. An empty or wrong code shows an error and nothing leaves the app. **No account is created without a valid code**, by any route: the server checks it before the redirect, keeps the proof in server-side state, and refuses to create a user without it. The direct ID-token variants are refused.
+  - **Sign in never creates an account:** a provider account with none returns to `/welcome` with "No account yet. Create one with the cohort code." and a link to Create account.
+  - An account is created only with a **verified email** from the provider. If a password account already has that email, it is refused ("Sign in with your password, then connect it in Settings"); a GitHub or Google account with the same verified email links the second provider by itself. One provider account belongs to at most one PromptPit account. The name is trimmed and cut to 60 characters (with a fallback when empty); the provider's photo is not used.
+  - The person lands where they were headed (the same safe `next` rule), or on onboarding if new. The welcome package, handle and admin role work as for email sign-up.
+  - A failure returns to the screen it started from with a plain message: cancelled, no account yet, an account with this email exists, no verified email, wrong invite code, blocked (§6.12), or "Sign-in didn't finish. Try again." Text from the provider is never shown.
+  - The buttons are neutral (the form's submit stays the one violet button) and the logos never mirror. A provider with no credentials on the server shows no button. While the list of providers loads, its place is held; once loaded it stays on screen, offline too. If the first load fails, the form stays usable and a retry button sits below it.
+  - No provider access, refresh or ID token is ever stored.
 - Then `/onboarding`: handle (suggested from the name or email; 3–30 lowercase letters, digits or hyphens), short bio, GitHub username and language. Finishing it opens the feed. Until onboarding is finished, the app sends the account back to `/onboarding`.
-- **Forgot password?** explains that there is no email reset yet: ask the course admin, who sets a new password and passes it on (§6.12).
+- **Forgot password?** explains that there is no email reset yet: ask the course admin, who sets a new password and passes it on (§6.12). It also says that people who joined with GitHub or Google use that button.
 - **Sessions:** a same-origin, `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Signing out (Settings) ends the session on that device. A session that expires mid-action sends the person to `/welcome` and back afterwards; typed drafts stay on the device.
-- **Rate limits:** sign-in and sign-up attempts are rate-limited on the server.
+- **Rate limits:** sign-in and sign-up attempts are rate-limited on the server. Email and GitHub or Google sign-up **share one limit on wrong invite codes: 30 an hour per IP address**; signing in is not affected by it, and the other limits let a classroom on one address sign in.
 - **Welcome package:** at sign-up, a few seeded people (a mix of English and Hebrew names) become the new account's friends and one more sends a pending friend request, so the Friends tab and Alerts are alive from the first minute. These rows are marked as seed content. Seeded people never act on their own after that.
 - **Admin:** an account whose email is listed in the `ADMIN_EMAILS` setting gets the admin role at sign-up and sign-in. Seeded people have no passwords and never sign in.
 
@@ -304,8 +313,8 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 | Theme | System / Light / Dark |
 | Alerts | A toggle per alert type (§6.10) |
 | Install the app | Platform-specific instructions and an install button where supported (§6.13), plus storage used on this device (`navigator.storage.estimate()`) |
-| Account | **Change password** (current + new; signs out other devices) and **Sign out** |
-| Accounts (admin only) | The list of real accounts (name, handle, email) with **Reset password**: the admin sets a new password and passes it on by hand (§6.12) |
+| Account | **Connected sign-ins**: GitHub and Google, each **Connected** or a **Connect** button (hidden when the server has no provider set up; the provider's email may differ from the account's). **Change password** (current + new; signs out other devices; hidden for an account with no password) and **Sign out** |
+| Accounts (admin only) | The list of real accounts (name and email) with **Reset password** (only for accounts that have a password: the admin sets a new one and passes it on by hand) and **Block** / **Unblock** (§6.12). Your own row has neither |
 | Demo tools | **Local development only** (see below). Never shown on the deployed app. |
 
 **Demo tools** (local development against a local database only; they would let anyone tamper with real people's data, so the server refuses them anywhere else):
@@ -315,8 +324,10 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 
 ### 6.12 Admin
 - The admin (an account listed in `ADMIN_EMAILS`, §6.2) sees **Delete** on every post and comment, with confirmation. A small "Admin" label appears on its profile.
-- The admin can **reset a member's password** from Settings → Accounts, since there is no email reset yet.
-- If someone misbehaves, the admin deletes their posts and comments, resets their password and rotates the invite code. Disabling or deleting accounts is Phase 2, as is an invite-code admin screen.
+- The admin can **reset a member's password** from Settings → Accounts, since there is no email reset yet. A reset also ends the person's sessions, **disconnects GitHub and Google** and marks the account's email as unverified, so a wrong or hostile connection is undone and doesn't come back by itself; the person connects again from Settings.
+- The admin can **block** a member (after a confirmation) and **unblock** them. Blocking ends their sessions and refuses every sign-in, by password or provider; their posts and comments stay. Admins can block other admins, as they can reset them, but not themselves.
+- **Known limitation:** an account with no password has nothing to reset, so a wrong second connection on it can't be removed in the app. Block the account, or remove the connection by hand in the database.
+- If someone misbehaves, the admin blocks them, deletes their posts and comments and rotates the invite code. Deleting accounts is Phase 2, as is an invite-code admin screen.
 
 ### 6.13 PWA and installation
 - **Manifest:**
@@ -334,7 +345,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
   The icon is **Ring P** (owner-supplied, 2026-12-07; files and rules in `docs/design/icons/README.md`): a rounded stem and a ring that read as a P, with a dot in the ring; white on a violet (#7C3AED) rounded square for the app icon (full-bleed square for maskable and Apple), a simplified dot-less version for the favicon. The header shows the mark before the "PromptPit" wordmark; the logo never mirrors in Hebrew.
 - **Service worker** (vite-plugin-pwa, prompt mode):
   - Precaches the app shell and fonts.
-  - Runtime caching: GitHub API responses stale-while-revalidate, short TTL. Data and auth routes (`/api/data/*`, `/api/auth/*`) are never cached.
+  - Runtime caching: GitHub API responses stale-while-revalidate, short TTL. Data and auth routes (`/api/data/*`, `/api/auth/*`) are never cached, and a navigation to `/api/*` (the GitHub and Google callbacks) is never answered with the app shell.
   - When a new version is waiting: toast "A new version is ready", with **Reload**.
 - **Offline:** the app shell opens. Data screens show a clear "You're offline" state instead of stale data, and actions that would change data are refused with the same message. There are no offline writes. Composer drafts stay on the device. GitHub and link previews show an offline state with the stored snapshot if one exists.
 - **Android/desktop Chrome:** capture `beforeinstallprompt`. Show an **Install app** button in Settings and a one-time dismissible banner after the second visit.
@@ -448,7 +459,7 @@ Versions were checked on 2026-11-28 (database and auth rows on 2026-12-04). **Ve
 | Async/server state | TanStack Query 5 | Caches all `/api/*` data, polls for live updates, optimistic likes. Used inside `src/data/` for app data. |
 | Database | Neon Postgres (free tier, through the Vercel integration); locally `postgres` in Docker, same major version | One shared database in Phase 1 (§13.1) |
 | Query layer | Drizzle ORM 0.45 + drizzle-kit 0.31, over `pg` (node-postgres) | Versioned migrations in `drizzle/`. drizzle-kit on TypeScript 7 is proven in the first database task; the fallback is plain SQL migrations. If `pg` doesn't suit Vercel functions, use Neon's serverless driver for non-local URLs. |
-| Auth | Better Auth 1.7: email + password, `admin()` plugin, database rate-limit storage | Mounted in our own `api/auth/`, Drizzle adapter, same database |
+| Auth | Better Auth 1.7: email + password, GitHub and Google, `admin()` plugin (including ban), database rate-limit storage | Mounted in our own `api/auth/`, Drizzle adapter, same database |
 | Device storage | `localStorage` only (UI prefs, composer drafts) | Only inside `src/data/` |
 | Validation | zod 4 | Forms, API inputs and outputs, seed data |
 | i18n | i18next + react-i18next (verify versions) | ICU plurals (Hebrew has one/two/other forms) |
@@ -495,7 +506,7 @@ scripts/                  cross-platform Node scripts (hooks, checks, database)
 
 ### 8.3 The data layer (the screens' contract)
 - `src/data/` exports **async repository interfaces**, and the UI uses only these:
-  - `SessionRepo`: backed by the auth session: current user, sign in, create account, sign out, change password, finish onboarding
+  - `SessionRepo`: backed by the auth session: current user, sign in, create account, sign out, change password, finish onboarding; the sign-in providers that are on, starting a GitHub or Google sign-in or connection, and the connected providers
   - `UsersRepo`
   - `PostsRepo`: feed pagination with cursor, by author, CRUD
   - `CommentsRepo`
@@ -504,7 +515,7 @@ scripts/                  cross-platform Node scripts (hooks, checks, database)
   - `NotificationsRepo`
   - `DraftsRepo` (device-local)
   - `PrefsRepo` (UI prefs device-local, alert prefs on the server)
-  - `AdminRepo`: account list and password reset (admin only)
+  - `AdminRepo`: account list, password reset, block and unblock (admin only)
   - `DemoRepo`: **local development only** (§6.11)
   - `DeviceRepo`: storage estimate
   - There is no `MediaRepo`: nothing is uploaded (§6.4.1).
@@ -588,7 +599,7 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
 - **Every route requires a signed-in session** except the auth routes themselves. Without one they return 401 `unauthenticated`. This keeps strangers from spending `GITHUB_TOKEN` or using the server to fetch arbitrary URLs. Because of that, the cache times in the table below apply as `Cache-Control: private, max-age` plus the in-memory LRU, never as shared CDN caching, so the CDN can't hand a gated response to someone without a session.
 - **Proxy routes** (the table below) are GET with zod-validated query params.
 - **Data routes** (`/api/data/*`, one function with a small router) serve the §8.3 repositories. Reads use GET; changes use POST, PUT, PATCH or DELETE. Every changing request must also carry an `Origin` header equal to the app's own origin, or it gets 403 `bad_origin`. Data responses are `Cache-Control: no-store`. Liking is idempotent (`PUT` to like, `DELETE` to unlike), so two devices liking at once still give one like.
-- **Auth routes** (`/api/auth/*`) are the auth library's handler: sign up (with the invite-code check), sign in, sign out, session and change password. Sign-in and sign-up are rate-limited.
+- **Auth routes** (`/api/auth/*`) are the auth library's handler, behind an allow-list: sign up (with the invite-code check), sign in, sign out, session, change password, GitHub and Google sign-in with their two callbacks, connect a provider and list the connected ones; plus our own list of the providers that are on. Sign-in and sign-up are rate-limited.
 - **Dev routes** (`/api/data/dev/*`, the demo tools of §6.11) answer 404 unless the server runs locally against a local database.
 
 | Route | Returns | Cache |
@@ -625,6 +636,8 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 | `INVITE_CODE` | The cohort invite code (§6.2). Rotate by changing it. When unset, sign-up is closed. | Production and `.env.local` |
 | `ADMIN_EMAILS` | Comma-separated admin emails (§6.12) | Production and `.env.local` |
 | `GITHUB_TOKEN` | Fine-grained personal access token with **public repositories read-only** access (5,000 requests/hour). Optional locally, **required for the deployed app**. | `.env.local` and Production |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app for sign-in (§6.2), unrelated to `GITHUB_TOKEN`. One app per address, callback `<origin>/api/auth/callback/github`. Optional: without both there is no GitHub button. | `.env.local` and Production |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google OAuth client for sign-in, with `<origin>/api/auth/callback/google` registered for each address and the consent screen published. Optional in the same way. | `.env.local` and Production |
 
 - `.env*` files are git-ignored except `.env.example` (lists every variable, no values) and `.env.e2e` (non-secret test values for the local e2e database).
 
@@ -680,13 +693,13 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 | Route and repository (Vitest, local test database) | Every data route: the rules applied in transactions (counters, cascades, notifications), permissions (acting on another person's post, comment, profile, request or notification is refused), concurrency (double like from two devices, accept twice, simultaneous sign-ups), no session → 401, no `Origin` → 403. Auth: invite code, admin emails, welcome package, admin password reset, rate limits. Seed and unseed. Dev routes refuse outside local development. |
 | Client data layer (Vitest + MSW) | Each repository method calls the right route; 401 signs out; offline refuses writes and shows no stale data; reads retry once after a cold start; polling pauses when the tab is hidden. |
 | Component (Testing Library) | Every post-card variant. Composer validation per type. Friend button states. Likers list. Sign-in, create-account and onboarding forms. |
-| End to end (Playwright) | Phone (about 390×844) and desktop (1280×800) viewports, English and Hebrew, against a local seeded e2e database. Covers: create account with the invite code, onboarding, sign out and in; compose each post type; like, unlike and the likers list; comment, edit and delete; friend request via Act as (local only) → accept → Friends tab and alert; open the code viewer and the live viewer (MSW fixtures); install banner logic; offline shell. |
+| End to end (Playwright) | Phone (about 390×844) and desktop (1280×800) viewports, English and Hebrew, against a local seeded e2e database. Covers: create account with the invite code, onboarding, sign out and in; GitHub and Google up to the redirect to the provider (real providers are never called); block and unblock a member; compose each post type; like, unlike and the likers list; comment, edit and delete; friend request via Act as (local only) → accept → Friends tab and alert; open the code viewer and the live viewer (MSW fixtures); install banner logic; offline shell. |
 | Gates before any milestone is done | Typecheck, lint, unit, e2e and production build all pass. Plus a visual check of the touched screens in light and dark, LTR and RTL. |
 
 ### 10.4 Security
 - Sanitize all rendered HTML/Markdown.
 - Sandbox iframes. SSRF-safe fetch.
-- No secrets in the client bundle (check the build output for `GITHUB_TOKEN`, database URLs, `BETTER_AUTH_SECRET` and `INVITE_CODE`).
+- No secrets in the client bundle (check the build output for `GITHUB_TOKEN`, database URLs, `BETTER_AUTH_SECRET`, `INVITE_CODE` and the four GitHub and Google client variables).
 - Passwords are hashed by the auth library and never logged. Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax`.
 - Every write is authorized on the server from the session; changing requests also check `Origin` (§8.5).
 - Dependencies come from official packages only.
@@ -719,9 +732,9 @@ Each milestone leaves the app runnable and demoable. Detailed tasks belong in th
 
 ## 12. Phase 2 outline (not built now)
 The shared database, email + password accounts, the invite code and server-side domain rules moved into Phase 1 on 2026-12-04 (§13.1). What stays for Phase 2:
-- **Sign-in:** Google and/or GitHub OAuth, email magic links, through the same auth library.
+- **Sign-in:** email magic links, through the same auth library. (GitHub and Google moved into Phase 1 on 2026-12-10, §13.1.)
 - **Email:** an email service for verification and self-service password reset (replacing the admin reset).
-- **Admin:** an invite-code screen (rotation without editing environment variables), disabling or deleting accounts with session invalidation and cascades, other moderation tools.
+- **Admin:** an invite-code screen (rotation without editing environment variables), deleting accounts with session invalidation and cascades, other moderation tools. (Blocking a member is in Phase 1 since 2026-12-10.)
 - **A clean production database**, separate from the seeded one, with the seed removed (`db:unseed`) or never inserted.
 - **Media:** cloud storage (e.g. Vercel Blob) with direct client uploads (function bodies are limited to 4.5 MB) for image posts, output screenshots, uploaded videos and avatars. Server-side image processing optional.
 - **Push:**
@@ -749,7 +762,7 @@ The shared database, email + password accounts, the invite code and server-side 
 - **2026-12-04: shared database and basic sign-in** (design: `docs/superpowers/specs/2026-12-04-shared-database-design.md`). The owner decided:
   1. **A real shared database in Phase 1.** This overrides "mock data only, no database" above.
   2. **Neon Postgres**, with sign-in handled by a library running inside our own `api/` functions. Not Supabase.
-  3. **Sign-in is email + password, for now.** Google, GitHub or email links may come later.
+  3. **Sign-in is email + password, for now.** Google, GitHub or email links may come later. *(GitHub and Google added 2026-12-10, see below.)*
   4. **No stored images or videos.** No uploads of any kind.
   5. **One environment for now:** a single database seeded with dummy people and posts; real users add their own content alongside it. A separate clean production database may come later.
   6. **Docker runs the database only** for local development and tests: one Postgres container (`docker compose`), matching Neon's Postgres major version. Node, Vite and Playwright stay on the host. Production stays Vercel + Neon.
@@ -759,6 +772,15 @@ The shared database, email + password accounts, the invite code and server-side 
 - **2026-12-07: visual direction revised to the Community look** (`docs/design/COMMUNITY-LOOK.md`, after the Figma "Community App (Community)" file the owner named). Violet #7C3AED replaces vermilion as the one accent (fills and text), primary buttons are violet, posts and side cards are white cards with a soft shadow on a light grey page, tabs are underlined, the feed has a composer card again, Live rows are story circles, and phones get five tabs (Post in the middle) instead of the floating button. Rubik stays (Inter has no Hebrew and is a §3.3 anti-goal). §3.3, §6.1, §6.3, §6.4.3, §6.13 and §7 amended.
 - **2026-12-08: clean pass and Shelves home** (`docs/design/CLEAN-PASS.md`, mockups `docs/design/clean-pass-shelves.html`; preview approved). One top bar from 640 px (no side navs or right rail), shelves of large tiles, prompt cards and compact rows, no composer card, neutral secondary buttons, labelled prompt and output blocks instead of bubbles, a new type scale, three radii, and a counting rule for text direction. It replaces the conflicting 2026-12-07 decisions. Routes, data and fonts are unchanged. §6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7.1–§7.4 and §9 amended.
 - **2026-12-09: network layout replaces the Shelves home** (`docs/design/NETWORK.md`, mockups `docs/design/network.html`; owner decision). A profile summary, one feed of post cards and a side column; one post card form everywhere with a counts row and an action bar (Like, Comment, Copy prompt); repo attachment and project card; a composer card on home; a five-item top bar from 640 px and three columns from 1120 px; profile with a Projects card. Colours, the Ring P logo, icons, fonts, radii, routes and data are unchanged; the only new colours are GitHub's language dots. §6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9 and §7.4 amended.
+- **2026-12-10: sign in with GitHub and Google** (design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`, mockup `docs/design/social-sign-in.html`; approved by the owner). Both sit next to email + password, and the invite code is still required, entered before the redirect. Includes the admin accounts screen with **Block / Unblock** (brought forward from Phase 2). Settled while building:
+  1. A password reset also disconnects GitHub and Google and marks the account's email unverified; the person connects again from Settings.
+  2. Block / Unblock is approved and built. Admins can block other admins, as they can reset them.
+  3. The admin accounts list shows name and email (no handle), as in the approved mockup.
+  4. Known limitation: an account with no password can't have a wrong second connection removed except by Block (or by hand in the database).
+  5. Email and GitHub or Google sign-up share one invite-guess limit: 30 wrong codes an hour per IP address.
+  6. A provider list already loaded stays on screen while offline; after a failed first load the person retries from below the form.
+
+  §3.2, §3.3, §6.2, §6.11, §6.12, §6.13, §8.3, §8.5, §8.6, §10.3, §10.4 and §12 amended.
 
 ### 13.2 Decided by the spec author (owner may override)
 - Email sign-in will be a **magic link** (no passwords). *(Superseded 2026-12-04: email + password, §13.1.)*
@@ -782,7 +804,7 @@ The shared database, email + password accounts, the invite code and server-side 
   6. **Offline:** the app shell opens offline; data screens show a clear "You're offline" state instead of stale data. No offline writes.
   7. **Deploy earlier:** the Vercel deploy moves to right after the core loop works (end of M3), with the owner's Vercel and Neon accounts.
   8. **Admin:** the owner's own account becomes admin via `ADMIN_EMAILS`, checked at sign-up and sign-in. Seeded people never sign in (no passwords).
-  9. **Account removal is out for now.** If someone misbehaves, the admin deletes their posts and comments, resets their password and rotates the invite code.
+  9. **Account removal is out for now.** If someone misbehaves, the admin deletes their posts and comments, resets their password and rotates the invite code. *(Amended 2026-12-10: the admin can also block them, §6.12.)*
   10. **The §8.5 proxy routes** (GitHub, link preview, embed check) **require a signed-in session**.
   11. **Database credentials are set for Production only** on Vercel. Preview deployments can't reach the shared database; the deploy checkpoint says so.
 

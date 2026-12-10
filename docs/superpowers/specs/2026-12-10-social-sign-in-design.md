@@ -2,6 +2,7 @@
 
 Status: **approved by the owner, 2026-12-10**, including Block / Unblock and the accounts screen in this milestone.
 Mockup: `docs/design/social-sign-in.html`.
+Built 2026-12-10 (PLAN MS). Where the build settled something differently or further, it says so below; SPEC §13.1 lists them.
 
 ## Intent
 
@@ -53,7 +54,11 @@ onboarding if new. The welcome package, handle and admin role (`ADMIN_EMAILS`) w
 
 **Errors** come back to the screen the person started from, with a plain message in both languages: cancelled at the
 provider; no account yet; an account with this email exists ("Sign in with your password, then connect it in
-Settings"); the provider gave no verified email; anything else ("Sign-in didn't finish. Try again.").
+Settings"); the provider gave no verified email; the wrong invite code; a blocked account; a provider account already
+connected to someone else; anything else ("Sign-in didn't finish. Try again.").
+
+**While the provider list loads** its place is held. A list already loaded stays on screen while offline; after a
+failed first load the form stays usable and the person retries from below it.
 
 **Settings, Account:** "Connected sign-ins" lists GitHub and Google, each **Connected** or a **Connect** button.
 **Change password** (when M8.2 builds it) is hidden for accounts with no password. The Forgot password note adds:
@@ -72,23 +77,27 @@ Settings"); the provider gave no verified email; anything else ("Sign-in didn't 
 5. **Connect from Settings** works only while signed in, and the provider email may differ from the account email
    (people often use another address on GitHub). One provider account can belong to only one PromptPit account.
 6. **Guessing** the invite code through the social route is no easier than through email sign-up. Rate limits must still
-   allow a classroom on one IP to sign in.
+   allow a classroom on one IP to sign in. *(As built)* email and social sign-up share one limit: 30 wrong codes an hour
+   per IP.
 7. **Names** from a provider follow the display-name rule: trimmed, cut to 60 code points, with a fallback when empty.
-8. **Admin accounts list** shows every real account; Reset password appears only for accounts that have a password.
-   *(Designer's call)* A reset also **removes the account's connected GitHub and Google sign-ins**, so a wrong or
-   hostile connection (a shared computer, a stolen password) can be undone. The owner of the account connects again
-   from Settings.
+8. **Admin accounts list** shows every real account, by name and email (no handle, as in the mockup); Reset password
+   appears only for accounts that have a password. A reset also **removes the account's connected GitHub and Google
+   sign-ins** and **marks its email unverified**, so a wrong or hostile connection (a shared computer, a stolen
+   password) can be undone and the same address can't link itself back. The owner of the account connects again from
+   Settings. **Known limitation:** an account with no password can't have a wrong second connection removed except by
+   Block (or by hand in the database).
 9. A provider with no credentials configured shows no button; email + password still works.
 
 ## Blocking a member (approved)
 
-§6.12 stops a misbehaving member by deleting content, resetting the password and rotating the code. A password reset
-does not stop a GitHub or Google sign-in. **Proposed:** an admin-only **Block / Unblock** button on the accounts list
-that ends the person's sessions and refuses all sign-ins (the auth library's ban feature). This brings part of the
-Phase 2 "disabling accounts" forward; content stays and is deleted by hand as today.
+Before this, §6.12 stopped a misbehaving member by deleting content, resetting the password and rotating the code. A
+password reset does not stop a GitHub or Google sign-in on an account with no password. So an admin-only **Block /
+Unblock** button on the accounts list ends the person's sessions and refuses all sign-ins (the auth library's ban
+feature). This brings part of the Phase 2 "disabling accounts" forward; content stays and is deleted by hand as before.
+Admins can block other admins, as they can reset them, but not themselves.
 
-Timing: the admin accounts screen is part of M8.2, after the first deploy. *(Proposed)* build the accounts list, Reset
-and Block in this milestone, so the app never goes live with social sign-in and no way to shut someone out.
+Timing: the accounts list, Reset and Block were built in this milestone (not left to M8.2), so the app never goes live
+with social sign-in and no way to shut someone out.
 
 ## Constraints
 
@@ -98,7 +107,8 @@ and Block in this milestone, so the app never goes live with social sign-in and 
 - New server-only variables: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
   (`.env.example`, the client-bundle secret checks and the architecture test learn them).
 - The service worker (M9.2) must not answer `/api/auth/*` navigations with the app shell.
-- Spec amendments: §4 non-goals, §6.2, §6.10, §6.12, §8.6, §12, §13.1.
+- Spec amendments: §3.2 non-goals, §6.2, §6.11 (Settings), §6.12, §8.6, §12, §13.1, and the sections that mention
+  sign-in alongside them.
 
 ## Testing
 

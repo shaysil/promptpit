@@ -349,6 +349,8 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 - [ ] **MS.5** Settings: connected sign-ins and admin accounts (§6.10, §6.12)
 - [ ] **MS.6** e2e, spec amendments and owner setup (§13.1)
 
+**Carried to later tasks:** M8.2 (the accounts and connected sign-ins cards exist), M9.2 (`navigateFallbackDenylist`), M9.5 (`check-secrets` names), M10.1 (the owner's OAuth setup).
+
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
 **Done when:** a local Postgres runs in Docker with versioned migrations and an idempotent seed (`is_seed` rows, removable with `db:unseed`); create account (invite code, welcome package), sign in, sign out and onboarding work end to end; change password and admin password reset work through the data layer (their Settings UI is M8.2); every §8.3 repository runs over HTTP against session-checked server routes, with tests for every domain rule and every Review focus case owned here; Dexie is gone; no test or local run can touch the shared database; demo tools work in local development only.
@@ -1459,6 +1461,7 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
     - The badge follows `useUnreadCount()`, which polls every 30 s while visible (M2.10); a polled increase shows without a reload.
     - e2e (en + he; Simulate activity is dev-only and works on the e2e dev server): the e2e member sees the welcome-package request alert → Simulate activity → the badge rises → open Alerts → an item's text is there → tapping it opens the post → the badge drops.
 - [ ] **M8.2 Settings page** (§6.11, §6.9)
+  - **Already built (MS.5, 2026-12-10):** the admin accounts card (`src/features/settings/AdminAccounts.tsx` + `ResetPasswordDialog.tsx`: name and email, no handle; Reset only for password accounts; Block / Unblock) and **Connected sign-ins** (`ConnectedSignIns.tsx`). Move or reuse them; do not build a second accounts section, and keep their tests. This replaces the "Accounts (admin only)" behaviour below. **Change password** is hidden for an account with no password (`useConnectedProviders()` has no `'credential'`).
   - **Files:** `src/features/settings/SettingsPage.tsx`, `sections/{ProfileSection,LanguageSection,ThemeSection,AlertsSection,InstallSection,AccountSection,AdminAccountsSection}.tsx`, the completed `DemoTools.tsx` (replacing the M2.11 SignOutButton and the M2.12 minimal panel), tests. e2e: `tests/e2e/settings.spec.ts`.
   - **Behavior:**
     - Anchors: `#profile #language #theme #alerts #install #account #accounts #demo`.
@@ -1491,6 +1494,7 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
     - Manifest exactly per the §6.13 table. `registerType: 'prompt'`.
     - Precache: the shell, fonts and `theme-boot.js`, excluding `mockServiceWorker.js`.
     - `/api/github/*`: StaleWhileRevalidate, 10 minutes. **`/api/data/*` and `/api/auth/*`: NetworkOnly** (never cached, §6.13).
+    - **`navigateFallbackDenylist` must cover `/api/`** (`[/^\/api\//]`): the GitHub and Google callbacks are page navigations to `/api/auth/callback/*` and must reach the server, not the app shell (MS, 2026-12-10). Test it in e2e-pwa.
     - **UpdateToast:** "A new version is ready" with **Reload**.
     - **Offline (§6.13, 2026-12-04):** `useOnline()` comes from `src/data/online.ts` (M2.10). The shell opens; data screens render `OfflineState` instead of stale data; actions that change data show the "You're offline" toast; drafts stay. Previews show "You're offline", plus the stored snapshot when there is one.
     - **Scripts:**
@@ -1540,6 +1544,7 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
       - `X-Content-Type-Options: nosniff`
       - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
     - `check-secrets.mjs` fails if `dist/` contains any of the names `GITHUB_TOKEN`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `INVITE_CODE`, `ADMIN_EMAILS`; the value of any of those set in `process.env` (non-empty); `ghp_` / `github_pat_` patterns; a `postgres://` or `postgresql://` URL; or the string `/api/data/dev/` (M2.12).
+    - **Also the four sign-in names** (MS, 2026-12-10): `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and their values when set.
   - **Tests:** `check-secrets` fails on temp dirs containing `github_pat_abc`, `postgres://u:p@h/db` or `/api/data/dev/act-as`, and passes on a clean one.
 
 ## M10: Deploy
@@ -1559,8 +1564,16 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
     - how to join: the production URL plus the invite code from the course admin; forgotten passwords go to the admin
     - installing on Android and iPhone
     - what Phase 2 adds (§12)
+    - signing in with GitHub or Google: the cohort code is entered on Create account first
     - local development: Docker Desktop, `npm run db:up`, `npm run db:reset`, `npm run dev`, the local invite code `local-invite`, demo tools in local development only, `GITHUB_TOKEN` optional; never point local development at the shared database
-  - **Check:** `npm run verify` green; `npm run build` output contains no secret names or `postgres://` (until M9.5 automates it, a grep recorded in the report).
+  - **Check:** `npm run verify` green; `npm run build` output contains no secret names or `postgres://` (until M9.5 automates it, a grep recorded in the report). The names include the four GitHub and Google client variables.
+  - **Owner setup for GitHub and Google sign-in** (MS, 2026-12-10; the owner does this, values never pass through chat; list these steps in the checkpoint message). `<origin>` is `http://localhost:5173` locally and the production URL live, with no trailing slash.
+    1. GitHub (Settings, Developer settings, OAuth Apps): **two OAuth apps**, one local and one live, because each takes one callback. Callback URL `<origin>/api/auth/callback/github`.
+    2. Google (Cloud console): **one OAuth client** (web application) with **both** redirect URIs, `<origin>/api/auth/callback/google` for local and for live.
+    3. Google consent screen: **published** (in testing mode only listed people can sign in).
+    4. Set the four values, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: in `.env.local` (the local GitHub app) and in Vercel **Production** (the live GitHub app). A provider with a missing value simply shows no button.
+    5. `BETTER_AUTH_URL` in Vercel must equal the live origin exactly, or the providers refuse the callback.
+    6. Then one real sign-up (with the invite code) and one sign-in per provider, locally and after the deploy; later also in the installed phone app (M10.3). Google refuses sign-in inside some in-app browsers; email + password is the way in there.
 - [ ] **M10.2 First deploy and smoke test** (§8.8; runs after M10.1)
   1. The owner completes the checkpoint steps above.
   2. `vercel deploy --prod` after the owner says go.
