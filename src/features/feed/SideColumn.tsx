@@ -18,6 +18,7 @@ import { openExternal } from '@/lib/openExternal'
 import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
+import { NewMemberCard, useShowNewMemberCard } from './NewMemberCard'
 import { homeHref } from './params'
 
 const LIVE_ROWS = 3
@@ -177,9 +178,11 @@ export function SideColumn() {
   const { t } = useTranslation()
   const live = useLiveThisWeek().data?.slice(0, LIVE_ROWS) ?? []
   const people = useSuggestions(SUGGESTED).data ?? []
-  if (!live.length && !people.length) return null
+  const welcome = useShowNewMemberCard()
+  if (!welcome && !live.length && !people.length) return null
   return (
     <aside aria-label={t('feed.side.label')} className="flex flex-col gap-3">
+      <NewMemberCard layout="side" />
       {live.length ? <LiveThisWeek entries={live} /> : null}
       {people.length ? <Cohort people={people} /> : null}
     </aside>

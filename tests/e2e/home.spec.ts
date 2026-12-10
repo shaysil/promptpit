@@ -5,6 +5,7 @@ import { SEED_POSTS } from '../../api/_db/seed/posts.ts'
 import { WELCOME_PACKAGE } from '../../api/_db/seed/welcome.ts'
 import en from '../../src/i18n/en.json' with { type: 'json' }
 import he from '../../src/i18n/he.json' with { type: 'json' }
+import { E2E_ENV, PASSWORD } from './env.ts'
 import { expect, test } from './fixtures.ts'
 import { smallTargets } from './targets.ts'
 
@@ -157,4 +158,59 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       })
     })
   }
+}
+
+// The new-member card (MASCOT.md §4) belongs to a person with no posts. The shared accounts post, so this one signs up
+// fresh through the real routes (see "blocking a member" in social.spec.ts) and keeps to itself.
+for (const [lang, t] of [['en', en], ['he', he]] as const) {
+  test.describe(`the new-member card (${lang})`, () => {
+    test.use({ lang })
+
+    test('shows for a member with no posts, and is gone once they post a prompt', async ({ browser, playwright, baseURL }, testInfo) => {
+      const who = `${lang}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}`
+      const api = await playwright.request.newContext({
+        baseURL,
+        extraHTTPHeaders: { Origin: baseURL! },
+        storageState: { cookies: [], origins: [] },
+      })
+      const signUp = await api.post('/api/auth/sign-up/email', {
+        data: { name: `Start ${who}`, email: `start-${who}@e2e.test`, password: PASSWORD, inviteCode: E2E_ENV.INVITE_CODE },
+      })
+      expect(signUp.status()).toBe(200)
+      const onboarding = await api.post('/api/data/me/onboarding', { data: { handle: `start-${who}` } })
+      expect(onboarding.status()).toBe(200)
+      const { cookies } = await api.storageState()
+      await api.dispose()
+
+      const context = await browser.newContext({
+        storageState: {
+          cookies,
+          origins: [{ origin: baseURL!, localStorage: [{ name: 'pp.ui', value: JSON.stringify({ theme: 'light', language: lang }) }] }],
+        },
+      })
+      const page = await context.newPage()
+      const phone = testInfo.project.name === 'phone'
+      await page.goto('/')
+      const start = page.getByRole('region', { name: t.feed.start.title })
+      await expect(start).toBeVisible()
+      await expect(start.getByText(t.feed.start.body)).toBeVisible()
+      // Pit is decorative, and the only one here.
+      await expect(page.locator('svg[data-expression]')).toHaveCount(1)
+      expect(await noSidewaysScroll(page)).toBe(true)
+
+      await start.getByRole('button', { name: t.feed.start.action }).click()
+      // A dialog from 640 px, the composer screen on phones; the prompt type is chosen either way.
+      const form = phone ? page.locator('main') : page.getByRole('dialog', { name: t.composer.title })
+      await expect(form.getByRole('textbox', { name: t.composer.prompt.label })).toBeVisible()
+      await form.getByRole('textbox', { name: t.composer.caption.optional }).fill(`first prompt ${who}`)
+      await form.getByRole('textbox', { name: t.composer.prompt.label }).fill('Summarise this repository in three lines.')
+      await form.getByRole('button', { name: t.composer.post, exact: true }).click()
+      await expect(page.getByText(t.composer.posted, { exact: true })).toBeVisible()
+
+      // Gone with no reload, and the new post is the first card.
+      await expect(page.getByRole('region', { name: t.feed.start.title })).toHaveCount(0)
+      await expect(cards(page).first()).toContainText('Summarise this repository in three lines.')
+      await context.close()
+    })
+  })
 }

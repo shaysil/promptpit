@@ -14,6 +14,7 @@ import { ME, OTHER, PATHS, data, failure, page, post, record, server, sessionHan
 import type { FeedFilter, Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
+import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
 import { HOME_HANDLE } from './home-handle'
 import { HomePage } from './HomePage'
@@ -315,6 +316,146 @@ describe('Pit on the empty and problem states (MASCOT.md §3)', () => {
   })
 })
 
+describe('the new-member card (MASCOT.md §4)', () => {
+  const card = () => screen.queryByRole('region', { name: en.feed.start.title })
+  const noPosts = () => {
+    counts = { prompts: 0, projects: 0 }
+  }
+  const pits = () => [...document.querySelectorAll('svg[data-expression]')].map((el) => el.getAttribute('data-expression'))
+
+  it('is the first card of the side column, above Live this week, from 1120 px', async () => {
+    noPosts()
+    open()
+    const start = await screen.findByRole('region', { name: en.feed.start.title })
+    const side = screen.getByRole('complementary', { name: en.feed.side.label })
+    expect(side).toContainElement(start)
+    expect(start.parentElement).toBe(side)
+    expect(side.firstElementChild).toBe(start)
+    await loaded()
+    expect(before(start, within(side).getByRole('region', { name: /Live this week/ }))).toBe(true)
+    expect(within(start).getByRole('heading', { level: 2, name: en.feed.start.title })).toBeInTheDocument()
+    expect(within(start).getByText(en.feed.start.body)).toBeInTheDocument()
+    const art = start.querySelector('svg[data-expression]')!
+    expect(art).toHaveAttribute('data-expression', 'wave-card')
+    expect(art).toHaveAttribute('width', '132')
+    expect(art.querySelector('[data-pit="extras"]')).toBeNull()
+    expect(within(start).getByRole('button', { name: en.feed.start.action })).toHaveClass('w-full')
+  })
+
+  it('is hidden until the counts are known', async () => {
+    server.use(http.get(`*${PATHS.userPostCounts}`, () => delay('infinite')))
+    open()
+    await loaded()
+    expect(card()).toBeNull()
+  })
+
+  it.each([
+    [{ prompts: 1, projects: 0 }],
+    [{ prompts: 0, projects: 1 }],
+  ])('is hidden with posts %j', async (value) => {
+    counts = value
+    open()
+    await loaded()
+    await settle()
+    expect(card()).toBeNull()
+    expect(pits()).toEqual([])
+  })
+
+  it('goes after the first post without a reload, and nothing is stored', async () => {
+    noPosts()
+    open()
+    await screen.findByRole('region', { name: en.feed.start.title })
+    expect(within(card()!).getAllByRole('button')).toHaveLength(1) // no dismiss, only Share a prompt
+    counts = { prompts: 1, projects: 0 }
+    await act(() => queryClient.invalidateQueries({ queryKey: ['postCounts'] }))
+    await waitFor(() => expect(card()).toBeNull())
+    expect(window.localStorage.length).toBe(0)
+  })
+
+  it('opens the composer with the prompt type chosen', async () => {
+    noPosts()
+    const router = open()
+    const start = await screen.findByRole('region', { name: en.feed.start.title })
+    await userEvent.click(within(start).getByRole('button', { name: en.feed.start.action }))
+    expect(router.state.location.search).toBe('?view=compose&type=prompt')
+  })
+
+  it('opens the composer screen on phones, where the composer is not a dialog', async () => {
+    noPosts()
+    setWidth(390)
+    const router = open()
+    const start = await screen.findByRole('region', { name: en.feed.start.title })
+    await userEvent.click(within(start).getByRole('button', { name: en.feed.start.action }))
+    expect(router.state.location.pathname).toBe('/compose')
+    expect(router.state.location.search).toBe('?type=prompt')
+  })
+
+  it('is in the feed column under the composer card from 640 to 1119 px', async () => {
+    noPosts()
+    setWidth(820)
+    open()
+    const start = await screen.findByRole('region', { name: en.feed.start.title })
+    await loaded()
+    expect(screen.queryByRole('complementary', { name: en.feed.side.label })).toBeNull()
+    expect(before(composerCard()!, start)).toBe(true)
+    expect(before(start, tabs())).toBe(true)
+    expect(before(start, feedList())).toBe(true)
+    expect(start.querySelector('svg[data-expression]')).toHaveAttribute('width', '88')
+    expect(pits()).toEqual(['wave-card'])
+  })
+
+  it('is under the tabs on phones', async () => {
+    noPosts()
+    setWidth(390)
+    open()
+    const start = await screen.findByRole('region', { name: en.feed.start.title })
+    await loaded()
+    expect(composerCard()).toBeNull()
+    expect(before(tabs(), start)).toBe(true)
+    expect(before(start, feedList())).toBe(true)
+    expect(start.querySelector('svg[data-expression]')).toHaveAttribute('width', '88')
+  })
+
+  it('is not shown beside the Friends tab empty state, so there is only one Pit', async () => {
+    noPosts()
+    posts = []
+    friends = []
+    open('/?tab=friends')
+    expect(await screen.findByText(en.feed.empty.noFriendsHint)).toBeInTheDocument()
+    expect(pits()).toEqual(['wave'])
+    expect(card()).toBeNull()
+  })
+
+  it('is not shown beside a filter with nothing in it', async () => {
+    noPosts()
+    posts = [note('n1', 1)]
+    open('/?filter=prompts')
+    expect(await screen.findByRole('link', { name: 'Clear filter' })).toBeInTheDocument()
+    expect(pits()).toEqual(['wave'])
+    expect(card()).toBeNull()
+  })
+
+  it('is not shown beside an offline or failed feed', async () => {
+    noPosts()
+    server.use(http.get(`*${PATHS.feed}`, () => failure(400, 'invalid')))
+    open()
+    await screen.findByRole('button', { name: 'Retry' })
+    expect(pits()).toEqual(['error'])
+    expect(card()).toBeNull()
+  })
+
+  it('comes back with its text in Hebrew', async () => {
+    noPosts()
+    await initI18n('he')
+    try {
+      open()
+      expect(await screen.findByRole('region', { name: he.feed.start.title })).toBeInTheDocument()
+    } finally {
+      await initI18n('en')
+    }
+  })
+})
+
 describe('new posts and more posts', () => {
   const refresh = () => act(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
   const pill = () => screen.findByRole('button', { name: /^\d+ new posts?$/ })
@@ -480,7 +621,9 @@ describe('side columns (from 1120 px)', () => {
     await loaded()
     await settle()
     expect(screen.queryByRole('complementary')).toBeNull()
-    expect(seen.filter((s) => /post-counts|suggestions/.test(s.path))).toEqual([])
+    // The suggestions are the side column's alone. The post counts are also read for the new-member card (MASCOT.md §4), once.
+    expect(seen.filter((s) => /suggestions/.test(s.path))).toEqual([])
+    expect(seen.filter((s) => /post-counts/.test(s.path))).toHaveLength(1)
   })
 
   it('the profile summary has the name, handle, bio and counts that open the profile', async () => {

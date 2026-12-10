@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useEffect, useRef, type ReactNode } from 'react'
 import { ArrowUpIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -7,6 +7,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { useCurrentUser, useFriends, type PagedState } from '@/data'
 import { PostCardSkeleton } from '@/features/post-card/PostCard'
 import type { FeedFilter, FeedTab } from '@/data/types'
+import { markFeedPit } from './feed-pit'
 import { homeHref } from './params'
 
 const LINK = 'inline-flex h-11 min-w-11 items-center justify-center text-label text-brand-text'
@@ -83,6 +84,12 @@ export function LoadMore({ feed }: { feed: PagedState }) {
   )
 }
 
+/** Says a Pit is on screen while its children are (the new-member card steps aside: never two Pit on a screen). */
+export function WithPit({ children }: { children: ReactNode }) {
+  useLayoutEffect(() => markFeedPit(), [])
+  return children
+}
+
 /** Clear filter is a secondary button under Pit (MASCOT.md §3). */
 function ClearFilter({ tab }: { tab: FeedTab }) {
   const { t } = useTranslation()
@@ -97,10 +104,20 @@ function ClearFilter({ tab }: { tab: FeedTab }) {
 function NoResults({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) {
   const { t } = useTranslation()
   if (filter === 'all') {
-    if (tab === 'friends') return <EmptyState mascot="wave" title={t('feed.empty.friends')} />
+    if (tab === 'friends') {
+      return (
+        <WithPit>
+          <EmptyState mascot="wave" title={t('feed.empty.friends')} />
+        </WithPit>
+      )
+    }
     return <EmptyState title={t('feed.empty.all')} />
   }
-  return <EmptyState mascot="wave" title={t(`feed.empty.${filter}`)} action={<ClearFilter tab={tab} />} />
+  return (
+    <WithPit>
+      <EmptyState mascot="wave" title={t(`feed.empty.${filter}`)} action={<ClearFilter tab={tab} />} />
+    </WithPit>
+  )
 }
 
 /** The Friends tab: with no friends it says so and links to People, with or without posts of your own. */
@@ -124,19 +141,21 @@ function FriendsNotice({ filter, empty }: { filter: FeedFilter; empty: boolean }
     )
   }
   return (
-    <EmptyState
-      mascot="wave"
-      title={t('feed.empty.noFriends')}
-      hint={t('feed.empty.noFriendsHint')}
-      action={
-        <>
-          <Link to="/people" className={buttonVariants()}>
-            {t('feed.empty.findPeople')}
-          </Link>
-          {filter !== 'all' ? <ClearFilter tab="friends" /> : null}
-        </>
-      }
-    />
+    <WithPit>
+      <EmptyState
+        mascot="wave"
+        title={t('feed.empty.noFriends')}
+        hint={t('feed.empty.noFriendsHint')}
+        action={
+          <>
+            <Link to="/people" className={buttonVariants()}>
+              {t('feed.empty.findPeople')}
+            </Link>
+            {filter !== 'all' ? <ClearFilter tab="friends" /> : null}
+          </>
+        }
+      />
+    </WithPit>
   )
 }
 

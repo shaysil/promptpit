@@ -155,6 +155,11 @@
       "findPeople": "Find people"
     },
     "clearFilter": "Clear filter",
+    "start": {
+      "title": "Share your first prompt",
+      "body": "Your cohort sees it on their feed. Start with a prompt you used this week.",
+      "action": "Share a prompt"
+    },
     "postsLabel": "Posts",
     "liveRow_one": "{{count}} app went live this week",
     "liveRow_other": "{{count}} apps went live this week",

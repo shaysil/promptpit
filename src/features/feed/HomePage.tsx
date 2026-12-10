@@ -5,6 +5,7 @@ import { useScrollToTopOnPosted } from '@/features/composer/posted'
 import { ComposerCard } from './ComposerCard'
 import { FeedControls } from './FeedControls'
 import { LiveRow } from './LiveRow'
+import { NewMemberCard } from './NewMemberCard'
 import { readParams } from './params'
 import { PostFeed } from './PostFeed'
 
@@ -25,14 +26,18 @@ export function HomePage() {
       <title>{`${t('feed.title')} | ${t('app.name')}`}</title>
       <h1 className="sr-only">{t('feed.title')}</h1>
       {phone ? (
-        // The tabs and the row run edge to edge, right under the top bar.
-        <div className="-mx-2.5 -mt-3">
-          {controls}
-          <LiveRow />
-        </div>
+        <>
+          {/* The tabs and the row run edge to edge, right under the top bar. */}
+          <div className="-mx-2.5 -mt-3">
+            {controls}
+            <LiveRow />
+          </div>
+          <NewMemberCard layout="inline" />
+        </>
       ) : (
         <>
           <ComposerCard />
+          {columns ? null : <NewMemberCard layout="inline" />}
           {columns ? null : <LiveRow />}
           {controls}
         </>

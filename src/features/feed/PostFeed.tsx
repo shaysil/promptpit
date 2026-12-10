@@ -5,7 +5,7 @@ import { ErrorState, OfflineState } from '@/components/DataStates'
 import { useFeed } from '@/data'
 import type { FeedFilter, FeedTab } from '@/data/types'
 import { PostCard } from '@/features/post-card/PostCard'
-import { EmptyNotice, FeedSkeleton, LoadMore, NewPostsPill } from './FeedParts'
+import { EmptyNotice, FeedSkeleton, LoadMore, NewPostsPill, WithPit } from './FeedParts'
 import { useNewPosts } from './feed-state'
 
 /** One post card each, newest first, 10 at a time (SPEC §6.3). Give it a key per tab and filter. */
@@ -15,9 +15,21 @@ export function PostFeed({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) 
   const held = useNewPosts(feed.data)
   const list = useRef<HTMLUListElement>(null)
 
-  if (feed.status === 'offline') return <OfflineState mascot="offline" onRetry={feed.refetch} />
+  if (feed.status === 'offline') {
+    return (
+      <WithPit>
+        <OfflineState mascot="offline" onRetry={feed.refetch} />
+      </WithPit>
+    )
+  }
   if (feed.status === 'loading') return <FeedSkeleton />
-  if (feed.status === 'error') return <ErrorState mascot="error" onRetry={feed.refetch} />
+  if (feed.status === 'error') {
+    return (
+      <WithPit>
+        <ErrorState mascot="error" onRetry={feed.refetch} />
+      </WithPit>
+    )
+  }
 
   const posts = held.visible(feed.data)
   // The pill goes away when used, and a deleted card takes its menu with it: focus moves on to the list.
