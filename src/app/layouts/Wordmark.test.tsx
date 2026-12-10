@@ -3,7 +3,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { initI18n } from '@/i18n'
-import { Wordmark } from './Wordmark'
+import { Wordmark, WordmarkStatic } from './Wordmark'
 
 beforeAll(async () => {
   await initI18n('en')
@@ -19,5 +19,15 @@ describe('Wordmark', () => {
     const mark = link.firstElementChild as Element
     expect(mark.tagName.toLowerCase()).toBe('svg')
     expect(mark.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('WordmarkStatic is the same mark and name as plain left-to-right text: no link, nothing focusable', () => {
+    render(<WordmarkStatic />)
+    const name = screen.getByText('PromptPit')
+    expect(name.tagName.toLowerCase()).toBe('span')
+    expect(name.getAttribute('dir')).toBe('ltr')
+    expect(name.firstElementChild?.tagName.toLowerCase()).toBe('svg')
+    expect(name.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })

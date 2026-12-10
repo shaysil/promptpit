@@ -49,9 +49,10 @@ describe('LoadingScreen', () => {
     const status = screen.getByRole('status', { name: 'Loading' })
     expect(status).toContainElement(pit(container) as SVGElement)
     expect(pit(container)).toHaveAttribute('aria-hidden', 'true')
-    // The wordmark row (Ring P mark first, then the name) is the existing Wordmark.
+    // The wordmark row: the Ring P mark first, then the name, plain text and not a link.
     const wordmark = screen.getByText('PromptPit')
     expect(wordmark.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(wordmark.closest('a')).toBeNull()
     // The visible text, 16 / 500 in --muted, after Pit, with a 20 px gap.
     const text = screen.getByText('Loading')
     expect(text).toHaveClass('text-body', 'font-medium', 'text-muted')
@@ -70,8 +71,16 @@ describe('LoadingScreen', () => {
   it('lays the row out at the inline start with the 28 by 40 and 12 by 16 padding', async () => {
     mount()
     await advance(LOADING_DELAY_MS)
-    const row = screen.getByText('PromptPit').closest('a')!.parentElement!
+    const wordmark = screen.getByText('PromptPit')
+    const row = wordmark.parentElement!
     expect(row).toHaveClass('px-4', 'pt-3', 'sm:px-10', 'sm:pt-7')
+    // The inline row is left-to-right itself (Latin, never mirrored); nothing above it sets a direction or a side, so in
+    // Hebrew the page's direction puts it at the right.
+    expect(wordmark).toHaveAttribute('dir', 'ltr')
+    for (let el: Element | null = row; el && el !== document.body; el = el.parentElement) {
+      expect(el.getAttribute('dir'), el.className).toBeNull()
+      expect(el.className).not.toMatch(/\b(?:ml|mr|pl|pr|left|right|text-left|text-right|justify-end|self-end)\b|\bflex-row-reverse\b/)
+    }
     // Logical CSS only.
     expect(document.body.innerHTML).not.toMatch(/class="[^"]*\b(?:ml|mr|pl|pr|left|right|text-left)-/)
   })
@@ -90,6 +99,16 @@ describe('LoadingScreen', () => {
     await advance(1000)
     expect(pit()).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('has nothing focusable inside the status, before or after 400 ms', async () => {
+    mount()
+    const status = screen.getByRole('status', { name: 'Loading' })
+    const focusable = 'a, button, input, select, textarea, summary, [tabindex], [contenteditable]'
+    expect(status.querySelector(focusable)).toBeNull()
+    await advance(LOADING_DELAY_MS)
+    expect(status.querySelector(focusable)).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('has no exit animation or enter animation of its own: the delay is a render delay', async () => {

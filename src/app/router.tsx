@@ -40,14 +40,15 @@ export const routes: RouteObject[] = [
         ],
       },
       {
-        element: <AuthLayout />,
+        // RequireSession is outside the card, so the app-start loading screen stands alone, as it does for the app shell.
+        element: (
+          <RequireSession>
+            <Outlet />
+          </RequireSession>
+        ),
         children: [
           {
-            element: (
-              <RequireSession>
-                <Outlet />
-              </RequireSession>
-            ),
+            element: <AuthLayout />,
             children: [
               { path: 'onboarding', lazy: page(() => import('@/features/auth-ui/OnboardingPage'), 'OnboardingPage') },
             ],

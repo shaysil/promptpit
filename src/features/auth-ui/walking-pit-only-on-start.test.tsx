@@ -100,9 +100,12 @@ describe('Pit walks only while the app starts', () => {
     expect(screen.queryByText('Loading', { selector: 'p' })).toBeNull()
   })
 
-  it('shows no Pit at all when the session arrives before 400 ms', async () => {
+  // The timing (nothing before 400 ms) is checked with fake timers in LoadingScreen.test.tsx; here a slow machine cannot
+  // make the test flaky, so only what happens once the page is up is asserted.
+  it('shows no Pit once the page is up', async () => {
     open('/people')
     await screen.findByRole('heading', { level: 1, name: 'People' })
+    walked = false
     await settle(500)
     expect(walked).toBe(false)
     expect(document.querySelector(WALK)).toBeNull()
@@ -118,6 +121,21 @@ describe('Pit walks only while the app starts', () => {
     server.use(http.get(`*${PATHS.session}`, () => HttpResponse.json(null)))
     release()
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome to PromptPit' })).toBeInTheDocument()
+    expect(document.querySelector(WALK)).toBeNull()
+  })
+
+  it('on /onboarding the loading screen stands alone: no auth card around it and one wordmark', async () => {
+    auth.set({ ...INFO, onboarded: false })
+    const release = heldSession()
+    open('/onboarding')
+    await screen.findByText('Loading', { selector: 'p' }, { timeout: 2000 })
+    const status = screen.getByRole('status', { name: 'Loading' })
+    expect(document.querySelector('main')).toBeNull()
+    expect(screen.getAllByText('PromptPit')).toHaveLength(1)
+    expect(status).toContainElement(screen.getByText('PromptPit'))
+    expect(status.parentElement?.closest('main')).toBeNull()
+    release()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Set up your profile' })).toBeInTheDocument()
     expect(document.querySelector(WALK)).toBeNull()
   })
 
@@ -139,6 +157,8 @@ describe('Pit walks only while the app starts', () => {
       else if (!onboarded) auth.set({ ...INFO, onboarded: false })
       open(path)
       await pageHeading()
+      // The start-up screen may have shown on a slow machine; what counts is the page itself.
+      walked = false
       await settle(500)
       expect(walked).toBe(false)
       expect(document.querySelector(WALK)).toBeNull()

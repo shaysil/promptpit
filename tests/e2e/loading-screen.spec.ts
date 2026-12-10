@@ -24,8 +24,16 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(status).toBeVisible()
       await expect(page.locator(WALK)).toBeVisible({ timeout: 3000 })
       await expect(status.getByText(t.auth.loading, { exact: true })).toBeVisible()
-      // Pit is never mirrored, and the wordmark row is at the inline start of the page.
+      // Pit is never mirrored; the wordmark row sits at the inline start: the left edge in English, the right in Hebrew.
       await expect(page.locator(WALK)).toHaveAttribute('direction', 'ltr')
+      const wordmark = status.getByText(t.app.name, { exact: true })
+      await expect(wordmark).toBeVisible()
+      const box = (await wordmark.boundingBox())!
+      const width = page.viewportSize()!.width
+      if (lang === 'he') expect(width - (box.x + box.width)).toBeLessThan(64)
+      else expect(box.x).toBeLessThan(64)
+      // Nothing in the loading screen can take focus.
+      await expect(status.locator('a, button, input, [tabindex]')).toHaveCount(0)
 
       release()
       await expect(page.getByRole('heading', { level: 1, name: t.alerts.title })).toBeVisible()
@@ -38,6 +46,24 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(page.locator(WALK)).toHaveCount(0)
     })
 
+    test('on /onboarding the loading screen stands alone, then the app moves on', async ({ page }) => {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route('**/api/auth/get-session', async (route) => {
+        await held
+        await route.continue()
+      })
+      await page.goto('/onboarding', { waitUntil: 'commit' })
+      await expect(page.locator(WALK)).toBeVisible({ timeout: 3000 })
+      // No card around it and a single wordmark.
+      await expect(page.locator('main')).toHaveCount(0)
+      await expect(page.getByText(t.app.name, { exact: true })).toHaveCount(1)
+      release()
+      // An onboarded member goes on to the feed.
+      await expect(page.getByRole('heading', { level: 1, name: t.feed.title })).toBeVisible()
+      await expect(page.locator(WALK)).toHaveCount(0)
+    })
+
     test('stands still with reduced motion', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.route('**/api/auth/get-session', () => new Promise(() => {}))
@@ -45,6 +71,25 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const foot = page.locator(`${WALK} .pit-walk-foot`).first()
       await expect(foot).toBeVisible({ timeout: 3000 })
       await expect(foot).toHaveCSS('animation-name', 'none')
+    })
+
+    test.describe('signed out', () => {
+      test.use({ account: 'none' })
+
+      test('the loading screen, then the sign-in page without Pit', async ({ page }) => {
+        let release!: () => void
+        const held = new Promise<void>((resolve) => (release = resolve))
+        await page.route('**/api/auth/get-session', async (route) => {
+          await held
+          await route.continue()
+        })
+        await page.goto('/people', { waitUntil: 'commit' })
+        await expect(page.locator(WALK)).toBeVisible({ timeout: 3000 })
+        release()
+        await expect(page).toHaveURL(/\/welcome/)
+        await expect(page.getByRole('heading', { level: 1, name: t.auth.welcome.title })).toBeVisible()
+        await expect(page.locator(WALK)).toHaveCount(0)
+      })
     })
   })
 }

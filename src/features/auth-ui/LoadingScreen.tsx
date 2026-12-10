@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Wordmark } from '@/app/layouts/Wordmark'
+import { WordmarkStatic } from '@/app/layouts/Wordmark'
 import { Mascot } from '@/design/Mascot'
 
 /** The page stays empty this long before anything shows, so a quick session read never flashes (MASCOT.md §5). */
@@ -26,7 +26,7 @@ export function LoadingScreen() {
       {shown ? (
         <>
           <div className="px-4 pt-3 sm:px-10 sm:pt-7">
-            <Wordmark />
+            <WordmarkStatic />
           </div>
           <div className="flex flex-1 items-center justify-center px-4 pb-10 sm:pb-14">
             <div className="flex flex-col items-center gap-5">
