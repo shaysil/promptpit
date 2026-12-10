@@ -1,0 +1,127 @@
+import { act, render, screen } from '@testing-library/react'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { initI18n } from '@/i18n'
+import en from '@/i18n/en.json'
+import he from '@/i18n/he.json'
+import { LoadingScreen } from './LoadingScreen'
+
+// MASCOT.md §5: the app-start loading screen. For 400 ms only the empty page; then the mark, Pit walking and "Loading".
+// Fake timers drive the delay; the status keeps its name the whole time.
+
+beforeAll(async () => {
+  await initI18n('en')
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+afterEach(async () => {
+  vi.useRealTimers()
+  await initI18n('en')
+})
+
+function mount() {
+  const router = createMemoryRouter([{ path: '/', element: <LoadingScreen /> }])
+  return render(<RouterProvider router={router} />)
+}
+const pit = (root: ParentNode = document) => root.querySelector('svg[data-expression="walk"]')
+/** MASCOT.md §5: nothing but the empty page for the first 400 ms. */
+const LOADING_DELAY_MS = 400
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+describe('LoadingScreen', () => {
+  it('shows nothing but the empty page for the first 400 ms', async () => {
+    const { container } = mount()
+    const status = screen.getByRole('status', { name: 'Loading' })
+    expect(status).toBeEmptyDOMElement()
+    expect(status).toHaveClass('bg-brand-soft', 'min-h-dvh')
+    await advance(LOADING_DELAY_MS - 1)
+    expect(status).toBeEmptyDOMElement()
+    expect(pit(container)).toBeNull()
+    expect(screen.queryByText('Loading')).toBeNull()
+    expect(screen.queryByText('PromptPit')).toBeNull()
+  })
+
+  it('after 400 ms shows the mark and wordmark, Pit walking and "Loading"', async () => {
+    const { container } = mount()
+    await advance(LOADING_DELAY_MS)
+    const status = screen.getByRole('status', { name: 'Loading' })
+    expect(status).toContainElement(pit(container) as SVGElement)
+    expect(pit(container)).toHaveAttribute('aria-hidden', 'true')
+    // The wordmark row (Ring P mark first, then the name) is the existing Wordmark.
+    const wordmark = screen.getByText('PromptPit')
+    expect(wordmark.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    // The visible text, 16 / 500 in --muted, after Pit, with a 20 px gap.
+    const text = screen.getByText('Loading')
+    expect(text).toHaveClass('text-body', 'font-medium', 'text-muted')
+    const column = text.parentElement!
+    expect(column).toHaveClass('flex-col', 'items-center', 'gap-5')
+    expect(column.firstElementChild).toBe(pit(container))
+    expect(column.lastElementChild).toBe(text)
+  })
+
+  it('draws Pit 200 px wide below 640 px and 260 px from 640 px', async () => {
+    const { container } = mount()
+    await advance(LOADING_DELAY_MS)
+    expect(pit(container)).toHaveClass('w-[200px]', 'sm:w-[260px]', 'h-auto')
+  })
+
+  it('lays the row out at the inline start with the 28 by 40 and 12 by 16 padding', async () => {
+    mount()
+    await advance(LOADING_DELAY_MS)
+    const row = screen.getByText('PromptPit').closest('a')!.parentElement!
+    expect(row).toHaveClass('px-4', 'pt-3', 'sm:px-10', 'sm:pt-7')
+    // Logical CSS only.
+    expect(document.body.innerHTML).not.toMatch(/class="[^"]*\b(?:ml|mr|pl|pr|left|right|text-left)-/)
+  })
+
+  it('is gone at once when it unmounts, and a screen that unmounts before 400 ms never shows Pit', async () => {
+    const first = mount()
+    await advance(LOADING_DELAY_MS)
+    expect(pit(first.container)).not.toBeNull()
+    first.unmount()
+    expect(pit()).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+
+    const second = mount()
+    await advance(LOADING_DELAY_MS - 100)
+    second.unmount()
+    await advance(1000)
+    expect(pit()).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('has no exit animation or enter animation of its own: the delay is a render delay', async () => {
+    const { container } = mount()
+    await advance(LOADING_DELAY_MS)
+    const classes = [...container.querySelectorAll('[class]')].map((el) => el.getAttribute('class')).join(' ')
+    expect(classes).not.toMatch(/animate-|transition|duration-|fade|delay-/)
+  })
+
+  it('keeps the name "Loading" before and after 400 ms in English', async () => {
+    mount()
+    expect(screen.getByRole('status', { name: en.auth.loading })).toBeInTheDocument()
+    await advance(LOADING_DELAY_MS)
+    expect(screen.getByRole('status', { name: en.auth.loading })).toBeInTheDocument()
+  })
+
+  it('keeps the name "בטעינה" before and after 400 ms in Hebrew, with the same Pit, not mirrored', async () => {
+    await initI18n('he')
+    document.documentElement.dir = 'rtl'
+    try {
+      const { container } = mount()
+      expect(screen.getByRole('status', { name: he.auth.loading })).toBeInTheDocument()
+      expect(pit(container)).toBeNull()
+      await advance(LOADING_DELAY_MS)
+      expect(screen.getByRole('status', { name: he.auth.loading })).toBeInTheDocument()
+      expect(screen.getByText(he.auth.loading)).toBeInTheDocument()
+      const svg = pit(container)!
+      expect(svg).toHaveAttribute('direction', 'ltr')
+      expect(svg.getAttribute('class')).not.toMatch(/rtl:|scale-x/)
+      expect(svg).not.toHaveAttribute('transform')
+    } finally {
+      document.documentElement.dir = 'ltr'
+    }
+  })
+})

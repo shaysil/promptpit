@@ -64,7 +64,7 @@ describe('Community look reference sections', () => {
     expect(avatars.some((el) => el.classList.contains('bg-brand'))).toBe(false)
   })
 
-  it('Pit: every expression, light and dark, LTR and RTL; the badges only on wave-card; decorative and never mirrored', () => {
+  it('Pit: every expression, light and dark, LTR and RTL; the badges only on wave-card; decorative and never mirrored; only walk walks', () => {
     const { container } = render(<PitReference />)
     const frames = [...container.querySelectorAll<HTMLElement>('[data-frame]')]
     expect(frames.map((f) => f.dataset.frame).sort()).toEqual(['dark-ltr', 'dark-rtl', 'light-ltr', 'light-rtl'])
@@ -72,7 +72,7 @@ describe('Community look reference sections', () => {
       expect(frame.classList.contains('dark')).toBe(frame.dataset.frame!.startsWith('dark'))
       const pits = [...frame.querySelectorAll('svg[data-expression]')]
       for (const pit of pits) expect(pit).toHaveAttribute('aria-hidden', 'true')
-      // The four sizes of wave-card, then one of each of the six expressions.
+      // The four sizes of wave-card, then one of each of the seven expressions.
       const sizes = frame.querySelector('[data-row="sizes"]')!
       expect(sizes.querySelectorAll('svg[data-expression="wave-card"]')).toHaveLength(4)
       // Badges at 300 and 200 px with extras; none without them or at 150 px.
@@ -85,10 +85,14 @@ describe('Community look reference sections', () => {
         'offline',
         'error',
         'lost',
+        'walk',
       ])
-      expect(pits).toHaveLength(10)
+      expect(pits).toHaveLength(11)
       // The extras of rest, offline and lost are part of them; wave-card shows no badges at this size.
       expect(row.querySelectorAll('[data-pit="extras"]')).toHaveLength(3)
+      // Only `walk` is animated (MASCOT.md §5): one walking Pit in the row, and none in the size row.
+      expect(row.querySelectorAll('svg.pit-walk')).toHaveLength(1)
+      expect(sizes.querySelectorAll('svg.pit-walk')).toHaveLength(0)
     }
   })
 

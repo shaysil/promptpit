@@ -3,7 +3,8 @@ import { Navigate, useLocation } from 'react-router'
 import { useSession } from '@/data'
 import { safeNext, withNext } from './safe-next'
 import { clearSigningOut, isSigningOut } from './sign-out-intent'
-import { OfflineNotice, SessionError, ShellSkeleton } from './states'
+import { LoadingScreen } from './LoadingScreen'
+import { OfflineNotice, SessionError } from './states'
 
 /** The guard for every signed-in screen (SPEC §6.1, §6.2). It reacts when the session turns null mid-use. */
 export function RequireSession({ children }: { children: ReactNode }) {
@@ -21,7 +22,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
   // typed (§6.13). Nobody else gets the app without a session answer.
   if (status === 'offline') return known?.onboarded ? children : <OfflineNotice />
   if (status === 'error') return <SessionError onRetry={refetch} />
-  if (data === undefined) return <ShellSkeleton />
+  if (data === undefined) return <LoadingScreen />
 
   const here = location.pathname + location.search
   if (data === null) return <Navigate replace to={isSigningOut() ? '/welcome' : withNext('/welcome', here)} />

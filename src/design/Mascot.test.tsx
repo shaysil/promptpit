@@ -8,6 +8,8 @@ import sourceRest from '../../docs/design/mascot/pit-rest-themed.svg?raw'
 import sourceOffline from '../../docs/design/mascot/pit-offline-themed.svg?raw'
 import sourceError from '../../docs/design/mascot/pit-error-themed.svg?raw'
 import sourceLost from '../../docs/design/mascot/pit-lost-themed.svg?raw'
+import sourceWalk from '../../docs/design/mascot/pit-walk-themed.svg?raw'
+import walkCss from './mascot-walk.css?raw'
 
 // SIGN-IN.md §5 and MASCOT.md §2: Pit's colours come from the tokens, apart from the shapes that sit on Pit's own white.
 const TOKEN_COLORS = [
@@ -22,9 +24,11 @@ const TOKEN_COLORS = [
 const FIXED_COLORS = ['#FFFFFF', '#212121', '#FADFD8', '#D9DEE3']
 const [WHITE, FEATURE, CHEEK, CARD_LINE] = FIXED_COLORS as [string, string, string, string]
 
-const EXPRESSIONS: PitExpression[] = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost']
+/** The six still expressions; `walk` is the one animated Pit and has its own describe at the end. */
+type Still = Exclude<PitExpression, 'walk'>
+const EXPRESSIONS: Still[] = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost']
 
-const SOURCES: Record<PitExpression, string> = {
+const SOURCES: Record<Still, string> = {
   'wave-card': sourceWaveCard,
   wave: sourceWave,
   rest: sourceRest,
@@ -97,7 +101,7 @@ const WORRIED_FACE = [
   `ellipse fill=${FEATURE}`,
 ]
 
-const LAYOUT: Record<PitExpression, Layout> = {
+const LAYOUT: Record<Still, Layout> = {
   'wave-card': {
     face: SMILE_FACE,
     armsBehind: [ARM, HAND],
@@ -148,8 +152,8 @@ describe('Mascot (Pit)', () => {
     expect(Number(svg.getAttribute('height'))).toBeCloseTo((150 * 370) / 360, 2)
   })
 
-  it('has exactly the six still expressions, wave-card first', () => {
-    expect([...PIT_EXPRESSIONS]).toEqual(EXPRESSIONS)
+  it('has the six still expressions, wave-card first, then walk', () => {
+    expect([...PIT_EXPRESSIONS]).toEqual([...EXPRESSIONS, 'walk'])
   })
 
   it('wave-card is the default expression', () => {
@@ -407,5 +411,159 @@ describe('Mascot (Pit)', () => {
   it('every token colour of SIGN-IN.md §5 and MASCOT.md §2 and every fixed colour is used by some expression', () => {
     const used = new Set(EXPRESSIONS.flatMap((e) => paints(renderPit(e, { extras: true }))))
     for (const color of [...TOKEN_COLORS, ...FIXED_COLORS]) expect(used.has(color), color).toBe(true)
+  })
+})
+
+// MASCOT.md §2 and §5: `walk` is the one animated Pit. Its geometry (feet, arms, shadow) differs a little from the still
+// expressions, so it is drawn on its own groups; its motion is plain CSS in mascot-walk.css.
+describe('walk (the loading screen Pit)', () => {
+  const GEOMETRY = ['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height']
+  const PAINT = ['fill', 'stroke', 'stroke-width', 'stroke-linecap']
+
+  /** `var(--x, #fallback)` in the source is `var(--x)` in the component: tokens only, no fallback hex. */
+  const noFallback = (value: string | null | undefined) => value?.replace(/var\((--[\w-]+),\s*#[0-9A-Fa-f]+\)/, 'var($1)')
+
+  function effective(el: Element, attr: string, root: Element): string | undefined {
+    for (let node: Element | null = el; node && node !== root; node = node.parentElement) {
+      const value = node.getAttribute(attr)
+      if (value !== null) return noFallback(value)
+    }
+    if (attr === 'fill' && el.tagName.toLowerCase() === 'path' && effective(el, 'stroke', root) !== undefined) return 'none'
+    return undefined
+  }
+
+  const describeShape = (el: Element, root: Element) => ({
+    tag: el.tagName.toLowerCase(),
+    geometry: GEOMETRY.map((attr) => el.getAttribute(attr)),
+    paint: PAINT.map((attr) => effective(el, attr, root)),
+  })
+
+  const renderWalk = (size = 260) => renderPit('walk', { size })
+  const sourceRoot = () => new DOMParser().parseFromString(sourceWalk, 'image/svg+xml').documentElement
+
+  it('is decorative, never mirrored and carries no metadata, title or inline style', () => {
+    const { container } = render(
+      <div dir="rtl" lang="he">
+        <Mascot expression="walk" size={260} />
+      </div>,
+    )
+    const svg = container.querySelector('svg')!
+    expect(svg).toHaveAttribute('data-expression', 'walk')
+    expect(svg).toHaveAttribute('aria-hidden', 'true')
+    expect(svg).toHaveAttribute('focusable', 'false')
+    expect(svg).toHaveAttribute('direction', 'ltr')
+    expect(svg).toHaveAttribute('viewBox', '0 0 360 370')
+    expect(svg).toHaveAttribute('width', '260')
+    expect(svg).not.toHaveAttribute('role')
+    expect(svg).not.toHaveAttribute('transform')
+    expect(svg.getAttribute('class') ?? '').not.toMatch(/rtl:|scale-x/)
+    expect(svg.querySelector('title, metadata, style, animate, animateTransform, animateMotion, set')).toBeNull()
+    expect(svg.outerHTML).not.toMatch(/c2pa|scale\(\s*-/)
+    expect(svg.querySelectorAll('[style]')).toHaveLength(0)
+    expect(svg.querySelectorAll('[transform]')).toHaveLength(0)
+  })
+
+  it('draws every shape of pit-walk-themed.svg in the same order with the same geometry and paint', () => {
+    const root = sourceRoot()
+    expect(root.tagName).toBe('svg')
+    const svg = renderWalk()
+    expect(shapes(svg).map((el) => describeShape(el, svg))).toEqual(shapes(root).map((el) => describeShape(el, root)))
+  })
+
+  it('has the right shape count in each group and a token or fixed colour on each element', () => {
+    const svg = renderWalk()
+    // 11 dashes 24 by 4, every 48 units from -48, in --brand-line.
+    const ground = shapesIn(group(svg, 'ground'))
+    expect(ground).toEqual(times(11, 'rect fill=var(--brand-line)'))
+    const xs = shapes(group(svg, 'ground')!).map((el) => Number(el.getAttribute('x')))
+    expect(xs).toEqual(Array.from({ length: 11 }, (_, i) => -48 + 48 * i))
+    expect(signature(group(svg, 'shadow')!)).toBe('ellipse fill=var(--brand-line)')
+    expect(shapesIn(group(svg, 'feet'))).toEqual(times(2, 'ellipse fill=var(--ink)'))
+    expect(shapesIn(group(svg, 'arms'))).toEqual([...times(2, ARM), ...times(2, HAND)].sort())
+    expect(signature(group(svg, 'body')!)).toBe('rect fill=var(--ink)')
+    expect(shapesIn(group(svg, 'antenna'))).toEqual(['circle fill=var(--brand-text)', 'path fill=none stroke=var(--ink)'])
+    expect(signature(group(svg, 'head')!)).toBe(`circle fill=${WHITE} stroke=var(--ink)`)
+    expect(shapesIn(group(svg, 'face'))).toEqual(
+      [...times(2, `ellipse fill=${FEATURE}`), ...times(2, `circle fill=${WHITE}`), ...times(2, `ellipse fill=${CHEEK}`), `path fill=none stroke=${FEATURE}`].sort(),
+    )
+    for (const value of paints(svg).filter((v) => v !== 'none')) {
+      expect([...TOKEN_COLORS, ...FIXED_COLORS], value).toContain(value)
+    }
+    expect(svg.querySelector('[data-pit="extras"]')).toBeNull()
+    expect(svg.querySelector('[data-pit="card"]')).toBeNull()
+  })
+
+  it('puts the animation classes on the parts the motion table names', () => {
+    const svg = renderWalk()
+    const cls = (selector: string) => [...svg.querySelectorAll(selector)].length
+    expect(svg).toHaveClass('pit-walk')
+    expect(cls('[data-pit="ground"].pit-walk-ground')).toBe(1)
+    // Each foot steps; the second runs half a cycle later.
+    expect(cls('[data-pit="feet"] ellipse.pit-walk-foot')).toBe(2)
+    expect(cls('[data-pit="feet"] ellipse.pit-walk-foot-later')).toBe(1)
+    expect(cls('.pit-walk-tilt > .pit-walk-bob')).toBe(1)
+    expect(cls('.pit-walk-bob .pit-walk-arm-l, .pit-walk-bob .pit-walk-arm-r')).toBe(2)
+    expect(cls('.pit-walk-bob .pit-walk-ant')).toBe(1)
+    expect(cls('[data-pit="face"] ellipse.pit-walk-eye')).toBe(2)
+    // The body, head and face bob and tilt with the group, so they are inside it.
+    for (const part of ['body', 'antenna', 'head', 'face', 'arms']) {
+      expect(svg.querySelector(`.pit-walk-bob [data-pit="${part}"], .pit-walk-bob[data-pit="${part}"]`), part).not.toBeNull()
+    }
+    // The ground, the shadow and the feet stay outside the bob (the feet step on their own).
+    for (const part of ['ground', 'shadow', 'feet']) expect(svg.querySelector(`.pit-walk-bob [data-pit="${part}"]`), part).toBeNull()
+  })
+
+  describe('mascot-walk.css', () => {
+    // Whitespace, the last `;` of a rule and a leading zero do not matter.
+    const squash = (text: string) => text.replace(/\s+/g, '').replaceAll(';}', '}').replace(/([^\d])0\./g, '$1.')
+    const css = squash(walkCss)
+    const source = squash(
+      sourceRoot().querySelector('style')!.textContent!.replaceAll('pw-', 'pit-walk-'),
+    )
+
+    it('carries the eight keyframes of the source unchanged, renamed pit-walk-*', () => {
+      const keyframes = (text: string) => [...text.matchAll(/@keyframes[\w-]+\{(?:[^{}]*\{[^{}]*\})+\}/g)].map((m) => m[0])
+      const wanted = keyframes(source)
+      expect(wanted).toHaveLength(8)
+      expect(keyframes(css)).toEqual(wanted)
+    })
+
+    it('runs one step pair in 0.8 s and the bob and the antenna every 0.4 s, linear ground, a blink every 3.2 s', () => {
+      expect(css).toContain('.pit-walk-foot{animation:pit-walk-step.8sease-in-outinfinite}')
+      expect(css).toContain('.pit-walk-foot-later{animation-delay:-.4s}')
+      expect(css).toContain('.pit-walk-bob{animation:pit-walk-bob.4sease-in-outinfinite}')
+      expect(css).toContain('animation:pit-walk-tilt.8sease-in-outinfinite')
+      expect(css).toContain('animation:pit-walk-swing-l.8sease-in-outinfinite')
+      expect(css).toContain('animation:pit-walk-swing-r.8sease-in-outinfinite')
+      expect(css).toContain('animation:pit-walk-wobble.4sease-in-outinfinite')
+      expect(css).toContain('.pit-walk-ground{animation:pit-walk-ground.8slinearinfinite}')
+      expect(css).toContain('animation:pit-walk-blink3.2sinfinite')
+      // The origins of the source, in drawing units.
+      expect(css).toContain('transform-origin:136px336px')
+      expect(css).toContain('transform-origin:104px236px')
+      expect(css).toContain('transform-origin:168px246px')
+      expect(css).toContain('transform-origin:214px58px')
+    })
+
+    it('uses no colour at all: the drawing carries its tokens in its attributes', () => {
+      expect(walkCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(|var\(--/)
+    })
+
+    it('reduced motion: every animation stops, Pit stands still', () => {
+      const block = /@media\(prefers-reduced-motion:reduce\)\{(.*)\}$/.exec(css)?.[1]
+      expect(block).toBeDefined()
+      expect(block).toContain('.pit-walk*')
+      expect(block).toContain('animation:none!important')
+      // Every animated rule is outside that block and is covered by the catch-all above.
+      const rules = css.replace(/@keyframes[\w-]+\{(?:[^{}]*\{[^{}]*\})+\}/g, '').replace(/@media.*$/, '')
+      expect(rules.match(/animation:/g)!.length).toBe(8)
+    })
+  })
+
+  it('no still expression is animated or carries a walk class', () => {
+    for (const expression of EXPRESSIONS) {
+      const svg = renderPit(expression, { extras: true })
+      expect(svg.outerHTML, expression).not.toMatch(/pit-walk/)
+    }
   })
 })

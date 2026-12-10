@@ -1,0 +1,131 @@
+/*
+ * The walking Pit (docs/design/MASCOT.md §5): the one animated drawing in the app, on the app-start loading screen only
+ * (SPEC §7.3 exception, §13.1). Plain CSS transforms on the parts of the SVG, taken from
+ * docs/design/mascot/pit-walk-themed.svg; no JavaScript timers, no library. One step pair takes 0.8 s, one bob 0.4 s.
+ * Origins are in the drawing's own units (viewBox 0 0 360 370).
+ */
+
+@keyframes pit-walk-step {
+  0% {
+    transform: translate(-8px, 0);
+  }
+  30% {
+    transform: translate(4px, -18px);
+  }
+  55% {
+    transform: translate(10px, 0);
+  }
+  100% {
+    transform: translate(-8px, 0);
+  }
+}
+@keyframes pit-walk-bob {
+  0%,
+  100% {
+    transform: translateY(3px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes pit-walk-tilt {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+@keyframes pit-walk-swing-l {
+  0%,
+  100% {
+    transform: rotate(20deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes pit-walk-swing-r {
+  0%,
+  100% {
+    transform: rotate(-20deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes pit-walk-wobble {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes pit-walk-ground {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-48px);
+  }
+}
+@keyframes pit-walk-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+.pit-walk {
+  overflow: hidden;
+}
+.pit-walk-foot {
+  animation: pit-walk-step 0.8s ease-in-out infinite;
+}
+.pit-walk-foot-later {
+  animation-delay: -0.4s;
+}
+.pit-walk-bob {
+  animation: pit-walk-bob 0.4s ease-in-out infinite;
+}
+.pit-walk-tilt {
+  transform-origin: 136px 336px;
+  animation: pit-walk-tilt 0.8s ease-in-out infinite;
+}
+.pit-walk-arm-l {
+  transform-origin: 104px 236px;
+  animation: pit-walk-swing-l 0.8s ease-in-out infinite;
+}
+.pit-walk-arm-r {
+  transform-origin: 168px 246px;
+  animation: pit-walk-swing-r 0.8s ease-in-out infinite;
+  animation-delay: -0.4s;
+}
+.pit-walk-ant {
+  transform-origin: 214px 58px;
+  animation: pit-walk-wobble 0.4s ease-in-out infinite;
+  animation-delay: -0.1s;
+}
+.pit-walk-ground {
+  animation: pit-walk-ground 0.8s linear infinite;
+}
+.pit-walk-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pit-walk-blink 3.2s infinite;
+}
+
+/* Reduced motion (MASCOT.md §5): every part stops and Pit stands still next to the text. */
+@media (prefers-reduced-motion: reduce) {
+  .pit-walk *,
+  .pit-walk {
+    animation: none !important;
+  }
+}

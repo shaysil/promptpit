@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { WifiOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PIT_FIXED_COLORS as FIXED } from './mascotColors'
+import './mascot-walk.css'
 
 /**
  * Pit, the PromptPit mascot (SPEC §7.6, docs/design/SIGN-IN.md §5, docs/design/MASCOT.md): the Ring P mark as a
@@ -12,14 +13,19 @@ import { PIT_FIXED_COLORS as FIXED } from './mascotColors'
  * the heart glyph), the eyes and mouth, the cheeks and the card lines are fixed (`mascotColors.ts`). Decorative
  * (`aria-hidden`: the text beside Pit carries the message). Never mirrored in Hebrew: nothing here applies a transform to
  * the whole drawing or an `rtl:` flip, like the logo (the `direction` attribute only fixes the direction of text, it does
- * not stop mirroring). No animation (the walking expression is a separate task).
+ * not stop mirroring). The still expressions have no animation; `walk` is the one animated Pit (see below).
  *
  * Every expression shares the floor shadow, body, feet, antenna and head, and differs only in its face, its arms and its
  * extra. A new expression is one more entry in `EXPRESSIONS` (and in `PIT_EXPRESSIONS`).
+ *
+ * `walk` (MASCOT.md §5) is the exception: it walks in place on the app-start loading screen only, in plain CSS transforms
+ * (`mascot-walk.css`, from pit-walk-themed.svg), and stands still under `prefers-reduced-motion`. Its drawing is a little
+ * different (feet, arms and shadow sit elsewhere), so it has its own component with the same `data-pit` group names, and
+ * `extras` does not apply.
  */
 
-/** The still expressions, `wave-card` (the default) first. */
-export const PIT_EXPRESSIONS = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost'] as const
+/** The six still expressions, `wave-card` (the default) first, and `walk`, the animated one. */
+export const PIT_EXPRESSIONS = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost', 'walk'] as const
 export type PitExpression = (typeof PIT_EXPRESSIONS)[number]
 
 const VIEWBOX = { width: 360, height: 370 } as const
@@ -179,7 +185,64 @@ const lost: Expression = {
   ),
 }
 
-const EXPRESSIONS: Record<PitExpression, Expression> = { 'wave-card': waveCard, wave, rest, offline, error, lost }
+const EXPRESSIONS: Record<Exclude<PitExpression, 'walk'>, Expression> = { 'wave-card': waveCard, wave, rest, offline, error, lost }
+
+/** Dashes of the ground: 24 by 4, every 48 units from -48 to 432, so one step pair (48 units) loops without a seam. */
+const GROUND_DASHES = Array.from({ length: 11 }, (_, i) => -48 + 48 * i)
+
+/** Pit walking in place (the loading screen). Everything that moves has a `pit-walk-*` class; see mascot-walk.css. */
+function WalkingPit({ size, height, className }: { size: number; height: number; className?: string }) {
+  return (
+    <svg
+      viewBox={`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`}
+      width={size}
+      height={height}
+      direction="ltr"
+      aria-hidden="true"
+      focusable="false"
+      data-expression="walk"
+      className={cn('pit-walk shrink-0', className)}
+    >
+      <g data-pit="ground" className="pit-walk-ground">
+        {GROUND_DASHES.map((x) => (
+          <rect key={x} x={x} y="358" width="24" height="4" rx="2" fill="var(--brand-line)" />
+        ))}
+      </g>
+      <ellipse data-pit="shadow" cx="138" cy="352" rx="70" ry="7" fill="var(--brand-line)" />
+      <g data-pit="feet">
+        <ellipse className="pit-walk-foot pit-walk-foot-later" cx="116" cy="344" rx="22" ry="11" fill="var(--ink)" />
+        <ellipse className="pit-walk-foot" cx="160" cy="344" rx="22" ry="11" fill="var(--ink)" />
+      </g>
+      <g className="pit-walk-tilt">
+        <g className="pit-walk-bob">
+          <g data-pit="arms">
+            <g className="pit-walk-arm-l">
+              <Arm d="M104 236 C 90 254, 82 274, 78 292" hand={[76, 298]} />
+            </g>
+            <g className="pit-walk-arm-r">
+              <Arm d="M168 246 C 182 262, 190 280, 194 296" hand={[196, 302]} />
+            </g>
+          </g>
+          <rect data-pit="body" x="100" y="128" width="72" height="214" rx="36" fill="var(--ink)" />
+          <g data-pit="antenna" className="pit-walk-ant">
+            <path d="M214 56 V 30" fill="none" stroke="var(--ink)" strokeWidth="7" strokeLinecap="round" />
+            <circle cx="214" cy="22" r="12" fill="var(--brand-text)" />
+          </g>
+          <circle data-pit="head" cx="214" cy="140" r="74" fill={FIXED.white} stroke="var(--ink)" strokeWidth="22" />
+          <g data-pit="face">
+            <ellipse className="pit-walk-eye" cx="196" cy="134" rx="9" ry="12" fill={FIXED.feature} />
+            <ellipse className="pit-walk-eye" cx="246" cy="134" rx="9" ry="12" fill={FIXED.feature} />
+            <circle cx="199" cy="129" r="3.2" fill={FIXED.white} />
+            <circle cx="249" cy="129" r="3.2" fill={FIXED.white} />
+            <ellipse cx="174" cy="160" rx="12" ry="7" fill={FIXED.cheek} />
+            <ellipse cx="262" cy="160" rx="12" ry="7" fill={FIXED.cheek} />
+            <path d="M205 160 Q 221 175 237 160" fill="none" stroke={FIXED.feature} strokeWidth="6.5" strokeLinecap="round" />
+          </g>
+        </g>
+      </g>
+    </svg>
+  )
+}
 
 interface MascotProps {
   /** Which Pit (MASCOT.md §2). */
@@ -192,8 +255,9 @@ interface MascotProps {
 }
 
 export function Mascot({ expression = 'wave-card', size, extras = false, className }: MascotProps) {
-  const parts = EXPRESSIONS[expression]
   const height = Math.round(((size * VIEWBOX.height) / VIEWBOX.width) * 100) / 100
+  if (expression === 'walk') return <WalkingPit size={size} height={height} className={className} />
+  const parts = EXPRESSIONS[expression]
   return (
     <svg
       viewBox={`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`}

@@ -1,0 +1,50 @@
+import en from '../../src/i18n/en.json' with { type: 'json' }
+import he from '../../src/i18n/he.json' with { type: 'json' }
+import { expect, test } from './fixtures.ts'
+
+// MASCOT.md §5: the app-start loading screen. A slow `/api/auth/get-session` keeps the app on it; for the first 400 ms
+// only the empty page shows, then Pit walks above "Loading", and the page replaces it at once.
+
+const WALK = 'svg[data-expression="walk"]'
+
+for (const [lang, t] of [['en', en], ['he', he]] as const) {
+  test.describe(`app-start loading screen (${lang})`, () => {
+    test.use({ lang })
+
+    test('shows Pit walking after 400 ms, then the page', async ({ page }) => {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route('**/api/auth/get-session', async (route) => {
+        await held
+        await route.continue()
+      })
+
+      await page.goto('/alerts', { waitUntil: 'commit' })
+      const status = page.getByRole('status', { name: t.auth.loading })
+      await expect(status).toBeVisible()
+      await expect(page.locator(WALK)).toBeVisible({ timeout: 3000 })
+      await expect(status.getByText(t.auth.loading, { exact: true })).toBeVisible()
+      // Pit is never mirrored, and the wordmark row is at the inline start of the page.
+      await expect(page.locator(WALK)).toHaveAttribute('direction', 'ltr')
+
+      release()
+      await expect(page.getByRole('heading', { level: 1, name: t.alerts.title })).toBeVisible()
+      await expect(page.locator(WALK)).toHaveCount(0)
+    })
+
+    test('no Pit when the session answers at once', async ({ page }) => {
+      await page.goto('/alerts')
+      await expect(page.getByRole('heading', { level: 1, name: t.alerts.title })).toBeVisible()
+      await expect(page.locator(WALK)).toHaveCount(0)
+    })
+
+    test('stands still with reduced motion', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.route('**/api/auth/get-session', () => new Promise(() => {}))
+      await page.goto('/alerts', { waitUntil: 'commit' })
+      const foot = page.locator(`${WALK} .pit-walk-foot`).first()
+      await expect(foot).toBeVisible({ timeout: 3000 })
+      await expect(foot).toHaveCSS('animation-name', 'none')
+    })
+  })
+}

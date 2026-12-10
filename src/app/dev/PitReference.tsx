@@ -1,6 +1,6 @@
 // Dev-gallery reference for Pit, the mascot (SPEC §7.6, docs/design/SIGN-IN.md §5, docs/design/MASCOT.md §2): light and
-// dark, LTR and RTL, wave-card at four sizes with and without its badges, then each still expression. Pit never mirrors,
-// so the RTL frames show the same drawing. Literal English demo labels are allowed here (SPEC §9 exception for src/app/dev).
+// dark, LTR and RTL, wave-card at four sizes with and without its badges, then each expression (`walk` is the one that moves, and
+// stands still under prefers-reduced-motion). Pit never mirrors, so the RTL frames show the same drawing. Literal English demo labels are allowed here (SPEC §9 exception for src/app/dev).
 import { Mascot, PIT_EXPRESSIONS } from '@/design/Mascot'
 import { cn } from '@/lib/utils'
 
