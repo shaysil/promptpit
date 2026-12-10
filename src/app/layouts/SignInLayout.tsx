@@ -7,8 +7,8 @@ import { MAIN_ID, SkipLink } from './SkipLink'
 /**
  * Layout of /welcome and /welcome/create (SPEC §6.2, §7.6; docs/design/SIGN-IN.md §2): a `--brand-soft` page with the
  * language toggle in its top inline-end corner, the frosted card (<main>) and Pit.
- * - From 1024 px two sides: the card (480 px) at the inline-start, Pit (500 px, with its badges) and confetti at the
- *   inline-end, and three shapes behind the card.
+ * - From 1024 px two sides: the card (480 px, never narrower) at the inline-start, Pit (500 px, with its badges) and
+ *   confetti at the inline-end, and three shapes behind the card. Under ~1200 px the art side shrinks and Pit with it.
  * - 640 to 1023 px one centred column: Pit (200 px) standing on the card's top edge, 30 px over it.
  * - Under 640 px Pit (150 px) over the card's top edge, the card full width with 16 px margins, a few confetti pieces.
  * The row follows the page direction, so Hebrew mirrors it; Pit is never mirrored. All decoration is `aria-hidden`, takes
@@ -19,8 +19,10 @@ export function SignInLayout() {
     <div className="relative min-h-dvh overflow-hidden bg-brand-soft text-ink">
       <SkipLink />
       <PhoneConfetti className="inset-x-0 top-0 h-50 sm:hidden" />
-      {/* In the page's flow on phones, in its corner (16 px down, 28 px in) from 640 px. */}
-      <div className="relative z-10 flex justify-end px-4 pt-1 sm:absolute sm:end-7 sm:top-4 sm:p-0">
+      {/* In the page's flow on phones, in its corner from 640 px (16 px down). The button keeps its 20 px padding and
+          44 px target, so its box sits 8 px from the side and its text ends 28 px in (SIGN-IN.md §2). Above Pit (z-20 over
+          z-10), so Pit can never paint over it on a narrow phone. */}
+      <div className="relative z-20 flex justify-end ps-4 pe-2 pt-1 sm:absolute sm:end-2 sm:top-4 sm:p-0">
         <LanguageToggle />
       </div>
       <div className="relative mx-auto flex max-w-[1200px] flex-col items-center px-4 pb-4 sm:min-h-dvh sm:justify-center sm:py-16 lg:flex-row lg:justify-between lg:gap-10 lg:px-16 lg:py-10">
@@ -36,7 +38,7 @@ export function SignInLayout() {
         <main
           id={MAIN_ID}
           tabIndex={-1}
-          className="frosted-card relative flex w-full max-w-[480px] min-w-0 flex-col gap-5 rounded-card px-5 pt-5.5 pb-2 shadow-card outline-none sm:gap-6 sm:px-10 sm:pt-9 sm:pb-6 lg:flex-[0_1_480px]"
+          className="frosted-card relative flex w-full max-w-[480px] min-w-0 flex-col gap-5 rounded-card px-5 pt-5.5 pb-2 shadow-card outline-none sm:gap-6 sm:px-10 sm:pt-9 sm:pb-6 lg:flex-[0_0_480px]"
         >
           <Outlet />
         </main>

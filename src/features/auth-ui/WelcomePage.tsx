@@ -49,13 +49,6 @@ export function WelcomePage() {
         }}
         className="flex flex-col gap-4"
       >
-        <FormError message={social.error}>
-          {social.error === 'auth.social.noAccount' ? (
-            <Link to={createPath} className="inline-flex min-h-11 items-center underline">
-              {t(social.error)}
-            </Link>
-          ) : null}
-        </FormError>
         <Field
           label={t('auth.email')}
           type="email"
@@ -77,6 +70,14 @@ export function WelcomePage() {
         </div>
         <FormError id={errorId} message={form.error} />
         <SubmitButton pending={busy}>{t('auth.signIn')}</SubmitButton>
+        {/* A provider's message sits next to the buttons it is about, also one that came back in the address. */}
+        <FormError message={social.error}>
+          {social.error === 'auth.social.noAccount' ? (
+            <Link to={createPath} className="inline-flex min-h-11 items-center underline">
+              {t(social.error)}
+            </Link>
+          ) : null}
+        </FormError>
         <SocialButtons
           {...providers}
           pending={busy}

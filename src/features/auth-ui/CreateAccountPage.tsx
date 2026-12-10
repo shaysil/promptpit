@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { LIMITS, PASSWORD_MAX, displayNameSchema, useData } from '@/data'
+import type { AuthErrorKey } from './auth-error'
 import { Field, FormError, PasswordField, SubmitButton, useFieldErrors } from './form'
 import { safeNext, withNext } from './safe-next'
 import { SignInFooter } from './SignInFooter'
@@ -12,6 +13,9 @@ import { useSocialStart } from './useSocialStart'
 import { useSubmit } from './useSubmit'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** The provider messages about the invite code, the one field the provider buttons need. */
+const aboutCode = (error: AuthErrorKey | undefined) => error === 'auth.error.inviteMissing' || error === 'auth.error.badInvite'
 
 /**
  * Create account with the cohort's invite code (SPEC §6.2), the card's contents in the order of docs/design/SIGN-IN.md
@@ -48,8 +52,12 @@ export function CreateAccountPage() {
   const busy = form.pending || social.pending
 
   const { errorId, on } = useFieldErrors(form.error)
-  // A message from the provider buttons sits under the code field and is only ever about that field.
-  const { errorId: socialErrorId, on: onSocial } = useFieldErrors(social.error)
+  // A provider message about the code sits under the code field, which a refused press brings into view (the focus
+  // stays on the pressed button). Any other provider message sits next to the buttons, above the divider. Only one of
+  // the two regions ever has text, so a message is announced once.
+  const codeError = aboutCode(social.error) ? social.error : undefined
+  const { errorId: socialErrorId, on: onSocial } = useFieldErrors(codeError)
+  const codeField = useRef<HTMLInputElement>(null)
 
   return (
     <>
@@ -71,10 +79,11 @@ export function CreateAccountPage() {
           errorId={
             on(!inviteCode.trim(), 'auth.error.badInvite') ?? onSocial(!inviteCode.trim(), 'auth.error.badInvite')
           }
+          ref={codeField}
           value={inviteCode}
           onValue={setInviteCode}
         />
-        <FormError id={socialErrorId} message={social.error} />
+        <FormError id={socialErrorId} message={codeError} />
         <Field
           label={t('auth.name')}
           autoComplete="name"
@@ -101,13 +110,16 @@ export function CreateAccountPage() {
         />
         <FormError id={errorId} message={form.error} />
         <SubmitButton pending={busy}>{t('auth.create.submit')}</SubmitButton>
+        <FormError message={codeError ? undefined : social.error} />
         {/* The provider buttons need only the invite code, the first field. */}
         <SocialButtons
           {...providers}
           pending={busy}
           onPick={(provider) => {
             form.clear()
-            void social.pick(provider)
+            void social.pick(provider).then((refused) => {
+              if (aboutCode(refused)) codeField.current?.scrollIntoView({ block: 'nearest' })
+            })
           }}
         />
       </form>

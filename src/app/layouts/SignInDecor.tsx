@@ -55,10 +55,13 @@ const CARD_BACKDROP: Piece[] = [
   { at: ['2%', '74%'], size: [90, 90], className: dot('bg-tint-butter') },
 ]
 
-/** One layer of shapes, absolutely placed over its positioned parent by `className`. */
-function Decor({ pieces, className }: { pieces: Piece[]; className?: string }) {
+/**
+ * One layer of shapes, absolutely placed over its positioned parent by `className`. `kind` says whether it must keep
+ * clear of the form and the toggle (`confetti`) or sits behind the card on purpose (`backdrop`).
+ */
+function Decor({ pieces, kind, className }: { pieces: Piece[]; kind: 'confetti' | 'backdrop'; className?: string }) {
   return (
-    <div data-slot="sign-in-decor" aria-hidden="true" className={cn('pointer-events-none absolute', className)}>
+    <div data-slot="sign-in-decor" data-decor={kind} aria-hidden="true" className={cn('pointer-events-none absolute', className)}>
       {pieces.map(({ at: [start, top], size: [width, height], turn, className: look }) => {
         const style: CSSProperties = { insetInlineStart: start, top, width, height }
         if (turn) style.rotate = `${turn}deg`
@@ -69,7 +72,11 @@ function Decor({ pieces, className }: { pieces: Piece[]; className?: string }) {
 }
 
 export const DesktopConfetti = ({ className }: { className?: string }) => (
-  <Decor pieces={DESKTOP_CONFETTI} className={className} />
+  <Decor pieces={DESKTOP_CONFETTI} kind="confetti" className={className} />
 )
-export const PhoneConfetti = ({ className }: { className?: string }) => <Decor pieces={PHONE_CONFETTI} className={className} />
-export const CardBackdrop = ({ className }: { className?: string }) => <Decor pieces={CARD_BACKDROP} className={className} />
+export const PhoneConfetti = ({ className }: { className?: string }) => (
+  <Decor pieces={PHONE_CONFETTI} kind="confetti" className={className} />
+)
+export const CardBackdrop = ({ className }: { className?: string }) => (
+  <Decor pieces={CARD_BACKDROP} kind="backdrop" className={className} />
+)

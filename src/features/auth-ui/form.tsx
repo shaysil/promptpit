@@ -75,9 +75,11 @@ export function Field({
 }
 
 /**
- * A password field with a show/hide button inside it at the inline-end (SPEC §6.2, SIGN-IN.md §3): 44 px, `aria-pressed`,
- * named for what it does next. The field keeps room for the button (`pe-13`) and stays left to right in Hebrew. The
- * button is `type="button"`, so pressing it never sends the form, and the focus stays on it.
+ * A password field with a show/hide button inside it at its end (SPEC §6.2, SIGN-IN.md §3): 44 px, named for what a press
+ * does next ("Show password" / "Hide password") and so with no `aria-pressed` (owner decision 2026-12-10, WAI-ARIA APG).
+ * The field is left to right in both languages, and so is the box around it: the button's `end` and the field's room
+ * for it (`pe-13`) are then the same side, the right, also in Hebrew. The button is `type="button"`, so pressing it
+ * never sends the form, and the focus stays on it.
  */
 export function PasswordField({
   label,
@@ -100,7 +102,7 @@ export function PasswordField({
   return (
     <Labelled label={label} hint={hint} errorId={errorId}>
       {(ids) => (
-        <div className="relative">
+        <div dir="ltr" className="relative">
           <Input
             {...ids}
             type={shown ? 'text' : 'password'}
@@ -116,7 +118,6 @@ export function PasswordField({
             type="button"
             variant="ghost"
             size="icon"
-            aria-pressed={shown}
             aria-controls={ids.id}
             aria-label={t(shown ? 'auth.hidePassword' : 'auth.showPassword')}
             onClick={() => setShown(!shown)}

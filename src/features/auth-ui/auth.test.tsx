@@ -32,6 +32,8 @@ beforeAll(async () => {
 })
 afterAll(() => server.close())
 beforeEach(async () => {
+  // jsdom has no scrolling; Create account brings the code field into view after a refused provider press.
+  Element.prototype.scrollIntoView = vi.fn()
   await initI18n('en')
   auth = fakeAuth()
   server.use(...auth.handlers)
@@ -1045,24 +1047,27 @@ describe('the sign-in page and card', () => {
     const field = screen.getByLabelText('Password')
     await userEvent.type(field, 'password-1')
     const toggle = screen.getByRole('button', { name: 'Show password' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    // Owner decision 2026-12-10 (WAI-ARIA APG): the name says what a press does next, so there is no pressed state.
+    expect(toggle).not.toHaveAttribute('aria-pressed')
+    expect(toggle).toHaveAttribute('aria-controls', field.id)
     expect(field).toHaveAttribute('type', 'password')
 
     await userEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(toggle).toHaveAccessibleName('Hide password')
+    expect(toggle).not.toHaveAttribute('aria-pressed')
     expect(field).toHaveAttribute('type', 'text')
     expect(field).toHaveValue('password-1')
     expect(toggle).toHaveFocus()
 
     // By key too: Enter and Space press the button, and neither sends the form.
     await userEvent.keyboard('{Enter}')
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(toggle).toHaveAccessibleName('Show password')
+    expect(toggle).not.toHaveAttribute('aria-pressed')
     expect(field).toHaveAttribute('type', 'password')
     expect(toggle).toHaveFocus()
     await userEvent.keyboard(' ')
     expect(field).toHaveAttribute('type', 'text')
+    expect(toggle).toHaveAccessibleName('Hide password')
     expect(toggle).toHaveFocus()
 
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
@@ -1071,15 +1076,72 @@ describe('the sign-in page and card', () => {
     expect(screen.getAllByRole('alert').filter((region) => region.textContent)).toHaveLength(0)
   })
 
-  it.each(PAGES)('$path: the show/hide button sits in the field, which keeps room for it', async ({ path, title }) => {
-    open(path)
-    await heading(title)
-    const field = screen.getByLabelText('Password')
-    const toggle = screen.getByRole('button', { name: 'Show password' })
-    expect(field.parentElement).toContainElement(toggle)
-    expect(toggle).toHaveAttribute('type', 'button')
-    expect(toggle).toHaveClass('size-11', 'end-0.5')
-    expect(field).toHaveClass('pe-13')
+  // The button sits at the field's `end` and the field keeps its room at its `end`: both ends have to be the same side,
+  // so the button and the field must read one direction, LTR (the field is LTR in both languages).
+  it.each(PAGES.flatMap((page) => [{ ...page, lang: 'en' as const }, { ...page, lang: 'he' as const }]))(
+    '$path ($lang): the show/hide button and the field it sits in share one direction, left to right',
+    async ({ path, lang }) => {
+      await initI18n(lang)
+      open(path)
+      await screen.findByRole('heading', { level: 1 })
+      const field = screen.getByLabelText(lang === 'he' ? 'סיסמה' : 'Password')
+      const toggle = screen.getByRole('button', { name: lang === 'he' ? 'הצגת הסיסמה' : 'Show password' })
+      expect(toggle).toHaveAttribute('type', 'button')
+      expect(field).toHaveAttribute('dir', 'ltr')
+      // The nearest element that sets a direction for the button is the field's own box, and it says LTR.
+      const box = field.parentElement!
+      expect(box).toContainElement(toggle)
+      expect(toggle.closest('[dir]')).toBe(box)
+      expect(box).toHaveAttribute('dir', 'ltr')
+    },
+  )
+
+  it('/welcome: a provider message sits under Sign in, just above the buttons', async () => {
+    server.use(http.post(`*${PATHS.socialStart}`, () => failure(429, 'rate_limited')))
+    open('/welcome')
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with GitHub' }))
+    const message = await screen.findByText('Too many attempts. Try again later.')
+    inOrder(screen.getByRole('button', { name: 'Sign in' }), message, screen.getByText('or'), provider('GitHub'))
+    expect(alertMessage()).toBe(message)
+  })
+
+  it('/welcome: a message from the address sits there too, with its link', async () => {
+    open('/welcome?error=signup_disabled')
+    const link = await screen.findByRole('link', { name: 'No account yet. Create one with the cohort code.' })
+    inOrder(screen.getByRole('button', { name: 'Sign in' }), link, await screen.findByText('or'))
+  })
+
+  it('/welcome/create: a provider message that is not about the code sits above the buttons, not on the code field', async () => {
+    server.use(http.post(`*${PATHS.socialStart}`, () => failure(429, 'rate_limited')))
+    open('/welcome/create')
+    await screen.findByRole('button', { name: 'Continue with GitHub' })
+    await type('Invite code', 'cohort')
+    await userEvent.click(provider('GitHub'))
+    const message = await screen.findByText('Too many attempts. Try again later.')
+    inOrder(screen.getByRole('button', { name: 'Create account' }), message, screen.getByText('or'), provider('GitHub'))
+    expect(alertMessage()).toBe(message)
+    expectValid('Invite code')
+    expect(provider('GitHub')).toHaveFocus()
+  })
+
+  it.each([
+    ['an empty code', '', null, 'Enter the invite code first.'],
+    ['a refused code', 'wrong', 'bad_invite', "That invite code doesn't match."],
+  ])('/welcome/create: %s is said on the code field, brought into view, and the focus stays on the button', async (_, code, reason, message) => {
+    if (reason) server.use(http.post(`*${PATHS.socialStart}`, () => failure(403, 'forbidden', reason)))
+    open('/welcome/create')
+    await screen.findByRole('button', { name: 'Continue with GitHub' })
+    if (code) await type('Invite code', code)
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView)
+    scrolled.mockClear()
+    await userEvent.click(provider('GitHub'))
+    await waitFor(() => expectInvalid('Invite code', message))
+    // One message, under the code field, announced once.
+    expect(alertMessage()).toHaveTextContent(message)
+    inOrder(screen.getByLabelText('Invite code'), alertMessage(), screen.getByLabelText('Name'))
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1))
+    expect(scrolled.mock.contexts[0]).toBe(screen.getByLabelText('Invite code'))
+    expect(provider('GitHub')).toHaveFocus()
   })
 
   it.each(PAGES)('$path: the provider row comes after the submit button', async ({ path, submit }) => {
