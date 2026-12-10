@@ -2,7 +2,6 @@ import { NavLink, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { MyAvatar } from './MyAvatar'
 import type { NavConfigItem } from './nav-config'
 import { scrollTopIfHome } from './scrollHome'
 
@@ -22,9 +21,10 @@ export function ActiveBar() {
   return <span data-slot="nav-active-bar" aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-mark" />
 }
 
-// SPEC §7.4. Tab bar: 12 px labels, 500 (active 600), muted to violet.
-const BOTTOM = 'relative flex h-full flex-col items-center justify-center gap-[3px] text-small text-muted-foreground transition-colors'
-const BOTTOM_ACTIVE = 'font-semibold text-nav-on'
+// SPEC §7.4. Tab bar: 12 px labels, 500 (active 600), muted to violet. Shared with the Profile menu.
+export const BOTTOM_ITEM_CLASS =
+  'relative flex h-full flex-col items-center justify-center gap-[3px] text-small text-muted-foreground transition-colors'
+export const BOTTOM_ITEM_ACTIVE_CLASS = 'font-semibold text-nav-on'
 
 interface NavItemProps {
   item: NavConfigItem
@@ -61,25 +61,21 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
       end={item.end}
       onClick={item.to === '/' ? (e) => scrollTopIfHome(e, pathname) : undefined}
       className={({ isActive }) =>
-        bottom ? cn(BOTTOM, isActive && BOTTOM_ACTIVE) : cn(TOP_ITEM_CLASS, isActive && TOP_ITEM_ACTIVE_CLASS)
+        bottom ? cn(BOTTOM_ITEM_CLASS, isActive && BOTTOM_ITEM_ACTIVE_CLASS) : cn(TOP_ITEM_CLASS, isActive && TOP_ITEM_ACTIVE_CLASS)
       }
     >
       {({ isActive }) => (
         <>
-          {/* One 28 px box for icons and the avatar on the tab bar, so the five labels share a baseline. */}
+          {/* One 28 px box for icons (and the Profile menu's avatar), so the five labels share a baseline. */}
           <span className={cn('relative inline-flex items-center', bottom ? 'h-7' : 'h-7 justify-center')}>
-            {item.id === 'profile' ? (
-              <MyAvatar size={28} />
-            ) : (
-              <Icon
-                className={cn(
-                  bottom ? 'size-[23px]' : TOP_ICON_CLASS,
-                  bottom && isActive && (item.fillWhenActive ? 'fill-current' : 'stroke-[2.75]'),
-                  bottom && isActive && item.openLastPath && '[&>path:last-child]:fill-none',
-                )}
-                aria-hidden
-              />
-            )}
+            <Icon
+              className={cn(
+                bottom ? 'size-[23px]' : TOP_ICON_CLASS,
+                bottom && isActive && (item.fillWhenActive ? 'fill-current' : 'stroke-[2.75]'),
+                bottom && isActive && item.openLastPath && '[&>path:last-child]:fill-none',
+              )}
+              aria-hidden
+            />
             {badgeEl}
           </span>
           {/* With a badge the whole name is one translated string ("Alerts, 3 unread alerts"). */}

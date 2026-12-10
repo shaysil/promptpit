@@ -5,7 +5,7 @@ const NAV_EN = ['Feed', 'People', 'Post', 'Alerts', 'Profile'] // the phone's fi
 
 const BRAND = 'rgb(124, 58, 237)'
 
-/** Link names in order (the Profile tab's avatar initials are hidden from assistive tech, so not part of the name). */
+/** The items' names in order (the Profile tab's avatar initials are hidden from assistive tech, so not part of the name). */
 async function expectLinkNames(links: Locator, names: string[]) {
   await expect(links).toHaveCount(names.length)
   // The Alerts link's name also says how many are unread (a new account has the welcome friend request).
@@ -45,7 +45,6 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
     // A 22 px icon (or the 28 px avatar) over a 12 px label.
     await expect(item.locator('[data-slot="nav-label"]')).toHaveCSS('font-size', '12px')
   }
-  await expect(bar.getByRole('link', { name: names.profile, exact: true })).toHaveAttribute('href', '/u/me')
   expect(Math.round((await bar.boundingBox())!.height)).toBe(61)
   await expect(page.getByRole('button', { name: /New post|פוסט חדש/ })).toHaveCount(0)
   // The active item is violet with a 2 px --brand-mark bar on its bottom edge.
@@ -81,6 +80,13 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
     expect(Math.abs(main.x - (viewport.width - main.x - main.width))).toBeLessThanOrEqual(1)
   }
   expect(await noSidewaysScroll(page)).toBe(true)
+  // Profile is a menu button; its first item is the person's own profile. Last, so the open menu moves nothing measured above.
+  const me = bar.getByRole('button', { name: names.profile, exact: true })
+  await expect(me).toHaveAttribute('aria-haspopup', 'menu')
+  await me.click()
+  await expect(page.getByRole('menuitem').first()).toHaveAttribute('href', '/u/me')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
 const TOP_EN = {
@@ -109,7 +115,7 @@ test.describe('app shell (English)', () => {
       await expect(banner.getByRole('link')).toHaveCount(1)
       await expect(banner.getByRole('button')).toHaveCount(0)
       await expect(banner.locator('[data-slot="avatar"]')).toHaveCount(0)
-      const items = nav.locator('a')
+      const items = nav.locator('a, button')
       await expectLinkNames(items, NAV_EN)
       // Tab bar: every item at least 44x44, and the 64 px bar sits at the bottom edge.
       for (const item of await items.all()) {
@@ -125,7 +131,7 @@ test.describe('app shell (English)', () => {
       await expect(nav.getByRole('link', { name: 'Feed' })).toHaveCSS('color', BRAND)
       await expect(nav.getByRole('link', { name: 'People' })).not.toHaveCSS('color', BRAND)
       // The Profile tab carries the 28 px avatar, and its label lines up with the others.
-      const avatar = (await nav.getByRole('link', { name: 'Profile' }).locator('[data-slot="avatar"]').boundingBox())!
+      const avatar = (await nav.getByRole('button', { name: 'Profile' }).locator('[data-slot="avatar"]').boundingBox())!
       expect(Math.round(avatar.width)).toBe(28)
       expect(Math.round(avatar.height)).toBe(28)
       const labelY = async (name: string) => (await nav.getByText(name, { exact: true }).boundingBox())!.y
@@ -172,7 +178,7 @@ test.describe('app shell (English)', () => {
       // Every main screen has the five tabs.
       for (const path of ['/people', '/alerts', '/u/me', '/settings']) {
         await page.goto(path)
-        await expect(page.getByRole('navigation', { name: 'Main' }).locator('a')).toHaveCount(5)
+        await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(5)
       }
     }
   })
@@ -215,10 +221,15 @@ test.describe('app shell (English)', () => {
     await expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('aria-current', 'page')
     await nav.getByRole('link', { name: 'Alerts' }).click()
     await expect(page).toHaveURL(/\/alerts$/)
-    // Profile is the fifth item of the tab bar and of the top bar.
-    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    // Profile is the fifth item of the tab bar and of the top bar: a menu whose My profile goes there.
+    const profile = page.getByRole('button', { name: 'Profile', exact: true })
+    await profile.click()
+    await expect(page).toHaveURL(/\/alerts$/)
+    await page.getByRole('menuitem', { name: 'My profile' }).click()
     await expect(page).toHaveURL(/\/u\/me$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(profile).toHaveAttribute('aria-current', 'page')
   })
 
   test('Post goes to /compose on phones and opens the compose dialog once elsewhere', async ({ page }, testInfo) => {
@@ -264,7 +275,7 @@ test.describe('app shell (English)', () => {
     test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout')
     await page.goto('/people?view=likers')
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a')).toHaveCount(5)
+    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(5)
   })
 
   test('an unknown route shows the not-found page with a link to the feed', async ({ page }) => {
@@ -335,7 +346,7 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
   const viewport = page.viewportSize()!
   if (testInfo.project.name === 'phone') {
     const feed = (await nav.getByRole('link', { name: 'פיד' }).boundingBox())!
-    const profile = (await nav.getByRole('link', { name: 'פרופיל' }).boundingBox())!
+    const profile = (await nav.getByRole('button', { name: 'פרופיל' }).boundingBox())!
     // Tab bar: Feed is the right-most of the five items, flush with the right edge; Post stays in the middle.
     expect(feed.x).toBeGreaterThan(profile.x)
     expect(Math.round(feed.x + feed.width)).toBe(viewport.width)
@@ -351,7 +362,7 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
     const post = await x('פרסום', 'button')
     // Alerts also names its unread badge when there is one.
     const alerts = await x(/^התראות/, 'link')
-    const me = await x('פרופיל', 'link')
+    const me = await x('פרופיל', 'button')
     expect(logo.x).toBeGreaterThan(feed)
     expect(feed).toBeGreaterThan(people)
     expect(people).toBeGreaterThan(post)

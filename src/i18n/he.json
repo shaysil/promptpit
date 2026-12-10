@@ -11,6 +11,7 @@
     "post": "פרסום",
     "alerts": "התראות",
     "profile": "פרופיל",
+    "myProfile": "הפרופיל שלי",
     "alertsUnread_one": "{{label}}, התראה אחת שלא נקראה",
     "alertsUnread_two": "{{label}}, שתי התראות שלא נקראו",
     "alertsUnread_other": "{{label}}, {{count}} התראות שלא נקראו"

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { NavItem } from './NavItem'
 import { NAV_ITEMS } from './nav-config'
 import { PostButton } from './PostButton'
+import { ProfileMenu } from './ProfileMenu'
 import { useUnreadAlerts } from './useUnreadAlerts'
 import { Wordmark } from './Wordmark'
 
@@ -23,6 +24,8 @@ export function TopBar() {
               <li key={item.id} className="flex">
                 {item.id === 'post' ? (
                   <PostButton />
+                ) : item.id === 'profile' ? (
+                  <ProfileMenu variant="top" />
                 ) : (
                   <NavItem item={item} variant="top" badge={item.id === 'alerts' ? unread : 0} />
                 )}

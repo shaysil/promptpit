@@ -121,10 +121,19 @@ async function renderAt(path: string) {
 
 const PHONE_ORDER = ['Feed', 'People', 'Post', 'Alerts', 'Profile'] // the phone's five tabs
 
-/** Link names in order (the Profile tab's avatar initials are hidden from assistive tech, so not part of the name). */
-function expectLinkNames(links: HTMLElement[], names: string[]) {
-  expect(links).toHaveLength(names.length)
-  links.forEach((link, i) => expect(link).toHaveAccessibleName(names[i]))
+/**
+ * The one control of each of the five items, in order: Profile (last) is a menu button, the rest are links (in the top
+ * bar Post is a button too). The Profile avatar's initials are hidden from assistive tech, so not part of the name.
+ */
+function navControls(nav: HTMLElement, buttons: number[] = [4]) {
+  const items = within(nav).getAllByRole('listitem')
+  expect(items).toHaveLength(5)
+  expect(within(nav).getAllByRole('link')).toHaveLength(5 - buttons.length)
+  return items.map((li, i) => within(li).getByRole(buttons.includes(i) ? 'button' : 'link'))
+}
+
+function expectNames(controls: HTMLElement[], names: string[]) {
+  controls.forEach((control, i) => expect(control).toHaveAccessibleName(names[i]))
 }
 
 describe('breakpoints', () => {
@@ -150,7 +159,7 @@ describe('breakpoints', () => {
     // Phones: the tab bar below, and the top bar has the logo only. From 640 px the five items are in the top bar.
     expect(bar.contains(nav)).toBe(kind === 'wide')
     expect(Boolean(within(bar).queryByRole('button', { name: 'Post' }))).toBe(kind === 'wide')
-    expect(Boolean(within(bar).queryByRole('link', { name: 'Profile' }))).toBe(kind === 'wide')
+    expect(Boolean(within(bar).queryByRole('button', { name: 'Profile' }))).toBe(kind === 'wide')
     expect(Boolean(within(nav).queryByRole('link', { name: 'Post' }))).toBe(kind === 'phone')
     expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
@@ -162,7 +171,7 @@ describe('phone layout (< 640 px)', () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expectLinkNames(within(nav).getAllByRole('link'), PHONE_ORDER)
+    expectNames(navControls(nav), PHONE_ORDER)
     const bar = screen.getByRole('banner')
     expect(within(bar).getAllByRole('link')).toHaveLength(1)
     expect(within(bar).queryByRole('button')).toBeNull()
@@ -186,7 +195,7 @@ describe('phone layout (< 640 px)', () => {
     for (const path of ['/', '/people', '/alerts', '/u/maya', '/settings', '/p/abc']) {
       const { unmount } = await renderUnmountable(path)
       const nav = screen.getByRole('navigation', { name: 'Main' })
-      expect(within(nav).getAllByRole('link'), path).toHaveLength(5)
+      expect(navControls(nav), path).toHaveLength(5)
       unmount()
     }
     const { unmount } = await renderUnmountable('/compose')
@@ -212,10 +221,11 @@ describe('phone layout (< 640 px)', () => {
   it('the Profile tab shows the user avatar at 28 px in place of an icon', async () => {
     setWidth(390)
     await renderAt('/')
-    const profile = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Profile' })
-    expect(profile).toHaveAttribute('href', '/u/me')
+    const profile = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Profile' })
     expect(profile.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
     expect(profile.querySelector('svg')).toBeNull()
+    await userEvent.click(profile)
+    expect(await screen.findByRole('menuitem', { name: 'My profile' })).toHaveAttribute('href', '/u/me')
   })
 
   it('is a 64 px tab bar with a 1 px top line under the page', async () => {
@@ -333,19 +343,17 @@ describe.each([640, 800, 1119, 1280])('top bar layout at %i px', (width) => {
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'Main' })
-    const items = within(nav).getAllByRole('listitem')
-    expect(items).toHaveLength(5)
-    const names = ['Feed', 'People', 'Post', 'Alerts', 'Profile']
-    items.forEach((li, i) => expect(within(li).getByRole(i === 2 ? 'button' : 'link')).toHaveAccessibleName(names[i]))
+    expectNames(navControls(nav, [2, 4]), ['Feed', 'People', 'Post', 'Alerts', 'Profile'])
     // The logo is the first thing in the row, then the nav; the row spreads them to the two ends.
     expect(bar.firstElementChild).toHaveClass('justify-between')
     expect(bar.firstElementChild!.firstElementChild).toBe(within(bar).getByRole('link', { name: 'PromptPit' }))
-    const me = within(bar).getByRole('link', { name: 'Profile' })
-    expect(me).toHaveAttribute('href', '/u/me')
+    const me = within(bar).getByRole('button', { name: 'Profile' })
     expect(me.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
     expect(me.querySelector('svg')).toBeNull()
     expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
     expect(within(bar).queryByRole('complementary')).toBeNull()
+    await userEvent.click(me)
+    expect(await screen.findByRole('menuitem', { name: 'My profile' })).toHaveAttribute('href', '/u/me')
   })
 
   it('marks the active item with --brand-text, 600 and a 2 px --brand-mark bar, and the others muted', async () => {
@@ -391,9 +399,7 @@ describe('top bar layout in Hebrew', () => {
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'ראשי' })
-    const items = within(nav).getAllByRole('listitem')
-    const names = ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל']
-    items.forEach((li, i) => expect(within(li).getByRole(i === 2 ? 'button' : 'link')).toHaveAccessibleName(names[i]))
+    expectNames(navControls(nav, [2, 4]), ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל'])
     expect(bar.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-/)
     expect(bar.outerHTML).not.toMatch(/text-left|text-right/)
   })

@@ -11,6 +11,7 @@
     "post": "Post",
     "alerts": "Alerts",
     "profile": "Profile",
+    "myProfile": "My profile",
     "alertsUnread_one": "{{label}}, {{count}} unread alert",
     "alertsUnread_other": "{{label}}, {{count}} unread alerts"
   },

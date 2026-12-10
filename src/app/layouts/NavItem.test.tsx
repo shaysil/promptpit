@@ -5,6 +5,7 @@ import i18n, { initI18n } from '@/i18n'
 import { Providers } from '../providers'
 import { NavItem } from './NavItem'
 import { NAV_ITEMS, type NavConfigItem } from './nav-config'
+import { ProfileMenu } from './ProfileMenu'
 
 beforeAll(async () => {
   await initI18n('en')
@@ -50,17 +51,25 @@ describe('NavItem Alerts badge', () => {
 describe('NavItem variants (SPEC §6.1, §7.4)', () => {
   const feed = NAV_ITEMS.find((i) => i.id === 'feed')!
   const people = NAV_ITEMS.find((i) => i.id === 'people')!
-  const profile = NAV_ITEMS.find((i) => i.id === 'profile')!
 
   function renderItem(item: NavConfigItem, variant: 'bottom' | 'top', path: string, badge = 0) {
     render(
       <MemoryRouter initialEntries={[path]}>
         <NavItem item={item} variant={variant} badge={badge} />
       </MemoryRouter>,
-      // The Profile tab reads the signed-in person.
-      { wrapper: Providers },
     )
     return screen.getByRole('link')
+  }
+
+  /** The Profile item is a menu button, not a link; it reads the signed-in person. */
+  function renderProfile(variant: 'bottom' | 'top', path: string) {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <ProfileMenu variant={variant} />
+      </MemoryRouter>,
+      { wrapper: Providers },
+    )
+    return screen.getByRole('button')
   }
 
   it('the top bar and the phone tab bar share the five items: Feed, People, Post, Alerts, Profile; Post links to /compose on phones', () => {
@@ -69,11 +78,11 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
   })
 
   it('the Profile tab is a 28 px avatar with the label as its name', () => {
-    const link = renderItem(profile, 'bottom', '/u/me')
-    expect(link).toHaveAccessibleName('Profile')
-    expect(link).toHaveClass('text-nav-on', 'font-semibold')
-    expect(link.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
-    expect(link.querySelector('svg')).toBeNull()
+    const item = renderProfile('bottom', '/u/me')
+    expect(item).toHaveAccessibleName('Profile')
+    expect(item).toHaveClass('text-nav-on', 'font-semibold')
+    expect(item.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
+    expect(item.querySelector('svg')).toBeNull()
   })
 
   it('tab bar: 11.5 label, weight 500, muted; active is violet (--nav-on), 600 and a filled icon', () => {
@@ -129,10 +138,10 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
   })
 
   it('top bar item: the Profile item is the 28 px avatar with the label as its name', () => {
-    const link = renderItem(profile, 'top', '/')
-    expect(link).toHaveAccessibleName('Profile')
-    expect(link.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
-    expect(link.querySelector('svg')).toBeNull()
+    const item = renderProfile('top', '/')
+    expect(item).toHaveAccessibleName('Profile')
+    expect(item.querySelector('[data-slot="avatar"]')).toHaveClass('size-7')
+    expect(item.querySelector('svg')).toBeNull()
   })
 
   it('top bar item: the badge sits on the icon corner and the name counts the unread alerts', () => {

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { NavItem } from './NavItem'
 import { NAV_ITEMS } from './nav-config'
+import { ProfileMenu } from './ProfileMenu'
 import { useUnreadAlerts } from './useUnreadAlerts'
 
 /** Phone tab bar (< 640 px, SPEC §7.4): 64 px `--panel`, 1 px top `--line`, five labelled items, an upward card shadow. */
@@ -16,7 +17,11 @@ export function BottomNav() {
       <ul className="grid h-[calc(var(--tabbar-h)-1px)] grid-cols-5">
         {NAV_ITEMS.map((item) => (
           <li key={item.id} className="contents">
-            <NavItem item={item} variant="bottom" badge={item.id === 'alerts' ? unread : 0} />
+            {item.id === 'profile' ? (
+              <ProfileMenu variant="bottom" />
+            ) : (
+              <NavItem item={item} variant="bottom" badge={item.id === 'alerts' ? unread : 0} />
+            )}
           </li>
         ))}
       </ul>

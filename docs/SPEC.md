@@ -104,7 +104,7 @@ Layout details: `docs/design/NETWORK.md` §2 (owner decision 2026-12-09).
 
 Tapping Home (or the Feed tab) while on the home screen scrolls to the top.
 
-Settings (§6.11) is reached from a **Settings** button on your own profile.
+The **Profile** item (phone tab bar and top bar) is a **menu**, not a link (owner decision 2026-12-10): **My profile**, **Settings** (§6.11) and **Sign out**, in that order. It keeps its look (avatar 28, label, the same active state on your own profile) and opens downward from the top bar and upward from the tab bar, aligned to the item. My profile and Settings are real links and close the menu; Sign out ends the session as in §6.2, with no confirmation. Like the other menus it adds no history entry and closes when the page changes (Back). Settings is also reached from a **Settings** button on your own profile.
 
 **Routes**
 
@@ -142,7 +142,7 @@ Sign-in is real and deliberately basic: **email + password** (no email verificat
   - No provider access, refresh or ID token is ever stored.
 - Then `/onboarding`: handle (suggested from the name or email; 3–30 lowercase letters, digits or hyphens), short bio, GitHub username and language. Finishing it opens the feed. Until onboarding is finished, the app sends the account back to `/onboarding`.
 - **Forgot password?** explains that there is no email reset yet: ask the course admin, who sets a new password and passes it on (§6.12). It also says that people who joined with GitHub or Google use that button.
-- **Sessions:** a same-origin, `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Signing out (Settings) ends the session on that device. A session that expires mid-action sends the person to `/welcome` and back afterwards; typed drafts stay on the device.
+- **Sessions:** a same-origin, `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Signing out (the Profile menu, §6.1, or Settings) ends the session on that device. A session that expires mid-action sends the person to `/welcome` and back afterwards; typed drafts stay on the device.
 - **Rate limits:** sign-in and sign-up attempts are rate-limited on the server. Email and GitHub or Google sign-up **share one limit on wrong invite codes: 30 an hour per IP address**; signing in is not affected by it. Attempts refused by that limit still count toward the per-address request limits below, so GitHub or Google sign-in from that address can get "too many requests" for up to a minute. The other per-address limits are sized for a classroom on one address: email sign-up 200 an hour, email sign-in 20 a minute, GitHub or Google starts 60 a minute and session checks 600 in 10 seconds, where each count starts over that long after the last accepted request (refused ones do not extend it).
 - **Welcome package:** at sign-up, a few seeded people (a mix of English and Hebrew names) become the new account's friends and one more sends a pending friend request, so the Friends tab and Alerts are alive from the first minute. These rows are marked as seed content. Seeded people never act on their own after that.
 - **Admin:** an account whose email is listed in the `ADMIN_EMAILS` setting gets the admin role at sign-up and sign-in. Seeded people have no passwords and never sign in.
@@ -779,6 +779,7 @@ The shared database, email + password accounts, the invite code and server-side 
   4. Known limitation: an account with no password can't have a wrong second connection removed except by Block (or by hand in the database).
   5. Email and GitHub or Google sign-up share one invite-guess limit: 30 wrong codes an hour per IP address.
   6. A provider list already loaded stays on screen while offline; after a failed first load the person retries from below the form.
+  7. **Sign out from the Profile menu** (added the same day): asked for a way to sign out from the profile menu, the owner chose a menu on the bar's Profile item (My profile, Settings, Sign out) over a button on the profile page. Settings keeps its Sign out; the profile page keeps Edit profile and Settings. §6.1, §6.2 amended.
 
   §3.2, §3.3, §6.2, §6.11, §6.12, §6.13, §8.3, §8.5, §8.6, §10.3, §10.4 and §12 amended.
 

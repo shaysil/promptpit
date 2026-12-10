@@ -20,7 +20,8 @@ export const MY_PROFILE_PATH = '/u/me'
 /**
  * The five items of the top bar (from 640 px) and of the phone tab bar (SPEC §6.1, NETWORK §2): Feed, People, Post,
  * Alerts, Profile. On phones Post links to the full-screen composer (`/compose`); in the top bar it is a button that
- * opens the composer dialog. The Profile item shows the user's avatar instead of its icon.
+ * opens the composer dialog. The Profile item shows the user's avatar instead of its icon and opens a menu
+ * (`ProfileMenu`) instead of navigating; its `to` is where that menu's My profile goes.
  */
 export const NAV_ITEMS: readonly NavConfigItem[] = [
   { id: 'feed', to: '/', icon: HouseIcon, end: true, fillWhenActive: true },

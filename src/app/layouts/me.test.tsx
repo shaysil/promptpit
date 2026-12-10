@@ -27,5 +27,5 @@ it("shows the signed-in person's initials and the unread alerts", async () => {
   )
   expect(await screen.findByRole('link', { name: 'Alerts, 4 unread alerts' })).toBeInTheDocument()
   // ME is "Maya".
-  await waitFor(() => expect(screen.getByRole('link', { name: 'Profile' })).toHaveTextContent('M'))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Profile' })).toHaveTextContent('M'))
 })
