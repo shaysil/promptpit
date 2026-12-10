@@ -1135,7 +1135,9 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
     - The draft is restored after unmount and remount. Discard removes the draft.
     - `drafts.save` rejecting with `quota` → the message, and Post still creates the post.
     - e2e: a prompt post with model, output and repo URL renders the prompt bubble, the model name over the output bubble, and the repo card.
-- [ ] **M3.8 Edit and delete posts** (§6.4.4)
+- [x] **M3.8 Edit and delete posts** (§6.4.4)
+  - **Done 2026-12-10** (7a7c179, adc288f; reviewed). Decisions: video posts edit the caption only (**open question for the owner**: §6.4.4 lists the URL, the server allows it for link posts only); a prompt post's repository and a project's live URL are not editable; a link post's repository follows its edited address; `not_found` is handled like `forbidden`; a press outside the edit dialog does not close it.
+  - **Open nits:** edit errors show while typing (the composer waits for blur); focus has nowhere to land after deleting a feed's only post; a `not_found` delete and the "Live this week" tile wait for the refetch; add "edit dialog" to the SPEC §6.1 history list (do it in MS.6's spec pass).
   - **Files:** `src/features/post-card/EditPostDialog.tsx`, wiring in `PostMenu.tsx`, tests.
   - **Behavior:**
     - Editable: the caption and the type-specific text fields. The post type can't change.
