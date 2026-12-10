@@ -345,9 +345,12 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 - [x] **MS.1** Server: sign-in and sign-up behind the invite code (§6.2). Done 2026-12-10 (8c05b9d, 1b17f90; reviewed).
 - [x] **MS.2** Server: connect, accounts list, reset, block (§6.12). Done 2026-12-10 (7018b1b, 35321e4; reviewed).
 - [x] **MS.3** Data layer (§8.3). Done 2026-12-10 (8c14f8e, 5e9a676; reviewed).
-- [ ] **MS.4** Sign in and Create account screens (§6.2)
-- [ ] **MS.5** Settings: connected sign-ins and admin accounts (§6.11, §6.12)
+- [x] **MS.4** Sign in and Create account screens (§6.2). Done 2026-12-10 (8b4da63, e3b77af, 75e5902, bd251d8; reviewed).
+- [x] **MS.5** Settings: connected sign-ins and admin accounts (§6.11, §6.12). Done 2026-12-10 (3f015b5, 7843ead; reviewed).
 - [ ] **MS.6** e2e, spec amendments and owner setup (§13.1)
+  - **Built 2026-12-10** (e9122d3; final review fixes 9f2ca56, 6664687). typecheck, lint, server+db 1061/1061, web 982/982, deps:check and build pass.
+  - **Open before ticking:** desktop e2e (stopped for low memory), a phone e2e rerun (66 passed, 1 failed before the get-session fix), the ui-verifier pass, and PROMPT.md's milestone code review.
+  - **Open for the owner:** `/sign-in/email` is 20 per quiet minute per IP and `/change-password` 3 per 10 s per IP (a class on one address can hit both); a GitHub/Google-only account cannot have one connection removed except by Block; create the admin account before sharing the invite code (`ADMIN_EMAILS` trusts an unverified email).
 
 **Carried to later tasks:** M8.2 (the accounts and connected sign-ins cards exist), M9.2 (`navigateFallbackDenylist`), M9.5 (`check-secrets` names), M10.1 (the owner's OAuth setup).
 
