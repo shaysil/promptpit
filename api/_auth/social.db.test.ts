@@ -1,6 +1,7 @@
 // GitHub and Google sign-in behind the cohort invite code (PLAN MS.1, SPEC §6.2). Real Better Auth on a test database;
 // the providers are faked (api/test/oauth.ts).
 import { eq } from 'drizzle-orm'
+import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SOCIAL_PROVIDERS, type SocialProvider } from '../../shared/domain/social.ts'
 import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, session, user, verification } from '../_db/schema.ts'
@@ -189,6 +190,16 @@ describe.each(SOCIAL_PROVIDERS)('%s', (provider: SocialProvider) => {
     const { start } = await socialFlow(closed, provider, JOIN)
     expect(start.status).toBe(403)
     expect(await userCount()).toBe(0)
+  })
+
+  it('keeps proof of the code in the server context, not the code', async () => {
+    await socialFlowStartOnly(provider)
+    const [row] = await db().select().from(verification)
+    const { serverContext } = JSON.parse(row!.value) as { serverContext: Record<string, string> }
+    expect(Object.keys(serverContext)).toEqual(['inviteProof'])
+    expect(serverContext.inviteProof).toMatch(/^[0-9a-f]{64}$/)
+    expect(serverContext.inviteProof).not.toBe(createHash('sha256').update('cohort-7').digest('hex'))
+    expect(JSON.stringify(serverContext).toLowerCase()).not.toContain('cohort')
   })
 
   it('creates nothing from an unverified provider email', async () => {
@@ -410,6 +421,21 @@ describe('other ways in are closed', () => {
     expect((await db().select().from(session)).length).toBe(sessions)
   })
 
+  it('refuses an ID token on the link route too, behind the allow-list', async () => {
+    const cookie = cookieOf(await app.signUp())
+    fakeProvider('google', MAYA)
+    // Straight to Better Auth: the allow-list already answers 404 for this path.
+    const res = await app.auth.handler(
+      new Request(`${TEST_ORIGIN}/api/auth/link-social`, {
+        method: 'POST',
+        headers: { cookie, origin: TEST_ORIGIN, 'content-type': 'application/json' },
+        body: JSON.stringify({ provider: 'google', idToken: { token: googleIdToken(MAYA) } }),
+      }),
+    )
+    expect(res.status).toBe(403)
+    expect((await accounts()).map((a) => a.providerId)).toEqual(['credential'])
+  })
+
   it('creates no user from any other server path (fail closed)', async () => {
     await expect(app.auth.api.createUser({ body: { email: 'side@x.io', password: 'longenough', name: 'Side Door' } })).rejects.toThrow()
     expect(await userCount()).toBe(0)
@@ -469,6 +495,30 @@ describe('guessing the invite code', () => {
     await seedFailures(IP, 30)
     expect((await guess(IP, 'Cohort-7')).status).toBe(429)
     await db().update(rateLimit).set({ lastRequest: Date.now() - 61 * 60 * 1000 })
+    expect((await guess(IP, 'Cohort-7')).status).toBe(200)
+  })
+
+  it('shares one budget with email sign-up: a wrong email code counts against social sign-up', async () => {
+    await seedFailures(IP, 29)
+    expect((await app.signUp({ inviteCode: 'wrong' }, { ip: IP })).status).toBe(403)
+    expect((await guess(IP, 'Cohort-7')).status).toBe(429)
+  })
+
+  it('and a wrong social code counts against email sign-up', async () => {
+    await seedFailures(IP, 29)
+    expect((await guess(IP)).status).toBe(403)
+    const locked = await app.signUp({ inviteCode: 'Cohort-7' }, { ip: IP })
+    expect(locked.status).toBe(429)
+    expect((await errorOf(locked)).code).toBe('rate_limited')
+    expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(await userCount()).toBe(0)
+    expect((await app.signUp({ inviteCode: 'Cohort-7' }, { ip: '203.0.113.8' })).status).toBe(200)
+  })
+
+  it('does not count a good code on the email route', async () => {
+    await seedFailures(IP, 29)
+    expect((await app.signUp({ inviteCode: 'Cohort-7' }, { ip: IP })).status).toBe(200)
+    expect((await app.signUp({ email: 'b@x.io', inviteCode: 'Cohort-7' }, { ip: IP })).status).toBe(200)
     expect((await guess(IP, 'Cohort-7')).status).toBe(200)
   })
 

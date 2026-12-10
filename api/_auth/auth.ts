@@ -13,10 +13,12 @@ import { account, rateLimit, session, user, verification } from '../_db/schema.t
 import { ensureProfile } from '../_data/repos/profile.ts'
 import { DEV_AUTH_URL, type ServerEnv, serverEnv } from '../_lib/env.ts'
 import { isAdminEmail } from './admin-emails.ts'
-import { inviteCodeMatches } from './invite.ts'
+import { inviteCodeMatches, inviteProof, inviteProofMatches } from './invite.ts'
 import { providerDisplayName } from './social.ts'
 
 export const AUTH_BASE_PATH = '/api/auth'
+/** Where a sign-in that cannot return to its own screen lands (the Sign in page). */
+export const SIGN_IN_ERROR_PATH = '/welcome'
 
 /** Dev and e2e origins besides `DEV_AUTH_URL`: the e2e server (:5174) and the same servers reached by IP. Local database only. */
 const DEV_EXTRA_ORIGINS = ['http://localhost:5174', 'http://127.0.0.1:5173', 'http://127.0.0.1:5174']
@@ -98,7 +100,7 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
       ...(env.oauth.google ? { google: { ...env.oauth.google, disableImplicitSignUp: true } } : {}),
     },
     // A callback that cannot return to the screen it started from (used or expired state) lands on Sign in.
-    onAPIError: { errorURL: new URL('/welcome', env.authUrl).href },
+    onAPIError: { errorURL: new URL(SIGN_IN_ERROR_PATH, env.authUrl).href },
     plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] })],
     rateLimit: { enabled: true, storage: 'database', customRules: customRules() },
     advanced: {
@@ -119,15 +121,14 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === '/sign-in/social') {
+        if (ctx.path === '/sign-in/social' || ctx.path === '/link-social') {
           const body = (ctx.body ?? {}) as { idToken?: unknown; requestSignUp?: unknown; additionalData?: { inviteCode?: unknown } | null }
           // The ID-token variant signs in without the redirect, so without the invite proof in the state. Not used.
           if (body.idToken !== undefined) throw APIError.from('FORBIDDEN', { message: 'Not allowed', code: 'ID_TOKEN_NOT_ALLOWED' })
-          if (!body.requestSignUp) return
-          const inviteCode = body.additionalData?.inviteCode
-          if (!inviteCodeMatches(inviteCode, env.inviteCode)) throw badInvite()
-          // Kept server-side with the OAuth state; the client cannot write `serverContext`.
-          await addOAuthServerContext({ inviteCode })
+          if (ctx.path === '/link-social' || !body.requestSignUp) return
+          if (env.inviteCode === undefined || !inviteCodeMatches(body.additionalData?.inviteCode, env.inviteCode)) throw badInvite()
+          // Kept server-side with the OAuth state; the client cannot write `serverContext`. A proof, not the code.
+          await addOAuthServerContext({ inviteProof: inviteProof(env.inviteCode, env.authSecret) })
           return
         }
         if (ctx.path !== '/sign-up/email') return
@@ -154,7 +155,8 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
             const data = { ...created, image: null, role: roleFor(created.email) }
             if (ctx?.path === '/sign-up/email') return { data }
             if (ctx?.path !== '/callback/:id') throw APIError.from('FORBIDDEN', { message: 'Not allowed', code: 'SIGN_UP_NOT_ALLOWED' })
-            if (!inviteCodeMatches((await getOAuthState())?.serverContext?.inviteCode, env.inviteCode)) throw badInvite()
+            const proof = (await getOAuthState())?.serverContext?.inviteProof
+            if (!inviteProofMatches(proof, env.inviteCode, env.authSecret)) throw badInvite()
             if (created.emailVerified !== true) {
               throw APIError.from('FORBIDDEN', { message: 'Email not verified', code: 'email_not_verified' })
             }

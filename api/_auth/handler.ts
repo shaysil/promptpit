@@ -9,7 +9,7 @@ import { decodeSegments, resolvePrefixedPath } from '../_data/router.ts'
 import type { Db } from '../_db/client.ts'
 import { user } from '../_db/schema.ts'
 import { apiError, handle, sameOrigin } from '../_lib/http.ts'
-import { AUTH_BASE_PATH, type Auth, trustedIp } from './auth.ts'
+import { AUTH_BASE_PATH, type Auth, SIGN_IN_ERROR_PATH, trustedIp } from './auth.ts'
 import { inviteRetryAfter, lockoutRetryAfter, recordInviteFailure, recordSignInFailure } from './lockout.ts'
 
 /**
@@ -107,7 +107,8 @@ async function errorResponse(response: Response, ctx: { path: string; db: Db; re
     const email = await emailFromBody(ctx.request)
     if (email) await recordSignInFailure(ctx.db, email).catch(() => console.error('[auth] could not record a failed sign-in'))
   }
-  if (ctx.path === '/sign-in/social' && code === 'BAD_INVITE') {
+  // Both sign-up routes count wrong codes in one budget.
+  if ((ctx.path === '/sign-up/email' || ctx.path === '/sign-in/social') && code === 'BAD_INVITE') {
     await recordInviteFailure(ctx.db, trustedIp(ctx.request.headers)).catch(() => console.error('[auth] could not record a wrong invite code'))
   }
   const result = apiError(mapped.code, mapped.message, mapped.status, mapped.reason)
@@ -136,8 +137,9 @@ function tooMany(message: string, retryAfter: number): Response {
  * A callback is a page the browser navigates to, so a failure must land on a screen, not on a JSON error. Better Auth
  * redirects the failures it knows; this covers the rest.
  */
-function callbackFailed(auth: Auth): Response {
-  const location = `${auth.options.onAPIError?.errorURL}?error=sign_in_failed`
+function callbackFailed(): Response {
+  // Relative, so it needs no auth instance (building it may be what failed).
+  const location = `${SIGN_IN_ERROR_PATH}?error=sign_in_failed`
   return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } })
 }
 
@@ -231,8 +233,11 @@ export function createAuthHandler(opts: {
     // Keep a copy for the checks around the call: the handler consumes the body.
     const spare = ['/sign-up/email', '/sign-in/email', '/sign-in/social'].includes(normalized.path) ? normalized.request.clone() : undefined
 
-    // Too many wrong invite codes from this IP: refuse before the code is looked at. Plain sign-in is not affected.
-    if (normalized.path === '/sign-in/social' && spare && (await asksToSignUp(spare.clone()))) {
+    // Too many wrong invite codes from this IP, on either sign-up route: refuse before the code is looked at. Plain
+    // sign-in is not affected.
+    const joining =
+      normalized.path === '/sign-up/email' || (normalized.path === '/sign-in/social' && spare !== undefined && (await asksToSignUp(spare.clone())))
+    if (joining) {
       const retryAfter = await inviteRetryAfter(opts.db(), trustedIp(request.headers))
       if (retryAfter > 0) return tooMany('Too many wrong invite codes. Try again later.', retryAfter)
     }
@@ -250,9 +255,9 @@ export function createAuthHandler(opts: {
     } catch (error) {
       if (error instanceof DataError) throw error
       console.error(`[auth] unhandled ${error instanceof Error ? error.name : typeof error}`)
-      return isCallback ? callbackFailed(opts.auth()) : apiError('server_error', 'Something went wrong', 500)
+      return isCallback ? callbackFailed() : apiError('server_error', 'Something went wrong', 500)
     }
-    if (isCallback && response.status >= 400) return callbackFailed(opts.auth())
+    if (isCallback && response.status >= 400) return callbackFailed()
     if (response.status < 400) {
       const trimmed = await trimSuccess(normalized.path, response)
       if (trimmed.headers.has('Cache-Control')) return trimmed

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { normalizeAuthRequest } from './handler.ts'
+import { describe, expect, it, vi } from 'vitest'
+import type { Auth } from './auth.ts'
+import { createAuthHandler, normalizeAuthRequest } from './handler.ts'
 
 const ORIGIN = 'https://app.test'
 const normalize = (path: string, init?: RequestInit) => normalizeAuthRequest(new Request(new URL(path, ORIGIN), init))
@@ -92,5 +93,32 @@ describe('vercel.json', () => {
     walk('api')
     expect(entries.sort()).toEqual(['api/auth/index.ts', 'api/data/index.ts'])
     expect(entries.length).toBeLessThanOrEqual(12)
+  })
+})
+
+describe('a callback that fails outside the library', () => {
+  const noDb = () => {
+    throw new Error('no database here')
+  }
+
+  it.each([
+    [
+      'the auth instance cannot be built',
+      (): Auth => {
+        throw new Error('boom')
+      },
+    ],
+    ['it answers an error and has no error page configured', () => ({ options: {}, handler: async () => new Response(null, { status: 500 }) }) as unknown as Auth],
+  ])('still lands on the sign-in screen when %s', async (_label, auth) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const handler = createAuthHandler({ auth, db: noDb, trustedOrigins: () => [ORIGIN] })
+      const res = await handler(new Request(`${ORIGIN}/api/auth/callback/github?code=x&state=y`))
+      expect(res.status).toBe(302)
+      expect(res.headers.get('location')).toBe('/welcome?error=sign_in_failed')
+      expect(res.headers.get('cache-control')).toBe('no-store')
+    } finally {
+      error.mockRestore()
+    }
   })
 })

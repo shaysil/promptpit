@@ -1,5 +1,5 @@
 // The cohort invite code (SPEC §6.2). Server-only.
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 const normalize = (value: string): string => value.trim().toLowerCase()
 const digest = (value: string): Buffer => createHash('sha256').update(value, 'utf8').digest()
@@ -15,4 +15,17 @@ export function inviteCodeMatches(given: unknown, expected: string | undefined):
   const got = normalize(given)
   if (want === '' || got === '') return false
   return timingSafeEqual(digest(got), digest(want))
+}
+
+/** What the OAuth state keeps instead of the code: an HMAC of the normalized code, keyed with the auth secret. */
+export function inviteProof(code: string, secret: string): string {
+  return createHmac('sha256', secret).update(`invite-proof:${normalize(code)}`, 'utf8').digest('hex')
+}
+
+/** True when `proof` was made from the current code `expected`. Closed when there is no code, as above. */
+export function inviteProofMatches(proof: unknown, expected: string | undefined, secret: string): boolean {
+  if (typeof proof !== 'string' || typeof expected !== 'string' || normalize(expected) === '') return false
+  const want = Buffer.from(inviteProof(expected, secret))
+  const got = Buffer.from(proof)
+  return got.length === want.length && timingSafeEqual(got, want)
 }

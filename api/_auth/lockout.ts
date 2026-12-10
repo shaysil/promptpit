@@ -1,5 +1,5 @@
 // Failure counters: the per-email lockout for failed sign-ins (PLAN M2.7 review round, SPEC §6.2, §10.4) and the
-// per-IP limit on wrong invite codes through social sign-up (PLAN MS.1). Counters live in Better Auth's `rate_limit`
+// per-IP limit on wrong invite codes, shared by email and social sign-up (PLAN MS.1). Counters live in Better Auth's `rate_limit`
 // table under a namespaced key, so they hold across serverless instances. The key is a SHA-256 of the normalized email
 // or IP: the raw value is never stored. Only failures count; a success does not touch any counter. Server-only.
 import { createHash } from 'node:crypto'
@@ -57,7 +57,7 @@ export function recordSignInFailure(db: Db, email: string, now: number = Date.no
   return recordFailure(db, failureKey(email), SIGN_IN_FAILURE_WINDOW, now)
 }
 
-/** Wrong invite codes allowed per IP in one window: the same number as email sign-ups, so neither route guesses faster. */
+/** Wrong invite codes allowed per IP in one window, email and social sign-up together. */
 export const INVITE_FAILURE_MAX = 30
 /** Seconds. */
 export const INVITE_FAILURE_WINDOW = 60 * 60
