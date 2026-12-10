@@ -334,7 +334,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
   - Delete the Shelves-only components and strings once unused. `home.spec.ts` rewritten, en and he.
   - Notes (2026-12-10): new route `GET /api/data/users/:id/post-counts`. A Live this week row opens the app in a new tab until the live-app viewer (M6) exists; the count and rows are cohort-wide on both tabs. Prompts and Projects in the profile summary both open the profile's Posts tab (MN.5 may add anchors). `home.spec.ts` and the selector updates in the compose, post and gallery-a11y specs have **not been run** (run them in MN.4).
 - [x] **MN.4 Checkpoint: owner review** (home approved by the owner, "looks good continue"). Screenshots of home at 390, 820 and 1280 px, light and dark, en and he, saved under `.verify/network/`; **stop and wait for the owner's OK** before MN.5.
-- [ ] **MN.5 Profile and post page** (§6.9, §6.4.3; NETWORK §6, §7)
+- [x] **MN.5 Profile and post page** (§6.9, §6.4.3; NETWORK §6, §7)
   - Profile: header card (band, avatar 112, name, handle, bio, inline counts, friend action or Edit profile), tabs Posts and Friends, Projects card (grid, 2 columns from 640 px) then post cards. Post page: Back, one post card up to 720 px, no clamps, comments and the comment field. People and Alerts rows follow NETWORK §4 and §5.
   - Gate: `npm run check`, e2e for home, the post page and the profile, ui-verifier across phone/desktop, light/dark, en/he; screenshots under `.verify/network/`.
 
