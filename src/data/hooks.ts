@@ -247,6 +247,14 @@ export function useUserPosts(userId: string): PagedState {
   return usePages(keys.userPosts(userId), (_me, before) => data.posts.byAuthor(userId, FEED_PAGE_SIZE, before))
 }
 
+/** The profile's Projects card: this person's posts with a repo, newest first. One page, 50 at most. */
+export function useUserProjects(userId: string): DataState<Post[]> {
+  const data = useData()
+  return useRead(keys.userProjects(userId), async () =>
+    (await data.posts.byAuthor(userId, LIMITS.feedPageMax, undefined, 'projects')).items,
+  )
+}
+
 export function usePost(id: string): DataState<Post> {
   const data = useData()
   return useRead(keys.post(id), async () => found(await data.posts.get(id)))
@@ -268,10 +276,12 @@ export function useUser(id: string | undefined): DataState<User> {
   return useRead(keys.user(id ?? ''), async () => found(await data.users.get(id!)), { enabled: id !== undefined })
 }
 
-/** `data: null` means there is no such person. */
-export function useUserByHandle(handle: string): DataState<User | null> {
+/** `data: null` means there is no such person; `handle` undefined waits, with no request. */
+export function useUserByHandle(handle: string | undefined): DataState<User | null> {
   const data = useData()
-  return useRead(keys.userByHandle(handle), async () => (await data.users.getByHandle(handle)) ?? null)
+  return useRead(keys.userByHandle(handle ?? ''), async () => (await data.users.getByHandle(handle!)) ?? null, {
+    enabled: handle !== undefined,
+  })
 }
 
 export function useUsers(): DataState<User[]> {

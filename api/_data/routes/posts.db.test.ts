@@ -74,6 +74,31 @@ describe('GET /users/:id/post-counts', () => {
   })
 })
 
+describe('GET /users/:id/posts?filter=', () => {
+  const list = (viewer: Person, id: string, q: Parameters<typeof DATA_ROUTES.userPosts>[1] = {}) =>
+    as(viewer)<FeedPageWire>('GET', DATA_ROUTES.userPosts(id, q))
+
+  it("projects holds only that person's posts with a repo, newest first, and pages like the whole list", async () => {
+    await insertPost(a.id, 5, { type: 'prompt', prompt: 'with repo', repo: REPO })
+    await insertPost(a.id, 4)
+    await insertPost(a.id, 3, { type: 'link', url: REPO.url, repo: REPO })
+    await insertPost(a.id, 2, { type: 'link', url: 'https://example.com' })
+    await insertPost(b.id, 1, { type: 'link', url: REPO.url, repo: REPO })
+    const all = (await list(b, a.id, { filter: 'projects' })).data!
+    expect(all.items.map((p) => p.type)).toEqual(['link', 'prompt'])
+    expect(all.items.every((p) => p.authorId === a.id)).toBe(true)
+    const first = (await list(b, a.id, { filter: 'projects', limit: 1 })).data!
+    expect(first.hasMore).toBe(true)
+    const next = (await list(b, a.id, { filter: 'projects', limit: 1, before: first.nextCursor! })).data!
+    expect([...first.items, ...next.items].map((p) => p.id)).toEqual(all.items.map((p) => p.id))
+    expect((await list(b, a.id)).data!.items).toHaveLength(4)
+  })
+
+  it('refuses another filter', async () => {
+    expect((await as(a)('GET', `${DATA_ROUTES.userPosts(a.id)}?filter=prompts`)).status).toBe(400)
+  })
+})
+
 describe('GET /feed', () => {
   it('lists everyone newest first, with the viewer, counts and no email', async () => {
     const old = await insertPost(a.id, 5)

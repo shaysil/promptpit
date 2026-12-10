@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { tintFor } from '@shared/rules/avatar.ts'
 import { Avatar, initialsOf } from './Avatar'
 
-const SIZES = [28, 36, 38, 44, 76] as const
-const SIZE_CLASS = { 28: 'size-7', 36: 'size-9', 38: 'size-[38px]', 44: 'size-11', 76: 'size-[76px]' } as const
+const SIZES = [28, 32, 36, 38, 44, 76, 112] as const
+const SIZE_CLASS = { 28: 'size-7', 32: 'size-8', 36: 'size-9', 38: 'size-[38px]', 44: 'size-11', 76: 'size-[76px]', 112: 'size-28' } as const
 
 function avatarEl(container: HTMLElement): HTMLElement {
   return container.querySelector('[data-slot="avatar"]') as HTMLElement

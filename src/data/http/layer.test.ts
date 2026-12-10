@@ -1,5 +1,5 @@
-import { QueryClient, onlineManager } from '@tanstack/react-query'
-import { HttpResponse } from 'msw'
+import { QueryClient, QueryObserver, onlineManager } from '@tanstack/react-query'
+import { HttpResponse, delay } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -81,6 +81,7 @@ const ROWS: Row[] = [
     ['PUT', '/api/data/posts/p1/repo', { owner: 'a', name: 'b', url: 'https://github.com/a/b' }],
     empty,
   ],
+  ['posts.byAuthor (projects)', (l) => l.posts.byAuthor('u2', 50, undefined, 'projects'), ['GET', '/api/data/users/u2/posts?limit=50&filter=projects'], () => data(page([]) as never)],
   ['posts.usedModels', (l) => l.posts.usedModels(), ['GET', '/api/data/models'], () => data(['m'])],
   ['comments.list', (l) => l.comments.list('p1', { latest: 2 }), ['GET', '/api/data/posts/p1/comments?latest=2'], () => data([])],
   ['comments.add', (l) => l.comments.add('me', 'p1', 'Nice'), ['POST', '/api/data/posts/p1/comments', { body: 'Nice' }], () => data({ ...COMMENT }, 201)],
@@ -358,6 +359,47 @@ describe('editing and deleting a post', () => {
     server.use(http.patch('*/api/data/posts/p1', () => failure(500, 'server')))
     await expect(layer.posts.update('me', 'p1', { caption: 'new' })).rejects.toMatchObject({ code: 'server' })
     expect(stale()).toEqual([false, false])
+  })
+})
+
+describe('a friend action', () => {
+  it('resolves only once the new friend state is in the cache, so a button never shows the old one again', async () => {
+    let state = 'none'
+    server.use(
+      http.get('*/api/data/friends/state/u2', async () => {
+        await delay(20)
+        return data({ state })
+      }),
+      http.post('*/api/data/friends/requests', () => {
+        state = 'outgoing'
+        return data({ ...REQUEST })
+      }),
+    )
+    await layer.session.current()
+    const observer = new QueryObserver(queryClient, { queryKey: keys.friendState('u2'), queryFn: () => layer.friends.state('me', 'u2') })
+    const stop = observer.subscribe(() => {})
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.friendState('u2'))).toEqual({ state: 'none' }))
+    await layer.friends.send('me', 'u2')
+    expect(queryClient.getQueryData(keys.friendState('u2'))).toEqual({ state: 'outgoing' })
+    stop()
+  })
+
+  it('reads the state again after a refusal', async () => {
+    let state = 'incoming'
+    server.use(
+      http.get('*/api/data/friends/state/u2', () => data({ state })),
+      http.post('*/api/data/friends/requests/r1/accept', () => {
+        state = 'none'
+        return failure(404, 'not_found')
+      }),
+    )
+    await layer.session.current()
+    const observer = new QueryObserver(queryClient, { queryKey: keys.friendState('u2'), queryFn: () => layer.friends.state('me', 'u2') })
+    const stop = observer.subscribe(() => {})
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.friendState('u2'))).toEqual({ state: 'incoming' }))
+    await expect(layer.friends.accept('me', 'r1')).rejects.toMatchObject({ code: 'not_found' })
+    expect(queryClient.getQueryData(keys.friendState('u2'))).toEqual({ state: 'none' })
+    stop()
   })
 })
 

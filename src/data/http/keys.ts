@@ -14,6 +14,9 @@ export const keys = {
   feedHead: (tab: FeedTab, filter: FeedFilter) => ['feedHead', tab, filter] as const,
   userPostsAll: ['userPosts'] as const,
   userPosts: (userId: string) => ['userPosts', userId] as const,
+  /** Not under `userPosts`: those caches hold pages, and these a plain list. */
+  userProjectsAll: ['userProjects'] as const,
+  userProjects: (userId: string) => ['userProjects', userId] as const,
   posts: ['post'] as const,
   post: (postId: string) => ['post', postId] as const,
   latestLiker: (postId: string) => ['latestLiker', postId] as const,
@@ -49,6 +52,7 @@ const postLists = [keys.feeds, keys.userPostsAll]
 
 /** Takes one post out of the cached feeds and profile lists. */
 export function dropPost(queryClient: QueryClient, postId: string): void {
+  queryClient.setQueriesData<Post[]>({ queryKey: keys.userProjectsAll }, (items) => items?.filter((p) => p.id !== postId))
   for (const queryKey of postLists) {
     queryClient.setQueriesData<InfiniteData<FeedPage>>({ queryKey }, (data) =>
       data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((p) => p.id !== postId) })) },

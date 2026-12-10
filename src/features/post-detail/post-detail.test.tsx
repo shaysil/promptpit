@@ -275,6 +275,18 @@ describe('comments', () => {
     expect(within(list).getAllByRole('button', { name: /Delete the comment/ })).toHaveLength(1)
   })
 
+  it('draws a comment as NETWORK §7: a 32 px avatar, a --surface bubble, name and text roles; the field is 48 px', async () => {
+    comments = [comment('c1', 'u2', 'Looks good')]
+    open()
+    const list = await screen.findByRole('region', { name: en.comments.title })
+    const item = await within(list).findByRole('article')
+    expect(item.querySelector('[data-slot="avatar"]')).toHaveClass('size-8')
+    expect(item.querySelector('[data-slot="comment-bubble"]')).toHaveClass('rounded-panel', 'bg-surface')
+    expect(within(item).getByRole('link', { name: 'Omar' })).toHaveClass('text-label')
+    expect(within(item).getByText('Looks good')).toHaveClass('text-body')
+    expect(field()).toHaveClass('min-h-12')
+  })
+
   it('deletes after a confirmation', async () => {
     comments = [comment('c2', 'me', 'Mine')]
     server.use(http.delete(`*${PATHS.comment}`, () => {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,6 +18,8 @@ interface ConfirmDialogProps {
   tone?: 'danger' | 'default'
   onConfirm(): void | Promise<void>
   onOpenChange(open: boolean): void
+  /** Where focus goes on close, for a caller whose trigger is gone by then. */
+  finalFocus?: ComponentProps<typeof DialogContent>['finalFocus']
 }
 
 /**
@@ -35,6 +37,7 @@ export function ConfirmDialog({
   tone = 'default',
   onConfirm,
   onOpenChange,
+  finalFocus,
 }: ConfirmDialogProps) {
   const { t } = useTranslation()
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -65,7 +68,7 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent showCloseButton={false} initialFocus={cancelRef} aria-busy={pending || undefined}>
+      <DialogContent showCloseButton={false} initialFocus={cancelRef} finalFocus={finalFocus} aria-busy={pending || undefined}>
         <DialogHeader>
           <DialogTitle dir="auto">{title}</DialogTitle>
           {body ? <DialogDescription dir="auto">{body}</DialogDescription> : null}

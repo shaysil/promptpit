@@ -1,22 +1,30 @@
 import { DATA_ROUTES } from '@shared/data-api.ts'
+import { DataError } from '@shared/domain/errors.ts'
 import type { FriendsRepo } from '../repos'
 import type { HttpContext } from './context'
 import { keys } from './keys'
 import * as wire from './wire'
 
 export function createFriends(ctx: HttpContext): FriendsRepo {
-  /** Every change refreshes the same set; alerts too, since they show the request's status. */
+  /**
+   * Every change refreshes the same set; alerts too, since they show the request's status. It resolves (or rejects)
+   * only once the friend states on screen were read again, so a button never shows the old one after its action. A
+   * refusal means this copy was out of date, so it refreshes as well.
+   */
   async function change<T>(actorId: string, run: () => Promise<T>): Promise<T> {
     await ctx.me(actorId)
-    const result = await run()
-    ctx.invalidate(
-      keys.friendStates,
-      keys.friendsAll,
-      keys.incoming,
-      keys.suggestionsAll,
-      ['feed', 'friends'],
-      keys.notifications,
-    )
+    const refresh = async () => {
+      ctx.invalidate(keys.friendsAll, keys.incoming, keys.suggestionsAll, ['feed', 'friends'], keys.notifications)
+      await ctx.queryClient.invalidateQueries({ queryKey: keys.friendStates })
+    }
+    let result: T
+    try {
+      result = await run()
+    } catch (error) {
+      if (error instanceof DataError && ['not_found', 'conflict', 'forbidden'].includes(error.code)) await refresh()
+      throw error
+    }
+    await refresh()
     return result
   }
 

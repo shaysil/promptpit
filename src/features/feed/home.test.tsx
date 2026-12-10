@@ -417,8 +417,8 @@ describe('side columns (from 1120 px)', () => {
     expect(within(aside).getByText('@maya')).toHaveAttribute('dir', 'ltr')
     expect(within(aside).getByText('Building a recipe scaler.')).toHaveAttribute('dir', 'ltr')
     expect(aside.querySelector('[data-slot="avatar"]')).toHaveClass('size-16')
-    expect(await within(aside).findByRole('link', { name: 'Prompts 5' })).toHaveAttribute('href', '/u/maya?tab=posts')
-    expect(within(aside).getByRole('link', { name: 'Projects 2' })).toHaveAttribute('href', '/u/maya?tab=posts')
+    expect(await within(aside).findByRole('link', { name: 'Prompts 5' })).toHaveAttribute('href', '/u/maya?tab=posts#posts')
+    expect(within(aside).getByRole('link', { name: 'Projects 2' })).toHaveAttribute('href', '/u/maya?tab=posts#projects')
     expect(await within(aside).findByRole('link', { name: 'Friends 3' })).toHaveAttribute('href', '/u/maya?tab=friends')
   })
 

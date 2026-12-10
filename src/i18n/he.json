@@ -165,7 +165,46 @@
     "title": "אנשים"
   },
   "profile": {
-    "title": "פרופיל"
+    "title": "פרופיל",
+    "loading": "הפרופיל בטעינה",
+    "notFound": "הפרופיל הזה לא קיים",
+    "findPeople": "לחיפוש אנשים",
+    "admin": "ניהול",
+    "edit": "עריכת הפרופיל",
+    "github": "GitHub: {{name}}",
+    "website": "אתר: {{url}}",
+    "tabsLabel": "חלקי הפרופיל",
+    "tab": {
+      "posts": "פוסטים",
+      "friends": "חברים"
+    },
+    "count": {
+      "prompts_one": "פרומפט",
+      "prompts_two": "פרומפטים",
+      "prompts_other": "פרומפטים",
+      "projects_one": "פרויקט",
+      "projects_two": "פרויקטים",
+      "projects_other": "פרויקטים",
+      "friends_one": "חבר",
+      "friends_two": "חברים",
+      "friends_other": "חברים"
+    },
+    "projects": "פרויקטים",
+    "noPosts": "אין עדיין פוסטים.",
+    "noFriends": "אין עדיין חברים."
+  },
+  "friend": {
+    "loading": "מצב החברות בטעינה",
+    "add": "הוספה לחברים",
+    "requested": "הבקשה נשלחה",
+    "cancel": "ביטול הבקשה",
+    "accept": "אישור",
+    "decline": "דחייה",
+    "friends": "חברים",
+    "unfriend": "הסרה מהחברים",
+    "unfriendTitle": "להסיר את {{name}} מהחברים?",
+    "unfriendBody": "הפוסטים לא יופיעו יותר בלשונית החברים. אפשר לשלוח בקשה חדשה בהמשך.",
+    "requestSent": "הבקשה נשלחה"
   },
   "postDetail": {
     "title": "פוסט"

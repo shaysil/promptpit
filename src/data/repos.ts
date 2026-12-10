@@ -67,7 +67,8 @@ export interface UsersRepo {
 
 export interface PostsRepo {
   feed(viewerId: string, q: FeedQuery): Promise<FeedPage>
-  byAuthor(authorId: string, limit: number, before?: string): Promise<FeedPage>
+  /** With `projects`, only the posts that have a repo. */
+  byAuthor(authorId: string, limit: number, before?: string, filter?: 'projects'): Promise<FeedPage>
   get(id: string): Promise<Post | undefined>
   create(authorId: string, input: NewPostInput): Promise<Post>
   update(actorId: string, id: string, patch: PostPatch): Promise<Post>

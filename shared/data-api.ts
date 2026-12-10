@@ -87,10 +87,11 @@ export const feedQueryParamsSchema: z.ZodType<FeedQuery> = z.strictObject({
   before: cursorParam.optional(),
 })
 
-/** `GET /users/:id/posts` query. */
-export const pageQueryParamsSchema: z.ZodType<{ limit: number; before?: string }> = z.strictObject({
+/** `GET /users/:id/posts` query: `filter=projects` keeps the posts with a repo (the profile's Projects card). */
+export const pageQueryParamsSchema: z.ZodType<{ limit: number; before?: string; filter?: 'projects' }> = z.strictObject({
   limit: intParam(1, LIMITS.feedPageMax).default(FEED_PAGE_SIZE),
   before: cursorParam.optional(),
+  filter: z.literal('projects').optional(),
 })
 
 /** `GET /posts/:id/comments` query. */
@@ -169,8 +170,8 @@ export const DATA_ROUTES = {
   adminUnblock: (userId: string) => `/api/data/admin/accounts/${id(userId)}/unblock`,
   // Posts, comments and likes (M2.8)
   feed: (q: Partial<FeedQuery> = {}) => `/api/data/feed${query({ tab: q.tab, filter: q.filter, limit: q.limit, before: q.before })}`,
-  userPosts: (userId: string, q: { limit?: number; before?: string } = {}) =>
-    `/api/data/users/${id(userId)}/posts${query({ limit: q.limit, before: q.before })}`,
+  userPosts: (userId: string, q: { limit?: number; before?: string; filter?: 'projects' } = {}) =>
+    `/api/data/users/${id(userId)}/posts${query({ limit: q.limit, before: q.before, filter: q.filter })}`,
   userPostCounts: (userId: string) => `/api/data/users/${id(userId)}/post-counts`,
   posts: () => '/api/data/posts',
   post: (postId: string) => `/api/data/posts/${id(postId)}`,

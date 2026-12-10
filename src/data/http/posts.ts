@@ -37,7 +37,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
 
   const changed = async () => {
     await dropPolls()
-    ctx.invalidate(keys.feeds, keys.userPostsAll, keys.posts, keys.models, keys.live, keys.postCountsAll)
+    ctx.invalidate(keys.feeds, keys.userPostsAll, keys.userProjectsAll, keys.posts, keys.models, keys.live, keys.postCountsAll)
   }
 
   /** A refused edit or delete means this copy of the post is out of date: read it again. */
@@ -55,7 +55,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       await ctx.me(viewerId)
       return page(DATA_ROUTES.feed(q))
     },
-    byAuthor: (authorId, limit, before) => page(DATA_ROUTES.userPosts(authorId, { limit, before })),
+    byAuthor: (authorId, limit, before, filter) => page(DATA_ROUTES.userPosts(authorId, { limit, before, filter })),
     async get(id) {
       const mark = ctx.mark()
       const epoch = ctx.session.epoch()
@@ -87,11 +87,11 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       // Gone from the screen now, not when the feed has been read again (which may fail).
       dropPost(queryClient, id)
       queryClient.removeQueries({ queryKey: keys.post(id) })
-      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.models, keys.notifications, keys.live, keys.postCountsAll)
+      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.userProjectsAll, keys.models, keys.notifications, keys.live, keys.postCountsAll)
     },
     async refreshRepoRef(postId, repo) {
       await ctx.call('PUT', DATA_ROUTES.postRepo(postId), wire.nothing, repo)
-      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.post(postId), keys.live)
+      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.userProjectsAll, keys.post(postId), keys.live)
     },
     usedModels: () => ctx.call('GET', DATA_ROUTES.models(), wire.strings),
     countsByAuthor: (authorId) => ctx.call('GET', DATA_ROUTES.userPostCounts(authorId), wire.postCounts),

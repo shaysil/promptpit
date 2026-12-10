@@ -1209,6 +1209,7 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
     - Pending incoming requests are listed. Accept changes that person to `friends`.
     - e2e (en + he; Act as is a dev-only tool, available in the e2e dev server, M2.12): the e2e member sends Omar a request → Act as Omar → accept on People → Act as the e2e member → the Friends tab shows Omar's posts. The welcome-package request is listed at the top of People.
 - [ ] **M5.2 Profile page and profile editing** (§6.9, §6.12)
+  - **Covered by MN.5 (network layout; overrides the header, Live apps and posts-list lines below):** `ProfilePage` and `ProfileHeader` (header card, GitHub and website links, counts, admin label, avatar with GitHub `src` and initials fallback, unknown-handle state, Edit profile to `/settings#profile` or `FriendButton`), the Posts tab (Projects card, post cards, load more), the Friends tab (`people/PersonCard`, without a friend button) and `people/FriendButton` with the §6.8 states. **Still open here:** `ProfileEditForm` and its use in Settings and `/onboarding` (until then Settings has no `#profile` section), and `src={avatarSrc(user)}` in places not yet built.
   - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** Live apps are large tiles; the posts list is compact rows; comment/bio direction from `textDirection`.
   - **Files:** `src/features/profile/{ProfilePage,ProfileHeader,ProfileEditForm}.tsx`, tests.
   - **Behavior:**

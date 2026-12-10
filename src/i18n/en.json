@@ -157,7 +157,43 @@
     "title": "People"
   },
   "profile": {
-    "title": "Profile"
+    "title": "Profile",
+    "loading": "Loading the profile",
+    "notFound": "This profile doesn't exist",
+    "findPeople": "Find people",
+    "admin": "Admin",
+    "edit": "Edit profile",
+    "github": "GitHub: {{name}}",
+    "website": "Website: {{url}}",
+    "tabsLabel": "Profile sections",
+    "tab": {
+      "posts": "Posts",
+      "friends": "Friends"
+    },
+    "count": {
+      "prompts_one": "prompt",
+      "prompts_other": "prompts",
+      "projects_one": "project",
+      "projects_other": "projects",
+      "friends_one": "friend",
+      "friends_other": "friends"
+    },
+    "projects": "Projects",
+    "noPosts": "No posts yet.",
+    "noFriends": "No friends yet."
+  },
+  "friend": {
+    "loading": "Loading the friend status",
+    "add": "Add friend",
+    "requested": "Requested",
+    "cancel": "Cancel request",
+    "accept": "Accept",
+    "decline": "Decline",
+    "friends": "Friends",
+    "unfriend": "Unfriend",
+    "unfriendTitle": "Unfriend {{name}}?",
+    "unfriendBody": "Their posts leave your Friends tab. A new request can be sent later.",
+    "requestSent": "Request sent"
   },
   "postDetail": {
     "title": "Post"

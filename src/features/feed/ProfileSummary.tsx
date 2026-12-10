@@ -17,10 +17,10 @@ export function ProfileSummary() {
   if (!me) return null
 
   const profile = `/u/${encodeURIComponent(me.handle)}`
-  // Prompts and projects are both on the profile's Posts tab.
+  // Prompts and projects are both on the profile's Posts tab: the posts list and the Projects card.
   const rows = [
-    { label: t('feed.filter.prompts'), count: counts?.prompts, to: `${profile}?tab=posts` },
-    { label: t('feed.filter.projects'), count: counts?.projects, to: `${profile}?tab=posts` },
+    { label: t('feed.filter.prompts'), count: counts?.prompts, to: `${profile}?tab=posts#posts` },
+    { label: t('feed.filter.projects'), count: counts?.projects, to: `${profile}?tab=posts#projects` },
     { label: t('feed.tab.friends'), count: friends?.length, to: `${profile}?tab=friends` },
   ]
 

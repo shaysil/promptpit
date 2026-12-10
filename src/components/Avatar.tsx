@@ -14,18 +14,20 @@ export function initialsOf(name: string): string {
     .join('')
 }
 
-/** The sizes in px (SPEC §7.4): 28 in a card footer or tab, 36 in a compact row, 38 and 44 in rows, 48 in a post header, 64 in the home profile summary, 76 on a profile. */
-export type AvatarSize = 28 | 36 | 38 | 44 | 48 | 64 | 76
+/** The sizes in px (SPEC §7.4, NETWORK): 28 in a card footer or tab, 32 beside a comment, 36 in a compact row, 38 and 44 in rows, 48 in a post header, 64 in the home profile summary, 76 in the dev gallery, 112 on a profile. */
+export type AvatarSize = 28 | 32 | 36 | 38 | 44 | 48 | 64 | 76 | 112
 
 /** Box and initials role per size; the weight is always 600 (font-semibold wins over the role's own). */
 const SIZE_CLASS: Record<AvatarSize, string> = {
   28: 'size-7 text-small',
+  32: 'size-8 text-small',
   36: 'size-9 text-meta',
   38: 'size-[38px] text-meta',
   44: 'size-11 text-name',
   48: 'size-12 text-name',
   64: 'size-16 text-title',
   76: 'size-[76px] text-title',
+  112: 'size-28 text-title',
 }
 
 interface AvatarProps {

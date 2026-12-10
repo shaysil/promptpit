@@ -18,6 +18,8 @@ interface RepoCardProps {
   status?: 'loading' | 'error' | 'rate-limited'
   onViewCode: () => void
   onOpenLive: () => void
+  /** The profile's Projects card has a 96 px band instead of 112. */
+  compact?: boolean
   now?: Date
   className?: string
 }
@@ -27,7 +29,7 @@ interface RepoCardProps {
  * `owner/name`; the description (two lines), the meta row (language dot, stars, last update) and View code (secondary)
  * with Open live app (primary, only with a live URL). Projects never look like people: no circle, no initials.
  */
-export function RepoCard({ repo, status, onViewCode, onOpenLive, now, className }: RepoCardProps) {
+export function RepoCard({ repo, status, onViewCode, onOpenLive, compact, now, className }: RepoCardProps) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const fullName = `${repo.owner}/${repo.name}`
@@ -39,7 +41,7 @@ export function RepoCard({ repo, status, onViewCode, onOpenLive, now, className 
     return (
       <div role="status" data-slot="repo-card" className={frame}>
         <span className="sr-only">{t('repo.loading')}</span>
-        <Skeleton className="h-28 rounded-none" />
+        <Skeleton className={cn('rounded-none', compact ? 'h-24' : 'h-28')} />
         <div className="flex flex-col gap-2 p-3.5">
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-2/3" />
@@ -55,7 +57,11 @@ export function RepoCard({ repo, status, onViewCode, onOpenLive, now, className 
     <div role="group" aria-label={fullName} data-slot="repo-card" className={frame}>
       <div
         data-slot="repo-band"
-        className={cn('flex h-28 flex-col items-center justify-center gap-1 px-4 text-on-tint', TINT_BG[tintFor(repo.name)])}
+        className={cn(
+          'flex flex-col items-center justify-center gap-1 px-4 text-on-tint',
+          compact ? 'h-24' : 'h-28',
+          TINT_BG[tintFor(repo.name)],
+        )}
       >
         <span dir="ltr" className="flex max-w-full items-center gap-2">
           <GitHubLogo className="size-5" />

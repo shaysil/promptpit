@@ -164,10 +164,11 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
       return page(me, and(friendsOnly, byFilter), { limit, ...(before !== undefined ? { before } : {}) })
     },
 
-    /** Everything one person posted, newest first. An unknown person is `not_found`. */
-    async byAuthor(me: SessionUser, authorId: string, q: { limit: number; before?: string }): Promise<FeedPageWire> {
+    /** One person's posts (with `projects`, those with a repo), newest first. An unknown person is `not_found`. */
+    async byAuthor(me: SessionUser, authorId: string, q: { limit: number; before?: string; filter?: 'projects' }): Promise<FeedPageWire> {
       await requireAuthor(authorId)
-      return page(me, eq(posts.authorId, authorId), q)
+      const byFilter = q.filter === 'projects' ? eq(posts.hasRepo, true) : undefined
+      return page(me, and(eq(posts.authorId, authorId), byFilter), q)
     },
 
     async get(id: string): Promise<PostWire | undefined> {

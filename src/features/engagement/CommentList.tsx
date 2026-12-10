@@ -28,8 +28,8 @@ function CommentItem({ comment, onRemoved }: { comment: Comment; onRemoved?: () 
 
   return (
     <article data-slot="comment" className="flex gap-2.5">
-      <Avatar name={author.displayName} handle={author.handle} src={avatarSrc(author)} size={36} decorative />
-      <div className="min-w-0 flex-1 rounded-panel bg-surface px-3 py-2">
+      <Avatar name={author.displayName} handle={author.handle} src={avatarSrc(author)} size={32} decorative />
+      <div data-slot="comment-bubble" className="min-w-0 flex-1 rounded-panel bg-surface px-3 py-2">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <Link
             to={`/u/${encodeURIComponent(author.handle)}`}
