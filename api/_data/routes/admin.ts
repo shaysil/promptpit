@@ -1,7 +1,8 @@
-// Admin routes (PLAN M2.7, SPEC §6.12): the account list and the password reset. Every handler starts with
-// `requireAdmin`; a member gets 403 and nothing changes. Server-only.
-import { and, desc, eq, isNotNull } from 'drizzle-orm'
+// Admin routes (PLAN M2.7, MS.2, SPEC §6.12): the account list, the password reset and Block / Unblock. Every handler
+// starts with `requireAdmin`; a member gets 403 and nothing changes. Server-only.
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
+import { SOCIAL_PROVIDERS } from '../../../shared/domain/social.ts'
 import { adminPasswordBodySchema, type AccountSummary } from '../../../shared/data-api.ts'
 import { account, profiles, user } from '../../_db/schema.ts'
 import { json, parseBody } from '../../_lib/http.ts'
@@ -10,19 +11,34 @@ import type { Route } from '../router.ts'
 import type { RouteDeps } from './deps.ts'
 
 export function adminRoutes(deps: RouteDeps): Route[] {
+  /** 404 unless `userId` is a real account: someone with a way to sign in (seed people have none). */
+  async function requireAccount(userId: string): Promise<void> {
+    const [row] = await deps.db().select({ id: account.id }).from(account).where(eq(account.userId, userId)).limit(1)
+    if (!row) throw new DataError('not_found', 'No such account')
+  }
+
   return [
     {
       method: 'GET',
       path: '/admin/accounts',
       async handler({ request }) {
         await requireAdmin(request, deps.auth())
-        // People with a password sign-in only: seed people have no account row.
+        // One row per person with a way to sign in, whatever the way: seed people have no account row.
         const rows = await deps
           .db()
-          .select({ id: user.id, name: user.name, email: user.email, createdAt: user.createdAt, handle: profiles.handle })
+          .select({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            createdAt: user.createdAt,
+            banned: user.banned,
+            handle: profiles.handle,
+            hasPassword: sql<boolean>`bool_or(${account.providerId} = 'credential' and ${account.password} is not null)`,
+          })
           .from(user)
-          .innerJoin(account, and(eq(account.userId, user.id), eq(account.providerId, 'credential'), isNotNull(account.password)))
+          .innerJoin(account, eq(account.userId, user.id))
           .leftJoin(profiles, eq(profiles.userId, user.id)) // an account whose profile step failed still shows
+          .groupBy(user.id, profiles.handle)
           .orderBy(desc(user.createdAt), desc(user.id))
         const accounts: AccountSummary[] = rows.map((r) => ({
           userId: r.id,
@@ -30,6 +46,8 @@ export function adminRoutes(deps: RouteDeps): Route[] {
           handle: r.handle,
           email: r.email,
           createdAt: r.createdAt.toISOString(),
+          hasPassword: r.hasPassword,
+          blocked: r.banned === true,
         }))
         return json(accounts)
       },
@@ -54,7 +72,40 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         // The admin plugin checks the caller's role again from the session cookie in `headers`.
         const auth = deps.auth()
         await auth.api.setUserPassword({ body: { newPassword, userId }, headers: request.headers })
-        await auth.api.revokeUserSessions({ body: { userId }, headers: request.headers })
+        const endSessions = () => auth.api.revokeUserSessions({ body: { userId }, headers: request.headers })
+        // A reset also disconnects GitHub and Google, so a wrong or hostile connection is undone. The order matters:
+        // with no session nothing new can be connected (the library checks that when the provider returns), and the
+        // second round ends a session that a provider sign-in opened before its row was gone.
+        await endSessions()
+        await deps
+          .db()
+          .delete(account)
+          .where(and(eq(account.userId, userId), inArray(account.providerId, [...SOCIAL_PROVIDERS])))
+        await endSessions()
+        return json(null, { status: 204 })
+      },
+    },
+    {
+      method: 'POST',
+      path: '/admin/accounts/:userId/block',
+      async handler({ request, params }) {
+        const me = await requireAdmin(request, deps.auth())
+        const userId = params.userId!
+        if (userId === me.userId) throw new DataError('forbidden', 'You cannot block your own account')
+        await requireAccount(userId)
+        // The library's ban: no end date, and it deletes the person's sessions.
+        await deps.auth().api.banUser({ body: { userId }, headers: request.headers })
+        return json(null, { status: 204 })
+      },
+    },
+    {
+      method: 'POST',
+      path: '/admin/accounts/:userId/unblock',
+      async handler({ request, params }) {
+        await requireAdmin(request, deps.auth())
+        const userId = params.userId!
+        await requireAccount(userId)
+        await deps.auth().api.unbanUser({ body: { userId }, headers: request.headers })
         return json(null, { status: 204 })
       },
     },

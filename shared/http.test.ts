@@ -40,6 +40,7 @@ describe('httpToDataError', () => {
     const error = httpToDataError(403, body('forbidden', 'bad_invite'))
     expect(error.code).toBe('forbidden')
     expect(error.reason).toBe('bad_invite')
+    expect(httpToDataError(403, body('forbidden', 'blocked'))).toMatchObject({ code: 'forbidden', reason: 'blocked' })
     expect(error.message).toBe('m')
   })
 

@@ -135,5 +135,13 @@ export const alertPrefs: z.ZodType<AlertPrefs> = z.looseObject({
 })
 
 export const accounts: z.ZodType<AccountSummary[]> = z.array(
-  z.looseObject({ userId: str, displayName: str, handle: str.nullable(), email: str, createdAt: str }),
+  z.looseObject({
+    userId: str,
+    displayName: str,
+    handle: str.nullable(),
+    email: str,
+    createdAt: str,
+    hasPassword: z.boolean(),
+    blocked: z.boolean(),
+  }),
 )

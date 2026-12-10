@@ -13,7 +13,7 @@ export interface SessionInfo {
   onboarded: boolean
 }
 
-/** One row of the admin's account list (accounts that have a password; seed people are not accounts). */
+/** One row of the admin's account list (every account with a way to sign in; seed people are not accounts). */
 export interface AccountSummary {
   userId: string
   displayName: string
@@ -21,6 +21,10 @@ export interface AccountSummary {
   handle: string | null
   email: string
   createdAt: string
+  /** False for a GitHub or Google account: it has no password to reset. */
+  hasPassword: boolean
+  /** An admin blocked it: no sign-in works. */
+  blocked: boolean
 }
 
 /** Better Auth's own limit for a password (`emailAndPassword.maxPasswordLength`). */
@@ -161,6 +165,8 @@ export const DATA_ROUTES = {
   onboarding: () => '/api/data/me/onboarding',
   adminAccounts: () => '/api/data/admin/accounts',
   adminPassword: (userId: string) => `/api/data/admin/accounts/${id(userId)}/password`,
+  adminBlock: (userId: string) => `/api/data/admin/accounts/${id(userId)}/block`,
+  adminUnblock: (userId: string) => `/api/data/admin/accounts/${id(userId)}/unblock`,
   // Posts, comments and likes (M2.8)
   feed: (q: Partial<FeedQuery> = {}) => `/api/data/feed${query({ tab: q.tab, filter: q.filter, limit: q.limit, before: q.before })}`,
   userPosts: (userId: string, q: { limit?: number; before?: string } = {}) =>

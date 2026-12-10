@@ -21,7 +21,8 @@ const roleOf = (role: string | null | undefined): SessionUser['role'] =>
 /** The signed-in person, or null: no cookie, an unknown or expired session, a banned account. */
 export async function getSessionUser(request: Request, auth: Auth = getAuth()): Promise<SessionUser | null> {
   const found = await auth.api.getSession({ headers: request.headers })
-  if (!found) return null
+  // Blocking deletes the sessions, but a sign-in already under way can still write one just after.
+  if (!found || found.user.banned) return null
   return { userId: found.user.id, email: found.user.email, role: roleOf(found.user.role) }
 }
 

@@ -89,6 +89,8 @@ export interface SocialFlowOptions {
   body?: Record<string, unknown>
   /** The app that receives the callback, when it differs (a rotated invite code). */
   callbackApp?: TestApp
+  /** Runs while the person is "at the provider", between the start and the callback. */
+  beforeCallback?: () => Promise<unknown>
 }
 
 /**
@@ -118,6 +120,7 @@ export async function socialFlow(
   const state = new URL(url).searchParams.get('state') ?? ''
   const callbackUrl = `/api/auth/callback/${provider}?code=fake-code&state=${encodeURIComponent(state)}`
   const cookie = [opts.cookie, cookieOf(start)].filter(Boolean).join('; ')
+  await opts.beforeCallback?.()
   const callback = await (opts.callbackApp ?? app).authFetch(callbackUrl, { ...ip, cookie })
   return { start, callback, callbackUrl }
 }

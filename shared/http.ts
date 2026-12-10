@@ -22,6 +22,7 @@ const DATA_ERROR_REASONS = [
   'bad_invite',
   'email_taken',
   'weak_password',
+  'blocked',
   'handle_taken',
   'bad_origin',
   'timeout',

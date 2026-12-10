@@ -421,17 +421,13 @@ describe('other ways in are closed', () => {
     expect((await db().select().from(session)).length).toBe(sessions)
   })
 
-  it('refuses an ID token on the link route too, behind the allow-list', async () => {
+  it('refuses a Google ID token on the link route too, even a valid one for the signed-in person', async () => {
     const cookie = cookieOf(await app.signUp())
     fakeProvider('google', MAYA)
-    // Straight to Better Auth: the allow-list already answers 404 for this path.
-    const res = await app.auth.handler(
-      new Request(`${TEST_ORIGIN}/api/auth/link-social`, {
-        method: 'POST',
-        headers: { cookie, origin: TEST_ORIGIN, 'content-type': 'application/json' },
-        body: JSON.stringify({ provider: 'google', idToken: { token: googleIdToken(MAYA) } }),
-      }),
-    )
+    const res = await app.authFetch('/api/auth/link-social', {
+      cookie,
+      body: { provider: 'google', idToken: { token: googleIdToken(MAYA) } },
+    })
     expect(res.status).toBe(403)
     expect((await accounts()).map((a) => a.providerId)).toEqual(['credential'])
   })
@@ -441,8 +437,12 @@ describe('other ways in are closed', () => {
     expect(await userCount()).toBe(0)
   })
 
-  it('keeps the link endpoints off the HTTP allow-list', async () => {
-    expect((await app.authFetch('/api/auth/link-social', { body: { provider: 'github' } })).status).toBe(404)
+  it('keeps the other account endpoints off the HTTP allow-list', async () => {
+    const cookie = cookieOf(await app.signUp())
+    for (const path of ['unlink-account', 'get-access-token', 'refresh-token']) {
+      expect((await app.authFetch(`/api/auth/${path}`, { cookie, body: { providerId: 'github' } })).status).toBe(404)
+    }
+    expect((await app.authFetch('/api/auth/account-info', { cookie })).status).toBe(404)
     expect((await app.authFetch('/api/auth/callback/facebook')).status).toBe(404)
   })
 
@@ -555,5 +555,153 @@ describe('GET /api/auth/providers', () => {
     const none = createTestApp(db(), { env: { oauth: {} } })
     for (const provider of SOCIAL_PROVIDERS) expect((await socialFlow(none, provider)).start.status).toBe(404)
     expect((await app.authFetch('/api/auth/providers', { body: {} })).status).toBe(405)
+  })
+})
+
+// Connecting a provider to the account one is signed into (PLAN MS.2, design rule 5).
+
+const WORK = { id: '3003', email: 'maya.work@y.io', name: 'Someone Else' }
+
+/** An email + password account, signed in. */
+async function member(name = 'Maya Rosen', email = 'maya@x.io') {
+  const res = await app.signUp({ name, email })
+  const { user: created } = (await res.json()) as { user: { id: string } }
+  return { id: created.id, cookie: cookieOf(res) }
+}
+const connect = (provider: SocialProvider, cookie: string, opts: Parameters<typeof socialFlow>[2] = {}) =>
+  socialFlow(app, provider, { path: '/link-social', cookie, ...opts })
+const providersOfUser = async (userId: string) => (await db().select().from(account).where(eq(account.userId, userId))).map((a) => a.providerId).sort()
+const sessionCount = async () => (await db().select().from(session)).length
+
+describe.each(SOCIAL_PROVIDERS)('connecting %s', (provider: SocialProvider) => {
+  it('adds it to the signed-in account, whatever its email, storing no token and changing nothing else', async () => {
+    const me = await member()
+    const sessions = await sessionCount()
+    fakeProvider(provider, WORK)
+    const { start, callback } = await connect(provider, me.cookie)
+    expect(start.status).toBe(200)
+    expect(await start.json()).toMatchObject({ redirect: true, url: expect.stringContaining('state=') })
+    expect(start.headers.get('cache-control')).toBe('no-store')
+
+    expect(callback!.status).toBe(302)
+    expect(callback!.headers.get('location')).toBe('/after')
+    expect(await sessionCount()).toBe(sessions)
+    expect(await providersOfUser(me.id)).toEqual(['credential', provider])
+    expect(await userCount()).toBe(1)
+    expect((await db().select().from(user))[0]).toMatchObject({ email: 'maya@x.io', name: 'Maya Rosen', emailVerified: false, image: null })
+    await expectNoTokens()
+
+    // and that provider account now signs into this account, still without touching its email
+    expectSignedIn((await socialFlow(app, provider)).callback)
+    expect(await userCount()).toBe(1)
+    expect((await db().select().from(user))[0]).toMatchObject({ email: 'maya@x.io', emailVerified: false })
+    await expectNoTokens()
+  })
+
+  it('refuses a provider account that belongs to another person', async () => {
+    fakeProvider(provider, MAYA)
+    await socialFlow(app, provider, JOIN)
+    const other = await member('Omar Haddad', 'omar@x.io')
+    const { callback } = await connect(provider, other.cookie)
+    expectRefused(callback, 'account_already_linked_to_different_user', '/welcome')
+    expect(await providersOfUser(other.id)).toEqual(['credential'])
+    expect(await accounts()).toHaveLength(2)
+  })
+
+  it('refuses an unverified provider email', async () => {
+    const me = await member()
+    fakeProvider(provider, { ...WORK, verified: false })
+    const { callback } = await connect(provider, me.cookie)
+    expectRefused(callback, 'unable_to_link_account', '/welcome')
+    expect(await providersOfUser(me.id)).toEqual(['credential'])
+  })
+
+  it.each(['callbackURL', 'errorCallbackURL'])('refuses a connect whose %s leaves the app', async (field) => {
+    const me = await member()
+    fakeProvider(provider, WORK)
+    const { start } = await connect(provider, me.cookie, { body: { [field]: 'https://evil.test' } })
+    expect(start.status).toBe(403)
+    expect(await db().select().from(verification)).toHaveLength(0)
+  })
+})
+
+describe('connecting needs the session that started it', () => {
+  it('answers 401 with no session, and stores no state', async () => {
+    const { start, callback } = await socialFlow(app, 'github', { path: '/link-social' })
+    expect(start.status).toBe(401)
+    expect((await errorOf(start)).code).toBe('unauthenticated')
+    expect(callback).toBeUndefined()
+    expect(await db().select().from(verification)).toHaveLength(0)
+  })
+
+  it('takes no link target from the client, signed in or not', async () => {
+    const victim = await member()
+    const forged = { additionalData: { link: { userId: victim.id, email: 'maya@x.io' } } }
+    fakeProvider('github', WORK)
+    // signed out, on the sign-in route: no link, and Sign in creates nothing
+    expectRefused((await socialFlow(app, 'github', { body: forged })).callback, 'signup_disabled', '/welcome')
+    expect(await providersOfUser(victim.id)).toEqual(['credential'])
+    // signed in as someone else, on the link route: it goes to the caller
+    const other = await member('Omar Haddad', 'omar@x.io')
+    expect((await connect('github', other.cookie, { body: forged })).callback!.headers.get('location')).toBe('/after')
+    expect(await providersOfUser(victim.id)).toEqual(['credential'])
+    expect(await providersOfUser(other.id)).toEqual(['credential', 'github'])
+  })
+
+  it('refuses a callback in a browser that did not start the connect', async () => {
+    const me = await member()
+    fakeProvider('github', WORK)
+    const start = await app.authFetch('/api/auth/link-social', { cookie: me.cookie, body: { provider: 'github', callbackURL: '/after' } })
+    const { url } = (await start.json()) as { url: string }
+    const callback = await app.authFetch(`/api/auth/callback/github?code=fake-code&state=${new URL(url).searchParams.get('state')}`)
+    expect(location(callback).searchParams.get('error')).toBe('state_mismatch')
+    expect(await providersOfUser(me.id)).toEqual(['credential'])
+  })
+
+  const revocations: [string, (me: { id: string; cookie: string }, admin: string) => Promise<Response>, number][] = [
+    ['the person signs out', (me) => app.authFetch('/api/auth/sign-out', { cookie: me.cookie, body: {} }), 200],
+    ['an admin blocks the person', (me, admin) => app.dataFetch(`/api/data/admin/accounts/${me.id}/block`, { method: 'POST', cookie: admin }), 204],
+    [
+      'an admin resets the password',
+      (me, admin) => app.dataFetch(`/api/data/admin/accounts/${me.id}/password`, { cookie: admin, body: { newPassword: 'brand-new-pass' } }),
+      204,
+    ],
+  ]
+
+  it.each(revocations)('adds no account when %s while the provider page is open', async (_label, revoke, status) => {
+    const admin = await member('Owner Person', 'owner@x.io')
+    const me = await member()
+    fakeProvider('github', WORK)
+    let revoked = 0
+    const { callback } = await connect('github', me.cookie, {
+      beforeCallback: async () => {
+        revoked = (await revoke(me, admin.cookie)).status
+      },
+    })
+    expect(revoked).toBe(status)
+    expectRefused(callback, 'unable_to_link_account', '/welcome')
+    expect(await providersOfUser(me.id)).toEqual(['credential'])
+  })
+})
+
+describe('GET /api/auth/list-accounts', () => {
+  const list = (cookie?: string) => app.authFetch('/api/auth/list-accounts', cookie ? { cookie } : {})
+
+  it('names the signed-in person\'s sign-in methods and nothing else', async () => {
+    const me = await member()
+    await member('Omar Haddad', 'omar@x.io')
+    fakeProvider('github', WORK)
+    await connect('github', me.cookie)
+    const res = await list(me.cookie)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(await res.json()).toStrictEqual([{ providerId: 'credential' }, { providerId: 'github' }])
+  })
+
+  it('answers 401 signed out and 405 to a POST', async () => {
+    const res = await list()
+    expect(res.status).toBe(401)
+    expect((await errorOf(res)).code).toBe('unauthenticated')
+    expect((await app.authFetch('/api/auth/list-accounts', { body: {} })).status).toBe(405)
   })
 })

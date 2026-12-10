@@ -35,6 +35,8 @@ describe('data-api', () => {
     expect(DATA_ROUTES.adminAccounts()).toBe('/api/data/admin/accounts')
     expect(DATA_ROUTES.adminPassword('01ABC')).toBe('/api/data/admin/accounts/01ABC/password')
     expect(DATA_ROUTES.adminPassword('a/b c')).toBe('/api/data/admin/accounts/a%2Fb%20c/password')
+    expect(DATA_ROUTES.adminBlock('a/b c')).toBe('/api/data/admin/accounts/a%2Fb%20c/block')
+    expect(DATA_ROUTES.adminUnblock('01ABC')).toBe('/api/data/admin/accounts/01ABC/unblock')
   })
 
   it('builds the M2.8 paths, encoding ids and leaving out empty query values', () => {

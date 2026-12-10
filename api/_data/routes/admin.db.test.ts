@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { profiles, user } from '../../_db/schema.ts'
+import { SOCIAL_PROVIDERS } from '../../../shared/domain/social.ts'
+import { account, profiles, session, user } from '../../_db/schema.ts'
 import { seed } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../test/db.ts'
+import { fakeProvider, socialFlow, TEST_OAUTH } from '../../test/oauth.ts'
 import { cookieOf, createTestApp, type TestApp } from '../../test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -16,7 +18,7 @@ afterAll(async () => {
 })
 beforeEach(async () => {
   await resetTestDb(handle)
-  app = createTestApp(handle.db)
+  app = createTestApp(handle.db, { env: { oauth: TEST_OAUTH } })
 })
 
 const db = () => handle.db
@@ -69,16 +71,18 @@ describe('admin routes', () => {
     expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(200)
   })
 
-  it('lists accounts with passwords only (no seed people), newest first, with emails; a member gets 403', async () => {
+  it('lists real accounts (no seed people), newest first, with emails; a member gets 403', async () => {
     await seed(db(), NOW)
     const { owner, maya } = await people()
     const res = await app.dataFetch('/api/data/admin/accounts', { cookie: owner })
     expect(res.status).toBe(200)
     const list = (await body<{ data: { userId: string; displayName: string; handle: string; email: string; createdAt: string }[] }>(res)).data
     expect(list.map((a) => a.email)).toEqual(['maya@x.io', 'owner@x.io'])
-    expect(list[0]).toMatchObject({ displayName: 'Maya Rosen', handle: 'maya-rosen-2' }) // the seed person Maya Rosen holds maya-rosen
-    expect(Object.keys(list[0]!).sort()).toEqual(['createdAt', 'displayName', 'email', 'handle', 'userId'])
-    expect(JSON.stringify(list)).not.toMatch(/password|longenough/i)
+    expect(list[0]).toMatchObject({ displayName: 'Maya Rosen', handle: 'maya-rosen-2', hasPassword: true, blocked: false }) // the seed person Maya Rosen holds maya-rosen
+    expect(Object.keys(list[0]!).sort()).toEqual(['blocked', 'createdAt', 'displayName', 'email', 'handle', 'hasPassword', 'userId'])
+    expect(JSON.stringify(list).replaceAll('"hasPassword"', '')).not.toMatch(/password|longenough/i)
+    const hashes = (await db().select().from(account)).map((a) => a.password!)
+    for (const hash of hashes) expect(JSON.stringify(list)).not.toContain(hash)
     expect((await app.dataFetch('/api/data/admin/accounts', { cookie: maya })).status).toBe(403)
     expect((await app.dataFetch('/api/data/admin/accounts')).status).toBe(401)
   })
@@ -116,5 +120,209 @@ describe('admin routes', () => {
       expect(res.status).toBe(404)
     }
     expect((await app.signIn('maya@x.io', 'hijacked-pass')).status).toBe(401)
+  })
+})
+
+// GitHub and Google sign-ins, and Block / Unblock (PLAN MS.2, design rule 8 and "Blocking a member").
+
+const JOIN = { requestSignUp: true, inviteCode: 'Cohort-7' } as const
+const OMAR = { id: '5005', email: 'omar@x.io', name: 'Omar Haddad' }
+
+async function passwordAccount(name: string, email: string) {
+  const res = await app.signUp({ name, email })
+  const { user: created } = await body<{ user: { id: string } }>(res)
+  return { id: created.id, cookie: cookieOf(res) }
+}
+/** An account made with GitHub: no password. */
+async function githubAccount() {
+  fakeProvider('github', OMAR)
+  const { callback } = await socialFlow(app, 'github', JOIN)
+  const [row] = await db().select().from(user).where(eq(user.email, OMAR.email))
+  return { id: row!.id, cookie: cookieOf(callback!) }
+}
+const connect = async (provider: 'github' | 'google', who: { cookie: string }, profile: { id: string; email: string }) => {
+  fakeProvider(provider, profile)
+  const { callback } = await socialFlow(app, provider, { path: '/link-social', cookie: who.cookie })
+  expect(callback!.headers.get('location')).toBe('/after')
+}
+const methods = async (userId: string) => (await db().select().from(account).where(eq(account.userId, userId))).map((a) => a.providerId).sort()
+const sessionsOf = async (userId: string) => (await db().select().from(session).where(eq(session.userId, userId))).length
+const post = (path: string, cookie?: string) => app.dataFetch(path, { method: 'POST', ...(cookie ? { cookie } : {}) })
+const block = (userId: string, cookie?: string) => post(`/api/data/admin/accounts/${userId}/block`, cookie)
+const unblock = (userId: string, cookie?: string) => post(`/api/data/admin/accounts/${userId}/unblock`, cookie)
+const resetPassword = (userId: string, cookie: string) =>
+  app.dataFetch(`/api/data/admin/accounts/${userId}/password`, { cookie, body: { newPassword: 'brand-new-pass' } })
+interface Row {
+  userId: string
+  email: string
+  hasPassword: boolean
+  blocked: boolean
+}
+const listAccounts = async (cookie: string) => (await body<{ data: Row[] }>(await app.dataFetch('/api/data/admin/accounts', { cookie }))).data
+/** Signs in through the provider and returns the `error` it came back with, or null with the session cookie set. */
+async function providerSignIn(provider: 'github' | 'google') {
+  const { callback } = await socialFlow(app, provider)
+  const url = new URL(callback!.headers.get('location')!, 'http://localhost:5173')
+  const signedIn = callback!.headers.getSetCookie().some((line) => /session_token=[^;]+/.test(line))
+  return { path: url.pathname, error: url.searchParams.get('error'), signedIn }
+}
+
+describe('accounts with GitHub or Google', () => {
+  it('lists social-only accounts without a password, once per person, and no seed people', async () => {
+    await seed(db(), NOW)
+    const owner = await passwordAccount('Owner Person', 'owner@x.io')
+    const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
+    await connect('github', maya, { id: '1', email: 'maya.work@y.io' })
+    await connect('google', maya, { id: '2', email: 'maya.work@y.io' })
+    const omar = await githubAccount()
+    const list = await listAccounts(owner.cookie)
+    expect(list.map((a) => [a.userId, a.hasPassword, a.blocked])).toEqual([
+      [omar.id, false, false],
+      [maya.id, true, false],
+      [owner.id, true, false],
+    ])
+  })
+
+  it('a reset removes GitHub and Google, keeps the password and ends every session', async () => {
+    const owner = await passwordAccount('Owner Person', 'owner@x.io')
+    const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
+    // a stranger's GitHub on another address, and a Google account on Maya's own address
+    await connect('github', maya, { id: '1', email: 'stranger@y.io' })
+    await connect('google', maya, { id: '2', email: 'maya@x.io' })
+    expect(await methods(maya.id)).toEqual(['credential', 'github', 'google'])
+
+    expect((await resetPassword(maya.id, owner.cookie)).status).toBe(204)
+    expect(await methods(maya.id)).toEqual(['credential'])
+    expect(await sessionsOf(maya.id)).toBe(0)
+    expect((await app.signIn('maya@x.io', 'brand-new-pass')).status).toBe(200)
+
+    // afterwards the provider sign-ins follow the same-email rules: unknown address, then an unverified password account
+    expect(await providerSignIn('github')).toEqual({ path: '/welcome', error: 'signup_disabled', signedIn: false })
+    expect(await providerSignIn('google')).toEqual({ path: '/welcome', error: 'account_not_linked', signedIn: false })
+    expect(await methods(maya.id)).toEqual(['credential'])
+  })
+
+  it("links a provider back after a reset once it has proven the account's own email (same-email rule)", async () => {
+    const owner = await passwordAccount('Owner Person', 'owner@x.io')
+    const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
+    await connect('google', maya, { id: '2', email: 'maya@x.io' })
+    expect((await providerSignIn('google')).signedIn).toBe(true) // marks the account's email verified
+    expect((await resetPassword(maya.id, owner.cookie)).status).toBe(204)
+    expect(await methods(maya.id)).toEqual(['credential'])
+    expect(await providerSignIn('google')).toEqual({ path: '/after', error: null, signedIn: true })
+    expect(await methods(maya.id)).toEqual(['credential', 'google'])
+  })
+
+  it("a reset touches only that person's sign-ins", async () => {
+    const owner = await passwordAccount('Owner Person', 'owner@x.io')
+    const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
+    await connect('github', maya, { id: '1', email: 'maya.work@y.io' })
+    await connect('google', owner, { id: '2', email: 'owner.work@y.io' })
+    expect((await resetPassword(maya.id, owner.cookie)).status).toBe(204)
+    expect(await methods(owner.id)).toEqual(['credential', 'google'])
+  })
+
+  it('answers 404 to a reset on a social-only account, removing nothing', async () => {
+    const owner = await passwordAccount('Owner Person', 'owner@x.io')
+    const omar = await githubAccount()
+    expect((await resetPassword(omar.id, owner.cookie)).status).toBe(404)
+    expect(await methods(omar.id)).toEqual(['github'])
+    expect(await sessionsOf(omar.id)).toBe(1)
+  })
+})
+
+describe('block and unblock', () => {
+  /** An admin, and a member with a password and a connected GitHub. */
+  async function cast() {
+    const owner = await passwordAccount('Owner Person', 'owner@x.io')
+    const maya = await passwordAccount('Maya Rosen', 'maya@x.io')
+    await connect('github', maya, { id: '1', email: 'maya.work@y.io' })
+    return { owner, maya }
+  }
+
+  it('block ends the sessions and refuses every sign-in; unblock restores both', async () => {
+    const { owner, maya } = await cast()
+    const res = await block(maya.id, owner.cookie)
+    expect(res.status).toBe(204)
+    expect(await sessionsOf(maya.id)).toBe(0)
+    expect((await app.dataFetch('/api/data/me', { cookie: maya.cookie })).status).toBe(401)
+
+    const password = await app.signIn('maya@x.io', 'longenough')
+    expect(password.status).toBe(403)
+    expect(await errorOf(password)).toMatchObject({ code: 'forbidden', reason: 'blocked' })
+    expect(password.headers.getSetCookie().some((line) => /session_token=[^;]+/.test(line))).toBe(false)
+    // a wrong password says nothing about the block
+    expect(await errorOf(await app.signIn('maya@x.io', 'not-the-password'))).toMatchObject({ reason: 'bad_credentials' })
+
+    expect(await providerSignIn('github')).toEqual({ path: '/welcome', error: 'BANNED_USER', signedIn: false })
+    expect(await sessionsOf(maya.id)).toBe(0)
+    expect((await listAccounts(owner.cookie)).map((a) => [a.userId, a.blocked])).toEqual([
+      [maya.id, true],
+      [owner.id, false],
+    ])
+
+    expect((await unblock(maya.id, owner.cookie)).status).toBe(204)
+    expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(200)
+    expect(await providerSignIn('github')).toEqual({ path: '/after', error: null, signedIn: true })
+    expect((await listAccounts(owner.cookie)).every((a) => !a.blocked)).toBe(true)
+  })
+
+  it.each(SOCIAL_PROVIDERS)('blocks a %s-only account', async (provider) => {
+    const owner = await passwordAccount('Owner Person', 'owner@x.io')
+    fakeProvider(provider, OMAR)
+    await socialFlow(app, provider, JOIN)
+    const [omar] = await db().select().from(user).where(eq(user.email, OMAR.email))
+    expect((await block(omar!.id, owner.cookie)).status).toBe(204)
+    expect(await providerSignIn(provider)).toEqual({ path: '/welcome', error: 'BANNED_USER', signedIn: false })
+    expect(await sessionsOf(omar!.id)).toBe(0)
+  })
+
+  it('refuses a member (403) and a visitor (401); nothing changes', async () => {
+    const { owner, maya } = await cast()
+    expect((await block(owner.id, maya.cookie)).status).toBe(403)
+    expect((await block(maya.id)).status).toBe(401)
+    expect((await db().select().from(user)).some((u) => u.banned)).toBe(false)
+    expect(await sessionsOf(owner.id)).toBe(1)
+
+    await block(maya.id, owner.cookie)
+    const other = await passwordAccount('Dana Levi', 'dana@x.io')
+    const res = await unblock(maya.id, other.cookie)
+    expect(res.status).toBe(403)
+    expect((await errorOf(res)).code).toBe('forbidden')
+    expect((await unblock(maya.id)).status).toBe(401)
+    expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(403)
+  })
+
+  it('refuses an admin blocking themselves', async () => {
+    const { owner } = await cast()
+    const res = await block(owner.id, owner.cookie)
+    expect(res.status).toBe(403)
+    expect((await errorOf(res)).code).toBe('forbidden')
+    expect((await app.dataFetch('/api/data/me', { cookie: owner.cookie })).status).toBe(200)
+    expect((await db().select().from(user)).some((u) => u.banned)).toBe(false)
+  })
+
+  it('answers 404 for a seed person or an unknown id', async () => {
+    await seed(db(), NOW)
+    const { owner } = await cast()
+    for (const id of ['u-maya', 'nobody']) {
+      expect((await block(id, owner.cookie)).status).toBe(404)
+      expect((await unblock(id, owner.cookie)).status).toBe(404)
+    }
+    expect((await db().select().from(user)).some((u) => u.banned)).toBe(false)
+  })
+
+  it('refuses a cross-origin block', async () => {
+    const { owner, maya } = await cast()
+    const res = await app.dataFetch(`/api/data/admin/accounts/${maya.id}/block`, { method: 'POST', cookie: owner.cookie, origin: 'https://evil.test' })
+    expect(res.status).toBe(403)
+    expect((await app.dataFetch('/api/data/me', { cookie: maya.cookie })).status).toBe(200)
+  })
+
+  it('gives a blocked person no data even when a session survived the block (a sign-in racing it)', async () => {
+    const { maya } = await cast()
+    await db().update(user).set({ banned: true }).where(eq(user.id, maya.id))
+    expect(await sessionsOf(maya.id)).toBe(1)
+    expect((await app.dataFetch('/api/data/me', { cookie: maya.cookie })).status).toBe(401)
   })
 })

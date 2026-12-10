@@ -2,7 +2,7 @@
 // endpoints the app uses, the origin check, and Better Auth's error bodies turned into the project's `{ error }` envelope.
 // Server-only.
 import { eq } from 'drizzle-orm'
-import { DataError } from '../../shared/domain/errors.ts'
+import { DataError, type DataErrorReason } from '../../shared/domain/errors.ts'
 import { SOCIAL_PROVIDERS } from '../../shared/domain/social.ts'
 import type { ApiErrorCode } from '../../shared/http.ts'
 import { decodeSegments, resolvePrefixedPath } from '../_data/router.ts'
@@ -25,6 +25,9 @@ const ALLOWED: Record<string, 'GET' | 'POST'> = {
   '/sign-in/social': 'POST',
   '/callback/github': 'GET',
   '/callback/google': 'GET',
+  // Settings, "Connected sign-ins": connect one while signed in, and which ones the account has.
+  '/link-social': 'POST',
+  '/list-accounts': 'GET',
   // Not a Better Auth route: answered below.
   '/providers': 'GET',
 }
@@ -62,13 +65,16 @@ interface Mapped {
   status: number
   code: ApiErrorCode
   message: string
-  reason?: 'bad_credentials' | 'bad_invite' | 'email_taken' | 'weak_password'
+  reason?: DataErrorReason
 }
 
 function map(status: number, code: string | undefined): Mapped {
   switch (code) {
     case 'BAD_INVITE':
       return { status: 403, code: 'forbidden', message: 'Invalid invite code', reason: 'bad_invite' }
+    // An admin blocked the account (the admin plugin's ban). Only reached with the right password.
+    case 'BANNED_USER':
+      return { status: 403, code: 'forbidden', message: 'This account is blocked', reason: 'blocked' }
     case 'PASSWORD_TOO_SHORT':
     case 'PASSWORD_TOO_LONG':
       return { status: 400, code: 'invalid_input', message: 'Password length is not allowed', reason: 'weak_password' }
@@ -181,12 +187,23 @@ function publicUser(raw: unknown): PublicUser | undefined {
   }
 }
 
+function withBody(response: Response, body: unknown): Response {
+  const headers = new Headers(response.headers)
+  headers.delete('content-length')
+  return new Response(JSON.stringify(body), { status: response.status, statusText: response.statusText, headers })
+}
+
 /**
- * What the browser gets back from a successful call: the person (no ban fields) and, for get-session, when the session
+ * What the browser gets back from a successful call: for list-accounts, the provider ids alone; otherwise the person (no ban fields) and, for get-session, when the session
  * ends. Never the session token (it is in the HttpOnly cookie and must stay out of script's reach), the IP address or
  * the user agent. Cookies and other headers are kept.
  */
 async function trimSuccess(path: string, response: Response): Promise<Response> {
+  if (path === '/list-accounts') {
+    // Built from scratch, and an unreadable body throws (500): the library's rows never pass through.
+    const rows = (await response.json()) as { providerId: string }[]
+    return withBody(response, rows.map(({ providerId }) => ({ providerId })).sort((a, b) => a.providerId.localeCompare(b.providerId)))
+  }
   if (path !== '/get-session' && path !== '/sign-up/email' && path !== '/sign-in/email') return response
   let data: unknown
   try {
@@ -202,9 +219,7 @@ async function trimSuccess(path: string, response: Response): Promise<Response> 
     path === '/get-session'
       ? { user: person, session: { expiresAt: typeof raw.session?.expiresAt === 'string' ? raw.session.expiresAt : null } }
       : { user: person }
-  const headers = new Headers(response.headers)
-  headers.delete('content-length')
-  return new Response(JSON.stringify(out), { status: response.status, statusText: response.statusText, headers })
+  return withBody(response, out)
 }
 
 /**

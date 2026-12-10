@@ -99,6 +99,9 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
       ...(env.oauth.github ? { github: { ...env.oauth.github, disableImplicitSignUp: true } } : {}),
       ...(env.oauth.google ? { google: { ...env.oauth.google, disableImplicitSignUp: true } } : {}),
     },
+    // Connecting from Settings (signed in) may use another address than the account's; people often do on GitHub. It
+    // changes only that explicit link: the automatic one at sign-in still matches on the same verified email.
+    account: { accountLinking: { allowDifferentEmails: true } },
     // A callback that cannot return to the screen it started from (used or expired state) lands on Sign in.
     onAPIError: { errorURL: new URL(SIGN_IN_ERROR_PATH, env.authUrl).href },
     plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] })],
