@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { LIMITS, PASSWORD_MAX, displayNameSchema, useData, useSocialProviders } from '@/data'
+import { LIMITS, PASSWORD_MAX, displayNameSchema, useData } from '@/data'
 import { cn } from '@/lib/utils'
 import { Field, FormError, useFieldErrors } from './form'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
 import { SocialButtons } from './SocialButtons'
+import { useProviderButtons } from './useProviderButtons'
 import { useSocialStart } from './useSocialStart'
 import { useSubmit } from './useSubmit'
 
@@ -19,7 +20,7 @@ export function CreateAccountPage() {
   const { session } = useData()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const providers = useSocialProviders()
+  const providers = useProviderButtons()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -47,6 +48,16 @@ export function CreateAccountPage() {
   const { errorId, on } = useFieldErrors(form.error)
   // A message from the provider buttons sits under the code field and is only ever about that field.
   const { errorId: socialErrorId, on: onSocial } = useFieldErrors(social.error)
+  const buttons = (
+    <SocialButtons
+      {...providers}
+      pending={busy}
+      onPick={(provider) => {
+        form.clear()
+        void social.pick(provider)
+      }}
+    />
+  )
 
   return (
     <>
@@ -72,15 +83,7 @@ export function CreateAccountPage() {
           onValue={setInviteCode}
         />
         <FormError id={socialErrorId} message={social.error} />
-        <SocialButtons
-          providers={providers.data ?? []}
-          loading={providers.status === 'loading'}
-          pending={busy}
-          onPick={(provider) => {
-            form.clear()
-            void social.pick(provider)
-          }}
-        />
+        {providers.below ? null : buttons}
         <Field
           label={t('auth.name')}
           autoComplete="name"
@@ -110,6 +113,7 @@ export function CreateAccountPage() {
         <Button type="submit" size="lg" disabled={busy}>
           {t('auth.create.submit')}
         </Button>
+        {providers.below ? buttons : null}
       </form>
       <div className="mt-3 flex flex-col items-center gap-2">
         <Link to={withNext('/welcome', next)} className={cn(buttonVariants({ variant: 'text' }))}>

@@ -11,21 +11,34 @@ const PROVIDERS = {
 } as const
 
 /**
- * The provider buttons and the "or" under them (SPEC §6.2). Nothing at all when no provider is set up. While the list
- * is `loading`, their place is held: buttons put in above the form later would arrive under a tap meant for a field.
+ * The provider buttons and the "or" between them and the form (SPEC §6.2): under them, or over them when they are
+ * `below` the form. Nothing at all when no provider is set up. While the list is `loading`, their place is held:
+ * buttons put in above the form later would arrive under a tap meant for a field. With `onRetry` the list could not be
+ * read, and asking again is all there is to offer.
  */
 export function SocialButtons({
   providers,
   loading = false,
+  below = false,
+  onRetry,
   pending,
   onPick,
 }: {
   providers: SocialProvider[]
   loading?: boolean
+  below?: boolean
+  onRetry?: () => void
   pending: boolean
   onPick: (provider: SocialProvider) => void
 }) {
   const { t } = useTranslation()
+  if (onRetry) {
+    return (
+      <Button type="button" variant="text" onClick={onRetry}>
+        {t('auth.social.retry')}
+      </Button>
+    )
+  }
   if (loading) {
     return (
       <div data-slot="social-placeholder" aria-hidden="true" className="flex flex-col gap-4">
@@ -37,8 +50,14 @@ export function SocialButtons({
     )
   }
   if (providers.length === 0) return null
+  const divider = (
+    <div className="flex items-center gap-3 text-meta text-muted-foreground before:flex-1 before:border-t before:border-line after:flex-1 after:border-t after:border-line">
+      {t('auth.social.or')}
+    </div>
+  )
   return (
     <div className="flex flex-col gap-4">
+      {below ? divider : null}
       {providers.map((provider) => {
         const { Logo, label } = PROVIDERS[provider]
         return (
@@ -55,9 +74,7 @@ export function SocialButtons({
           </Button>
         )
       })}
-      <div className="flex items-center gap-3 text-meta text-muted-foreground before:flex-1 before:border-t before:border-line after:flex-1 after:border-t after:border-line">
-        {t('auth.social.or')}
-      </div>
+      {below ? null : divider}
     </div>
   )
 }

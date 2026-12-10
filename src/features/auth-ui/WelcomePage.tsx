@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { useData, useSocialProviders } from '@/data'
+import { useData } from '@/data'
 import { cn } from '@/lib/utils'
 import { Field, FormError, useFieldErrors } from './form'
 import { ForgotPasswordNote } from './ForgotPasswordNote'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
 import { SocialButtons } from './SocialButtons'
+import { useProviderButtons } from './useProviderButtons'
 import { useSocialStart } from './useSocialStart'
 import { useSubmit } from './useSubmit'
 
@@ -18,7 +19,7 @@ export function WelcomePage() {
   const { session } = useData()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const providers = useSocialProviders()
+  const providers = useProviderButtons()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const form = useSubmit(
@@ -33,6 +34,16 @@ export function WelcomePage() {
   const createPath = withNext('/welcome/create', next)
 
   const { errorId, on } = useFieldErrors(form.error)
+  const buttons = (
+    <SocialButtons
+      {...providers}
+      pending={busy}
+      onPick={(provider) => {
+        form.clear()
+        void social.pick(provider)
+      }}
+    />
+  )
 
   return (
     <>
@@ -54,15 +65,7 @@ export function WelcomePage() {
             </Link>
           ) : null}
         </FormError>
-        <SocialButtons
-          providers={providers.data ?? []}
-          loading={providers.status === 'loading'}
-          pending={busy}
-          onPick={(provider) => {
-            form.clear()
-            void social.pick(provider)
-          }}
-        />
+        {providers.below ? null : buttons}
         <Field
           label={t('auth.email')}
           type="email"
@@ -84,6 +87,7 @@ export function WelcomePage() {
         <Button type="submit" size="lg" disabled={busy}>
           {t('auth.signIn')}
         </Button>
+        {providers.below ? buttons : null}
       </form>
       <div className="mt-3 flex flex-col items-center gap-2">
         <ForgotPasswordNote />

@@ -245,6 +245,7 @@
       "github": "Continue with GitHub",
       "google": "Continue with Google",
       "or": "or",
+      "retry": "Try GitHub and Google again",
       "cancelled": "Sign-in was cancelled.",
       "noAccount": "No account yet. Create one with the cohort code.",
       "accountExists": "There is already an account with this email. Sign in with your password, then connect it in Settings.",

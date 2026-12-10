@@ -507,6 +507,77 @@ describe('GitHub and Google', () => {
     expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
     expect(screen.queryByText('or')).not.toBeInTheDocument()
     expect(placeholder()).toBeNull()
+    expect(retryButton()).not.toBeInTheDocument()
+  })
+
+  const retryButton = () => screen.queryByRole('button', { name: 'Try GitHub and Google again' })
+  const findRetry = () => screen.findByRole('button', { name: 'Try GitHub and Google again' })
+  /** The first request is a network blip; the ones after it get the usual answer. */
+  const blip = () => server.use(http.get(`*${PATHS.providers}`, () => HttpResponse.error(), { once: true }))
+
+  it.each([
+    ['/welcome', 'Sign in', ['Email', 'Password']],
+    ['/welcome/create', 'Create account', ['Invite code', 'Name', 'Email', 'Password']],
+  ])('%s: after a failed load the person can ask again, and the buttons come under the form', async (path, name, labels) => {
+    blip()
+    open(path)
+    const retry = await findRetry()
+    const submit = screen.getByRole('button', { name })
+    const fields = labels.map((label) => screen.getByLabelText(label))
+    const form = submit.closest('form')!
+    const slotOf = (element: Element) => [...form.children].findIndex((child) => child.contains(element))
+    const slots = [...fields, submit].map(slotOf)
+    inOrder(...fields, submit, retry)
+    expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
+    await userEvent.click(retry)
+    await loaded()
+    inOrder(...fields, submit, screen.getByText('or'), provider('GitHub'), provider('Google'))
+    expect([...fields, submit].map(slotOf)).toEqual(slots)
+    expect(retryButton()).not.toBeInTheDocument()
+    // Asking is not sending the form.
+    expect(posts(PATHS.signIn)).toHaveLength(0)
+    expect(posts(PATHS.signUp)).toHaveLength(0)
+  })
+
+  it('keeps offering to ask again after a second failure', async () => {
+    server.use(http.get(`*${PATHS.providers}`, () => HttpResponse.error()))
+    open('/welcome')
+    await userEvent.click(await findRetry())
+    await waitFor(() => expect(seen.filter((r) => r.path === PATHS.providers)).toHaveLength(2))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(retryButton()).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
+    expect(placeholder()).toBeNull()
+  })
+
+  it('still asks for the invite code on buttons that came late', async () => {
+    blip()
+    open('/welcome/create')
+    await userEvent.click(await findRetry())
+    await userEvent.click(await loaded())
+    expectInvalid('Invite code', 'Fill in every field.')
+    expect(starts()).toHaveLength(0)
+    await type('Invite code', 'cohort')
+    await userEvent.click(provider('GitHub'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(PROVIDER_URL))
+    expect(starts()[0]?.body).toMatchObject({ requestSignUp: true, additionalData: { inviteCode: 'cohort' } })
+  })
+
+  it('puts recovered buttons in their usual place on the next screen', async () => {
+    blip()
+    open('/welcome')
+    await userEvent.click(await findRetry())
+    await loaded()
+    await userEvent.click(screen.getByRole('link', { name: 'Create account' }))
+    await heading('Create account')
+    inOrder(screen.getByLabelText('Invite code'), provider('GitHub'), screen.getByText('or'), screen.getByLabelText('Name'))
+  })
+
+  it('offers to ask again in Hebrew', async () => {
+    await initI18n('he')
+    blip()
+    open('/welcome')
+    expect(await screen.findByRole('button', { name: 'ניסיון נוסף עם GitHub ו-Google' })).toBeInTheDocument()
   })
 
   it.each([
@@ -604,6 +675,9 @@ describe('GitHub and Google', () => {
     await noButtonsNorPlace()
     await heading('Welcome to PromptPit')
     await noButtonsNorPlace()
+    // They are one press away.
+    await userEvent.click(await findRetry())
+    await loaded()
   })
 
   it('keeps buttons already shown through a lost connection', async () => {
