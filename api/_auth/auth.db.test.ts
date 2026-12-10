@@ -422,6 +422,48 @@ describe("the library's clean-up of old counters", () => {
   })
 })
 
+// The handler reads these bodies (the per-email lockout), and Better Auth would also take a form post on two of them.
+describe('a body that is not JSON', () => {
+  const ROUTES = ['/sign-up/email', '/sign-in/email', '/sign-in/social']
+  const FORM = 'application/x-www-form-urlencoded'
+  const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString()
+
+  it('does not get past the lockout of an email', async () => {
+    await app.signUp()
+    for (let i = 0; i < 5; i++) expect((await app.signIn('maya@x.io', 'wrong-password')).status).toBe(401)
+    const res = await app.authFetch('/api/auth/sign-in/email', {
+      headers: { 'content-type': FORM },
+      body: form({ email: 'maya@x.io', password: 'longenough' }),
+    })
+    expect(res.status).toBe(415)
+    expect(res.headers.getSetCookie()).toEqual([])
+  })
+
+  it.each(
+    ROUTES.flatMap((path) =>
+      [FORM, `${FORM}; x=application/json`, 'multipart/form-data; boundary=x', 'text/plain', 'application/jsonx', 'application/csp+json', 'application/json, text/plain', ''].map(
+        (type) => [path, type] as const,
+      ),
+    ),
+  )('refuses %s sent as "%s" in the app\'s error shape', async (path, type) => {
+    const res = await app.authFetch(`/api/auth${path}`, {
+      headers: { 'content-type': type },
+      body: form({ name: 'Maya Rosen', email: 'maya@x.io', password: 'longenough', inviteCode: 'Cohort-7', provider: 'github' }),
+    })
+    expect(res.status).toBe(415)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(await errorOf(res)).toEqual({ code: 'invalid_input', message: 'Request body must be JSON' })
+    expect(await userCount()).toBe(0)
+    expect(await db().select().from(rateLimit)).toEqual([])
+  })
+
+  it.each(['application/json; charset=utf-8', 'Application/JSON', ' application/json ;charset=UTF-8'])('takes "%s"', async (type) => {
+    const headers = { 'content-type': type }
+    expect((await app.signUp({}, { headers })).status).toBe(200)
+    expect((await app.signIn('maya@x.io', 'longenough', { headers })).status).toBe(200)
+  })
+})
+
 describe('URL shapes and the endpoint allow-list', () => {
   it('reaches the same Better Auth route directly and through the vercel.json rewrite shape', async () => {
     await app.signUp()

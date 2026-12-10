@@ -57,7 +57,8 @@ provider; no account yet; an account with this email exists ("Sign in with your 
 Settings"); the provider gave no verified email; the wrong invite code; a blocked account; a provider account already
 connected to someone else; anything else ("Sign-in didn't finish. Try again."). One exception: a callback that was
 already used or cannot be read no longer says where it started, so it goes to Sign in. A callback that the server fails
-to process lands there too.
+to process lands there too. Someone already signed in (connecting from Settings) who arrives that way goes on to
+Settings, where the Connected sign-ins card shows the message.
 
 **While the provider list loads** its place is held. A list already loaded stays on screen while offline; after a
 failed first load the form stays usable and the person retries from below it.

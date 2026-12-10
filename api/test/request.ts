@@ -76,7 +76,8 @@ export function createTestApp(db: Db, opts: { env?: Partial<ServerEnv>; now?: ()
     let body: string | undefined
     if (call.body !== undefined) {
       body = typeof call.body === 'string' ? call.body : JSON.stringify(call.body)
-      headers.set('content-type', 'application/json')
+      // A test may name its own type (a form post, say).
+      if (!headers.has('content-type')) headers.set('content-type', 'application/json')
     }
     return new Request(new URL(path, TEST_ORIGIN), { method, headers, ...(body !== undefined ? { body } : {}) })
   }

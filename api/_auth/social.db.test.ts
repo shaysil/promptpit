@@ -459,6 +459,43 @@ describe('other ways in are closed', () => {
   })
 })
 
+// Better Auth spreads a client's `additionalData` into the state it stores, and the invite code arrives in it.
+describe('what a start leaves behind', () => {
+  const CODE = 'Zebra-Quartz-9'
+  const MARKER = 'client-marker'
+
+  it.each([
+    ['a Create account start', '/sign-in/social', true],
+    ['a Sign in start', '/sign-in/social', false],
+    ['a connect', '/link-social', false],
+    ['a connect that asks to sign up', '/link-social', true],
+  ])('keeps neither the invite code nor anything else of additionalData: %s', async (_label, path, requestSignUp) => {
+    app = createTestApp(db(), { env: { oauth: TEST_OAUTH, inviteCode: CODE } })
+    const cookie = path === '/link-social' ? cookieOf(await app.signUp({ inviteCode: CODE })) : undefined
+    const res = await app.authFetch(`/api/auth${path}`, {
+      ...(cookie ? { cookie } : {}),
+      body: {
+        provider: 'github',
+        callbackURL: '/after',
+        ...(requestSignUp ? { requestSignUp: true } : {}),
+        additionalData: { inviteCode: CODE, [MARKER]: MARKER },
+      },
+    })
+    expect(res.status).toBe(200)
+
+    const rows = await db().select().from(verification)
+    expect(rows).toHaveLength(1)
+    const stored = JSON.stringify(rows).toLowerCase()
+    expect(stored).not.toContain(CODE.toLowerCase())
+    expect(stored).not.toContain(MARKER)
+    const sent = [...res.headers, ...res.headers.getSetCookie().map((line) => ['set-cookie', line])]
+      .map(([name, value]) => `${name}: ${value} ${decodeURIComponent(value!)}`)
+      .join('\n')
+    expect(sent.toLowerCase()).not.toContain(CODE.toLowerCase())
+    expect((await res.text()).toLowerCase()).not.toContain(CODE.toLowerCase())
+  })
+})
+
 describe('guessing the invite code', () => {
   const IP = '203.0.113.7'
   const guess = (ip: string | undefined, inviteCode = 'wrong') =>

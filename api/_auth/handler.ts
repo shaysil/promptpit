@@ -9,8 +9,8 @@ import { decodeSegments, resolvePrefixedPath } from '../_data/router.ts'
 import type { Db } from '../_db/client.ts'
 import { user } from '../_db/schema.ts'
 import { apiError, handle, sameOrigin } from '../_lib/http.ts'
-import { AUTH_BASE_PATH, type Auth, SIGN_IN_ERROR_PATH, trustedIp } from './auth.ts'
-import { inviteRetryAfter, lockoutRetryAfter, recordInviteFailure, recordSignInFailure } from './lockout.ts'
+import { AUTH_BASE_PATH, type Auth, SIGN_IN_ERROR_PATH } from './auth.ts'
+import { lockoutRetryAfter, recordSignInFailure } from './lockout.ts'
 import { findSession } from './session.ts'
 
 /**
@@ -35,6 +35,15 @@ const ALLOWED: Record<string, 'GET' | 'POST'> = {
 
 /** The allowed paths that act on a session someone already has, so they check for a block first (see `findSession`). */
 const BLOCK_CHECKED = new Set(['/get-session', '/link-social', '/list-accounts', '/change-password'])
+
+/**
+ * The routes whose body this file reads or has a say in. Better Auth would also take a form post on some of them, which
+ * the checks here cannot read (it would pass by the lockout of an email), so only JSON gets through.
+ */
+const JSON_ONLY = new Set(['/sign-up/email', '/sign-in/email', '/sign-in/social'])
+
+/** True when the media type is exactly `application/json`; parameters such as `charset` may follow. */
+const isJson = (headers: Headers): boolean => headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() === 'application/json'
 
 /**
  * The request Better Auth should see, or a response to send instead. Two URL shapes reach the function (the same two as
@@ -76,6 +85,8 @@ function map(status: number, code: string | undefined): Mapped {
   switch (code) {
     case 'BAD_INVITE':
       return { status: 403, code: 'forbidden', message: 'Invalid invite code', reason: 'bad_invite' }
+    case 'INVITE_LOCKED':
+      return { status: 429, code: 'rate_limited', message: 'Too many wrong invite codes. Try again later.' }
     // An admin blocked the account (the admin plugin's ban). Only reached with the right password.
     case 'BANNED_USER':
       return { status: 403, code: 'forbidden', message: 'This account is blocked', reason: 'blocked' }
@@ -117,24 +128,10 @@ async function errorResponse(response: Response, ctx: { path: string; db: Db; re
     const email = await emailFromBody(ctx.request)
     if (email) await recordSignInFailure(ctx.db, email).catch(() => console.error('[auth] could not record a failed sign-in'))
   }
-  // Both sign-up routes count wrong codes in one budget.
-  if ((ctx.path === '/sign-up/email' || ctx.path === '/sign-in/social') && code === 'BAD_INVITE') {
-    await recordInviteFailure(ctx.db, trustedIp(ctx.request.headers)).catch(() => console.error('[auth] could not record a wrong invite code'))
-  }
   const result = apiError(mapped.code, mapped.message, mapped.status, mapped.reason)
   const retry = response.headers.get('x-retry-after')
   if (retry && /^\d+$/.test(retry)) result.headers.set('Retry-After', retry)
   return result
-}
-
-/** True when a JSON body asks to create an account (consumes `request`). A body that is not JSON creates nothing. */
-async function asksToSignUp(request: Request): Promise<boolean> {
-  try {
-    const body = (await request.json()) as { requestSignUp?: unknown } | null
-    return Boolean(body?.requestSignUp)
-  } catch {
-    return false
-  }
 }
 
 function tooMany(message: string, retryAfter: number): Response {
@@ -250,6 +247,9 @@ export function createAuthHandler(opts: {
       response.headers.set('Cache-Control', 'no-store')
       return response
     }
+    if (JSON_ONLY.has(normalized.path) && !isJson(normalized.request.headers)) {
+      return apiError('invalid_input', 'Request body must be JSON', 415)
+    }
     // `disableRefresh`: renewing is left to the endpoint, which also re-sends the cookie. get-session goes on when
     // blocked: the session is gone by then, so it answers null and clears the cookie.
     if (BLOCK_CHECKED.has(normalized.path)) {
@@ -260,16 +260,7 @@ export function createAuthHandler(opts: {
     }
     const isCallback = normalized.path.startsWith('/callback/')
     // Keep a copy for the checks around the call: the handler consumes the body.
-    const spare = ['/sign-up/email', '/sign-in/email', '/sign-in/social'].includes(normalized.path) ? normalized.request.clone() : undefined
-
-    // Too many wrong invite codes from this IP, on either sign-up route: refuse before the code is looked at. Plain
-    // sign-in is not affected.
-    const joining =
-      normalized.path === '/sign-up/email' || (normalized.path === '/sign-in/social' && spare !== undefined && (await asksToSignUp(spare.clone())))
-    if (joining) {
-      const retryAfter = await inviteRetryAfter(opts.db(), trustedIp(request.headers))
-      if (retryAfter > 0) return tooMany('Too many wrong invite codes. Try again later.', retryAfter)
-    }
+    const spare = ['/sign-up/email', '/sign-in/email'].includes(normalized.path) ? normalized.request.clone() : undefined
 
     // Too many failed sign-ins for this email: refuse before Better Auth looks at the password.
     if (normalized.path === '/sign-in/email' && spare) {

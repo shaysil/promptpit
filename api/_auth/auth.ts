@@ -14,7 +14,7 @@ import { ensureProfile } from '../_data/repos/profile.ts'
 import { DEV_AUTH_URL, type ServerEnv, serverEnv } from '../_lib/env.ts'
 import { isAdminEmail } from './admin-emails.ts'
 import { inviteCodeMatches, inviteProof, inviteProofMatches } from './invite.ts'
-import { INVITE_FAILURE_WINDOW, NO_IP_MULTIPLIER, SIGN_IN_FAILURE_WINDOW } from './lockout.ts'
+import { checkInviteCode, INVITE_FAILURE_WINDOW, NO_IP_MULTIPLIER, SIGN_IN_FAILURE_WINDOW } from './lockout.ts'
 import { providerDisplayName } from './social.ts'
 
 export const AUTH_BASE_PATH = '/api/auth'
@@ -63,6 +63,8 @@ export function trustedIp(headers: Headers): string | null {
 
 // Never repeats the code.
 const badInvite = () => APIError.from('FORBIDDEN', { message: 'Invalid invite code', code: 'BAD_INVITE' })
+const inviteLocked = (retryAfter: number) =>
+  new APIError('TOO_MANY_REQUESTS', { message: 'Too many wrong invite codes', code: 'INVITE_LOCKED' }, { 'x-retry-after': String(retryAfter) })
 
 /** Provider access, refresh and ID tokens are only needed during the callback, so none is ever stored. */
 const NO_TOKENS = { accessToken: null, refreshToken: null, idToken: null }
@@ -91,6 +93,12 @@ function customRules() {
 function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
   const { db, env, now } = opts
   const roleFor = (email: string): 'admin' | 'user' => (isAdminEmail(email, env.adminEmails) ? 'admin' : 'user')
+  /** Throws unless `given` is the invite code and the caller's address has wrong codes to spare (lockout.ts). */
+  const requireInviteCode = async (given: unknown, headers: Headers | undefined): Promise<void> => {
+    const verdict = await checkInviteCode(db, trustedIp(headers ?? new Headers()), () => inviteCodeMatches(given, env.inviteCode))
+    if (verdict.outcome === 'locked') throw inviteLocked(verdict.retryAfter)
+    if (verdict.outcome === 'wrong') throw badInvite()
+  }
 
   return betterAuth({
     appName: 'PromptPit',
@@ -142,16 +150,21 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
           const body = (ctx.body ?? {}) as { idToken?: unknown; requestSignUp?: unknown; additionalData?: { inviteCode?: unknown } | null }
           // The ID-token variant signs in without the redirect, so without the invite proof in the state. Not used.
           if (body.idToken !== undefined) throw APIError.from('FORBIDDEN', { message: 'Not allowed', code: 'ID_TOKEN_NOT_ALLOWED' })
+          // Better Auth copies `additionalData` into the OAuth state it stores, and the invite code arrives in it: read
+          // it here, then remove it. In place, because a returned context is merged over the body and would keep it.
+          const given = body.additionalData?.inviteCode
+          delete body.additionalData
           if (ctx.path === '/link-social' || !body.requestSignUp) return
-          if (env.inviteCode === undefined || !inviteCodeMatches(body.additionalData?.inviteCode, env.inviteCode)) throw badInvite()
+          await requireInviteCode(given, ctx.headers)
           // Kept server-side with the OAuth state; the client cannot write `serverContext`. A proof, not the code.
-          await addOAuthServerContext({ inviteProof: inviteProof(env.inviteCode, env.authSecret) })
+          // (A code only matches when there is one.)
+          await addOAuthServerContext({ inviteProof: inviteProof(env.inviteCode!, env.authSecret) })
           return
         }
         if (ctx.path !== '/sign-up/email') return
         const body = (ctx.body ?? {}) as { inviteCode?: unknown; name?: unknown; image?: unknown }
         // Before any row is written.
-        if (!inviteCodeMatches(body.inviteCode, env.inviteCode)) throw badInvite()
+        await requireInviteCode(body.inviteCode, ctx.headers)
         // The same display-name rule as a profile edit: trimmed, 1 to 60 code points. The trimmed value is what is stored.
         const name = displayNameSchema.safeParse(body.name)
         if (!name.success) throw APIError.from('BAD_REQUEST', { message: 'Invalid name', code: 'INVALID_NAME' })

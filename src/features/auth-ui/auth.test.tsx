@@ -1,6 +1,6 @@
 // Auth screens, route guard and sign out over the real HTTP data layer, with msw as the server (PLAN M2.11).
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
@@ -926,6 +926,86 @@ describe('GitHub and Google', () => {
     expect(screen.getByRole('button', { name: 'כניסה עם Google' })).toBeInTheDocument()
     expect(screen.getByText('או')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'אין עדיין חשבון. אפשר ליצור אחד עם קוד המחזור.' })).toBeInTheDocument()
+  })
+})
+
+// A callback that cannot say where it started (used or unreadable state, a server failure) lands on /welcome, also
+// for someone who is already signed in, as a connect from Settings is.
+describe('a failed provider callback that reaches a signed-in person', () => {
+  const FAILED = "Sign-in didn't finish. Try again."
+
+  beforeEach(() => {
+    server.use(
+      http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: ['github', 'google'] })),
+      http.get(`*${PATHS.connectedProviders}`, () => HttpResponse.json([{ providerId: 'credential' }])),
+    )
+  })
+
+  const connectedCard = async () =>
+    (await screen.findByRole('heading', { level: 2, name: 'Connected sign-ins' })).closest<HTMLElement>('[data-slot="card"]')!
+
+  it.each([
+    ['/welcome?error=sign_in_failed', 'sign_in_failed', FAILED],
+    ['/welcome?error=state_mismatch&next=%2Falerts', 'state_mismatch', FAILED],
+    ['/welcome/create?error=access_denied', 'access_denied', 'Sign-in was cancelled.'],
+  ])('lands %s on Settings, with the message in the connected sign-ins card', async (path, code, message) => {
+    const { url } = open(path)
+    await heading('Settings')
+    expect(url()).toBe(`/settings?error=${code}`)
+    expect(await within(await connectedCard()).findByText(message)).toBeInTheDocument()
+  })
+
+  it('renders nothing from a hand-edited address', async () => {
+    const hostile = '<img src=x>&next=//evil.test'
+    const { url } = open(`/welcome?error=${encodeURIComponent(hostile)}&error_description=${encodeURIComponent('Call 555-0100')}`)
+    await heading('Settings')
+    expect(url()).toBe(`/settings?error=${encodeURIComponent(hostile)}`)
+    expect(await within(await connectedCard()).findByText(FAILED)).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('img src')
+    expect(document.body.innerHTML).not.toContain('&lt;img')
+    expect(document.body.textContent).not.toContain('555-0100')
+  })
+
+  it('reads in Hebrew', async () => {
+    await initI18n('he')
+    open('/welcome?error=sign_in_failed')
+    expect(await screen.findByText('הכניסה לא הושלמה. אפשר לנסות שוב.')).toBeInTheDocument()
+  })
+
+  it('goes through onboarding first for an account that has not finished it', async () => {
+    auth.set({ ...INFO, onboarded: false })
+    const { url } = open('/welcome?error=sign_in_failed')
+    await heading('Set up your profile')
+    expect(url()).toBe(`/onboarding?next=${encodeURIComponent('/settings?error=sign_in_failed')}`)
+  })
+
+  it('ignores an empty error', async () => {
+    const { url } = open('/welcome?error=&next=%2Falerts')
+    await heading('Alerts')
+    expect(url()).toBe('/alerts')
+  })
+
+  it('leaves a person who signs in on that screen going to where they were headed', async () => {
+    auth.set(null)
+    const { url } = open('/welcome?next=%2Falerts&error=sign_in_failed')
+    await heading('Welcome to PromptPit')
+    expect(screen.getByText(FAILED)).toBeInTheDocument()
+    await fillSignIn()
+    await press('Sign in')
+    await heading('Alerts')
+    expect(url()).toBe('/alerts')
+  })
+
+  it('does so too when the session could not be read as the screen opened', async () => {
+    auth.set(null)
+    server.use(http.get(`*${PATHS.session}`, () => failure(500, 'server_error'), { once: true }))
+    server.use(http.get(`*${PATHS.session}`, () => failure(500, 'server_error'), { once: true }))
+    const { url } = open('/welcome?next=%2Falerts&error=sign_in_failed')
+    await screen.findByRole('heading', { level: 1, name: 'Welcome to PromptPit' }, { timeout: 4000 })
+    await fillSignIn()
+    await press('Sign in')
+    await heading('Alerts')
+    expect(url()).toBe('/alerts')
   })
 })
 

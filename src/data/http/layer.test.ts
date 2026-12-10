@@ -191,6 +191,21 @@ describe('each method sends the expected request', () => {
 describe('social sign-in', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  // The server takes nothing else on these three (SPEC §6.2).
+  it('sends sign-up, sign-in and a provider start as application/json', async () => {
+    const types: (string | null)[] = []
+    server.use(
+      http.post('*/api/auth/*', ({ request: r }) => {
+        types.push(r.headers.get('content-type'))
+        return failure(400, 'invalid_input')
+      }),
+    )
+    await expect(layer.session.signUp({ name: 'Maya', email: 'm@x.test', password: 'password1', inviteCode: 'code' })).rejects.toThrow()
+    await expect(layer.session.signIn('m@x.test', 'password1')).rejects.toThrow()
+    await expect(layer.session.startSocial('github', { next: '/' })).rejects.toThrow()
+    expect(types).toEqual(['application/json', 'application/json', 'application/json'])
+  })
+
   it('gives the configured providers and the connected ones as plain lists', async () => {
     server.use(
       http.get('*/api/auth/providers', () => HttpResponse.json({ providers: ['github', 'google'] })),
