@@ -28,7 +28,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
   test.describe(`profile (${lang})`, () => {
     test.use({ lang })
 
-    const tabs = (page: Page) => page.getByRole('group', { name: t.profile.tabsLabel })
+    const tabs = (page: Page) => page.getByRole('navigation', { name: t.profile.tabsLabel })
     const projects = (page: Page) => page.getByRole('region', { name: t.profile.projects })
 
     test("another person's header card, Projects card and posts", async ({ page }, testInfo) => {

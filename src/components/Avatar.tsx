@@ -27,7 +27,7 @@ const SIZE_CLASS: Record<AvatarSize, string> = {
   48: 'size-12 text-name',
   64: 'size-16 text-title',
   76: 'size-[76px] text-title',
-  112: 'size-28 text-title',
+  112: 'size-28 avatar-initials-lg',
 }
 
 interface AvatarProps {

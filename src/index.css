@@ -61,6 +61,13 @@
   }
 }
 
+/* Initials on the 112 px profile avatar (network mockup: 40 px). No type role is that large, and it is a drawing rather
+   than text of the scale, so it is a utility of its own and not a new role in tokens.css. */
+@utility avatar-initials-lg {
+  font-size: 40px;
+  line-height: 1;
+}
+
 @layer base {
   * {
     border-color: var(--line);

@@ -158,7 +158,7 @@ export function ProfileHeader({ person, own, tab }: { person: User; own: boolean
           {own ? <OwnActions /> : <FriendButton userId={person.id} name={person.displayName} />}
         </div>
       </div>
-      <div role="group" aria-label={t('profile.tabsLabel')} className="flex gap-7 border-t border-line px-4 sm:px-6">
+      <nav aria-label={t('profile.tabsLabel')} className="flex gap-7 border-t border-line px-4 sm:px-6">
         {TABS.map((value) => (
           <Link
             key={value}
@@ -168,13 +168,13 @@ export function ProfileHeader({ person, own, tab }: { person: User; own: boolean
             className={cn(
               'relative flex h-12 min-w-11 items-center justify-center text-label font-medium text-muted -outline-offset-2',
               value === tab &&
-                "font-semibold text-brand-text before:absolute before:inset-x-0 before:bottom-0 before:h-[3px] before:bg-brand-mark before:content-['']",
+                "font-semibold text-brand-text before:absolute before:inset-x-0 before:bottom-0 before:h-0.5 before:bg-brand-mark before:content-['']",
             )}
           >
             {t(`profile.tab.${value}`)}
           </Link>
         ))}
-      </div>
+      </nav>
     </Card>
   )
 }

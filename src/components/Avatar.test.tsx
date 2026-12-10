@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { tintFor } from '@shared/rules/avatar.ts'
+import css from '@/index.css?raw'
 import { Avatar, initialsOf } from './Avatar'
 
 const SIZES = [28, 32, 36, 38, 44, 76, 112] as const
@@ -81,6 +82,12 @@ describe('Avatar', () => {
   it.each(SIZES)('shows initials at %i px', (size) => {
     render(<Avatar name="Maya Rosen" size={size} />)
     expect(screen.getByText('MR')).toBeInTheDocument()
+  })
+  it('has 40 px initials on a profile (112), not the 24 px title role (mockup)', () => {
+    const { container } = render(<Avatar name="Maya Rosen" size={112} />)
+    expect(avatarEl(container)).toHaveClass('avatar-initials-lg')
+    expect(avatarEl(container)).not.toHaveClass('text-title')
+    expect(css).toMatch(/@utility avatar-initials-lg \{\s*font-size: 40px;/)
   })
   it('defaults to 38px', () => {
     const { container } = render(<Avatar name="Maya Rosen" />)

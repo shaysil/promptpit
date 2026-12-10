@@ -93,7 +93,7 @@ function open(path = '/u/omar') {
 const header = (name = 'Omar Haddad') => screen.findByRole('region', { name })
 const cards = () => [...document.querySelectorAll<HTMLElement>('[data-slot="post-card"]')]
 const loadedPosts = () => waitFor(() => expect(cards().length).toBeGreaterThan(0))
-const tabs = () => screen.getByRole('group', { name: en.profile.tabsLabel })
+const tabs = () => screen.getByRole('navigation', { name: en.profile.tabsLabel })
 const projectsCard = () => screen.queryByRole('region', { name: en.profile.projects })
 
 describe('profile states', () => {
@@ -244,6 +244,14 @@ describe('tabs', () => {
     expect(await screen.findByRole('list', { name: en.profile.tab.friends })).toBeInTheDocument()
   })
 
+  it('underlines the current tab only, 2 px', async () => {
+    open()
+    await header()
+    const current = within(tabs()).getByRole('link', { name: en.profile.tab.posts })
+    expect(current).toHaveClass('before:h-0.5', 'before:bg-brand-mark')
+    expect(within(tabs()).getByRole('link', { name: en.profile.tab.friends })).not.toHaveClass('before:h-0.5')
+  })
+
   it('an unknown tab is Posts', async () => {
     open('/u/omar?tab=nope')
     await loadedPosts()
@@ -348,7 +356,7 @@ describe('Hebrew', () => {
       expect(await within(card).findByRole('link', { name: `4 ${he.profile.count.prompts_other}` })).toBeInTheDocument()
       expect(within(card).getByText('@omar')).toHaveAttribute('dir', 'ltr')
       expect(within(card).getByText('Postgres first.')).toHaveAttribute('dir', 'ltr')
-      expect(screen.getByRole('group', { name: he.profile.tabsLabel })).toBeInTheDocument()
+      expect(screen.getByRole('navigation', { name: he.profile.tabsLabel })).toBeInTheDocument()
     } finally {
       await initI18n('en')
     }
