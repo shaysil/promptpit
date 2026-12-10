@@ -18,7 +18,7 @@
 
 **Spec:** `docs/SPEC.md` (cite §). Design for the 2026-12-04 change: `docs/superpowers/specs/2026-12-04-shared-database-design.md`. Visual reference: `docs/design/visual-directions.html`, column A. Orchestration: `PROMPT.md`.
 
-**Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **MW (sign-in pages and Pit)**, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
+**Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **MW (sign-in pages and Pit)**, **MP (Pit in the app)**, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
 
 ## Global constraints
 - Node ≥ 22.22 (this machine: 24.14). Package majors as in §8.1. Never install `react-router-dom`; import from `react-router` / `react-router/dom`. No `baseUrl` in tsconfig.
@@ -365,6 +365,15 @@ Design: `docs/design/SIGN-IN.md` (wins over SPEC for `/welcome` and `/welcome/cr
 - [ ] **MW.2 Pit** (`src/design/Mascot.tsx` from `docs/design/mascot/pit-themed.svg`): token colours (fixed colours only for Pit's own white shapes, kept in `src/design/`), `size` and `extras` props, never mirrored, `aria-hidden` by default, no extras under 200 px; in the `/dev/ui` gallery in light, dark, LTR and RTL.
 - [ ] **MW.3 Page and card** (SIGN-IN.md §2, §3, §6, §7): tinted page, frosted card, Pit with confetti from 1024 px and on the card's top edge below that; app icon, display title, show/hide password (`aria-pressed`, accessible name), the side-by-side provider row (`SocialButtons` `below`), new footers, four new strings in en and he. Every existing auth test keeps passing; new tests for show/hide and for the provider row below the submit.
 - [ ] **MW.4 Gate:** `/welcome` and `/welcome/create` match `docs/design/sign-in.html` at 390, 820 and 1280 px, light and dark, en and he (screenshots `.verify/sign-in/`); `npm run check` and the auth e2e specs green.
+
+## MP: Pit in the app (owner decision 2026-12-10)
+
+Design: `docs/design/MASCOT.md`, mockups `docs/design/pit-in-app.html`, files `docs/design/mascot/pit-<expression>-themed.svg`. Runs after MW (which creates `src/design/Mascot.tsx`). Colours, logos, layout, existing strings and behaviour don't change. Pit never appears in the feed, post cards, dialogs, toasts or forms, never twice on a screen, never while loading.
+
+- [ ] **MP.1 Spec, skill and expressions** (§6.3, §6.8, §6.9, §6.10, §6.13, §7.4, §13.1): amend SPEC; MASCOT.md §6 into the design skill; commit the design files; `Mascot` `expression` = wave-card, wave, rest, offline, error, lost from the themed SVGs, every one in the `/dev/ui` gallery in light and dark.
+- [ ] **MP.2 Empty and problem states** (MASCOT.md §3): `DataStates` gets an optional `mascot` prop and the §3 layout; used on every screen in the §3 table; strings `alerts.emptyHint`, `feed.empty.noFriendsHint`, `states.offlineHint`. Tests that each state shows the right expression and none shows while loading.
+- [ ] **MP.3 New-member card** (MASCOT.md §4): shown only while the person has no posts; side column from 1120 px, top of the feed column below; strings `feed.start.*`. Tests that it disappears after the first post.
+- [ ] **MP.4 Gate:** the screens match `docs/design/pit-in-app.html` in light and dark, en and he (screenshots `.verify/pit/`); `npm run check` and the e2e specs for home, alerts, people and profile green.
 
 - [x] **MN.6 People** (owner request "update all the other screens"; builds **M5.1** in the network layout, NETWORK §7)
   - Notes (2026-12-10): e2e is `tests/e2e/people.spec.ts` (not `friends.spec.ts`). The M5.1 "Act as" flow is not covered, since that dev tool does not exist (M2.12): Accept is tested with a new account answering its welcome request, followed by that friend's post on the Friends feed. Add friend is neutral in rows (NETWORK §5, §7). Screenshots: `.verify/network/people-*.png`.
