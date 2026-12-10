@@ -145,6 +145,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
           await edit()
           await expect(dialog.getByRole('textbox', { name: t.composer.prompt.label })).toHaveCSS('direction', 'ltr')
           expect(await noSidewaysScroll(page)).toBe(true)
+          // Measured once the dialog has finished zooming in: part-way, its 44 px buttons read smaller.
+          await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
           if (testInfo.project.name === 'phone') expect(await smallTargets(page)).toEqual([])
           await caption.fill('A better caption')
           await dialog.getByRole('button', { name: t.common.save, exact: true }).click()
