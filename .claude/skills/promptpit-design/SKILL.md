@@ -1,11 +1,11 @@
 ---
 name: promptpit-design
-description: Use for ANY task that adds or changes how PromptPit looks or is laid out: screens, components, styling, colours, spacing, type, icons, the shell, top bar or tab bar, the home feed, the composer card, post cards, prompt and output blocks, repo attachments and project cards, the profile summary and side columns, avatars, buttons, forms, dialogs, copy that affects layout, light/dark themes, and English/Hebrew (RTL) behaviour. Also use before reviewing or verifying UI work. It holds the approved design (the "network layout" on the clean-pass colours) and how to build and check a screen against it.
+description: Use for ANY task that adds or changes how PromptPit looks or is laid out: screens, components, styling, colours, spacing, type, icons, the shell, top bar or tab bar, the home feed, the composer card, post cards, prompt and output blocks, repo attachments and project cards, the profile summary and side columns, People, Alerts, Settings, profile editing, onboarding, avatars, buttons, forms, dialogs, copy that affects layout, light/dark themes, and English/Hebrew (RTL) behaviour. Also use before reviewing or verifying UI work. It holds the approved design (the "network layout" on the clean-pass colours) and how to build and check a screen against it.
 ---
 
 # PromptPit design
 
-The approved design is the **network layout** (owner decision 2026-12-09): a calm professional-network feed (profile summary, one feed of full post cards, a side column) built for sharing code, on the **unchanged colours, logo and icons of the clean pass** (one violet accent on white cards). It replaced the Shelves home of the clean pass, so ignore any trace of it (shelves, large tiles, prompt cards, compact rows, filter chips, a New post button in the top bar, a copy button inside the prompt block) and of older looks (vermilion, yellow, Archivo, bubbles with tails, floating New post button, icon rail, story circles).
+The approved design is the **network layout** (owner decision 2026-12-09): a calm professional-network feed (profile summary, one feed of full post cards, a side column) built for sharing code, on the **unchanged colours, logo and icons of the clean pass** (one violet accent on white cards). It replaced the Shelves home of the clean pass, so ignore any trace of it (shelves, large tiles, prompt cards, compact rows, filter chips, a New post button in the top bar, a copy button inside the prompt block; their components are deleted) and of older looks (vermilion, yellow, Archivo, bubbles with tails, floating New post button, icon rail, story circles).
 
 ## Where the truth lives (read in this order when a detail matters)
 
@@ -35,7 +35,7 @@ Light grey page (`--page`), white cards (`--bg`) with a 1 px `--line` border, a 
 
 - **Solid `--brand` fill: the one primary action** of a view/card/row (Post, Open live app, Open app, Accept, Save, the "N new posts" pill) **and the unread badge.** Never two solid violet buttons in one card or row.
 - **Secondary buttons are neutral:** `--bg` fill, 1 px `--line-strong`, `--ink` text (View code, Add friend, Decline, Edit profile, Cancel).
-- Violet as **text or icon** is `--brand-text` (links, text buttons, active tab and nav, liked heart, counts in the profile summary). Violet for **non-text marks** (tab and nav underline, switch, unread dot) is `--brand-mark`.
+- Violet as **text or icon** is `--brand-text` (links, text buttons, active tab and nav, liked heart, counts in the profile summary). Violet for **non-text marks** (tab and nav underline, switch, unread dot in Alerts) is `--brand-mark`.
 - **Prompt block:** `--brand-soft` fill, 1 px `--brand-line`. **Output block:** `--surface`, no border. **Profile bands:** `--brand-soft`.
 - Composer shortcuts: Prompt on `--brand-soft` with a `--brand-text` icon; Repo on the sky tint and Video on the blush tint with `--on-tint` icons.
 - The current user's avatar uses their own tint like everyone else (no violet avatar).
@@ -66,14 +66,24 @@ Inputs are 16 px (no iOS zoom). Avatars under 28 px show no initials. Never use 
 
 ## Layout
 
-- **Shell:** from 640 px a top bar with the logo at the inline-start and the **same five items as the phone tab bar** at the inline-end (Feed, People, Post, Alerts with badge, Profile with avatar 28): icon 22 over label 12, at least 76 × 60, active `--brand-text` + 2 px `--brand-mark` bar. Post opens the composer. **Profile is a menu button** (My profile, Settings, Sign out; owner decision 2026-12-10): same look and active state, opens downward from the top bar and upward from the tab bar, items 44 px, `ProfileMenu.tsx`. No New post button. Under 640 px: logo-only top bar and the five-tab bar.
-- **Widths:** ≥ 1120 px three columns in max 1176 (profile summary 232, feed up to 560, side column 288, 24 px gaps). 640–1119 px one centred column (max 560), side columns hidden, Live this week as the one-line row. Under 640 px the phone layout.
-- **Home feed column:** composer card (from 640 px: avatar, "Share a prompt or a project" pill, shortcuts Prompt, Repo, Video) → (phone: Live this week row) → Everyone/Friends tabs with the "All posts" menu (All posts, Prompts, Projects) → "N new posts" pill when there are new posts → post cards, 10 at a time.
-- **Post card (the only form):** header (avatar 48, name, "Shared a prompt, 5 h ago", "more" only with an action), caption, body by type (prompt block, clamped 6 lines / 4 on phones with "Show full prompt" only when clamped; repo attachment box; project card with tint preview band; video; link; text), counts row (violet heart circle + likers, "N comments"; hidden when both are zero), action bar (Like, Comment, and Copy prompt on prompt posts; equal width, 44 px). No comments inside feed cards.
-- **Side columns:** profile summary (band, avatar 64, name, handle, bio, Prompts / Projects / Friends counts); Live this week (up to 3 rows, "All projects"); People in your cohort (up to 3, Add friend, "See everyone"). Each hidden when empty.
-- **Profile:** header card (band, avatar 112, name, handle, bio, inline counts, friend action or Edit profile, Posts/Friends tabs), Projects card (project cards, 2 columns from 640 px), then post cards.
-- **Post page:** Back link, one post card up to 720 px, nothing clamped, every comment, comment field.
-- Projects never look like people: no circles or initials for repos. Hide a count of 0 everywhere. Tapping Feed on `/` scrolls to the top.
+- **Shell** (`src/app/layouts/`: `AppLayout`, `TopBar`, `BottomNav`, `NavItem`, `nav-config.ts`, `PostButton`, `ProfileMenu`): from 640 px a 60 px top bar with the logo at the inline-start and the **same five items as the phone tab bar** at the inline-end (Feed, People, Post, Alerts with badge, Profile with avatar 28): icon 22 over label 12, at least 76 × 60, active `--brand-text` + 2 px `--brand-mark` bar. `NAV_ITEMS` in `nav-config.ts` is the one list for both bars. Post is a button that opens the composer dialog (`PostButton`); on phones it links to `/compose`. **Profile is a menu button** (My profile, Settings, Sign out; owner decision 2026-12-10): same look and active state, opens downward from the top bar and upward from the tab bar, items 44 px, `ProfileMenu.tsx`. No New post button. Under 640 px: a 52 px logo-only top bar and the 64 px five-tab bar (active tab `--nav-on`, 12 px labels).
+- **Nav badge:** the Alerts badge (brand fill, 18 px) shows the real count up to 99 and then "99+"; the accessible name keeps the real number. SPEC M8.1 says "9+": **open for the owner**, the build keeps "99+" until they decide.
+- **Widths:** `AppLayout` and `useBreakpoint`. Home, ≥ 1120 px: three columns in max 1176 (profile summary 232, feed up to 560, side column 288, 24 px gaps; the route's `handle.columns/start/end` fills the sides). Home, 640–1119 px: one centred column (max 560), side columns hidden, Live this week as the one-line row. Other pages: one centred column, 760 px (People, Alerts, Profile), 560 px (Settings), 720 px (post page). Under 640 px the phone layout: 10 px page gutter, and cards go full-bleed past it (`BLEED` in `src/features/profile/styles.ts`: no radius, no side borders, no shadow).
+- **Home feed column** (`src/features/feed/`: `HomePage`, `ComposerCard`, `FeedControls`, `LiveRow`, `NewMemberCard`, `PostFeed`, `FeedParts`): from 640 px, composer card (avatar, "Share a prompt or a project" pill, shortcuts Prompt, Repo, Video) → new-member card (only with no posts, only below 1120 px; from 1120 px it is in the side column) → Live this week row (below 1120 px) → Everyone/Friends tabs with the "All posts" menu (All posts, Prompts, Projects; `FeedControls`) → "N new posts" pill when there are new posts → post cards, 10 at a time. On phones there is no composer card: tabs, Live this week row, new-member card, then the cards (Post is in the tab bar).
+- **Post card (the only form**, `src/features/post-card/PostCardView.tsx`, data in `PostCard.tsx`**):** header (avatar 48, name, "Shared a prompt, 5 h ago", "more" only with an action), caption, body by type (prompt block, clamped 6 lines / 4 on phones with "Show full prompt" only when clamped; repo attachment box (`github/RepoAttachment`); project card with tint preview band (`github/RepoCard`); video; link; text), counts row (violet heart circle + likers, "N comments"; hidden when both are zero), action bar (`ActionBar.tsx`: Like, Comment, and Copy prompt on prompt posts; equal width, 44 px). No comments inside feed cards.
+- **Side columns** (`ProfileSummary`, `SideColumn`, `NewMemberCard`): profile summary (56 px band, avatar 64, name, handle, bio, Prompts / Projects / Friends rows with counts); the side column holds the new-member card (no posts yet), Live this week (up to 3 rows, "All projects") and People in your cohort (up to 3, Add friend, "See everyone"). Each card hidden when empty, and so is the column. **The profile summary shows 0 counts** (a 0 is a real answer there); it only waits for the number to be known.
+- **Profile** (`src/features/profile/`: `ProfileHeader`, `ProfilePosts`, `ProfileFriends`): one column, 760 px. Header card (112 px band, avatar 112, name, handle, bio, GitHub and website links, inline counts, friend action, or Edit profile and Settings on your own, Posts/Friends tabs with `--brand-mark` underline), then on Posts the Projects card (`RepoCard compact`, 2 columns from 640 px) and the post cards; on Friends a grid of `PersonCard`s (2 columns from 640 px). **The header's counts hide a 0.**
+- **Post page** (`post-detail/`): Back link, one post card up to 720 px, nothing clamped, every comment, comment field.
+- **People** (`src/features/people/`): 760 px column. Requests waiting for an answer first (`RequestsList`), then a search field and the cohort, each person a `PersonCard` (avatar 44, name, handle, bio, `FriendButton quiet` at the inline-end, or under the text when narrow; the whole card opens the profile).
+- **Alerts** (`src/features/alerts/`): 760 px column. "Mark all as read" text button beside the title; sections New and Earlier; each row an `AlertItem` card: one avatar, or two overlapping for a group, the sentence (the whole card is its link), time, an optional quoted comment, and Accept/Decline on a pending request. Unread rows use the `--unread` fill and a 10 px dot in `--brand-mark` (never `--brand`: dark `--brand` is under 3:1 there).
+- Projects never look like people: no circles or initials for repos. Hide a count of 0 except in the profile summary (above). Tapping Feed on `/` scrolls to the top.
+
+## Settings, profile editing, onboarding, composer
+
+- **Settings** (`src/features/settings/`; NETWORK.md §2, SPEC §6.11): one column of white cards, 560 px, each a `SettingsSection` (`sections/`: name 16/600, optional hint, then the content). Sections are anchors (`#profile #language #theme #alerts #install #account #accounts`); `useSectionAnchor` scrolls to the hash and moves focus to the section's heading, and keeps it in view while the cards above load. The Alerts switches update optimistically (the switch turns at once, a failure shows a toast and the cache rolls back). Admin-only card is mounted by role.
+- **Profile editing:** `src/features/profile/ProfileFields.tsx` is the one set of fields (name, handle, bio, GitHub username, website); `ProfileEditForm` (Settings, `#profile`) and the onboarding page both use it and own their values and submit. Do not copy a field into a screen.
+- **Onboarding** (`/onboarding`, `OnboardingPage`): sits in `AuthLayout`, the same frosted sign-in card on `--brand-soft` (480 px at most), with `SignInHeader` and `ProfileFields` (handle, bio, GitHub; no name or website) and a language choice. **No Pit** (MASCOT.md). `/welcome` pages use `SignInLayout` instead.
+- **Composer** (`src/features/composer/`): `TypeSwitcher` is a row of pills, each a 28 px tinted icon square (Prompt `--brand-soft`, Link sky, Video blush, Text `--surface`) plus the name; the current one has an ink border and `--surface` fill, so Post stays the one violet button. On phones `/compose` (`ComposerPage`) is a full-bleed white page with its own Close and Post pinned to the bottom, no top bar or tab bar; from 640 px `ComposerDialog` (a dialog, 560 px) opens over the current page, and a direct load of `/compose` redirects to home with the dialog open. Both render the same `Composer` form.
 
 ## Sign-in pages and Pit
 
@@ -106,16 +116,20 @@ Inputs are 16 px (no iOS zoom). Avatars under 28 px show no initials. Never use 
 
 | Need | Use |
 |---|---|
-| Prompt / output block | `src/features/post-card/PromptBlock.tsx` (copy button moves out), `OutputBlock.tsx`, `OutputMarkdown.tsx` |
+| Prompt / output block | `src/features/post-card/PromptBlock.tsx` (no copy button; Copy prompt is in the action bar), `OutputBlock.tsx`, `OutputMarkdown.tsx` |
 | Post header, body, caption, video | `PostHeader.tsx`, `PostBody.tsx`, `Caption.tsx`, `VideoEmbed.tsx` |
-| Likers line, actions | `LikersLine.tsx` (counts row), `PostActions.tsx` (becomes the action bar with Copy prompt) |
-| Repo | `src/features/github/RepoCard.tsx` (becomes the project card; add the attachment form) |
-| Buttons, tabs, inputs, dialogs, menus | `src/components/ui/*` (shadcn, restyled), `FilterPill` (the "All posts" menu), `ConfirmDialog` |
-| Avatar, logo, GitHub logo | `src/components/Avatar.tsx`, `LogoMark.tsx`, `GitHubLogo.tsx` |
+| Likers line, actions | `LikersLine.tsx` (counts row), `ActionBar.tsx` (Like, Comment, Copy prompt) |
+| Repo | `src/features/github/RepoCard.tsx` (the project card), `RepoAttachment.tsx` (the one-line form on a prompt post) |
+| Buttons, tabs, inputs, dialogs, menus | `src/components/ui/*` (shadcn, restyled), `FeedControls` (tabs and the "All posts" menu), `ConfirmDialog` |
+| Person in a list or grid | `src/features/people/PersonCard.tsx` with `FriendButton` |
+| Profile fields | `src/features/profile/ProfileFields.tsx` |
+| Settings card | `src/features/settings/sections/SettingsSection.tsx` |
+| Full-bleed phone card | `BLEED` from `src/features/profile/styles.ts` |
+| Page title | `src/components/PageHeader.tsx` (the one h1) |
+| Avatar, logo, GitHub logo, Pit | `src/components/Avatar.tsx`, `LogoMark.tsx`, `GitHubLogo.tsx`, `src/design/Mascot.tsx` |
+| GitHub language dot colours | `src/design/languageColors.ts` |
 | Loading/empty/error/offline | `src/components/DataStates.tsx` |
 | Class merging | `cn` **only** from `@/lib/utils` (its type, radius and shadow lists must match `tokens.css`) |
-
-Shelves-only pieces (`feed/Shelves.tsx`, `feed/FilteredGrid.tsx`, `post-card/PromptCard.tsx`, `post-card/PostRow.tsx`, `live/LargeTile.tsx`) are replaced by the post card and the side columns; delete them once nothing imports them.
 
 The dev gallery at `/dev/ui` shows each piece in light/dark and LTR/RTL; extend it when you add a shared component.
 
@@ -125,9 +139,9 @@ The dev gallery at `/dev/ui` shows each piece in light/dark and LTR/RTL; extend 
 2. Reuse an existing component; if one is almost right, extend it rather than copying it.
 3. Write the test first for behaviour (states: loading, empty, error, offline, plus the happy path); class and contrast tests for tokens.
 4. Build with tokens, the type roles and the three radii; logical CSS; i18n keys in both languages.
-5. Check it at 390, 640, 820, 1120 and 1280 px, light and dark, English and Hebrew.
+5. Check it at 390, 640, 820, 1120 and 1280 px, light and dark, English and Hebrew (`npm run dev` on :5173, or `npm run dev:e2e` on :5174 with mocked data).
 6. Run `npm run check`, then the e2e specs for the area with `npx playwright test <spec> --workers=1` (the machine is short of memory).
-7. For a milestone, run the `ui-verifier` agent against the mockups and keep screenshots under `.verify/<milestone>/`.
+7. For a milestone, run `npm run verify`, then the `ui-verifier` agent (`.claude/agents/ui-verifier.md`) against the mockups; screenshots for the network layout go under `.verify/network/`.
 
 ## Checklist before saying "done"
 
@@ -137,7 +151,7 @@ The dev gallery at `/dev/ui` shows each piece in light/dark and LTR/RTL; extend 
 - [ ] Every target at least 44 × 44 px; visible focus ring (violet, 2 px, offset 2).
 - [ ] Contrast AA in light and dark; marks use `--brand-mark`.
 - [ ] Post cards: one form everywhere; counts row hidden at zero; Copy prompt only on prompt posts; "Show full prompt" only when clamped.
-- [ ] Side columns only from 1120 px; each hidden when empty.
+- [ ] Side columns only from 1120 px; each hidden when empty. Cards are full-bleed on phones (`BLEED`).
 - [ ] No horizontal page scroll at 390 px; nothing clipped in Hebrew.
 - [ ] RTL mirrors layout and direction icons; prompts, code, handles and URLs stay LTR; user text uses `textDirection`.
 - [ ] Empty, loading, error and offline states exist.
