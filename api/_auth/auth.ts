@@ -14,6 +14,7 @@ import { ensureProfile } from '../_data/repos/profile.ts'
 import { DEV_AUTH_URL, type ServerEnv, serverEnv } from '../_lib/env.ts'
 import { isAdminEmail } from './admin-emails.ts'
 import { inviteCodeMatches, inviteProof, inviteProofMatches } from './invite.ts'
+import { INVITE_FAILURE_WINDOW, NO_IP_MULTIPLIER, SIGN_IN_FAILURE_WINDOW } from './lockout.ts'
 import { providerDisplayName } from './social.ts'
 
 export const AUTH_BASE_PATH = '/api/auth'
@@ -35,10 +36,10 @@ export const IP_HEADERS = ['x-real-ip', 'x-vercel-forwarded-for']
 
 /**
  * Per-IP limits (Better Auth's counters live in Postgres, `rate_limit`, so they hold across serverless instances).
- * A class shares one Wi-Fi address, and the library's counter starts over only after `window` seconds with no request at
- * all, so `max` has to cover a whole busy stretch. `/get-session` runs on every page load (the library's default of 100
- * per 10 s was too few). Guessing is held back in lockout.ts: passwords by the per-email lockout, invite codes by the
- * budget of wrong ones per IP.
+ * A class shares one Wi-Fi address, and the library's counter starts over only `window` seconds after the last request it
+ * accepted (refused ones do not extend it), so `max` has to cover a whole busy stretch. `/get-session` runs on every
+ * page load (the library's default of 100 per 10 s was too few). Guessing is held back in lockout.ts: passwords by the
+ * per-email lockout, invite codes by the budget of wrong ones per IP.
  */
 export const RATE_LIMIT_RULES = {
   '/get-session': { window: 10, max: 600 },
@@ -46,9 +47,6 @@ export const RATE_LIMIT_RULES = {
   '/sign-up/email': { window: 3600, max: 200 },
   '/sign-in/social': { window: 60, max: 60 },
 } as const
-
-/** With no trusted IP header every caller shares one bucket per path, so that bucket allows this many times the limit. */
-export const NO_IP_MULTIPLIER = 10
 
 /** True when a configured header holds one valid IP address (what Better Auth's own IP lookup accepts). */
 export function hasTrustedIp(headers: Headers): boolean {
@@ -69,12 +67,25 @@ const badInvite = () => APIError.from('FORBIDDEN', { message: 'Invalid invite co
 /** Provider access, refresh and ID tokens are only needed during the callback, so none is ever stored. */
 const NO_TOKENS = { accessToken: null, refreshToken: null, idToken: null }
 
+/**
+ * Better Auth and lockout.ts share the `rate_limit` table. When one of its counters starts over, the library deletes
+ * every row older than the longest window it knows of, and it does not look inside a rule written as a function (all of
+ * ours are): left alone it keeps rows for 60 s, wiping the failure counts. One rule written as an object, with the
+ * longest window anything here relies on, makes it keep them. The path is not on the handler's allow-list, so no request
+ * ever meets this rule.
+ */
+const RETENTION_RULE = {
+  window: Math.max(...Object.values(RATE_LIMIT_RULES).map((rule) => rule.window), SIGN_IN_FAILURE_WINDOW, INVITE_FAILURE_WINDOW),
+  max: 1,
+}
+
 function customRules() {
   const rule = (base: { window: number; max: number }) => (request: Request) => ({
     window: base.window,
     max: hasTrustedIp(request.headers) ? base.max : base.max * NO_IP_MULTIPLIER,
   })
-  return Object.fromEntries(Object.entries(RATE_LIMIT_RULES).map(([path, base]) => [path, rule(base)]))
+  const perRequest = Object.fromEntries(Object.entries(RATE_LIMIT_RULES).map(([path, base]) => [path, rule(base)]))
+  return { ...perRequest, '/__retention': RETENTION_RULE }
 }
 
 function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {

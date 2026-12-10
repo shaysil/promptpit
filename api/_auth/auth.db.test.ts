@@ -5,7 +5,8 @@ import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, 
 import { seed } from '../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../test/db.ts'
 import { cookieOf, createTestApp, type TestApp } from '../test/request.ts'
-import { failureKey } from './lockout.ts'
+import { RATE_LIMIT_RULES } from './auth.ts'
+import * as lockout from './lockout.ts'
 import { getSessionUser, requireAdmin, requireMember, requireSession, withSession } from './session.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -325,7 +326,7 @@ describe('sign-in, rate limits and logging', () => {
     expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(429)
     // the counter is namespaced, hashed, and never holds the address
     const keys = (await db().select().from(rateLimit)).map((r) => r.key)
-    expect(keys.filter((k) => k.startsWith('signin-fail:'))).toEqual([failureKey('maya@x.io')])
+    expect(keys.filter((k) => k.startsWith('signin-fail:'))).toEqual([lockout.failureKey('maya@x.io')])
     expect(keys.join(' ')).not.toContain('maya')
   })
 
@@ -335,10 +336,10 @@ describe('sign-in, rate limits and logging', () => {
     expect((await db().select().from(rateLimit)).filter((r) => r.key.startsWith('signin-fail:'))).toHaveLength(0)
     for (let i = 0; i < 5; i++) await app.signIn('maya@x.io', 'wrong-password')
     expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(429)
-    await db().update(rateLimit).set({ lastRequest: Date.now() - 16 * 60 * 1000 }).where(eq(rateLimit.key, failureKey('maya@x.io')))
+    await db().update(rateLimit).set({ lastRequest: Date.now() - 16 * 60 * 1000 }).where(eq(rateLimit.key, lockout.failureKey('maya@x.io')))
     expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(200)
     expect((await app.signIn('maya@x.io', 'wrong-password')).status).toBe(401)
-    expect((await db().select().from(rateLimit).where(eq(rateLimit.key, failureKey('maya@x.io'))))[0]!.count).toBe(1)
+    expect((await db().select().from(rateLimit).where(eq(rateLimit.key, lockout.failureKey('maya@x.io'))))[0]!.count).toBe(1)
   })
 
   it('writes no password, hash or email to console.* on failed sign-ins and sign-ups, including a same-email race', async () => {
@@ -369,6 +370,55 @@ describe('sign-in, rate limits and logging', () => {
     } finally {
       for (const spy of spies) spy.mockRestore()
     }
+  })
+})
+
+// The library and lockout.ts share the `rate_limit` table, and the library deletes rows it takes to be expired.
+describe("the library's clean-up of old counters", () => {
+  const IP = '203.0.113.50'
+  const FIVE_MINUTES = 5 * 60 * 1000
+
+  /** Any library counter that starts over sets off the clean-up: here get-session, quiet for 11 seconds. */
+  async function cleanUp() {
+    const load = () => app.authFetch('/api/auth/get-session', { ip: '203.0.113.60' })
+    expect((await load()).status).toBe(200)
+    await db().update(rateLimit).set({ lastRequest: Date.now() - 11_000 }).where(like(rateLimit.key, '%get-session'))
+    expect((await load()).status).toBe(200)
+  }
+
+  it('leaves 30 wrong invite codes counted for their hour', async () => {
+    for (let i = 0; i < 30; i++) expect((await app.signUp({ inviteCode: 'wrong' }, { ip: IP })).status).toBe(403)
+    await db().update(rateLimit).set({ lastRequest: Date.now() - FIVE_MINUTES }).where(like(rateLimit.key, 'invite-fail:%'))
+    await cleanUp()
+    expect((await app.signUp({}, { ip: IP })).status).toBe(429)
+    expect(await userCount()).toBe(0)
+  }, 45_000)
+
+  it('leaves an email locked for its 15 minutes', async () => {
+    await app.signUp()
+    for (let i = 0; i < 5; i++) expect((await app.signIn('maya@x.io', 'wrong-password')).status).toBe(401)
+    await db().update(rateLimit).set({ lastRequest: Date.now() - FIVE_MINUTES }).where(eq(rateLimit.key, lockout.failureKey('maya@x.io')))
+    await cleanUp()
+    expect((await app.signIn('maya@x.io', 'longenough')).status).toBe(429)
+  })
+
+  it("leaves an address's sign-up count for its hour", async () => {
+    expect((await app.signUp({}, { body: { name: '' }, ip: IP })).status).toBe(400)
+    await db().update(rateLimit).set({ count: 200, lastRequest: Date.now() - FIVE_MINUTES }).where(like(rateLimit.key, '%/sign-up/email'))
+    await cleanUp()
+    expect((await app.signUp({}, { ip: IP })).status).toBe(429)
+    expect(await userCount()).toBe(0)
+  })
+
+  it('is told to keep rows for the longest window anything relies on', () => {
+    const rules = app.auth.options.rateLimit?.customRules as Record<string, unknown>
+    // An object: the library ignores a rule written as a function when it works out how long to keep rows.
+    expect(rules['/__retention']).toBeTypeOf('object')
+    const windows = [
+      ...Object.values(RATE_LIMIT_RULES).map((rule) => rule.window),
+      ...Object.entries(lockout).flatMap(([name, value]) => (name.endsWith('_WINDOW') ? [value as number] : [])),
+    ]
+    expect((rules['/__retention'] as { window: number }).window).toBeGreaterThanOrEqual(Math.max(...windows))
   })
 })
 

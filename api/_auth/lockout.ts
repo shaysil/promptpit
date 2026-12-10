@@ -1,13 +1,16 @@
 // Failure counters: the per-email lockout for failed sign-ins (PLAN M2.7 review round, SPEC §6.2, §10.4) and the
 // per-IP limit on wrong invite codes, shared by email and social sign-up (PLAN MS.1). Counters live in Better Auth's `rate_limit`
 // table under a namespaced key, so they hold across serverless instances. The key is a SHA-256 of the normalized email
-// or IP: the raw value is never stored. Only failures count; a success does not touch any counter. Server-only.
+// or IP: the raw value is never stored. Only failures count; a success does not touch any counter. The library also
+// cleans that table up: a window added here must be part of RETENTION_RULE in auth.ts. Server-only.
 import { createHash } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { newId } from '../../shared/domain/ids.ts'
 import type { Db } from '../_db/client.ts'
 import { rateLimit } from '../_db/schema.ts'
-import { NO_IP_MULTIPLIER } from './auth.ts'
+
+/** With no trusted IP header every caller shares one bucket (per path here and in auth.ts), which allows this many times the limit. */
+export const NO_IP_MULTIPLIER = 10
 
 /** Failed sign-ins allowed per email in one window; the next attempt is refused with 429 before the password is checked. */
 export const SIGN_IN_FAILURE_MAX = 5

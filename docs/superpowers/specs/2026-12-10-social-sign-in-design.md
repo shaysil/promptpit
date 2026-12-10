@@ -56,7 +56,8 @@ onboarding if new. The welcome package, handle and admin role (`ADMIN_EMAILS`) w
 provider; no account yet; an account with this email exists ("Sign in with your password, then connect it in
 Settings"); the provider gave no verified email; the wrong invite code; a blocked account; a provider account already
 connected to someone else; anything else ("Sign-in didn't finish. Try again."). One exception: a callback that was
-already used or cannot be read no longer says where it started, so it goes to Sign in.
+already used or cannot be read no longer says where it started, so it goes to Sign in. A callback that the server fails
+to process lands there too.
 
 **While the provider list loads** its place is held. A list already loaded stays on screen while offline; after a
 failed first load the form stays usable and the person retries from below it.
