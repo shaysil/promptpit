@@ -50,7 +50,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const email = `wrong-${lang}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}@e2e.test`
       await page.goto('/welcome')
       await signIn(page, t, email, 'wrong-password')
-      await expect(page.getByRole('alert')).toHaveText(t.auth.error.badCredentials)
+      // The screen has an empty alert region too, waiting for a message.
+      await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveText(t.auth.error.badCredentials)
       await expect(page).toHaveURL(/\/welcome$/)
     })
 

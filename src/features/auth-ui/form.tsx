@@ -70,7 +70,10 @@ export function Field({
   )
 }
 
-/** Always mounted, so a message that arrives is announced. `children` stands in for the plain text of the message. */
+/**
+ * Always mounted, so a message that arrives is announced; empty it is out of sight and out of the layout, but not out
+ * of the accessibility tree. `children` stands in for the plain text of the message.
+ */
 export function FormError({
   id,
   message,
@@ -82,7 +85,7 @@ export function FormError({
 }) {
   const { t } = useTranslation()
   return (
-    <div id={id} role="alert" className="text-meta text-danger empty:hidden">
+    <div id={id} role="alert" className="text-meta text-danger empty:sr-only">
       {children ?? (message ? t(message) : null)}
     </div>
   )

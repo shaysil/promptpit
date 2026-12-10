@@ -237,6 +237,21 @@ describe('connected sign-ins', () => {
     expect(await connect('Google')).toBeInTheDocument()
   })
 
+  it('offers Retry when the providers cannot be read, and fills the card from it', async () => {
+    let broken = true
+    server.use(
+      http.get(`*${PATHS.providers}`, () =>
+        broken ? failure(404, 'not_found') : HttpResponse.json({ providers: ['google'] }),
+      ),
+    )
+    open()
+    const section = await card('Connected sign-ins')
+    const retry = await within(section).findByRole('button', { name: 'Retry' })
+    broken = false
+    await userEvent.click(retry)
+    expect(await connect('Google')).toBeInTheDocument()
+  })
+
   it('says so when the connection drops', async () => {
     open()
     await connect('Google')

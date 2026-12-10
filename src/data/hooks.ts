@@ -1,5 +1,6 @@
 // Read hooks over the repositories (SPEC §8.3, PLAN M2.10). Changes go through useData(); they invalidate these.
-// Offline, every hook gives `status: 'offline'` and no data, never stale data (SPEC §6.13).
+// Offline, every hook gives `status: 'offline'` and no data, never stale data (SPEC §6.13). The one exception is the
+// list of sign-in providers, which is not app data (see useSocialProviders).
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query'
 import {
   FEED_PAGE_SIZE,
@@ -70,12 +71,32 @@ export function useCurrentUser(): User | undefined {
   return useSession().data?.user
 }
 
-/** The configured sign-in providers. Not behind the session: Sign in and Create account need them. */
+/**
+ * The configured sign-in providers. Not behind the session: Sign in and Create account need them.
+ * Their buttons sit above a form, where arriving late would put one under a tap meant for a field. So only the first
+ * try is `loading`, and after a failure nothing but `refetch` asks again. The list is the server's setup, not
+ * anyone's data, so once read it stays, offline too.
+ */
 export function useSocialProviders(): DataState<SocialProvider[]> {
   const data = useData()
   const online = useOnline()
-  const query = useQuery({ ...READ, queryKey: keys.socialProviders, queryFn: () => data.session.socialProviders() })
-  return toState(query, online)
+  const query = useQuery({
+    ...READ,
+    queryKey: keys.socialProviders,
+    queryFn: () => data.session.socialProviders(),
+    // Offline the try fails at once, rather than waiting and answering after a reconnect.
+    networkMode: 'always',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retryOnMount: false,
+  })
+  const refetch = () => void query.refetch()
+  if (query.data !== undefined) return { data: query.data, status: 'ready', refetch }
+  // Counted, because a refetch after a failure clears the error and reads as pending again.
+  if (query.errorUpdateCount === 0) return { data: undefined, status: 'loading', refetch }
+  if (!online) return { data: undefined, status: 'offline', refetch }
+  const error = query.error instanceof DataError ? query.error : new DataError('server')
+  return { data: undefined, status: 'error', error, refetch }
 }
 
 /**

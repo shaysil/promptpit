@@ -32,7 +32,7 @@ export function SocialButtons({
         <Skeleton className="h-12 rounded-pill" />
         <Skeleton className="h-12 rounded-pill" />
         {/* The divider's line. */}
-        <div className="text-meta">{' '}</div>
+        <div className="text-meta">{'\u00a0'}</div>
       </div>
     )
   }

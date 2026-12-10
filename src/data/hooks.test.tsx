@@ -397,13 +397,55 @@ describe('sign-in providers', () => {
     expect(count('GET', '/api/auth/providers')).toBe(1)
   })
 
-  it('offline: status offline and no data', async () => {
+  // The list is the server's setup, not anyone's data, and its buttons must not leave and come back above a form.
+  it('offline: a list already read stays', async () => {
     server.use(http.get('*/api/auth/providers', providers))
     const { result } = render(() => useSocialProviders())
     await waitFor(() => expect(result.current.status).toBe('ready'))
     act(() => onlineManager.setOnline(false))
+    await delay(20)
+    expect(result.current).toMatchObject({ status: 'ready', data: ['github'] })
+  })
+
+  it('offline before it was read: offline, and reconnecting asks for nothing', async () => {
+    server.use(http.get('*/api/auth/providers', providers))
+    act(() => onlineManager.setOnline(false))
+    const { result } = render(() => useSocialProviders())
     await waitFor(() => expect(result.current.status).toBe('offline'))
     expect(result.current.data).toBeUndefined()
+    act(() => onlineManager.setOnline(true))
+    await delay(20)
+    expect(result.current.status).toBe('error')
+    expect(count('GET', '/api/auth/providers')).toBe(0)
+  })
+
+  it('after a failure only refetch asks again, and it never reads as loading', async () => {
+    let answer!: () => void
+    const gate = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get('*/api/auth/providers', async () => {
+        await gate
+        return providers()
+      }),
+    )
+    server.use(http.get('*/api/auth/providers', () => failure(404, 'not_found'), { once: true }))
+    const { result } = render(() => useSocialProviders())
+    await waitFor(() => expect(result.current.status).toBe('error'))
+
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    act(() => onlineManager.setOnline(false))
+    act(() => onlineManager.setOnline(true))
+    const second = render(() => useSocialProviders())
+    await delay(20)
+    expect(second.result.current.status).toBe('error')
+    expect(count('GET', '/api/auth/providers')).toBe(1)
+
+    act(() => result.current.refetch())
+    await waitFor(() => expect(count('GET', '/api/auth/providers')).toBe(2))
+    expect(result.current).toMatchObject({ status: 'error', data: undefined })
+    answer()
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', data: ['github'] }))
   })
 
   it('the connected ones are read once signed in', async () => {

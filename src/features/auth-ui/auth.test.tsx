@@ -1,5 +1,5 @@
 // Auth screens, route guard and sign out over the real HTTP data layer, with msw as the server (PLAN M2.11).
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse } from 'msw'
@@ -41,6 +41,7 @@ afterEach(() => {
   server.resetHandlers()
   server.events.removeAllListeners()
   onlineManager.setOnline(true)
+  focusManager.setFocused(undefined)
   localStorage.clear()
 })
 
@@ -567,6 +568,77 @@ describe('GitHub and Google', () => {
     expect(provider('Google')).toBeDisabled()
     await userEvent.click(provider('GitHub'))
     expect(starts()).toHaveLength(0)
+  })
+
+  const noButtonsNorPlace = async () => {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(placeholder()).toBeNull()
+    expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
+  }
+  const listRequests = () => seen.filter((r) => r.path === PATHS.providers)
+
+  it('after a failed load, neither focus nor another screen brings the place or the buttons back', async () => {
+    const answer = hold('get', PATHS.providers, () => HttpResponse.json({ providers: ['github', 'google'] }))
+    server.use(http.get(`*${PATHS.providers}`, () => failure(404, 'not_found'), { once: true }))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    await waitFor(() => expect(placeholder()).toBeNull())
+    // Away to a password manager and back, with a second answer still on its way.
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    await noButtonsNorPlace()
+    answer()
+    await noButtonsNorPlace()
+    await userEvent.click(screen.getByRole('link', { name: 'Create account' }))
+    await heading('Create account')
+    await noButtonsNorPlace()
+    expect(listRequests()).toHaveLength(1)
+  })
+
+  it('opened offline, reconnecting puts no buttons above the form', async () => {
+    act(() => onlineManager.setOnline(false))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    await noButtonsNorPlace()
+    act(() => onlineManager.setOnline(true))
+    await noButtonsNorPlace()
+    await heading('Welcome to PromptPit')
+    await noButtonsNorPlace()
+  })
+
+  it('keeps buttons already shown through a lost connection', async () => {
+    open('/welcome')
+    const github = await loaded()
+    act(() => onlineManager.setOnline(false))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(provider('GitHub')).toBe(github)
+    await userEvent.click(github)
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument()
+    expect(starts()).toHaveLength(0)
+    act(() => onlineManager.setOnline(true))
+    expect(provider('GitHub')).toBe(github)
+  })
+
+  it('keeps holding the place when the connection drops during the first load', async () => {
+    const answer = hold('get', PATHS.providers, () => HttpResponse.json({ providers: ['github', 'google'] }))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    await waitFor(() => expect(listRequests()).toHaveLength(1))
+    act(() => onlineManager.setOnline(false))
+    expect(placeholder()).not.toBeNull()
+    act(() => onlineManager.setOnline(true))
+    answer()
+    await loaded()
+  })
+
+  it('leaves the empty message regions readable to a screen reader', async () => {
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    // `display: none` would take a region out of the accessibility tree until it has text.
+    for (const region of screen.getAllByRole('alert')) {
+      expect(region).toHaveClass('empty:sr-only')
+      expect(region).not.toHaveClass('empty:hidden')
+    }
   })
 
   it.each(['/welcome', '/welcome/create'])('%s: the message region is there before the message', async (path) => {
