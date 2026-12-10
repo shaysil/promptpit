@@ -354,6 +354,12 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 
 **Carried to later tasks:** M8.2 (the accounts and connected sign-ins cards exist), M9.2 (`navigateFallbackDenylist`), M9.5 (`check-secrets` names), M10.1 (the owner's OAuth setup).
 
+- [ ] **MN.6 People** (owner request "update all the other screens"; builds **M5.1** in the network layout, NETWORK §7)
+- [ ] **MN.7 Alerts** (builds **M8.1** in the network layout)
+- [ ] **MN.8 Settings and profile editing** (builds **M8.2** and the rest of **M5.2** in the network layout)
+- [ ] **MN.9 Sign-in, create account, onboarding, composer, not-found:** bring to the network layout look
+- [ ] **MN.10 Design skill** updated to the screens as built (`.claude/skills/promptpit-design/SKILL.md`)
+
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
 **Done when:** a local Postgres runs in Docker with versioned migrations and an idempotent seed (`is_seed` rows, removable with `db:unseed`); create account (invite code, welcome package), sign in, sign out and onboarding work end to end; change password and admin password reset work through the data layer (their Settings UI is M8.2); every §8.3 repository runs over HTTP against session-checked server routes, with tests for every domain rule and every Review focus case owned here; Dexie is gone; no test or local run can touch the shared database; demo tools work in local development only.
