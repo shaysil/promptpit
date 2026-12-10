@@ -14,6 +14,7 @@ import {
   TokenSwatches,
   TOKENS,
 } from './CommunityReference'
+import { PitReference } from './PitReference'
 import UiGallery, { ThemeAndLanguage } from './UiGallery'
 
 beforeAll(async () => {
@@ -61,6 +62,20 @@ describe('Community look reference sections', () => {
       expect(avatars.some((el) => el.classList.contains(tint)), tint).toBe(true)
     }
     expect(avatars.some((el) => el.classList.contains('bg-brand'))).toBe(false)
+  })
+
+  it('Pit: light and dark, LTR and RTL, with and without badges, decorative and never mirrored', () => {
+    const { container } = render(<PitReference />)
+    const frames = [...container.querySelectorAll<HTMLElement>('[data-frame]')]
+    expect(frames.map((f) => f.dataset.frame).sort()).toEqual(['dark-ltr', 'dark-rtl', 'light-ltr', 'light-rtl'])
+    for (const frame of frames) {
+      expect(frame.classList.contains('dark')).toBe(frame.dataset.frame!.startsWith('dark'))
+      const pits = frame.querySelectorAll('svg[data-expression]')
+      expect(pits).toHaveLength(4)
+      for (const pit of pits) expect(pit).toHaveAttribute('aria-hidden', 'true')
+      // Badges at 300 and 200 px with extras; none without them or at 150 px.
+      expect(frame.querySelectorAll('[data-pit="extras"]')).toHaveLength(2)
+    }
   })
 
   it('Post pieces: light and dark, LTR and RTL, at phone and desktop width, each in its own language', () => {
@@ -187,6 +202,7 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
       'Scroll area',
       'Toasts',
       'Avatars',
+      'Pit, the mascot',
       'Post pieces: blocks, repo card, likers line',
       'Post card: one form, by type and state',
       'Cards',

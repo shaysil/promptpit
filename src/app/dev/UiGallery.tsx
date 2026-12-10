@@ -89,6 +89,7 @@ import {
   PostPiecesReference,
   TokenSwatches,
 } from './CommunityReference'
+import { PitReference } from './PitReference'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -574,6 +575,10 @@ function Gallery() {
 
       <Section title="Avatars">
         <AvatarGrid />
+      </Section>
+
+      <Section title="Pit, the mascot">
+        <PitReference />
       </Section>
 
       <Section title="Post pieces: blocks, repo card, likers line">
