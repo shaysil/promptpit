@@ -69,7 +69,7 @@ export function SocialButtons({
             // Held with `aria-disabled`: a browser drops the focus of a button the moment it is `disabled`.
             disabled={pending}
             focusableWhenDisabled
-            className="aria-disabled:opacity-50"
+            className="aria-disabled:opacity-50 aria-disabled:hover:bg-bg"
             onClick={() => onPick(provider)}
           >
             <Logo className="size-4.5" />

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { LIMITS, PASSWORD_MAX, displayNameSchema, useData } from '@/data'
 import { cn } from '@/lib/utils'
-import { Field, FormError, useFieldErrors } from './form'
+import { Field, FormError, SubmitButton, useFieldErrors } from './form'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
 import { SocialButtons } from './SocialButtons'
@@ -110,9 +110,7 @@ export function CreateAccountPage() {
           onValue={setPassword}
         />
         <FormError id={errorId} message={form.error} />
-        <Button type="submit" size="lg" disabled={busy}>
-          {t('auth.create.submit')}
-        </Button>
+        <SubmitButton pending={busy}>{t('auth.create.submit')}</SubmitButton>
         {providers.below ? buttons : null}
       </form>
       <div className="mt-3 flex flex-col items-center gap-2">

@@ -87,6 +87,19 @@ function hold(method: 'get' | 'post', path: string, reply: () => HttpResponse<ne
   return release
 }
 
+// Held, not `disabled`: a browser moves the focus off a button the moment it is disabled (jsdom does not). `hover` is
+// the class that keeps a held button's own fill under the pointer.
+function expectHeld(button: HTMLElement, hover = 'aria-disabled:hover:bg-bg') {
+  expect(button).toHaveAttribute('aria-disabled', 'true')
+  expect(button).not.toHaveAttribute('disabled')
+  expect(button).toHaveClass('aria-disabled:opacity-50', hover)
+}
+function expectFree(button: HTMLElement) {
+  expect(button).not.toHaveAttribute('aria-disabled', 'true')
+  expect(button).not.toHaveAttribute('disabled')
+}
+const SUBMIT_HOVER = 'aria-disabled:hover:bg-brand'
+
 async function fillSignIn() {
   await type('Email', 'maya@example.test')
   await type('Password', 'password-1')
@@ -320,7 +333,7 @@ describe('/welcome', () => {
     await fillSignIn()
     await press('Sign in')
     await waitFor(() => expect(alertMessage()).toHaveTextContent(message))
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+    expectFree(screen.getByRole('button', { name: 'Sign in' }))
   })
 
   it('asks for both fields without sending', async () => {
@@ -433,6 +446,34 @@ describe('/welcome/create and onboarding', () => {
   })
 })
 
+describe("a form's own button while its request is on its way", () => {
+  it.each([
+    { path: '/welcome', title: 'Welcome to PromptPit', route: PATHS.signIn, name: 'Sign in', field: 'Password', fill: () => fillSignIn() },
+    { path: '/welcome/create', title: 'Create account', route: PATHS.signUp, name: 'Create account', field: 'Password', fill: () => fillCreate() },
+    { path: '/onboarding', title: 'Set up your profile', route: PATHS.onboarding, name: 'Finish setup', field: 'GitHub username', fill: async () => {} },
+  ])('$path keeps the focus on the pressed button and takes no second submit', async ({ path, title, route, name, field, fill }) => {
+    auth.set(path === '/onboarding' ? { ...INFO, onboarded: false } : null)
+    const answer = hold('post', route, () => failure(429, 'rate_limited') as HttpResponse<object>)
+    open(path)
+    await heading(title)
+    await fill()
+    await press(name)
+    const button = () => screen.getByRole('button', { name })
+    await waitFor(() => expect(posts(route)).toHaveLength(1))
+    expectHeld(button(), SUBMIT_HOVER)
+    expect(button()).toHaveFocus()
+    await userEvent.click(button())
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard(' ')
+    await userEvent.type(screen.getByLabelText(field), '{Enter}')
+    expect(posts(route)).toHaveLength(1)
+    act(() => button().focus())
+    answer()
+    await waitFor(() => expectFree(button()))
+    expect(button()).toHaveFocus()
+  })
+})
+
 describe('GitHub and Google', () => {
   const PROVIDER_URL = 'https://provider.test/authorize?client_id=x'
   const NO_ACCOUNT = 'No account yet. Create one with the cohort code.'
@@ -460,16 +501,6 @@ describe('GitHub and Google', () => {
   const provider = (name: 'GitHub' | 'Google') => screen.getByRole('button', { name: `Continue with ${name}` })
   const loaded = () => screen.findByRole('button', { name: 'Continue with GitHub' })
   const starts = () => posts(PATHS.socialStart)
-  // Held, not `disabled`: a browser moves the focus off a button the moment it is disabled (jsdom does not).
-  const expectHeld = (button: HTMLElement) => {
-    expect(button).toHaveAttribute('aria-disabled', 'true')
-    expect(button).not.toHaveAttribute('disabled')
-    expect(button).toHaveClass('aria-disabled:opacity-50')
-  }
-  const expectFree = (button: HTMLElement) => {
-    expect(button).not.toHaveAttribute('aria-disabled', 'true')
-    expect(button).not.toHaveAttribute('disabled')
-  }
   const placeholder = () => document.querySelector('[data-slot="social-placeholder"]')
   const pageshow = (persisted: boolean) =>
     act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })))
@@ -800,7 +831,7 @@ describe('GitHub and Google', () => {
     expect(starts()).toHaveLength(1)
     expectHeld(provider('GitHub'))
     expectHeld(provider('Google'))
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+    expectHeld(screen.getByRole('button', { name: 'Sign in' }), SUBMIT_HOVER)
   })
 
   it('works again when Back restores the frozen screen (Review focus 3)', async () => {
@@ -811,7 +842,7 @@ describe('GitHub and Google', () => {
     pageshow(true)
     expectFree(provider('GitHub'))
     expectFree(provider('Google'))
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+    expectFree(screen.getByRole('button', { name: 'Sign in' }))
     await userEvent.click(provider('Google'))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(2))
   })
@@ -871,6 +902,20 @@ describe('GitHub and Google', () => {
     const toggle = screen.getByRole('button', { name: 'עברית' })
     expect(toggle).toHaveClass('text-brand-text', 'h-11')
     expect(toggle).not.toHaveClass('text-ink')
+  })
+
+  it.each([
+    ['/welcome', PATHS.signIn, () => fillSignIn()],
+    ['/welcome/create', PATHS.signUp, () => fillCreate()],
+  ])('%s: Enter in a field sends nothing while a provider start is on its way', async (path, route, fill) => {
+    hold('post', PATHS.socialStart, () => HttpResponse.json({ url: PROVIDER_URL }))
+    open(path)
+    await loaded()
+    await fill()
+    await userEvent.click(provider('GitHub'))
+    await userEvent.type(screen.getByLabelText('Password'), '{Enter}')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    expect(posts(route)).toHaveLength(0)
   })
 
   it('shows a rate limit above the buttons and keeps them usable', async () => {

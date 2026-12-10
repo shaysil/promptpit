@@ -358,6 +358,15 @@ describe('prompt posts', () => {
     expect(await screen.findByText(en.composer.error.liveUrl)).toBeInTheDocument()
   })
 
+  // The compose dialog is `--surface` in the dark theme, the same as the box.
+  it('gives the detected repository box an edge in the dark theme', async () => {
+    mount('prompt')
+    await ready()
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/a/b')
+    const name = await screen.findByText('a/b', {}, { timeout: 2000 })
+    expect(name.closest('[data-slot="repo-detected"]')).toHaveClass('bg-surface', 'dark:border', 'dark:border-line-strong')
+  })
+
   it('keeps every text field at 16 px so iOS does not zoom in', async () => {
     mount('prompt')
     await ready()

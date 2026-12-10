@@ -132,7 +132,7 @@ describe('connected sign-ins', () => {
   const expectHeld = (button: HTMLElement) => {
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).not.toHaveAttribute('disabled')
-    expect(button).toHaveClass('aria-disabled:opacity-50')
+    expect(button).toHaveClass('aria-disabled:opacity-50', 'aria-disabled:hover:bg-bg')
   }
   const expectFree = (button: HTMLElement) => {
     expect(button).not.toHaveAttribute('aria-disabled', 'true')

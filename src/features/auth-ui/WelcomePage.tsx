@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { useData } from '@/data'
 import { cn } from '@/lib/utils'
-import { Field, FormError, useFieldErrors } from './form'
+import { Field, FormError, SubmitButton, useFieldErrors } from './form'
 import { ForgotPasswordNote } from './ForgotPasswordNote'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
@@ -84,9 +84,7 @@ export function WelcomePage() {
           onValue={setPassword}
         />
         <FormError id={errorId} message={form.error} />
-        <Button type="submit" size="lg" disabled={busy}>
-          {t('auth.signIn')}
-        </Button>
+        <SubmitButton pending={busy}>{t('auth.signIn')}</SubmitButton>
         {providers.below ? buttons : null}
       </form>
       <div className="mt-3 flex flex-col items-center gap-2">

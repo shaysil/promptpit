@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { LIMITS, charCount, profilePatchSchema, useCurrentUser, useData } from '@/data'
 import { SignOutButton } from '@/features/settings/SignOutButton'
 import { detectLanguage, setLanguage } from '@/i18n'
-import { Field, FormError, Labelled, useFieldErrors } from './form'
+import { Field, FormError, Labelled, SubmitButton, useFieldErrors } from './form'
 import { useSubmit } from './useSubmit'
 
 const LANGS = ['en', 'he'] as const
@@ -97,9 +96,7 @@ export function OnboardingPage() {
           </div>
         </fieldset>
         <FormError id={errorId} message={error} />
-        <Button type="submit" size="lg" disabled={pending}>
-          {t('auth.onboarding.submit')}
-        </Button>
+        <SubmitButton pending={pending}>{t('auth.onboarding.submit')}</SubmitButton>
       </form>
       <div className="mt-3 flex justify-center">
         <SignOutButton />

@@ -74,7 +74,7 @@ function ConnectedCard({ providers }: { providers: DataState<SocialProvider[]> }
                     // Held with `aria-disabled`, so the focus stays on it.
                     disabled={pending}
                     focusableWhenDisabled
-                    className="aria-disabled:opacity-50"
+                    className="aria-disabled:opacity-50 aria-disabled:hover:bg-bg"
                     onClick={() => void pick(provider)}
                   >
                     {t('settings.connected.connect')}

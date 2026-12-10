@@ -53,6 +53,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       // The screen has an empty alert region too, waiting for a message.
       await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveText(t.auth.error.badCredentials)
       await expect(page).toHaveURL(/\/welcome$/)
+      // The refused press keeps the focus: a button that is `disabled` while it waits would drop it to <body>.
+      await expect(page.getByRole('button', { name: t.auth.signIn, exact: true })).toBeFocused()
     })
 
     test('a signed-out deep link comes back after signing in', async ({ page }) => {

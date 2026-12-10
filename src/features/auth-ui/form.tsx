@@ -1,5 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { AuthErrorKey } from './auth-error'
 
@@ -69,6 +70,24 @@ export function Field({
     <Labelled label={label} hint={hint} errorId={errorId}>
       {(ids) => <Input {...props} {...ids} dir={dir} value={value} onChange={(e) => onValue(e.target.value)} />}
     </Labelled>
+  )
+}
+
+/**
+ * The form's own button. While `pending` it is held with `aria-disabled`, not `disabled`, so the focus stays on it when
+ * the press is refused. Held, it also stops Enter in a field from submitting.
+ */
+export function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+  return (
+    <Button
+      type="submit"
+      size="lg"
+      disabled={pending}
+      focusableWhenDisabled
+      className="aria-disabled:opacity-50 aria-disabled:hover:bg-brand"
+    >
+      {children}
+    </Button>
   )
 }
 

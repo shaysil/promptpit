@@ -59,7 +59,11 @@ export function RepoField({ value, withInput, error, onChange, onBlur, liveUrl, 
         </Field>
       ) : null}
       {repo ? (
-        <div data-slot="repo-detected" className="flex flex-col gap-3 rounded-panel bg-surface p-3">
+        // A dark dialog is `--surface` too, so there the box gets the inputs' border.
+        <div
+          data-slot="repo-detected"
+          className="flex flex-col gap-3 rounded-panel bg-surface p-3 dark:border dark:border-line-strong"
+        >
           <div className="flex min-w-0 items-center gap-2">
             <GitHubLogo className="size-5" />
             <span className="sr-only">{t('composer.repo.detected')}</span>
