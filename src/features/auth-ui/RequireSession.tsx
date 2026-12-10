@@ -6,6 +6,16 @@ import { clearSigningOut, isSigningOut } from './sign-out-intent'
 import { LoadingScreen } from './LoadingScreen'
 import { OfflineNotice, SessionError } from './states'
 
+/**
+ * The router's start-up fallback, while the first page's code loads (MASCOT.md §5): that is app start too, so the
+ * loading screen shows, and the session is read meanwhile instead of after the code arrives. The guard's own loading
+ * screen then takes over without a gap (LoadingScreen keeps the count).
+ */
+export function StartingUp() {
+  useSession()
+  return <LoadingScreen />
+}
+
 /** The guard for every signed-in screen (SPEC §6.1, §6.2). It reacts when the session turns null mid-use. */
 export function RequireSession({ children }: { children: ReactNode }) {
   const { data, status, refetch } = useSession()

@@ -1,10 +1,11 @@
 import type { ComponentType } from 'react'
 import { Outlet, createBrowserRouter, type RouteObject } from 'react-router'
-import { RequireSession } from '@/features/auth-ui/RequireSession'
+import { RequireSession, StartingUp } from '@/features/auth-ui/RequireSession'
 import { SignedOutOnly } from '@/features/auth-ui/SignedOutOnly'
 import { HOME_HANDLE } from '@/features/feed/home-handle'
 import { HomePage } from '@/features/feed/HomePage'
 import { RootLayout } from './RootLayout'
+import { RouteError } from './RouteError'
 import { AppLayout, type RouteHandle } from './layouts/AppLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 import { SignInLayout } from './layouts/SignInLayout'
@@ -21,8 +22,11 @@ function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: k
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
-    // Shown while the first route's chunk loads; the shell appears with the page, not before it.
-    HydrateFallback: () => null,
+    // While the first route's chunk loads: the app-start loading screen, with the session read started; the shell
+    // appears with the page, not before it.
+    HydrateFallback: StartingUp,
+    // A page whose code or data fails to load (offline, say): Pit's problem state, never React Router's default page.
+    ErrorBoundary: RouteError,
     children: [
       {
         element: <SignInLayout />,

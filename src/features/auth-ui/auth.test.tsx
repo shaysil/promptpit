@@ -143,7 +143,9 @@ describe('route guard', () => {
 
   it('shows a loading state, not the sign-in page, while the session is unknown', async () => {
     server.use(http.get(`*${PATHS.session}`, () => new Promise<never>(() => {})))
-    const { url } = open('/alerts')
+    const { router, url } = open('/alerts')
+    // The router's start-up fallback shows the same status while the page's code loads; the guard's is the one after.
+    await waitFor(() => expect(router.state.initialized).toBe(true))
     expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
     expect(url()).toBe('/alerts')
   })

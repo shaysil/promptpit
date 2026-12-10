@@ -277,8 +277,10 @@ describe('focus on route change (SPEC 10.1)', () => {
     setWidth(390)
     server.use(signedOut())
     await renderAt('/welcome')
+    // <main> is up before the session answers, and the form inside waits for that answer: wait for the form itself.
+    const email = await screen.findByLabelText('Email')
     server.use(...sessionHandlers(), http.post(`*${PATHS.signIn}`, () => HttpResponse.json({ user: { id: 'me' } })))
-    await userEvent.type(screen.getByLabelText('Email'), 'maya@example.test')
+    await userEvent.type(email, 'maya@example.test')
     await userEvent.type(screen.getByLabelText('Password'), 'password-1')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     // Sign-in, session load and the lazy home screen: more than waitFor's 1 s when the machine is busy.
@@ -583,7 +585,8 @@ describe('routes', () => {
     server.use(signedOut())
     setWidth(390)
     await renderAt(path)
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+    // The sign-in layout's <main> is up before the session answers; the page inside waits for that answer.
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
   it('/welcome* uses the auth layout without navigation', async () => {

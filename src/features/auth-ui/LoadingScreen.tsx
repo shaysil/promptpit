@@ -7,6 +7,13 @@ import { Mascot } from '@/design/Mascot'
 const LOADING_DELAY_MS = 400
 
 /**
+ * When the wait now on screen began. App start is one wait shown by two screens: the router's start-up fallback while
+ * the first page's code loads, then RequireSession's while the session is read. The second mounts in the same commit
+ * as the first unmounts and picks up this time, so the 400 ms count goes on and Pit does not vanish and come back.
+ */
+let waitingSince: number | undefined
+
+/**
  * The full-screen loading while the app starts and reads the session (`RequireSession`; docs/design/MASCOT.md §5). For
  * the first 400 ms only the empty `--brand-soft` page shows, a render delay and not an animation. After that the Ring P
  * mark and wordmark sit at the inline start, and Pit walks above "Loading". When loading ends the parent swaps this out
@@ -16,11 +23,21 @@ const LOADING_DELAY_MS = 400
  */
 export function LoadingScreen() {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(false)
+  // Read while rendering, when the screen being replaced is still mounted and its wait still recorded.
+  const [since] = useState(() => waitingSince ?? Date.now())
+  const [shown, setShown] = useState(() => Date.now() - since >= LOADING_DELAY_MS)
   useEffect(() => {
-    const timer = setTimeout(() => setShown(true), LOADING_DELAY_MS)
+    // The one being replaced clears its record first (unmount effects run before mount effects), then this sets it.
+    waitingSince = since
+    return () => {
+      if (waitingSince === since) waitingSince = undefined
+    }
+  }, [since])
+  useEffect(() => {
+    if (shown) return
+    const timer = setTimeout(() => setShown(true), LOADING_DELAY_MS - (Date.now() - since))
     return () => clearTimeout(timer)
-  }, [])
+  }, [shown, since])
   return (
     <div role="status" aria-label={t('auth.loading')} className="flex min-h-dvh flex-col bg-brand-soft text-ink">
       {shown ? (

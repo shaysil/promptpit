@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
-import { createMemoryRouter } from 'react-router'
+import { Outlet, createMemoryRouter, type NonIndexRouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '@/app/router'
@@ -10,6 +10,7 @@ import { DataProvider, createHttpDataLayer } from '@/data'
 import { INFO, PATHS, fakeAuth, server } from '@/data/http/test-server'
 import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
+import { RequireSession } from './RequireSession'
 
 // MASCOT.md §5: Pit walks only on the app-start loading screen. A MutationObserver watches the whole document from before
 // the first render, so a walking Pit that shows for a single frame still counts.
@@ -90,9 +91,11 @@ describe('Pit walks only while the app starts', () => {
   it('shows the loading screen with Pit after 400 ms of waiting for the session, then the page replaces it at once', async () => {
     const release = heldSession()
     open('/alerts')
-    expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    // The start-up fallback hands over to the guard's screen once the page's code is in: the same status and text, but
+    // new elements, so each step finds them afresh rather than holding on to one.
+    await screen.findByRole('status', { name: 'Loading' })
     expect(document.querySelector(WALK)).toBeNull()
-    expect(await screen.findByText('Loading', { selector: 'p' }, { timeout: 2000 })).toBeInTheDocument()
+    await screen.findByText('Loading', { selector: 'p' }, { timeout: 2000 })
     expect(document.querySelector(WALK)).not.toBeNull()
     release()
     expect(await screen.findByRole('heading', { level: 1, name: 'Alerts' })).toBeInTheDocument()
@@ -121,6 +124,81 @@ describe('Pit walks only while the app starts', () => {
     server.use(http.get(`*${PATHS.session}`, () => HttpResponse.json(null)))
     release()
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome to PromptPit' })).toBeInTheDocument()
+    expect(document.querySelector(WALK)).toBeNull()
+  })
+
+  // App start is also the first page's code loading: the loading screen covers it, and the session is read meanwhile
+  // rather than after it. When the code arrives first, Pit keeps walking without a gap until the session answers.
+  it('shows the loading screen while the first page loads, reading the session meanwhile, with no gap after', async () => {
+    const release = heldSession()
+    let asked = false
+    server.events.on('request:start', ({ request }) => {
+      if (new URL(request.url).pathname === PATHS.session) asked = true
+    })
+    let loadPage!: () => void
+    const code = new Promise<void>((resolve) => (loadPage = resolve))
+    const root = routes[0] as NonIndexRouteObject
+    const router = createMemoryRouter(
+      [
+        {
+          ...root,
+          children: [
+            {
+              element: (
+                <RequireSession>
+                  <Outlet />
+                </RequireSession>
+              ),
+              children: [
+                {
+                  path: 'slow',
+                  lazy: async () => {
+                    await code
+                    return { Component: () => <h1>Slow page</h1> }
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/slow'] },
+    )
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DataProvider layer={createHttpDataLayer({ queryClient, demoEnabled: false })}>
+          <RouterProvider router={router} />
+        </DataProvider>
+      </QueryClientProvider>,
+    )
+    expect(router.state.initialized).toBe(false)
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    await screen.findByText('Loading', { selector: 'p' }, { timeout: 2000 })
+    expect(document.querySelector(WALK)).not.toBeNull()
+    expect(asked).toBe(true)
+    expect(router.state.initialized).toBe(false)
+
+    let gone = false
+    const gap = new MutationObserver(() => {
+      if (!document.querySelector(WALK)) gone = true
+    })
+    gap.observe(document.body, { childList: true, subtree: true })
+    try {
+      loadPage()
+      await act(async () => {
+        await code
+      })
+      await waitFor(() => expect(router.state.initialized).toBe(true))
+      await settle(50)
+      expect(screen.getAllByRole('status', { name: 'Loading' })).toHaveLength(1)
+      expect(document.querySelector(WALK)).not.toBeNull()
+      expect(gone).toBe(false)
+    } finally {
+      gap.disconnect()
+    }
+    release()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Slow page' })).toBeInTheDocument()
     expect(document.querySelector(WALK)).toBeNull()
   })
 

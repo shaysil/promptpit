@@ -101,6 +101,41 @@ describe('LoadingScreen', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  // The router's start-up fallback hands over to RequireSession's screen in one commit (a remount): the wait is the
+  // same one, so the count goes on and Pit never vanishes and comes back.
+  it('a screen that takes over from one on screen keeps its count: Pit does not vanish and come back', async () => {
+    const { rerender, container } = render(<LoadingScreen key="fallback" />)
+    await advance(LOADING_DELAY_MS)
+    expect(pit(container)).not.toBeNull()
+    rerender(<LoadingScreen key="guard" />)
+    expect(pit(container)).not.toBeNull()
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+  })
+
+  it('a screen that takes over mid-count shows Pit 400 ms after the first one appeared', async () => {
+    const { rerender, container } = render(<LoadingScreen key="fallback" />)
+    await advance(300)
+    rerender(<LoadingScreen key="guard" />)
+    expect(pit(container)).toBeNull()
+    await advance(99)
+    expect(pit(container)).toBeNull()
+    await advance(1)
+    expect(pit(container)).not.toBeNull()
+  })
+
+  it('a new wait after the screen went away starts from zero', async () => {
+    const { rerender, container } = render(<LoadingScreen key="first" />)
+    await advance(LOADING_DELAY_MS)
+    rerender(<></>)
+    await advance(1000)
+    rerender(<LoadingScreen key="later" />)
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeEmptyDOMElement()
+    await advance(LOADING_DELAY_MS - 1)
+    expect(pit(container)).toBeNull()
+    await advance(1)
+    expect(pit(container)).not.toBeNull()
+  })
+
   it('has nothing focusable inside the status, before or after 400 ms', async () => {
     mount()
     const status = screen.getByRole('status', { name: 'Loading' })
