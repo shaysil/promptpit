@@ -78,6 +78,8 @@ export const PATHS = {
   adminBlock: '/api/data/admin/accounts/:userId/block',
   adminUnblock: '/api/data/admin/accounts/:userId/unblock',
   me: '/api/data/me',
+  alertPrefs: '/api/data/prefs/alerts',
+  changePassword: '/api/auth/change-password',
   onboarding: '/api/data/me/onboarding',
   users: '/api/data/users',
   user: '/api/data/users/:id',

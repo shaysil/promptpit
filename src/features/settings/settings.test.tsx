@@ -60,6 +60,10 @@ beforeEach(async () => {
     ...auth.handlers,
     http.get(`*${PATHS.connectedProviders}`, () => HttpResponse.json(connected.map((providerId) => ({ providerId })))),
     http.get(`*${PATHS.adminAccounts}`, () => data(accounts as never)),
+    http.get(`*${PATHS.unread}`, () => data({ count: 0 })),
+    http.get(`*${PATHS.alertPrefs}`, () =>
+      data({ userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true }),
+    ),
     http.post(`*${PATHS.adminPassword}`, () => empty()),
     http.post(`*${PATHS.adminBlock}`, ({ params }) => setBlocked(String(params.userId), true)),
     http.post(`*${PATHS.adminUnblock}`, ({ params }) => setBlocked(String(params.userId), false)),
@@ -148,9 +152,10 @@ describe('connected sign-ins', () => {
     expect(row('GitHub')).toHaveTextContent('Connected')
     expect(within(row('GitHub')).queryByRole('button')).not.toBeInTheDocument()
     expect(row('Google')).not.toHaveTextContent('Connected')
-    // A password is not a row, and changing it is not built yet (M8.2).
+    // A password is not a row: changing it is in the Account card above (sections.test.tsx).
     expect(within(section).getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Change password' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
   })
 
@@ -211,7 +216,8 @@ describe('connected sign-ins', () => {
     await waitFor(() => expect(asked(PATHS.providers)).toHaveLength(1))
     await settle()
     expect(queryCard('Connected sign-ins')).not.toBeInTheDocument()
-    expect(asked(PATHS.connectedProviders)).toHaveLength(0)
+    // Not for this card. The Account card reads the list once, to know whether there is a password to change.
+    expect(asked(PATHS.connectedProviders)).toHaveLength(1)
   })
 
   it('shows the message for the error it came back with', async () => {

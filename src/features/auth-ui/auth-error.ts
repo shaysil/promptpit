@@ -32,6 +32,8 @@ export type AuthErrorKey =
   | 'auth.error.email'
   | 'auth.error.passwordTooLong'
   | 'auth.error.nameTooLong'
+  | 'auth.error.nameMissing'
+  | 'auth.error.website'
   | 'auth.error.handleInvalid'
   | 'auth.error.bioTooLong'
   | 'auth.error.github'

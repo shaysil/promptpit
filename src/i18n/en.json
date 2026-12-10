@@ -98,7 +98,28 @@
       "light": "Light",
       "dark": "Dark"
     },
-    "title": "Settings"
+    "title": "Settings",
+    "alerts": {
+      "hint": "Choose which alerts you get. Push notifications arrive in a later update.",
+      "like": "Likes on your posts",
+      "comment": "Comments on your posts",
+      "friend_request": "Friend requests",
+      "friend_accept": "Accepted friend requests",
+      "friend_post": "New posts from friends"
+    },
+    "install": {
+      "title": "Install the app",
+      "hint": "Install steps for your device are coming soon.",
+      "storage": "Storage used on this device: {{mb}}"
+    },
+    "account": {
+      "title": "Account",
+      "changePassword": "Change password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "wrongPassword": "That password doesn't match.",
+      "passwordChanged": "Password changed. Other devices are signed out."
+    }
   },
   "alerts": {
     "unreadCount_one": "{{count}} unread alert",
@@ -220,7 +241,18 @@
     },
     "projects": "Projects",
     "noPosts": "No posts yet.",
-    "noFriends": "No friends yet."
+    "noFriends": "No friends yet.",
+    "form": {
+      "name": "Name",
+      "handle": "Handle",
+      "handleHint": "3 to 30 lowercase letters, digits or hyphens.",
+      "bio": "Short bio",
+      "bioCount": "{{used}} of {{max}} characters",
+      "github": "GitHub username",
+      "githubHint": "Also sets your avatar.",
+      "website": "Website",
+      "saved": "Profile saved."
+    }
   },
   "friend": {
     "loading": "Loading the friend status",
@@ -367,7 +399,9 @@
       "nameTooLong": "Use 60 characters or fewer for your name.",
       "handleInvalid": "Use 3 to 30 lowercase letters, digits or hyphens.",
       "bioTooLong": "Use 160 characters or fewer for your bio.",
-      "github": "That isn't a GitHub username."
+      "github": "That isn't a GitHub username.",
+      "nameMissing": "Enter your name.",
+      "website": "Enter a web address that starts with https://"
     }
   },
   "repo": {

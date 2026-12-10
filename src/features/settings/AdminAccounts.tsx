@@ -12,7 +12,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAccounts, useData, type AccountSummary } from '@/data'
 import { authErrorKey } from '@/features/auth-ui/auth-error'
 import { isolate } from '@/lib/bidi'
+import { BLEED } from '@/features/profile/styles'
 import { useUiDir } from '@/lib/useUiDir'
+import { cn } from '@/lib/utils'
 import { ResetPasswordDialog } from './ResetPasswordDialog'
 
 type OpenDialog = { kind: 'reset' | 'block'; userId: string; name: string }
@@ -29,8 +31,8 @@ export function AdminAccounts({ myId }: { myId: string }) {
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const close = () => setDialog(null)
   return (
-    <Card as="section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="text-name">
+    <Card as="section" id="accounts" aria-labelledby={headingId} className={cn(BLEED, 'scroll-mt-20')}>
+      <h2 id={headingId} tabIndex={-1} className="text-name outline-none">
         {t('settings.accounts.title')}
       </h2>
       <p className="mt-1 text-meta text-muted">{t('settings.accounts.hint')}</p>

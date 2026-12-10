@@ -420,3 +420,17 @@ export function useAccounts(): DataState<AccountSummary[]> {
   const admin = useCurrentUser()?.role === 'admin'
   return useRead(keys.accounts, () => data.admin.accounts(), { enabled: admin })
 }
+
+/**
+ * What this device has stored for the app, for Settings; `null` when the browser cannot say, `undefined` until it has.
+ * Not behind the session and not app data, so it is read the same offline.
+ */
+export function useStorageEstimate(): { usage: number; quota: number } | null | undefined {
+  const data = useData()
+  return useQuery({
+    queryKey: keys.storage,
+    queryFn: () => data.device.storageEstimate(),
+    staleTime: STALE_MS,
+    networkMode: 'always',
+  }).data
+}

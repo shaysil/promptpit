@@ -1,34 +1,45 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageHeader } from '@/components/PageHeader'
-import { Card } from '@/components/ui/card'
 import { useSession } from '@/data'
-import { LanguageToggle } from '@/features/auth-ui/LanguageToggle'
 import { AdminAccounts } from './AdminAccounts'
 import { ConnectedSignIns } from './ConnectedSignIns'
-import { SignOutButton } from './SignOutButton'
+import { AccountSection } from './sections/AccountSection'
+import { AlertsSection } from './sections/AlertsSection'
+import { InstallSection } from './sections/InstallSection'
+import { LanguageSection } from './sections/LanguageSection'
+import { ProfileSection } from './sections/ProfileSection'
+import { ThemeSection } from './sections/ThemeSection'
+import { useSectionAnchor } from './useSectionAnchor'
 
-/** Settings (SPEC §6.11). Profile, theme, alerts, install and Change password come with M8.2. */
+/**
+ * Settings (SPEC §6.11, NETWORK §2): one centred column of white cards, 560 px at most, each section an anchor:
+ * `#profile #language #theme #alerts #install #account #accounts`. The demo tools (`#demo`) come with the local
+ * development routes of M2.12.
+ */
 export function SettingsPage() {
   const { t } = useTranslation()
   const { data } = useSession()
+  useSectionAnchor()
   // The last answer about who is signed in. Offline there is none, and the accounts card and its open dialog have to
   // stay (§6.13). Signing out or in as someone else is an answer, so a member never inherits the card.
   const [known, setKnown] = useState(data)
   if (data !== undefined && data !== known) setKnown(data)
   const me = known?.user
   return (
-    <div className="mx-auto max-w-[720px]">
-      <PageHeader title={t('settings.title')} placeholder={false} />
-      <div className="mt-4 flex flex-col gap-4">
-        <ConnectedSignIns />
-        <Card className="flex flex-wrap items-center gap-3">
-          <LanguageToggle variant="ghost" />
-          <SignOutButton />
-        </Card>
-        {/* By role, not by what the list says: for a member it stays loading and asks nothing. */}
-        {me?.role === 'admin' ? <AdminAccounts key={me.id} myId={me.id} /> : null}
+    <div data-slot="settings" className="mx-auto flex w-full max-w-[560px] flex-col gap-4 max-sm:gap-2">
+      <div className="min-h-11 max-sm:px-1.5">
+        <PageHeader title={t('settings.title')} placeholder={false} />
       </div>
+      <ProfileSection />
+      <LanguageSection />
+      <ThemeSection />
+      <AlertsSection />
+      <InstallSection />
+      <AccountSection />
+      <ConnectedSignIns />
+      {/* By role, not by what the list says: for a member it stays loading and asks nothing. */}
+      {me?.role === 'admin' ? <AdminAccounts key={me.id} myId={me.id} /> : null}
     </div>
   )
 }

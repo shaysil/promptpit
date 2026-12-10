@@ -9,6 +9,7 @@ import { useConnectedProviders, useData, useSocialProviders, type DataState, typ
 import { GoogleLogo } from '@/design/GoogleLogo'
 import { FormError } from '@/features/auth-ui/form'
 import { useSocialStart } from '@/features/auth-ui/useSocialStart'
+import { BLEED } from '@/features/profile/styles'
 
 const PROVIDERS = {
   github: { Logo: GitHubLogo, name: 'settings.connected.github' },
@@ -39,7 +40,7 @@ function ConnectedCard({ providers }: { providers: DataState<SocialProvider[]> }
   }
 
   return (
-    <Card as="section" aria-labelledby={headingId}>
+    <Card as="section" aria-labelledby={headingId} className={BLEED}>
       <h2 id={headingId} className="text-name">
         {t('settings.connected.title')}
       </h2>

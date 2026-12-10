@@ -46,6 +46,7 @@ export const keys = {
   unread: ['notifications', 'unread'] as const,
   alertPrefs: ['alertPrefs'] as const,
   accounts: ['accounts'] as const,
+  storage: ['storage'] as const,
 }
 
 const postLists = [keys.feeds, keys.userPostsAll]
