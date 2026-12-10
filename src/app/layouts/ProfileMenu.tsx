@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LogOutIcon, SettingsIcon, UserIcon } from 'lucide-react'
+import { LogOutIcon, SettingsIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useMatch } from 'react-router'
 import {
@@ -12,8 +12,10 @@ import {
 import { useSignOut } from '@/features/settings/useSignOut'
 import { cn } from '@/lib/utils'
 import { MyAvatar } from './MyAvatar'
-import { MY_PROFILE_PATH } from './nav-config'
+import { NAV_ITEMS } from './nav-config'
 import { ActiveBar, BOTTOM_ITEM_ACTIVE_CLASS, BOTTOM_ITEM_CLASS, TOP_ITEM_ACTIVE_CLASS, TOP_ITEM_CLASS, type NavVariant } from './NavItem'
+
+const PROFILE = NAV_ITEMS.find((item) => item.id === 'profile')!
 
 /**
  * The Profile item of both bars (SPEC §6.1): it looks like its neighbours, with the avatar for an icon, and opens a
@@ -23,7 +25,7 @@ import { ActiveBar, BOTTOM_ITEM_ACTIVE_CLASS, BOTTOM_ITEM_CLASS, TOP_ITEM_ACTIVE
 export function ProfileMenu({ variant }: { variant: NavVariant }) {
   const { t } = useTranslation()
   const { key } = useLocation()
-  const active = useMatch({ path: MY_PROFILE_PATH, end: false }) !== null
+  const active = useMatch({ path: PROFILE.to, end: false }) !== null
   // Held here, not in the menu: closing and reopening it must not free the item while the request is out.
   const { signOut, pending } = useSignOut()
   const [open, setOpen] = useState(false)
@@ -51,8 +53,8 @@ export function ProfileMenu({ variant }: { variant: NavVariant }) {
         {!bottom && active ? <ActiveBar /> : null}
       </DropdownMenuTrigger>
       <DropdownMenuContent side={bottom ? 'top' : 'bottom'} align="end" className="w-auto min-w-44">
-        <DropdownMenuLinkItem closeOnClick className="min-h-11" render={<Link to={MY_PROFILE_PATH} />}>
-          <UserIcon aria-hidden />
+        <DropdownMenuLinkItem closeOnClick className="min-h-11" render={<Link to={PROFILE.to} />}>
+          <PROFILE.icon aria-hidden />
           {t('nav.myProfile')}
         </DropdownMenuLinkItem>
         <DropdownMenuLinkItem closeOnClick className="min-h-11" render={<Link to="/settings" />}>

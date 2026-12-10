@@ -8,25 +8,25 @@ export interface NavConfigItem {
   icon: LucideIcon
   /** Exact-match the route (Feed is `/`). */
   end?: boolean
-  /** Phone tab bar only. Lucide has no filled variants: the active icon is filled with `currentColor` (SPEC §7.4). Icons made of open strokes get a heavier stroke instead. */
-  fillWhenActive: boolean
+  /** Phone tab bar only. Lucide has no filled variants: the active icon is filled with `currentColor` (SPEC §7.4). Icons made of open strokes get a heavier stroke instead. Not for Profile, which shows the avatar. */
+  fillWhenActive?: boolean
   /** The last SVG path is a detached stroke (the bell's clapper): fill the rest, leave that one open. */
   openLastPath?: boolean
 }
 
-/** The signed-in user's own profile until the data layer exists (M2): `/u/me`. */
-export const MY_PROFILE_PATH = '/u/me'
+/** The signed-in person's own profile, whatever their handle. */
+const MY_PROFILE_PATH = '/u/me'
 
 /**
  * The five items of the top bar (from 640 px) and of the phone tab bar (SPEC §6.1, NETWORK §2): Feed, People, Post,
  * Alerts, Profile. On phones Post links to the full-screen composer (`/compose`); in the top bar it is a button that
- * opens the composer dialog. The Profile item shows the user's avatar instead of its icon and opens a menu
- * (`ProfileMenu`) instead of navigating; its `to` is where that menu's My profile goes.
+ * opens the composer dialog. Profile is not a link: `ProfileMenu` shows the avatar and opens a menu, and takes its
+ * `to` (My profile) and `icon` (the menu item's) from this entry, so it has no `fillWhenActive`.
  */
 export const NAV_ITEMS: readonly NavConfigItem[] = [
   { id: 'feed', to: '/', icon: HouseIcon, end: true, fillWhenActive: true },
   { id: 'people', to: '/people', icon: UsersIcon, fillWhenActive: false },
   { id: 'post', to: '/compose', icon: CirclePlusIcon, fillWhenActive: false },
   { id: 'alerts', to: '/alerts', icon: BellIcon, fillWhenActive: true, openLastPath: true },
-  { id: 'profile', to: MY_PROFILE_PATH, icon: UserIcon, fillWhenActive: true },
+  { id: 'profile', to: MY_PROFILE_PATH, icon: UserIcon },
 ]

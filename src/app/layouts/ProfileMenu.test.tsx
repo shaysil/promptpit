@@ -266,6 +266,43 @@ describe.each([
     expect(menu()).toBeNull()
   })
 
+  // No focus move involved (the path stays): only the location changing closes the menu.
+  it.each([
+    ['a search change', (router: ReturnType<typeof open>['router']) => router.navigate('/people?x=1')],
+    ['a replace', (router: ReturnType<typeof open>['router']) => router.navigate('/people', { replace: true })],
+  ])('closes the menu on %s, the page staying where it is', async (_name, go) => {
+    const { router, url } = open(width)
+    const trigger = await openMenu()
+    const key = router.state.location.key
+    await act(() => go(router))
+    expect(router.state.location.key).not.toBe(key)
+    expect(url()).toBe('/people')
+    await waitFor(() => expect(menu()).toBeNull())
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('a sign-out started from Settings holds the menu\'s Sign out too: one request in all', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.post(`*${PATHS.signOut}`, async () => {
+        await gate
+        auth.set(null)
+        return HttpResponse.json({ success: true })
+      }),
+    )
+    open(width, '/settings')
+    await heading('Settings')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await openMenu()
+    await waitFor(() => expect(item('Sign out')).toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(item('Sign out'), { pointerEventsCheck: 0 })
+    expect(signOuts()).toHaveLength(1)
+    await act(async () => release())
+    await heading('Welcome to PromptPit')
+    expect(signOuts()).toHaveLength(1)
+  })
+
   it('is marked as the current item on your own profile only', async () => {
     const { router } = open(width, '/u/me')
     const active = await profileItem()
