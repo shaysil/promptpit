@@ -1,19 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Textarea } from '@/components/ui/textarea'
-import { LIMITS, charCount, profilePatchSchema, useCurrentUser, useData } from '@/data'
+import { profilePatchSchema, useCurrentUser, useData } from '@/data'
+import { ProfileFields, profileProblem, type ProfileValues } from '@/features/profile/ProfileFields'
 import { SignOutButton } from '@/features/settings/SignOutButton'
 import { detectLanguage, setLanguage } from '@/i18n'
-import { Field, FormError, Labelled, SubmitButton, useFieldErrors } from './form'
+import { FormError, SubmitButton, useFieldErrors } from './form'
+import { SignInHeader } from './SignInHeader'
 import { useSubmit } from './useSubmit'
 
 const LANGS = ['en', 'he'] as const
-
-const FIELD_ERRORS = {
-  handle: 'auth.error.handleInvalid',
-  bio: 'auth.error.bioTooLong',
-  githubUsername: 'auth.error.github',
-} as const
 
 /** First-run profile setup (SPEC §6.2). RequireSession moves on to `next` once the account is onboarded. */
 export function OnboardingPage() {
@@ -21,20 +16,23 @@ export function OnboardingPage() {
   const { session } = useData()
   const user = useCurrentUser()
   // Undefined until typed, so the suggested handle shows as soon as the session is known.
-  const [typed, setHandle] = useState<string>()
-  const handle = typed ?? user?.handle ?? ''
-  const [bio, setBio] = useState('')
-  const [githubUsername, setGithubUsername] = useState('')
+  const [typed, setTyped] = useState<Partial<ProfileValues>>({})
+  const values: ProfileValues = {
+    displayName: '',
+    handle: user?.handle ?? '',
+    bio: '',
+    githubUsername: '',
+    website: '',
+    ...typed,
+  }
+  const { handle, bio, githubUsername } = values
   const language = detectLanguage([i18n.language])
   const patch = { handle, bio, githubUsername, locale: language }
 
   const { onSubmit, pending, error } = useSubmit(
     () => {
       const issue = profilePatchSchema.safeParse(patch).error?.issues[0]
-      if (!issue) return undefined
-      // A reserved handle reads as taken.
-      if (issue.message === 'reserved_handle') return 'auth.error.handleTaken'
-      return FIELD_ERRORS[issue.path[0] as keyof typeof FIELD_ERRORS] ?? 'common.actionFailed'
+      return issue ? profileProblem(issue) : undefined
     },
     () => session.completeOnboarding(patch),
   )
@@ -44,35 +42,13 @@ export function OnboardingPage() {
   return (
     <>
       <title>{`${t('auth.onboarding.title')} | ${t('app.name')}`}</title>
-      <h1 className="text-title">{t('auth.onboarding.title')}</h1>
-      <form noValidate onSubmit={onSubmit} className="mt-5 flex flex-col gap-4">
-        <Field
-          label={t('auth.onboarding.handle')}
-          hint={t('auth.onboarding.handleHint')}
-          dir="ltr"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          errorId={on(false, 'auth.error.handleInvalid', 'auth.error.handleTaken')}
-          value={handle}
-          onValue={setHandle}
-        />
-        <Labelled
-          label={t('auth.onboarding.bio')}
-          hint={t('auth.onboarding.bioCount', { used: charCount(bio), max: LIMITS.bio })}
-          errorId={on(false, 'auth.error.bioTooLong')}
-        >
-          {(ids) => <Textarea {...ids} dir="auto" value={bio} onChange={(e) => setBio(e.target.value)} />}
-        </Labelled>
-        <Field
-          label={t('auth.onboarding.github')}
-          dir="ltr"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          errorId={on(false, 'auth.error.github')}
-          value={githubUsername}
-          onValue={setGithubUsername}
+      <SignInHeader title={t('auth.onboarding.title')} />
+      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <ProfileFields
+          values={values}
+          onValue={(key, value) => setTyped((current) => ({ ...current, [key]: value }))}
+          on={on}
+          omit={['displayName', 'website']}
         />
         <fieldset>
           <legend className="mb-1 text-label">{t('settings.language.title')}</legend>
@@ -98,7 +74,7 @@ export function OnboardingPage() {
         <FormError id={errorId} message={error} />
         <SubmitButton pending={pending}>{t('auth.onboarding.submit')}</SubmitButton>
       </form>
-      <div className="mt-3 flex justify-center">
+      <div className="flex justify-center">
         <SignOutButton />
       </div>
     </>

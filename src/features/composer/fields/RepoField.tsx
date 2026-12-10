@@ -64,8 +64,11 @@ export function RepoField({ value, withInput, error, onChange, onBlur, liveUrl, 
           data-slot="repo-detected"
           className="flex flex-col gap-3 rounded-panel bg-surface p-3 dark:border dark:border-line-strong"
         >
-          <div className="flex min-w-0 items-center gap-2">
-            <GitHubLogo className="size-5" />
+          <div className="flex min-w-0 items-center gap-2.5">
+            {/* The Repo tile of the composer card's shortcuts (NETWORK §3): a sky square with the GitHub logo. */}
+            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-panel bg-tint-sky text-on-tint">
+              <GitHubLogo className="size-4" />
+            </span>
             <span className="sr-only">{t('composer.repo.detected')}</span>
             <span dir="ltr" className="min-w-0 font-mono text-code break-all">
               {repo.owner}/{repo.name}

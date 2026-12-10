@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { LinkIcon, TerminalIcon, TypeIcon, VideoIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PostType } from '@/data'
 import { cn } from '@/lib/utils'
@@ -10,11 +12,22 @@ interface TypeSwitcherProps {
   types?: readonly PostType[]
 }
 
-/** The type pills (SPEC §6.4.2): one is current (`--ink`, like the feed's filter chips). Switching keeps the caption. */
+/** The tinted square of each type, as on the home composer card's shortcuts (NETWORK §3): Prompt violet, Link sky, Video blush. */
+const MARKS: Record<PostType, { tint: string; icon: ReactNode }> = {
+  text: { tint: 'bg-surface text-ink', icon: <TypeIcon aria-hidden className="size-4" /> },
+  video: { tint: 'bg-tint-blush text-on-tint', icon: <VideoIcon aria-hidden className="size-4" /> },
+  link: { tint: 'bg-tint-sky text-on-tint', icon: <LinkIcon aria-hidden className="size-4" /> },
+  prompt: { tint: 'bg-brand-soft text-brand-text', icon: <TerminalIcon aria-hidden className="size-4" /> },
+}
+
+/**
+ * The type buttons (SPEC §6.4.2): a 28 px tinted icon square and the name, in a pill. The current one has an ink border
+ * and the `--surface` fill, so it never competes with Post, the one violet button. Switching keeps the caption.
+ */
 export function TypeSwitcher({ value, onChange, types = POST_TYPES }: TypeSwitcherProps) {
   const { t } = useTranslation()
   return (
-    <div role="group" aria-label={t('composer.type.label')} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={t('composer.type.label')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
       {types.map((type) => (
         <button
           key={type}
@@ -22,12 +35,13 @@ export function TypeSwitcher({ value, onChange, types = POST_TYPES }: TypeSwitch
           aria-pressed={type === value}
           onClick={() => onChange(type)}
           className={cn(
-            'h-11 rounded-pill border px-4 text-label transition-colors',
-            type === value
-              ? 'border-ink bg-ink text-bg'
-              : 'border-line-strong bg-bg font-medium text-ink hover:bg-surface',
+            'flex h-11 items-center gap-2 rounded-pill border ps-2 pe-4 text-label text-ink transition-colors hover:bg-surface',
+            type === value ? 'border-ink bg-surface' : 'border-line-strong bg-bg font-medium',
           )}
         >
+          <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-panel', MARKS[type].tint)}>
+            {MARKS[type].icon}
+          </span>
           {t(`composer.type.${type}`)}
         </button>
       ))}

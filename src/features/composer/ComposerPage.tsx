@@ -25,10 +25,11 @@ export function ComposerPage() {
   if (bp !== 'phone') {
     return <Navigate replace to={`/?view=compose${type ? `&type=${type}` : ''}`} />
   }
+  // A white page, full-bleed past AppLayout's 10 px gutter and its top and bottom padding (like the phone post card).
   return (
-    <div className="flex flex-col gap-3">
+    <div className="-mx-2.5 -mt-3 -mb-6 flex min-h-dvh flex-col gap-3 bg-bg px-4 pt-1 pb-3">
       <title>{`${t('composer.title')} | ${t('app.name')}`}</title>
-      <div className="flex items-center gap-1">
+      <div className="-ms-2 flex items-center gap-1">
         <Button variant="ghost" size="icon" aria-label={t('common.close')} onClick={close}>
           <XIcon className="size-5" aria-hidden />
         </Button>

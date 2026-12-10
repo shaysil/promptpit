@@ -376,11 +376,6 @@
     },
     "onboarding": {
       "title": "Set up your profile",
-      "handle": "Handle",
-      "handleHint": "3 to 30 lowercase letters, digits or hyphens.",
-      "bio": "Short bio",
-      "bioCount": "{{used}} of {{max}} characters",
-      "github": "GitHub username",
       "submit": "Finish setup"
     },
     "error": {

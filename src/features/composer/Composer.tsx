@@ -18,7 +18,7 @@ interface ComposerProps {
   initialType?: PostType
   /** Called after a successful post (the toast and the feed's scroll are done here) and for the Close of the screen. */
   onDone(): void
-  /** The phone screen pins Post to the bottom of the screen; the dialog leaves it at the end of the form. */
+  /** The phone screen pins Post to the bottom of its white page (16 px side padding); the dialog leaves it at the end of the form. */
   pinned?: boolean
   captionRef?: Ref<HTMLTextAreaElement>
 }
@@ -79,10 +79,13 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
       <div
         className={cn(
           'flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line pt-3',
-          pinned && 'sticky bottom-0 z-10 -mx-2.5 bg-page px-2.5 pb-3',
+          pinned && 'sticky bottom-0 z-10 -mx-4 bg-bg px-4 pb-3',
         )}
       >
-        <p aria-live="polite" className={cn('m-0 me-auto text-meta', composer.draftStatus === 'quota' ? 'text-danger' : 'text-muted')}>
+        <p
+          aria-live="polite"
+          className={cn('m-0 me-auto text-meta', pinned && 'basis-full empty:basis-0', composer.draftStatus === 'quota' ? 'text-danger' : 'text-muted')}
+        >
           {composer.draftStatus === 'saved' ? t('composer.draft.saved') : composer.draftStatus === 'quota' ? t('composer.draft.quota') : ''}
         </p>
         {composer.hasContent ? (

@@ -32,7 +32,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await page.getByRole('button', { name: t.auth.create.submit }).click()
 
       await expect(heading(page, t.auth.onboarding.title)).toBeVisible()
-      await expect(page.getByLabel(t.auth.onboarding.handle)).toHaveValue(/^new-/)
+      await expect(page.getByLabel(t.profile.form.handle)).toHaveValue(/^new-/)
       await page.getByRole('button', { name: t.auth.onboarding.submit }).click()
       await expect(heading(page, t.feed.title)).toBeVisible()
 
