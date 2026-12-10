@@ -347,9 +347,10 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 - [x] **MS.3** Data layer (§8.3). Done 2026-12-10 (8c14f8e, 5e9a676; reviewed).
 - [x] **MS.4** Sign in and Create account screens (§6.2). Done 2026-12-10 (8b4da63, e3b77af, 75e5902, bd251d8; reviewed).
 - [x] **MS.5** Settings: connected sign-ins and admin accounts (§6.11, §6.12). Done 2026-12-10 (3f015b5, 7843ead; reviewed).
-- [ ] **MS.6** e2e, spec amendments and owner setup (§13.1)
-  - **Built 2026-12-10** (e9122d3; final review fixes 9f2ca56, 6664687). typecheck, lint, server+db 1061/1061, web 982/982, deps:check and build pass.
-  - **Open before ticking:** desktop e2e (stopped for low memory), a phone e2e rerun (66 passed, 1 failed before the get-session fix), the ui-verifier pass, and PROMPT.md's milestone code review.
+- [x] **MS.6** e2e, spec amendments and owner setup (§13.1). Done 2026-12-10 (e9122d3; fixes 9f2ca56, 6664687; code review fixes 952b567, b3f1a00, reviewed; test timing 39e1fb1).
+  - **Gates:** server+db 1122/1122 and web 1086/1086 (b3f1a00); e2e desktop 123 passed, 19 skipped (39e1fb1, two shards); e2e phone 88 passed, 1 failed on mid-animation measuring, that test then 3/3 in en and he; ui-verifier no blocker or high (`.verify/MS/`); `/code-review medium` 4 findings, all fixed; build and deps:check pass. No real GitHub or Google round trip yet (needs the owner's OAuth apps).
+  - **Open polish:** focus drops to the page after a provider button is refused for a wrong invite code; edit-post dialog in Hebrew shows the empty Model and Output placeholders left to right; edit-post Output block has no visible edge in dark; a wrapped Latin name in the Hebrew admin list aligns left; the language toggle is neutral where the mockup draws a violet link.
+  - **Open minor:** if ending a sign-in try fails (lock timeout or database error), that wrong password is not counted (`api/_auth/handler.ts`, `lockout.ts`; fix: record it without the lock). The two-transaction sign-in claim is not yet timed against Neon (check at M10.2).
   - **Open for the owner:** `/sign-in/email` is 20 per quiet minute per IP and `/change-password` 3 per 10 s per IP (a class on one address can hit both); a GitHub/Google-only account cannot have one connection removed except by Block; create the admin account before sharing the invite code (`ADMIN_EMAILS` trusts an unverified email).
 
 **Carried to later tasks:** M8.2 (the accounts and connected sign-ins cards exist), M9.2 (`navigateFallbackDenylist`), M9.5 (`check-secrets` names), M10.1 (the owner's OAuth setup).
