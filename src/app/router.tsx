@@ -5,7 +5,7 @@ import { SignedOutOnly } from '@/features/auth-ui/SignedOutOnly'
 import { HOME_HANDLE } from '@/features/feed/home-handle'
 import { HomePage } from '@/features/feed/HomePage'
 import { RootLayout } from './RootLayout'
-import { RouteError } from './RouteError'
+import { PageError, RouteError } from './RouteError'
 import { AppLayout, type RouteHandle } from './layouts/AppLayout'
 import { AuthLayout } from './layouts/AuthLayout'
 import { SignInLayout } from './layouts/SignInLayout'
@@ -25,7 +25,7 @@ export const routes: RouteObject[] = [
     // While the first route's chunk loads: the app-start loading screen, with the session read started; the shell
     // appears with the page, not before it.
     HydrateFallback: StartingUp,
-    // A page whose code or data fails to load (offline, say): Pit's problem state, never React Router's default page.
+    // A failure at start-up or outside the shell (offline, say): Pit's problem state, never React Router's default page.
     ErrorBoundary: RouteError,
     children: [
       {
@@ -66,18 +66,24 @@ export const routes: RouteObject[] = [
           </RequireSession>
         ),
         children: [
-          { index: true, element: <HomePage />, handle: HOME_HANDLE },
-          { path: 'p/:postId', lazy: page(() => import('@/features/post-detail/PostDetailPage'), 'PostDetailPage') },
           {
-            path: 'compose',
-            handle: { chrome: false } satisfies RouteHandle,
-            lazy: page(() => import('@/features/composer/ComposerPage'), 'ComposerPage'),
+            // A page that fails to load shows the problem state inside the shell, which stays.
+            ErrorBoundary: PageError,
+            children: [
+              { index: true, element: <HomePage />, handle: HOME_HANDLE },
+              { path: 'p/:postId', lazy: page(() => import('@/features/post-detail/PostDetailPage'), 'PostDetailPage') },
+              {
+                path: 'compose',
+                handle: { chrome: false } satisfies RouteHandle,
+                lazy: page(() => import('@/features/composer/ComposerPage'), 'ComposerPage'),
+              },
+              { path: 'people', lazy: page(() => import('@/features/people/PeoplePage'), 'PeoplePage') },
+              { path: 'u/:handle', lazy: page(() => import('@/features/profile/ProfilePage'), 'ProfilePage') },
+              { path: 'alerts', lazy: page(() => import('@/features/alerts/AlertsPage'), 'AlertsPage') },
+              { path: 'settings', lazy: page(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },
+              { path: '*', lazy: page(() => import('./NotFoundPage'), 'NotFoundPage') },
+            ],
           },
-          { path: 'people', lazy: page(() => import('@/features/people/PeoplePage'), 'PeoplePage') },
-          { path: 'u/:handle', lazy: page(() => import('@/features/profile/ProfilePage'), 'ProfilePage') },
-          { path: 'alerts', lazy: page(() => import('@/features/alerts/AlertsPage'), 'AlertsPage') },
-          { path: 'settings', lazy: page(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },
-          { path: '*', lazy: page(() => import('./NotFoundPage'), 'NotFoundPage') },
         ],
       },
       ...(import.meta.env.DEV

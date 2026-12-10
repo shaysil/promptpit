@@ -76,6 +76,25 @@ describe('route error element', () => {
     expect(screen.getByRole('button', { name: en.states.retry })).toBeInTheDocument()
     expect(screen.queryByText(/Unexpected Application Error/i)).toBeNull()
     expect(screen.getByRole('main')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: en.notFound.backToFeed })).toHaveAttribute('href', '/')
+  })
+
+  it('takes the focus on its <main>, so it does not fall to the page body (SPEC §10.1)', async () => {
+    const router = open('/')
+    await screen.findByRole('heading', { name: 'Home' })
+    await act(() => router.navigate('/lazy'))
+    await screen.findByText(en.states.loadError)
+    const main = screen.getByRole('main')
+    expect(main).toHaveAttribute('id', 'main-content')
+    expect(main).toHaveAttribute('tabindex', '-1')
+    expect(main).toHaveFocus()
+  })
+
+  it('Back to feed leaves it for the feed, without a reload', async () => {
+    open('/lazy')
+    await userEvent.click(await screen.findByRole('link', { name: en.notFound.backToFeed }))
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(screen.queryByText(en.states.loadError)).toBeNull()
   })
 
   it('offline, it shows the offline Pit, the title, the hint and Retry', async () => {
@@ -88,6 +107,7 @@ describe('route error element', () => {
     expect(pit('offline')).not.toBeNull()
     expect(pit('error')).toBeNull()
     expect(screen.getByRole('button', { name: en.states.retry })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: en.notFound.backToFeed })).toHaveAttribute('href', '/')
     expect(screen.queryByText(/Unexpected Application Error/i)).toBeNull()
   })
 
@@ -111,6 +131,7 @@ describe('route error element', () => {
     expect(await screen.findByText(he.states.offline)).toBeInTheDocument()
     expect(screen.getByText(he.states.offlineHint)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: he.states.retry })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: he.notFound.backToFeed })).toBeInTheDocument()
   })
 
   it('Retry reloads the page', async () => {

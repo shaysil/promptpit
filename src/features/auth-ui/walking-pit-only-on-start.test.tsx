@@ -131,9 +131,9 @@ describe('Pit walks only while the app starts', () => {
   // rather than after it. When the code arrives first, Pit keeps walking without a gap until the session answers.
   it('shows the loading screen while the first page loads, reading the session meanwhile, with no gap after', async () => {
     const release = heldSession()
-    let asked = false
+    let asked = 0
     server.events.on('request:start', ({ request }) => {
-      if (new URL(request.url).pathname === PATHS.session) asked = true
+      if (new URL(request.url).pathname === PATHS.session) asked += 1
     })
     let loadPage!: () => void
     const code = new Promise<void>((resolve) => (loadPage = resolve))
@@ -176,7 +176,7 @@ describe('Pit walks only while the app starts', () => {
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
     await screen.findByText('Loading', { selector: 'p' }, { timeout: 2000 })
     expect(document.querySelector(WALK)).not.toBeNull()
-    expect(asked).toBe(true)
+    expect(asked).toBe(1)
     expect(router.state.initialized).toBe(false)
 
     let gone = false
@@ -200,6 +200,8 @@ describe('Pit walks only while the app starts', () => {
     release()
     expect(await screen.findByRole('heading', { level: 1, name: 'Slow page' })).toBeInTheDocument()
     expect(document.querySelector(WALK)).toBeNull()
+    // The guard used the read the fallback started; it did not ask again.
+    expect(asked).toBe(1)
   })
 
   it('on /onboarding the loading screen stands alone: no auth card around it and one wordmark', async () => {

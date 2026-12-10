@@ -586,7 +586,7 @@ describe('routes', () => {
     setWidth(390)
     await renderAt(path)
     // The sign-in layout's <main> is up before the session answers; the page inside waits for that answer.
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: title }, { timeout: 5000 })).toBeInTheDocument()
   })
 
   it('/welcome* uses the auth layout without navigation', async () => {

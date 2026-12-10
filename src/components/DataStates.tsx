@@ -96,10 +96,13 @@ export function OfflineState({
   mascot,
   onRetry,
   inCard,
+  extra,
 }: {
   mascot?: PitExpression
   onRetry?: () => void
   inCard?: boolean
+  /** A secondary way out under Retry (the route error page's Back to feed); only with `mascot`. */
+  extra?: ReactNode
 }) {
   const { t } = useTranslation()
   if (mascot) {
@@ -109,7 +112,14 @@ export function OfflineState({
         role="status"
         title={t('states.offline')}
         hint={t('states.offlineHint')}
-        actions={onRetry ? <RetryButton onRetry={onRetry} /> : null}
+        actions={
+          onRetry || extra ? (
+            <>
+              {onRetry ? <RetryButton onRetry={onRetry} /> : null}
+              {extra}
+            </>
+          ) : null
+        }
         inCard={inCard}
       />
     )
@@ -127,10 +137,13 @@ export function ErrorState({
   onRetry,
   mascot,
   inCard,
+  extra,
 }: {
   onRetry: () => void
   mascot?: PitExpression
   inCard?: boolean
+  /** A secondary way out under Retry (the route error page's Back to feed); only with `mascot`. */
+  extra?: ReactNode
 }) {
   const { t } = useTranslation()
   if (mascot) {
@@ -139,7 +152,12 @@ export function ErrorState({
         mascot={mascot}
         title={t('states.loadError')}
         titleProps={{ role: 'alert' }}
-        actions={<RetryButton onRetry={onRetry} />}
+        actions={
+          <>
+            <RetryButton onRetry={onRetry} />
+            {extra}
+          </>
+        }
         inCard={inCard}
       />
     )
