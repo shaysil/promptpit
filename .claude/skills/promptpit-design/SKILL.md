@@ -13,8 +13,9 @@ The approved design is the **network layout** (owner decision 2026-12-09): a cal
 2. `docs/design/network.html`: mockups (home desktop light and dark, phone, phone in Hebrew, profile). Open it in a browser to compare.
 3. `docs/design/CLEAN-PASS.md`: colour rules, prompt and output blocks, type scale, shape, direction rule (everything NETWORK.md keeps).
 4. `docs/design/COMMUNITY-LOOK.md`: the tokens both keep.
-5. `docs/SPEC.md` §6.1, §6.3, §6.4.3, §6.5.3, §6.9, §7, §9. Until SPEC is amended for the network layout, NETWORK.md wins where they differ.
-6. `src/design/tokens.css`: the real values. Never trust a number in this skill over the file.
+5. `docs/SPEC.md` §6.1, §6.2, §6.3, §6.4.3, §6.5.3, §6.9, §7, §9. Until SPEC is amended for the network layout, NETWORK.md wins where they differ.
+6. `docs/design/SIGN-IN.md` (with mockups `docs/design/sign-in.html`): the sign-in pages and Pit (owner decision 2026-12-10); it wins for `/welcome` and `/welcome/create`.
+7. `src/design/tokens.css`: the real values. Never trust a number in this skill over the file.
 
 If the skill and the docs disagree, the docs win, and the skill should be corrected.
 
@@ -72,6 +73,15 @@ Inputs are 16 px (no iOS zoom). Avatars under 28 px show no initials. Never use 
 - **Profile:** header card (band, avatar 112, name, handle, bio, inline counts, friend action or Edit profile, Posts/Friends tabs), Projects card (project cards, 2 columns from 640 px), then post cards.
 - **Post page:** Back link, one post card up to 720 px, nothing clamped, every comment, comment field.
 - Projects never look like people: no circles or initials for repos. Hide a count of 0 everywhere. Tapping Feed on `/` scrolls to the top.
+
+## Sign-in pages and Pit
+
+- Rules: docs/design/SIGN-IN.md; mockups: docs/design/sign-in.html.
+- /welcome and /welcome/create only: --brand-soft page, frosted card (--bg at 72% with a 24 px blur),
+  display title 36/800 (30 under 640 px; the only size outside the scale), Pit on the other side with confetti.
+- Provider buttons sit below the submit, side by side: logo + brand name, accessible name "Continue with ...".
+- Pit (src/design/Mascot.tsx, source docs/design/mascot/pit-themed.svg): token colours, never mirrored,
+  decorative (aria-hidden) on these pages, no extras under 200 px.
 
 ## Text direction and Hebrew
 

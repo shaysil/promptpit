@@ -130,8 +130,9 @@ Dialogs and full-screen viewers (composer dialog, edit dialog, likers list, code
 
 Sign-in is real and deliberately basic: **email + password** (no email verification), or **GitHub** or **Google** (added 2026-12-10, design `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`, mockup `docs/design/social-sign-in.html`). Email links may come later (§12).
 
-- `/welcome`: wordmark, one-line description, **Continue with GitHub**, **Continue with Google**, a divider, **Sign in** (email, password), a link to **Create account**, a **Forgot password?** link and the language toggle.
-- `/welcome/create` (Create account): the **invite code** first ("Enter the cohort code your course shared"), then the two provider buttons and the divider, then name, email and password (at least 8 characters) and **Create account**. The server checks the code (trimmed, not case-sensitive) against the `INVITE_CODE` setting; a found URL alone isn't enough to join. Errors say what to fix: wrong invite code, an email that already has an account (use the password or the GitHub or Google button), a password that's too short.
+- **Page layout of the two sign-in pages** (owner decision 2026-12-10; detail `docs/design/SIGN-IN.md`, mockups `docs/design/sign-in.html`): a `--brand-soft` page with the language toggle in its top inline-end corner; from 1024 px a frosted card holding the form at the inline-start and Pit (§7) with confetti at the inline-end, from 640 px one centred column with Pit standing on the card's top edge, and on phones the same with a smaller Pit. The layout mirrors in Hebrew; Pit, the logos and the app icon never do. Behaviour is unchanged by it.
+- `/welcome`, top to bottom in the card: the app icon, the title ("Welcome to PromptPit"), the one-line description, **Email**, **Password** (with a show/hide button), a **Forgot password?** link, **Sign in**, a divider, **GitHub** and **Google** side by side, and "No account yet? **Create account**". Each provider button shows the logo and the brand name, and its accessible name is **Continue with GitHub** or **Continue with Google**. The language toggle sits on the page.
+- `/welcome/create` (Create account), top to bottom in the card: the app icon, the title, the **invite code** ("Enter the cohort code your course shared"), name, email, password (at least 8 characters, with a show/hide button), **Create account**, a divider, the **GitHub** and **Google** buttons side by side, and "Already have an account? **Sign in instead**". Only the position of the provider buttons moves: they still need only the invite code (below). The show/hide button is a 44 px button inside the input at the inline-end, with `aria-pressed` and the accessible name "Show password" or "Hide password". The server checks the code (trimmed, not case-sensitive) against the `INVITE_CODE` setting; a found URL alone isn't enough to join. Errors say what to fix: wrong invite code, an email that already has an account (use the password or the GitHub or Google button), a password that's too short.
 - **GitHub and Google:**
   - On Create account the provider buttons need only the code. An empty or wrong code shows an error and nothing leaves the app. **No account is created without a valid code**, by any route: the server checks it before the redirect, keeps the proof in server-side state, and refuses to create a user without it. The direct ID-token variants are refused.
   - **Sign in never creates an account:** a provider account with none returns to `/welcome` with "No account yet. Create one with the cohort code." and a link to Create account.
@@ -388,13 +389,13 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 - **Violet has one job:** solid `--brand` fill only for the one primary action of a view, card, tile or list row, and for the unread badge; never two solid violet buttons in one card or row. Ink on `--brand-soft` is 14.68 light and 12.72 dark; `--brand-text` on it 5.20 and 5.46; `--muted` on it 4.68 and 6.30.
 - **Contrast:** every text/background pair meets WCAG 2.2 AA. Computed 2026-12-07: white on `--brand` 5.70; `--brand-text` on white 5.70, on `--brand-soft` 5.20; ink on white 16.1, on `--brand-soft` 14.68; `--muted` on white 5.13, on `--surface` 4.83, on `--brand-soft` 4.68; dark `--brand-text` on `--page` 6.87, on `--bg` 6.23; dark `--muted` on `--page` 7.92, on `--bg` 7.19; dark ink on `--page` 15.99; ink (#212121) on every tint above 12.7; `--brand-mark` on `--bg`, `--page`, `--surface` and `--brand-soft` at least 3:1 in both themes (non-text, WCAG 1.4.11; dark `--brand` itself is 2.98 on `--bg` and 2.61 on the unread row, which is why marks use `--brand-mark`); `--danger` 6.54 on white, dark `--danger` above 7 on dark backgrounds. Check any new pair.
 - Removed: from Pit Board `--signal`, `--signal-foreground`, `--plate`, `--plate-foreground`; from Show and Tell the floating-button shadow and geometry tokens (no floating button).
-- Never pure black, gradients or glass effects. Map these tokens onto shadcn's CSS variables (`--primary` = `--brand`, `--background`, etc.). **Replace the default shadcn theme entirely.**
+- Never pure black, gradients or glass effects (the one exception is the frosted card of the two sign-in pages, §7.6). Map these tokens onto shadcn's CSS variables (`--primary` = `--brand`, `--background`, etc.). **Replace the default shadcn theme entirely.**
 
 ### 7.2 Typography
 - **Rubik** (variable weight 300–900) for all UI text in English and Hebrew: one family covers both scripts, so there is no separate Hebrew companion font and no width axis.
 - **DM Mono** (400, 500) for prompts, code, repo names, handles, file paths and URLs. It has no Hebrew glyphs; the mono stack falls back to Rubik for Hebrew.
 - **Self-host all fonts** (Fontsource packages) so the PWA works offline and makes no third-party requests. Subsets: Latin plus Hebrew only.
-- **Scale** (no other sizes):
+- **Scale** (no other sizes, except the display title of the two sign-in pages, §7.6):
 
   | Role | Size / weight |
   |---|---|
@@ -440,6 +441,14 @@ Use shadcn/ui components (current CLI default primitives), restyled with §7.1 t
 - Plain verbs and active voice. A button names its action, and the result echoes it: **Post** → "Posted", **Copy prompt** → "Copied".
 - Errors say what happened and how to fix it, without apologizing. Empty states invite the next action.
 - No "→" in button text. Don't join meta with middle dots. Lay meta out with spacing instead.
+
+### 7.6 Sign-in pages and Pit (owner decision 2026-12-10)
+
+Detail, sizes and mockups: `docs/design/SIGN-IN.md`, `docs/design/sign-in.html`. This applies to `/welcome` and `/welcome/create` only; no token value, the logo or the fonts change.
+- **Display title:** 36 / 800, letter-spacing -0.025em, line-height 1.15 (30 under 640 px). It is the one size outside the §7.2 scale and is used on these two pages only.
+- **Frosted card:** `--bg` at 72% opacity with a 24 px backdrop blur and a 1 px translucent white border, on a `--brand-soft` page; 16 px radius and `--card-shadow`. It is the one glass effect in the app (§7.1). The contrast of text on it was checked in both themes (`SIGN-IN.md` §3). Decorative shapes sit behind it from 1024 px (`aria-hidden`).
+- **Pit, the mascot** (`src/design/Mascot.tsx`, source `docs/design/mascot/pit-themed.svg`): the Ring P mark as a character that waves and holds a prompt card, with optional heart and play badges. Its colours come from the tokens (ink, `--brand-text`, `--brand-line`, `--brand`, `--tint-mint` with `--on-tint`); only the white face and card, the eyes and smile, the cheeks and the card lines are fixed values, kept in `src/design/`. It never mirrors, never animates, is decorative (`aria-hidden`) on these pages, and shows no badges under 200 px wide.
+- **Confetti:** static small rings, pills and dots in the token tints around Pit (about 10 pieces on desktop, 5 on phones), `aria-hidden`, no motion.
 
 ---
 
@@ -782,6 +791,7 @@ The shared database, email + password accounts, the invite code and server-side 
   7. **Sign out from the Profile menu** (added the same day): asked for a way to sign out from the profile menu, the owner chose a menu on the bar's Profile item (My profile, Settings, Sign out) over a button on the profile page. Settings keeps its Sign out; the profile page keeps Edit profile and Settings. §6.1, §6.2 amended.
 
   §3.2, §3.3, §6.2, §6.11, §6.12, §6.13, §8.3, §8.5, §8.6, §10.3, §10.4 and §12 amended.
+- **2026-12-10: new sign-in pages and the mascot Pit** (`docs/design/SIGN-IN.md`, mockups `docs/design/sign-in.html`, mascot files `docs/design/mascot/`; owner decision, after the Figma "Login Page Design (Community)" file for layout only). `/welcome` and `/welcome/create` get a tinted page, a frosted card and a large character, Pit, with confetti; the provider buttons move below the submit, side by side (logo and brand name); a display title and a show/hide password button are added. Colours, the Ring P logo, fonts, every existing string and all behaviour of §6.2 are unchanged. §6.2 and §7 (new §7.6) amended.
 
 ### 13.2 Decided by the spec author (owner may override)
 - Email sign-in will be a **magic link** (no passwords). *(Superseded 2026-12-04: email + password, §13.1.)*
