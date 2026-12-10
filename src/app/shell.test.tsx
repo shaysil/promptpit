@@ -564,6 +564,15 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
+  it('an unknown address shows the lost Pit, the explanation and Back to feed', async () => {
+    setWidth(390)
+    await renderAt('/nope/nothing')
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="lost"]')).not.toBeNull()
+    expect(screen.getByText('Page not found').tagName).toBe('H1')
+    expect(screen.getByRole('link', { name: 'Back to feed' })).toHaveAttribute('href', '/')
+  })
+
   it.each([
     ['/welcome', 'Welcome to PromptPit'],
     ['/welcome/create', 'Create account'],

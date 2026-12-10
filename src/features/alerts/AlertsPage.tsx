@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { NOTIFICATIONS_MAX, type NotificationWire } from '@shared/data-api.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
-import { ErrorState, OfflineState } from '@/components/DataStates'
+import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -126,18 +126,31 @@ export function AlertsPage() {
 
   let content
   let unread: NotificationWire[] = []
-  if (alerts.status === 'offline' || users.status === 'offline') content = <OfflineState />
-  else if (alerts.status === 'error') content = <ErrorState onRetry={alerts.refetch} />
-  else if (users.status === 'error') content = <ErrorState onRetry={users.refetch} />
+  if (alerts.status === 'offline' || users.status === 'offline') {
+    content = (
+      <OfflineState
+        mascot="offline"
+        onRetry={() => {
+          alerts.refetch()
+          users.refetch()
+        }}
+      />
+    )
+  } else if (alerts.status === 'error') content = <ErrorState mascot="error" onRetry={alerts.refetch} />
+  else if (users.status === 'error') content = <ErrorState mascot="error" onRetry={users.refetch} />
   else if (!alerts.data || !users.data) content = <Loading />
   else if (alerts.data.length === 0) {
     content = (
-      <div className="flex flex-col items-center gap-1 px-4 py-8 text-center">
-        <p className="m-0 text-muted">{t('alerts.empty')}</p>
-        <Link to="/people" className="inline-flex h-11 min-w-11 items-center text-label text-brand-text">
-          {t('alerts.findPeople')}
-        </Link>
-      </div>
+      <EmptyState
+        mascot="rest"
+        title={t('alerts.empty')}
+        hint={t('alerts.emptyHint')}
+        action={
+          <Link to="/people" className="inline-flex h-11 min-w-11 items-center text-label text-brand-text">
+            {t('alerts.findPeople')}
+          </Link>
+        }
+      />
     )
   } else {
     unread = alerts.data.filter((n) => !n.readAt)

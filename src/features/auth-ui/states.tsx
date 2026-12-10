@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { Mascot } from '@/design/Mascot'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -32,8 +33,11 @@ export function FormSkeleton() {
 export function OfflineNotice() {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-page p-4 text-center text-ink">
-      <p role="status">{t('auth.error.offline')}</p>
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-page p-4 text-center text-ink">
+      <Mascot expression="offline" size={170} className="h-auto w-[170px] sm:w-[200px]" />
+      <p role="status" className="m-0 max-w-[300px] text-heading">
+        {t('auth.error.offline')}
+      </p>
     </div>
   )
 }

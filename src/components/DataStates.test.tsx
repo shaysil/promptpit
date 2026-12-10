@@ -1,0 +1,81 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { initI18n } from '@/i18n'
+import en from '@/i18n/en.json'
+import { EmptyState, ErrorState, OfflineState } from './DataStates'
+
+beforeAll(async () => {
+  await initI18n('en')
+})
+
+const pit = (container: HTMLElement) => container.querySelectorAll('svg[data-expression]')
+
+describe('DataStates', () => {
+  it('renders as before without a mascot', () => {
+    const retry = vi.fn()
+    const { container } = render(
+      <>
+        <OfflineState />
+        <ErrorState onRetry={retry} />
+      </>,
+    )
+    expect(pit(container)).toHaveLength(0)
+    expect(screen.getByText(en.states.offline)).toBeInTheDocument()
+    expect(screen.queryByText(en.states.offlineHint)).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent(en.states.loadError)
+    expect(screen.getByRole('button', { name: en.states.retry })).toBeInTheDocument()
+  })
+
+  it('shows the offline Pit with its hint and a secondary Retry', async () => {
+    const retry = vi.fn()
+    const { container } = render(<OfflineState mascot="offline" onRetry={retry} />)
+    const art = pit(container)
+    expect(art).toHaveLength(1)
+    expect(art[0]).toHaveAttribute('data-expression', 'offline')
+    expect(art[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText(en.states.offline)).toBeInTheDocument()
+    expect(screen.getByText(en.states.offlineHint)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: en.states.retry }))
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
+  it('shows the error Pit with Retry and no explanation', async () => {
+    const retry = vi.fn()
+    const { container } = render(<ErrorState mascot="error" onRetry={retry} />)
+    expect(pit(container)[0]).toHaveAttribute('data-expression', 'error')
+    expect(screen.getByRole('alert')).toHaveTextContent(en.states.loadError)
+    await userEvent.click(screen.getByRole('button', { name: en.states.retry }))
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
+  it('lays an empty state out as Pit, a title, one explanation and one action', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <EmptyState mascot="rest" title="Nothing here" hint="Come back later." action={<a href="/x">Go</a>} />
+      </MemoryRouter>,
+    )
+    expect(pit(container)).toHaveLength(1)
+    expect(pit(container)[0]).toHaveAttribute('data-expression', 'rest')
+    expect(screen.getByText('Nothing here')).toHaveClass('text-heading')
+    expect(screen.getByText('Come back later.')).toHaveClass('text-muted')
+    expect(screen.getByRole('link', { name: 'Go' })).toBeInTheDocument()
+  })
+
+  it('makes Pit 120 px inside a card or tab panel and 170 / 200 px on a page', () => {
+    const page = render(<EmptyState mascot="wave" title="x" />)
+    const pageArt = pit(page.container)[0]
+    expect(pageArt).toHaveClass('w-[170px]', 'sm:w-[200px]')
+    page.unmount()
+    const card = render(<EmptyState mascot="wave" title="x" inCard />)
+    expect(pit(card.container)[0]).toHaveAttribute('width', '120')
+    expect(card.container.firstElementChild).toHaveClass('p-8')
+  })
+
+  it('shows no Pit for an empty state without a mascot', () => {
+    const { container } = render(<EmptyState title="Plain" />)
+    expect(pit(container)).toHaveLength(0)
+    expect(screen.getByText('Plain')).toBeInTheDocument()
+  })
+})

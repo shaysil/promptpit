@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { ErrorState, OfflineState } from '@/components/DataStates'
+import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { PageHeader } from '@/components/PageHeader'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -104,8 +104,17 @@ export function PeoplePage() {
   const requests = incoming.data ?? []
 
   let content
-  if (users.status === 'offline' || incoming.status === 'offline') content = <OfflineState />
-  else if (users.status === 'error') content = <ErrorState onRetry={users.refetch} />
+  if (users.status === 'offline' || incoming.status === 'offline') {
+    content = (
+      <OfflineState
+        mascot="offline"
+        onRetry={() => {
+          users.refetch()
+          incoming.refetch()
+        }}
+      />
+    )
+  } else if (users.status === 'error') content = <ErrorState mascot="error" onRetry={users.refetch} />
   else if (!users.data || incoming.status === 'loading') content = <Loading />
   else {
     const others = users.data.filter((p) => p.id !== me?.id)
@@ -116,7 +125,7 @@ export function PeoplePage() {
         {others.length ? (
           <Directory others={others} waiting={new Set(requests.map((r) => r.from.id))} />
         ) : (
-          <p className="px-4 py-8 text-center text-muted">{t('people.empty')}</p>
+          <EmptyState mascot="wave" title={t('people.empty')} />
         )}
       </>
     )

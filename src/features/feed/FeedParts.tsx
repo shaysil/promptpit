@@ -1,9 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import { ArrowUpIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { ErrorState } from '@/components/DataStates'
-import { Button } from '@/components/ui/button'
+import { EmptyState, ErrorState } from '@/components/DataStates'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { useCurrentUser, useFriends, type PagedState } from '@/data'
 import { PostCardSkeleton } from '@/features/post-card/PostCard'
 import type { FeedFilter, FeedTab } from '@/data/types'
@@ -83,25 +83,24 @@ export function LoadMore({ feed }: { feed: PagedState }) {
   )
 }
 
-function Notice({ text, children }: { text: string; children?: ReactNode }) {
+/** Clear filter is a secondary button under Pit (MASCOT.md §3). */
+function ClearFilter({ tab }: { tab: FeedTab }) {
+  const { t } = useTranslation()
   return (
-    <div className="flex flex-col items-center gap-1 px-4 py-8 text-center">
-      <p className="text-muted">{text}</p>
-      {children}
-    </div>
+    <Link to={homeHref(tab, 'all')} className={buttonVariants({ variant: 'secondary' })}>
+      {t('feed.clearFilter')}
+    </Link>
   )
 }
 
+/** Nothing to show for this tab and filter. Pit waves, except on the plain Everyone tab (no table row for it). */
 function NoResults({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) {
   const { t } = useTranslation()
-  if (filter === 'all') return <Notice text={t(tab === 'friends' ? 'feed.empty.friends' : 'feed.empty.all')} />
-  return (
-    <Notice text={t(`feed.empty.${filter}`)}>
-      <Link to={homeHref(tab, 'all')} className={LINK}>
-        {t('feed.clearFilter')}
-      </Link>
-    </Notice>
-  )
+  if (filter === 'all') {
+    if (tab === 'friends') return <EmptyState mascot="wave" title={t('feed.empty.friends')} />
+    return <EmptyState title={t('feed.empty.all')} />
+  }
+  return <EmptyState mascot="wave" title={t(`feed.empty.${filter}`)} action={<ClearFilter tab={tab} />} />
 }
 
 /** The Friends tab: with no friends it says so and links to People, with or without posts of your own. */
@@ -111,17 +110,33 @@ function FriendsNotice({ filter, empty }: { filter: FeedFilter; empty: boolean }
   const friends = useFriends(me?.id ?? '')
   if (friends.status === 'loading') return null
   if (friends.data?.length !== 0) return empty ? <NoResults tab="friends" filter={filter} /> : null
+  // With posts of your own below, it is a plain line over them: Pit is gone once a list has content (MASCOT.md §1).
+  if (!empty) {
+    return (
+      <EmptyState
+        title={t('feed.empty.noFriends')}
+        action={
+          <Link to="/people" className={LINK}>
+            {t('feed.empty.findPeople')}
+          </Link>
+        }
+      />
+    )
+  }
   return (
-    <Notice text={t('feed.empty.noFriends')}>
-      <Link to="/people" className={LINK}>
-        {t('feed.empty.findPeople')}
-      </Link>
-      {empty && filter !== 'all' ? (
-        <Link to={homeHref('friends', 'all')} className={LINK}>
-          {t('feed.clearFilter')}
-        </Link>
-      ) : null}
-    </Notice>
+    <EmptyState
+      mascot="wave"
+      title={t('feed.empty.noFriends')}
+      hint={t('feed.empty.noFriendsHint')}
+      action={
+        <>
+          <Link to="/people" className={buttonVariants()}>
+            {t('feed.empty.findPeople')}
+          </Link>
+          {filter !== 'all' ? <ClearFilter tab="friends" /> : null}
+        </>
+      }
+    />
   )
 }
 

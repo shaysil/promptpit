@@ -2,7 +2,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Post, RepoRef } from '@shared/domain/types.ts'
-import { ErrorState, OfflineState } from '@/components/DataStates'
+import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { Card } from '@/components/ui/card'
 import { useUserPosts, useUserProjects, type PagedState } from '@/data'
 import { FeedSkeleton, LoadMore } from '@/features/feed/FeedParts'
@@ -75,7 +75,7 @@ function PostList({ feed }: { feed: PagedState }) {
           ))}
         </ul>
       ) : feed.hasMore ? null : (
-        <p className="px-4 py-8 text-center text-muted">{t('profile.noPosts')}</p>
+        <EmptyState mascot="wave" inCard title={t('profile.noPosts')} />
       )}
       <LoadMore feed={feed} />
     </div>
@@ -86,12 +86,14 @@ export function ProfilePosts({ userId }: { userId: string }) {
   const projects = useUserProjects(userId)
   const posts = useUserPosts(userId)
 
-  if (posts.status === 'offline') return <OfflineState />
+  if (posts.status === 'offline') return <OfflineState mascot="offline" inCard onRetry={posts.refetch} />
   // Both before either: a Projects card arriving late would push the posts down.
   if (posts.status === 'loading' || projects.status === 'loading') return <FeedSkeleton />
   if (posts.status === 'error') {
     return (
       <ErrorState
+        mascot="error"
+        inCard
         onRetry={() => {
           posts.refetch()
           projects.refetch()

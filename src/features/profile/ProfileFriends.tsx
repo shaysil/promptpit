@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { ErrorState, OfflineState } from '@/components/DataStates'
+import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFriends } from '@/data'
 import { FriendButton } from '@/features/people/FriendButton'
@@ -13,8 +13,8 @@ export function ProfileFriends({ userId, own }: { userId: string; own: boolean }
   const { t } = useTranslation()
   const { data: friends, status, refetch } = useFriends(userId)
 
-  if (status === 'offline') return <OfflineState />
-  if (status === 'error') return <ErrorState onRetry={refetch} />
+  if (status === 'offline') return <OfflineState mascot="offline" inCard onRetry={refetch} />
+  if (status === 'error') return <ErrorState mascot="error" inCard onRetry={refetch} />
   if (!friends) {
     return (
       <div role="status" aria-label={t('profile.loading')} className={GRID}>
@@ -25,14 +25,18 @@ export function ProfileFriends({ userId, own }: { userId: string; own: boolean }
   }
   if (!friends.length) {
     return (
-      <div className="flex flex-col items-center gap-1 px-4 py-8 text-center">
-        <p className="text-muted">{t('profile.noFriends')}</p>
-        {own ? (
-          <Link to="/people" className="inline-flex h-11 min-w-11 items-center text-label text-brand-text">
-            {t('profile.findPeople')}
-          </Link>
-        ) : null}
-      </div>
+      <EmptyState
+        mascot="wave"
+        inCard
+        title={t('profile.noFriends')}
+        action={
+          own ? (
+            <Link to="/people" className="inline-flex h-11 min-w-11 items-center text-label text-brand-text">
+              {t('profile.findPeople')}
+            </Link>
+          ) : null
+        }
+      />
     )
   }
   return (

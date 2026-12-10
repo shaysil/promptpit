@@ -108,6 +108,9 @@ describe('profile states', () => {
     open('/u/nobody')
     expect(await screen.findByText(en.profile.notFound)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.profile.findPeople })).toHaveAttribute('href', '/people')
+    expect(screen.getByRole('link', { name: en.notFound.backToFeed })).toHaveAttribute('href', '/')
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="lost"]')).not.toBeNull()
     expect(seen.filter((s) => /\/posts|post-counts/.test(s.path))).toEqual([])
   })
 
@@ -126,6 +129,8 @@ describe('profile states', () => {
     act(() => onlineManager.setOnline(false))
     expect(await screen.findByText(en.states.offline)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Omar Haddad' })).toBeNull()
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="offline"]')).not.toBeNull()
   })
 })
 
@@ -236,6 +241,9 @@ describe('tabs', () => {
     friends = []
     open('/u/me?tab=friends')
     expect(await screen.findByText(en.profile.noFriends)).toBeInTheDocument()
+    // Inside the tab panel: 120 px, and the only Pit.
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="wave"]')).toHaveAttribute('width', '120')
     expect(screen.getByRole('link', { name: en.profile.findPeople })).toHaveAttribute('href', '/people')
   })
 
@@ -243,9 +251,12 @@ describe('tabs', () => {
     server.use(http.get(`*${PATHS.userFriends}`, () => failure(500, 'server')))
     open('/u/omar?tab=friends')
     const retry = await screen.findByRole('button', { name: en.states.retry }, { timeout: 5000 })
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="error"]')).toHaveAttribute('width', '120')
     server.use(...handlers())
     await userEvent.click(retry)
     expect(await screen.findByRole('list', { name: en.profile.tab.friends })).toBeInTheDocument()
+    expect(document.querySelector('svg[data-expression]')).toBeNull()
   })
 
   it('underlines the current tab only, 2 px', async () => {
@@ -298,6 +309,8 @@ describe('Posts tab', () => {
     projects = []
     open()
     expect(await screen.findByText(en.profile.noPosts)).toBeInTheDocument()
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="wave"]')).toHaveAttribute('width', '120')
   })
 
   it('shows skeletons while loading and Retry after a failure', async () => {

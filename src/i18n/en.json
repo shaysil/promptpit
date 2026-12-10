@@ -106,6 +106,7 @@
     "title": "Alerts",
     "loading": "Loading alerts",
     "empty": "No alerts yet.",
+    "emptyHint": "Likes, comments and friend requests show up here.",
     "findPeople": "Find people",
     "new": "New",
     "earlier": "Earlier",
@@ -150,6 +151,7 @@
       "prompts": "No prompts here yet.",
       "projects": "No projects here yet.",
       "noFriends": "You have no friends here yet.",
+      "noFriendsHint": "Add people from your cohort to see their posts here.",
       "findPeople": "Find people"
     },
     "clearFilter": "Clear filter",
@@ -386,6 +388,7 @@
   },
   "states": {
     "offline": "You're offline",
+    "offlineHint": "Your feed comes back when you're online again.",
     "loadError": "This didn't load. Check the connection and retry.",
     "retry": "Retry"
   },

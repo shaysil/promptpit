@@ -141,6 +141,30 @@ describe('People states (SPEC §6.8)', () => {
     act(() => onlineManager.setOnline(false))
     expect(await screen.findByText(en.states.offline)).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="offline"]')).not.toBeNull()
+  })
+
+  it('shows Pit only for a failed directory, not while loading or with people listed', async () => {
+    server.use(http.get(`*${PATHS.users}`, () => delay('infinite')))
+    open()
+    await screen.findByRole('status', { name: en.people.loading })
+    expect(document.querySelector('svg[data-expression]')).toBeNull()
+  })
+
+  it('shows the error Pit when the directory cannot be read', async () => {
+    server.use(http.get(`*${PATHS.users}`, () => failure(500, 'server')))
+    open()
+    await screen.findByRole('button', { name: en.states.retry }, { timeout: 5000 })
+    expect(document.querySelectorAll('svg[data-expression="error"]')).toHaveLength(1)
+  })
+
+  it('keeps the directory and shows no Pit when only the requests fail', async () => {
+    server.use(http.get(`*${PATHS.incoming}`, () => failure(500, 'server')))
+    open()
+    await screen.findByRole('button', { name: en.states.retry }, { timeout: 5000 })
+    await directory()
+    expect(document.querySelector('svg[data-expression]')).toBeNull()
   })
 
   it('says so when nobody else is here', async () => {
@@ -148,6 +172,8 @@ describe('People states (SPEC §6.8)', () => {
     requests = []
     open()
     expect(await screen.findByText(en.people.empty)).toBeInTheDocument()
+    expect(document.querySelectorAll('svg[data-expression="wave"]')).toHaveLength(1)
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(requestsRegion()).toBeNull()
   })

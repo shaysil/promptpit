@@ -241,6 +241,80 @@ describe('states', () => {
   })
 })
 
+describe('Pit on the empty and problem states (MASCOT.md §3)', () => {
+  const pits = () => [...document.querySelectorAll('svg[data-expression]')].map((el) => el.getAttribute('data-expression'))
+
+  it('shows no Pit while loading, nor once the feed has posts', async () => {
+    server.use(http.get(`*${PATHS.feed}`, () => delay('infinite')))
+    open()
+    await screen.findByRole('status', { name: 'Loading posts' })
+    expect(pits()).toEqual([])
+  })
+
+  it('shows no Pit above a feed with content', async () => {
+    open()
+    await loaded()
+    expect(pits()).toEqual([])
+  })
+
+  it('a feed that fails shows the error Pit with Retry', async () => {
+    server.use(http.get(`*${PATHS.feed}`, () => failure(400, 'invalid')))
+    open()
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(pits()).toEqual(['error'])
+  })
+
+  it('a feed that is offline shows the offline Pit, its hint and Retry', async () => {
+    open()
+    await loaded()
+    act(() => onlineManager.setOnline(false))
+    expect(await screen.findByText(en.states.offlineHint)).toBeInTheDocument()
+    expect(pits()).toEqual(['offline'])
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('a Friends tab with no friends shows Pit waving, the hint and Find people as the action', async () => {
+    posts = []
+    friends = []
+    open('/?tab=friends')
+    expect(await screen.findByText(en.feed.empty.noFriendsHint)).toBeInTheDocument()
+    expect(pits()).toEqual(['wave'])
+    expect(screen.getByRole('link', { name: 'Find people' })).toHaveAttribute('href', '/people')
+  })
+
+  it('a Friends tab with no friends but posts of your own is a plain line over them, with no Pit', async () => {
+    posts = [note('mine', 1, { authorId: ME.id })]
+    friends = []
+    open('/?tab=friends')
+    expect(await screen.findByText(en.feed.empty.noFriends)).toBeInTheDocument()
+    await loaded()
+    expect(pits()).toEqual([])
+    expect(screen.getByRole('link', { name: 'Find people' })).toHaveAttribute('href', '/people')
+  })
+
+  it('a Friends tab with friends but no posts shows Pit waving and no action', async () => {
+    posts = []
+    open('/?tab=friends')
+    expect(await screen.findByText(en.feed.empty.friends)).toBeInTheDocument()
+    expect(pits()).toEqual(['wave'])
+    expect(screen.queryByRole('link', { name: 'Find people' })).toBeNull()
+  })
+
+  it('a filter with nothing shows Pit waving and Clear filter', async () => {
+    posts = [note('n1', 1)]
+    open('/?filter=prompts')
+    expect(await screen.findByRole('link', { name: 'Clear filter' })).toBeInTheDocument()
+    expect(pits()).toEqual(['wave'])
+  })
+
+  it('an empty Everyone tab (nothing to filter) keeps its plain line, with no Pit', async () => {
+    posts = []
+    open()
+    expect(await screen.findByText(en.feed.empty.all)).toBeInTheDocument()
+    expect(pits()).toEqual([])
+  })
+})
+
 describe('new posts and more posts', () => {
   const refresh = () => act(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
   const pill = () => screen.findByRole('button', { name: /^\d+ new posts?$/ })
@@ -312,6 +386,8 @@ describe('new posts and more posts', () => {
     await act(() => queryClient.refetchQueries({ queryKey: ['feedHead', 'everyone', 'all'] }))
     await settle()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    // The list has content: the failed page is a plain Retry, not Pit (MASCOT.md §1).
+    expect(document.querySelector('svg[data-expression]')).toBeNull()
     expect(nextPageReads()).toBe(1)
     expect(shown()).toEqual(['newer'])
 

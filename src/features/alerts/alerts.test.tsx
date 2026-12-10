@@ -161,6 +161,37 @@ describe('Alerts states (SPEC §6.10)', () => {
     expect(await screen.findByText(en.states.offline)).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
     expect(markAll()).toBeNull()
+    expect(document.querySelectorAll('svg[data-expression="offline"]')).toHaveLength(1)
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(screen.getByText(en.states.offlineHint)).toBeInTheDocument()
+  })
+
+  it('shows no Pit while loading', async () => {
+    server.use(http.get(`*${PATHS.notifications}`, () => delay('infinite')))
+    open()
+    await screen.findByRole('status', { name: en.alerts.loading })
+    expect(document.querySelector('svg[data-expression]')).toBeNull()
+  })
+
+  it('shows Pit resting with its hint when there are none', async () => {
+    alerts = []
+    open()
+    expect(await screen.findByText(en.alerts.emptyHint)).toBeInTheDocument()
+    expect(document.querySelectorAll('svg[data-expression="rest"]')).toHaveLength(1)
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+  })
+
+  it('shows the error Pit when the alerts cannot be read', async () => {
+    server.use(http.get(`*${PATHS.notifications}`, () => failure(500, 'server')))
+    open()
+    await screen.findByRole('button', { name: en.states.retry }, { timeout: 5000 })
+    expect(document.querySelectorAll('svg[data-expression="error"]')).toHaveLength(1)
+  })
+
+  it('shows no Pit above a list with alerts', async () => {
+    open()
+    await unreadList()
+    expect(document.querySelector('svg[data-expression]')).toBeNull()
   })
 
   it('says so when there are none, with a way to People and nothing to mark', async () => {

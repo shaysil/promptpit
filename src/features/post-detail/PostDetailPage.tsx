@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNo
 import { ArrowLeftIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { ErrorState, OfflineState } from '@/components/DataStates'
+import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
+import { buttonVariants } from '@/components/ui/button'
 import { usePost } from '@/data'
 import type { Post } from '@/data/types'
 import { CommentComposer } from '@/features/engagement/CommentComposer'
@@ -83,17 +84,20 @@ function PostView({ postId }: { postId: string }) {
 
   let content: ReactNode
   if (post) content = <PostWithComments post={post} draft={draft} onDraft={setDraft} />
-  else if (status === 'offline') content = <OfflineState />
+  else if (status === 'offline') content = <OfflineState mascot="offline" onRetry={refetch} />
   else if (error?.code === 'not_found') {
     content = (
-      <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
-        <p className="text-muted">{t('post.notFound')}</p>
-        <Link to="/" className="inline-flex h-11 items-center text-label text-brand-text">
-          {t('post.home')}
-        </Link>
-      </div>
+      <EmptyState
+        mascot="lost"
+        title={t('post.notFound')}
+        action={
+          <Link to="/" className={buttonVariants()}>
+            {t('post.home')}
+          </Link>
+        }
+      />
     )
-  } else if (status === 'error') content = <ErrorState onRetry={refetch} />
+  } else if (status === 'error') content = <ErrorState mascot="error" onRetry={refetch} />
   else content = <PostCardSkeleton className={BLEED} />
 
   return (

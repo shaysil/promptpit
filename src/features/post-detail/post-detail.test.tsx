@@ -112,15 +112,19 @@ describe('post page states', () => {
     open()
     expect(await screen.findByText(en.post.notFound)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.post.home })).toHaveAttribute('href', '/')
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="lost"]')).not.toBeNull()
   })
 
   it('offers Retry after a failure', async () => {
     server.use(http.get(`*${PATHS.post}`, () => failure(500, 'server'), { once: false }))
     open()
     const retry = await screen.findByRole('button', { name: en.states.retry }, { timeout: 5000 })
+    expect(document.querySelector('svg[data-expression="error"]')).not.toBeNull()
     server.use(...handlers())
     await userEvent.click(retry)
     expect(await card()).toBeInTheDocument()
+    expect(document.querySelector('svg[data-expression]')).toBeNull()
   })
 
   it('says it is offline, and keeps a typed comment for when it is back', async () => {
@@ -130,6 +134,8 @@ describe('post page states', () => {
     act(() => onlineManager.setOnline(false))
     expect(await screen.findByText(en.states.offline)).toBeInTheDocument()
     expect(screen.queryByRole('article')).toBeNull()
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="offline"]')).not.toBeNull()
     act(() => onlineManager.setOnline(true))
     await card()
     expect(field()).toHaveValue('half written')

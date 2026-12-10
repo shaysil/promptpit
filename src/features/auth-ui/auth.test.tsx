@@ -203,6 +203,10 @@ describe('route guard', () => {
     expect(await screen.findByText(OFFLINE)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Alerts' })).not.toBeInTheDocument()
     expect(url()).toBe('/alerts')
+    // Pit, offline, and nothing else: no hint, no button (it clears itself).
+    expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
+    expect(document.querySelector('svg[data-expression="offline"]')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.queryByRole('button')).toBeNull()
     act(() => onlineManager.setOnline(true))
     expect(await heading('Alerts')).toBeInTheDocument()
   })
