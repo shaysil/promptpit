@@ -75,6 +75,7 @@ function open(path = '/settings', wrap: (layer: DataLayer) => DataLayer = (layer
 
 /** The route of your own profile. */
 const MY_USER = PATHS.user.replace(':id', 'me')
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)))
 const asked = (path: string, method?: string) => seen.filter((r) => r.path === path && (!method || r.method === method))
 const section = async (name: string) =>
   (await screen.findByRole('heading', { level: 2, name })).closest<HTMLElement>('[data-slot="card"]')!
@@ -163,6 +164,66 @@ describe('profile', () => {
     await waitFor(() =>
       expect(document.querySelector('header img, nav img')).toHaveAttribute('src', 'https://github.com/maya-r.png?size=192'),
     )
+  })
+
+  it('after saving, the fields show what was kept: "Maya " reads "maya" and sends nothing', async () => {
+    open()
+    const handle = await screen.findByLabelText('Handle')
+    await userEvent.clear(handle)
+    await userEvent.type(handle, 'Maya ')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Profile saved.')
+    expect(handle).toHaveValue('maya')
+    expect(asked(MY_USER, 'PATCH')).toHaveLength(0)
+  })
+
+  it('after saving, the fields show what the server returned', async () => {
+    open()
+    const name = await screen.findByLabelText('Name', { exact: true })
+    await userEvent.clear(name)
+    await userEvent.type(name, '  Maya R  ')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Profile saved.')
+    expect(name).toHaveValue('Maya R')
+    expect(asked(MY_USER, 'PATCH')[0]!.body).toEqual({ displayName: 'Maya R' })
+  })
+
+  it('checks only the fields that were changed', async () => {
+    server.use(http.get(`*${PATHS.me}`, () => data({ ...INFO, user: { ...ME, website: 'ftp://old.example' } } as never)))
+    open()
+    const site = await screen.findByLabelText('Website')
+    await waitFor(() => expect(site).toHaveValue('ftp://old.example'))
+    const name = screen.getByLabelText('Name', { exact: true })
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Maya R')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument()
+    expect(asked(MY_USER, 'PATCH')[0]!.body).toEqual({ displayName: 'Maya R' })
+  })
+
+  it('typing again takes back the message about the last try', async () => {
+    open()
+    const handle = await screen.findByLabelText('Handle')
+    await userEvent.clear(handle)
+    await userEvent.type(handle, 'ab')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const card = await section('Profile')
+    expect(within(card).getByRole('alert')).toHaveTextContent('Use 3 to 30')
+    await userEvent.type(handle, 'c')
+    expect(within(card).getByRole('alert')).toBeEmptyDOMElement()
+    expect(handle).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('counts the bio without its outer spaces, and turns the count red over the limit', async () => {
+    open()
+    const bio = await screen.findByLabelText('Short bio')
+    await userEvent.click(bio)
+    await userEvent.paste(`  ${'x'.repeat(160)}  `)
+    const count = screen.getByText('160 of 160 characters')
+    expect(count).not.toHaveClass('text-danger')
+    await userEvent.clear(bio)
+    await userEvent.paste('x'.repeat(161))
+    expect(screen.getByText('161 of 160 characters')).toHaveClass('text-danger')
   })
 
   it('shows the taken-handle message on the handle', async () => {
@@ -282,6 +343,34 @@ describe('alerts', () => {
     expect(asked(PATHS.alertPrefs, 'PATCH')[1]!.body).toEqual({ like: true })
   })
 
+  it('flips at once, and a second press while the first is out sends nothing', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.patch(`*${PATHS.alertPrefs}`, async ({ request }) => {
+        await gate
+        alertPrefs = { ...alertPrefs, ...((await request.json()) as Partial<AlertPrefs>) }
+        return data(alertPrefs)
+      }),
+    )
+    open()
+    const like = await toggle('Likes on your posts')
+    await userEvent.click(like)
+    // Before the server has answered.
+    expect(like).not.toBeChecked()
+    await userEvent.click(like)
+    expect(like).not.toBeChecked()
+    release()
+    await waitFor(() => expect(alertPrefs.like).toBe(false))
+    await settle()
+    expect(asked(PATHS.alertPrefs, 'PATCH')).toHaveLength(1)
+    expect(like).not.toBeChecked()
+    // Free again.
+    await userEvent.click(like)
+    await waitFor(() => expect(like).toBeChecked())
+    expect(asked(PATHS.alertPrefs, 'PATCH')).toHaveLength(2)
+  })
+
   it('says so, and keeps the switch as it was, when saving fails', async () => {
     server.use(http.patch(`*${PATHS.alertPrefs}`, () => failure(500, 'server_error')))
     open()
@@ -317,7 +406,7 @@ describe('install the app', () => {
   })
 
   it('shows the storage used on this device, in MB', async () => {
-    open('/settings', withEstimate({ usage: 12.34 * 1024 * 1024, quota: 1e12 }))
+    open('/settings', withEstimate({ usage: 12.34 * 1e6, quota: 1e12 }))
     const card = await section('Install the app')
     expect(await within(card).findByText(/Storage used on this device: .*12\.3 MB/)).toBeInTheDocument()
   })
@@ -390,6 +479,27 @@ describe('account', () => {
     expect(within(card).queryByText(/Password changed/)).not.toBeInTheDocument()
     // Nothing the person typed is lost, and they can try again.
     expect(within(card).getByLabelText('New password')).toHaveValue('new-pass-1')
+  })
+
+  it('typing again takes back the message about the last try', async () => {
+    open()
+    await screen.findByLabelText('Current password')
+    const card = await fill('old-pass-1', '1234567')
+    await submit(card)
+    expect(within(card).getByRole('alert')).toHaveTextContent('Use at least 8 characters.')
+    await userEvent.type(within(card).getByLabelText('New password'), '8')
+    expect(within(card).getByRole('alert')).toBeEmptyDOMElement()
+  })
+
+  it("has the account's email, hidden, for the browser's password manager", async () => {
+    open()
+    const card = await section('Account')
+    await screen.findByLabelText('Current password')
+    const username = card.querySelector<HTMLInputElement>('input[autocomplete="username"]')!
+    expect(username).toHaveValue('maya@example.test')
+    expect(username).toHaveAttribute('readonly')
+    expect(username).toHaveAttribute('aria-hidden', 'true')
+    expect(username).toHaveAttribute('tabindex', '-1')
   })
 
   it('is hidden for an account with no password, and Sign out stays', async () => {

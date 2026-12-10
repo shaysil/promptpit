@@ -40,34 +40,51 @@ export function ProfileEditForm({ user }: { user: User }) {
   const [githubUsername, setGithubUsername] = useState(user.githubUsername ?? '')
   const [website, setWebsite] = useState(user.website ?? '')
   const [saved, setSaved] = useState(false)
-  const edited =
-    <T,>(set: (value: T) => void) =>
-    (value: T) => {
-      setSaved(false)
-      set(value)
-    }
+  const was = {
+    displayName: user.displayName,
+    handle: user.handle,
+    bio: user.bio ?? '',
+    githubUsername: user.githubUsername ?? '',
+    website: user.website ?? '',
+  }
+  /** Only the fields that differ from the profile: one that was already odd and is left alone is not checked again. */
+  const changes = () =>
+    Object.fromEntries(
+      Object.entries({ displayName: name, handle, bio, githubUsername, website }).filter(
+        ([key, value]) => value !== was[key as keyof typeof was],
+      ),
+    )
 
-  const { onSubmit, pending, error } = useSubmit(
+  const { onSubmit, pending, error, clear } = useSubmit(
     () => {
-      const result = profilePatchSchema.safeParse({ displayName: name, handle, bio, githubUsername, website })
-      const issue = result.error?.issues[0]
+      const issue = profilePatchSchema.safeParse(changes()).error?.issues[0]
       return issue ? problemWith(issue) : undefined
     },
     async () => {
-      const wanted = profilePatchSchema.parse({ displayName: name, handle, bio, githubUsername, website })
-      const was = {
-        displayName: user.displayName,
-        handle: user.handle,
-        bio: user.bio ?? '',
-        githubUsername: user.githubUsername ?? '',
-        website: user.website ?? '',
-      }
-      const patch = Object.fromEntries(Object.entries(wanted).filter(([key, value]) => was[key as keyof typeof was] !== value))
-      if (Object.keys(patch).length > 0) await users.update(user.id, patch)
+      // As the schema reads them (trimmed, handle lowercased): what is the same as the profile is not sent.
+      const wanted = profilePatchSchema.parse(changes())
+      const patch = Object.fromEntries(
+        Object.entries(wanted).filter(([key, value]) => was[key as keyof typeof was] !== value),
+      )
+      const saved = Object.keys(patch).length > 0 ? await users.update(user.id, patch) : user
+      // The fields show what was kept, not what was typed ("Maya " is "maya").
+      setName(saved.displayName)
+      setHandle(saved.handle)
+      setBio(saved.bio ?? '')
+      setGithubUsername(saved.githubUsername ?? '')
+      setWebsite(saved.website ?? '')
       setSaved(true)
     },
     { staysOnPage: true },
   )
+  // Typing again takes back both the "saved" and the message about the last try.
+  const edited =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      setSaved(false)
+      clear()
+      set(value)
+    }
   const { errorId, on } = useFieldErrors(error)
 
   return (
@@ -92,7 +109,11 @@ export function ProfileEditForm({ user }: { user: User }) {
       />
       <Labelled
         label={t('profile.form.bio')}
-        hint={t('profile.form.bioCount', { used: charCount(bio), max: LIMITS.bio })}
+        hint={
+          <span className={charCount(bio.trim()) > LIMITS.bio ? 'text-danger' : undefined}>
+            {t('profile.form.bioCount', { used: charCount(bio.trim()), max: LIMITS.bio })}
+          </span>
+        }
         errorId={on(false, 'auth.error.bioTooLong')}
       >
         {(ids) => <Textarea {...ids} dir="auto" value={bio} onChange={(e) => edited(setBio)(e.target.value)} />}

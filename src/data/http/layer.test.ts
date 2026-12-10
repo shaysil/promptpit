@@ -617,6 +617,31 @@ describe('the person changes', () => {
     expect(queryClient.getQueryData(keys.session)).toMatchObject({ user: { id: 'u2' } })
   })
 
+  it('alert prefs: the cache shows the change at once, and the server answer replaces it', async () => {
+    queryClient.setQueryData(keys.alertPrefs, PREFS)
+    const patch = held(() => data({ ...PREFS, like: false }))
+    server.use(http.patch('*/api/data/prefs/alerts', patch.resolver))
+    const save = layer.prefs.setAlerts('me', { like: false })
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.alertPrefs)).toEqual({ ...PREFS, like: false }))
+    expect(sent()).toHaveLength(1)
+    patch.release()
+    await save
+    expect(queryClient.getQueryData(keys.alertPrefs)).toEqual({ ...PREFS, like: false })
+  })
+
+  it('alert prefs: a failed save puts back only the keys it changed', async () => {
+    queryClient.setQueryData(keys.alertPrefs, PREFS)
+    const patch = held(() => failure(500, 'server_error'))
+    server.use(http.patch('*/api/data/prefs/alerts', patch.resolver))
+    const save = layer.prefs.setAlerts('me', { like: false })
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.alertPrefs)).toMatchObject({ like: false }))
+    // Another type changed meanwhile: that stays.
+    queryClient.setQueryData(keys.alertPrefs, { ...PREFS, like: false, comment: false })
+    patch.release()
+    await expect(save).rejects.toMatchObject({ code: 'server' })
+    expect(queryClient.getQueryData(keys.alertPrefs)).toEqual({ ...PREFS, comment: false })
+  })
+
   it('alert prefs saved after expire() are not cached', async () => {
     const patch = held(() => data({ ...PREFS }))
     server.use(http.patch('*/api/data/prefs/alerts', patch.resolver))

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ErrorState, OfflineState } from '@/components/DataStates'
@@ -16,21 +16,23 @@ export function AlertsSection() {
   const { prefs } = useData()
   const me = useCurrentUser()
   const alerts = useAlertPrefs()
-  // The types with a request out: a second press on one waits for the first, so the switch always shows the server's answer.
-  const busy = useRef(new Set<AlertType>())
-  const [, render] = useState(0)
+  // The types with a request out: the switch has already turned (the cache is optimistic), and a second press on the
+  // same type waits for the first.
+  const [busy, setBusy] = useState<ReadonlySet<AlertType>>(new Set())
 
   const set = async (type: AlertType, value: boolean) => {
-    if (!me || busy.current.has(type)) return
-    busy.current.add(type)
-    render((n) => n + 1)
+    if (!me || busy.has(type)) return
+    setBusy((now) => new Set(now).add(type))
     try {
       await prefs.setAlerts(me.id, { [type]: value })
     } catch (error) {
       toast.error(t(error instanceof DataError && error.code === 'offline' ? 'auth.error.offline' : 'common.actionFailed'))
     }
-    busy.current.delete(type)
-    render((n) => n + 1)
+    setBusy((now) => {
+      const next = new Set(now)
+      next.delete(type)
+      return next
+    })
   }
 
   return (

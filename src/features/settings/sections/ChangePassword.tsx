@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { LIMITS, PASSWORD_MAX, useData } from '@/data'
+import { LIMITS, PASSWORD_MAX, useData, useSession } from '@/data'
 import { FormError, PasswordField, useFieldErrors } from '@/features/auth-ui/form'
 import { useSubmit } from '@/features/auth-ui/useSubmit'
 
@@ -12,15 +12,11 @@ import { useSubmit } from '@/features/auth-ui/useSubmit'
 export function ChangePassword() {
   const { t } = useTranslation()
   const { session } = useData()
+  const email = useSession().data?.email
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [done, setDone] = useState(false)
-  const edited = (set: (value: string) => void) => (value: string) => {
-    setDone(false)
-    set(value)
-  }
-
-  const { onSubmit, pending, error } = useSubmit(
+  const { onSubmit, pending, error, clear } = useSubmit(
     () => {
       if (current === '' || next === '') return 'auth.error.missing'
       if (next.length < LIMITS.passwordMin) return 'auth.error.weakPassword'
@@ -36,10 +32,29 @@ export function ChangePassword() {
     { staysOnPage: true },
   )
   const { errorId, on } = useFieldErrors(error)
+  // Typing again takes back both the "changed" and the message about the last try.
+  const edited = (set: (value: string) => void) => (value: string) => {
+    setDone(false)
+    clear()
+    set(value)
+  }
 
   return (
     <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
       <h3 className="text-label">{t('settings.account.changePassword')}</h3>
+      {/* For the browser's password manager: it saves the new password under this account. Not for the person. */}
+      {email ? (
+        <input
+          type="text"
+          readOnly
+          tabIndex={-1}
+          autoComplete="username"
+          aria-hidden
+          value={email}
+          dir="ltr"
+          className="sr-only"
+        />
+      ) : null}
       <PasswordField
         label={t('settings.account.currentPassword')}
         autoComplete="current-password"

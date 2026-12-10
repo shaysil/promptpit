@@ -3,7 +3,7 @@ import { useStorageEstimate } from '@/data'
 import { isolate } from '@/lib/bidi'
 import { SettingsSection } from './SettingsSection'
 
-const MB = 1024 * 1024
+const MB = 1e6
 
 /**
  * Install the app (SPEC §6.11, §6.13): the steps per platform and the Install button come with the PWA work (M9.3), so
