@@ -1,7 +1,14 @@
 // Read hooks over the repositories (SPEC §8.3, PLAN M2.10). Changes go through useData(); they invalidate these.
 // Offline, every hook gives `status: 'offline'` and no data, never stale data (SPEC §6.13). The one exception is the
 // list of sign-in providers, which is not app data (see useSocialProviders).
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import { useEffect } from 'react'
 import {
   FEED_PAGE_SIZE,
@@ -112,7 +119,7 @@ function behindSession<T>(session: DataState<SessionInfo | null>, state: DataSta
 
 function useRead<T>(
   queryKey: QueryKey,
-  read: (me: string) => Promise<T>,
+  read: (me: string, query: { readonly signal: AbortSignal }) => Promise<T>,
   opts: { enabled?: boolean; poll?: boolean } = {},
 ): DataState<T> {
   const online = useOnline()
@@ -122,7 +129,8 @@ function useRead<T>(
     ...READ,
     ...(opts.poll ? POLL : {}),
     queryKey,
-    queryFn: () => read(me!),
+    // The context itself, not its signal: only a read that takes the signal is cancelled with its last observer.
+    queryFn: (context) => read(me!, context),
     enabled: me !== undefined && (opts.enabled ?? true),
   })
   return behindSession(session, toState(query, online))
@@ -317,9 +325,40 @@ export function useFriends(userId: string): DataState<User[]> {
   return useRead(keys.friends(userId), () => data.friends.friendsOf(userId))
 }
 
+/**
+ * A friend button reads its own copy of the state. A polled list says who is waiting before that copy is read again,
+ * so the copy is brought in line before the list is shown.
+ */
+function markWaiting(queryClient: QueryClient, userId: string, requestId: string) {
+  queryClient.setQueryData<FriendState>(keys.friendState(userId), { state: 'incoming', requestId })
+}
+
 export function useIncomingRequests(): DataState<IncomingRequest[]> {
   const data = useData()
-  return useRead(keys.incoming, (me) => data.friends.incoming(me), { poll: true })
+  const queryClient = useQueryClient()
+  return useRead(
+    keys.incoming,
+    async (me, { signal }) => {
+      const requests = await data.friends.incoming(me)
+      // Cancelled by a change made here: this answer may be older than the states.
+      if (signal.aborted) return requests
+      for (const { request, from } of requests) markWaiting(queryClient, from.id, request.id)
+      // Whoever left the list was answered or withdrawn elsewhere: read how it stands before the row moves.
+      const waiting = new Set(requests.map((r) => r.from.id))
+      const left = queryClient
+        .getQueriesData<FriendState>({ queryKey: keys.friendStates })
+        .filter(([key, friend]) => friend?.state === 'incoming' && !waiting.has(key[1] as string))
+      await Promise.all(
+        left.map(([queryKey]) =>
+          queryClient
+            .fetchQuery({ queryKey, queryFn: () => data.friends.state(me, queryKey[1] as string), staleTime: 0 })
+            .catch(() => queryClient.resetQueries({ queryKey, exact: true })),
+        ),
+      )
+      return requests
+    },
+    { poll: true },
+  )
 }
 
 export function useSuggestions(limit: number): DataState<User[]> {

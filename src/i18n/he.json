@@ -191,10 +191,11 @@
     "search": "חיפוש אנשים",
     "searchPlaceholder": "שם או שם משתמש ב-GitHub",
     "directory": "כל המחזור",
+    "allWaiting": "כל השאר מופיעים בבקשות החברות שלמעלה.",
     "count_one": "אדם אחד",
     "count_two": "שני אנשים",
     "count_other": "{{formatted}} אנשים",
-    "noMatch": "אין תוצאות עבור “{{query}}”.",
+    "noMatch": "אין תוצאות עבור {{query}}.",
     "empty": "אין כאן עדיין אנשים נוספים."
   },
   "profile": {

@@ -181,6 +181,7 @@
     "search": "Search people",
     "searchPlaceholder": "Name or GitHub username",
     "directory": "Everyone in the cohort",
+    "allWaiting": "Everyone else is in the friend requests above.",
     "count_one": "{{formatted}} person",
     "count_other": "{{formatted}} people",
     "noMatch": "No one matches “{{query}}”.",

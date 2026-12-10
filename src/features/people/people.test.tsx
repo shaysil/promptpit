@@ -92,12 +92,17 @@ function open() {
       </DataProvider>
     </QueryClientProvider>,
   )
+  return { queryClient }
 }
+
+/** The next poll of the requests. */
+const poll = (queryClient: QueryClient) => act(() => queryClient.refetchQueries({ queryKey: ['incoming'] }))
 
 const directory = () => screen.findByRole('list', { name: en.people.directory })
 const requestsRegion = () => screen.queryByRole('region', { name: en.people.requests })
 const rows = (list: HTMLElement) => within(list).queryAllByRole('listitem')
 const names = (list: HTMLElement) => rows(list).map((li) => within(li).getAllByRole('link')[0]!.textContent)
+const rowOf = (list: HTMLElement, name: string) => rows(list)[names(list).indexOf(name)]!
 const search = () => screen.getByRole('searchbox', { name: en.people.search })
 const writes = () => seen.filter((s) => s.method !== 'GET').map((s) => `${s.method} ${s.path}`)
 
@@ -174,6 +179,24 @@ describe('the directory', () => {
     expect(add).toHaveClass('border-line-strong')
   })
 
+  it('has its own heading, which names the list, after the requests', async () => {
+    open()
+    const list = await directory()
+    const heading = screen.getByRole('heading', { level: 2, name: en.people.directory })
+    expect(list).toHaveAttribute('aria-labelledby', heading.id)
+    expect(requestsRegion()!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(heading.compareDocumentPosition(search()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says where everyone is, with nothing to search, when all of them are waiting above', async () => {
+    people = [ME, PRIYA]
+    open()
+    expect(await screen.findByText(en.people.allWaiting)).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(screen.queryByRole('list', { name: en.people.directory })).toBeNull()
+    expect(requestsRegion()).toBeInTheDocument()
+  })
+
   it('is one centred column of at most 760 px with full-bleed cards on phones', async () => {
     open()
     const list = await directory()
@@ -212,7 +235,46 @@ describe('incoming requests', () => {
     const list = await directory()
     const priya = rows(list)[names(list).indexOf('Priya Natarajan')]!
     expect(await within(priya).findByRole('button', { name: en.friend.friends })).toBeInTheDocument()
-    expect(document.activeElement).not.toBe(document.body)
+    await waitFor(() => expect(document.getElementById(MAIN_ID)).toHaveFocus())
+  })
+
+  it('one that arrives with the poll has Accept at once, never Add friend', async () => {
+    requests = []
+    const { queryClient } = open()
+    await within(rowOf(await directory(), 'Priya Natarajan')).findByRole('button', { name: en.friend.add })
+    // From here the state cannot be read again: what the row shows came with the list.
+    server.use(http.get(`*${PATHS.friendState}`, () => delay('infinite')))
+    requests = [{ id: 'r1', from: PRIYA }]
+    await poll(queryClient)
+    const region = await screen.findByRole('region', { name: en.people.requests })
+    expect(within(region).getByRole('button', { name: en.friend.accept })).toBeInTheDocument()
+    expect(within(region).queryByRole('button', { name: en.friend.add })).toBeNull()
+  })
+
+  it('one that is withdrawn moves down with Add friend, never Accept or Decline', async () => {
+    const { queryClient } = open()
+    await directory()
+    await within(requestsRegion()!).findByRole('button', { name: en.friend.accept })
+    requests = []
+    await poll(queryClient)
+    await waitFor(() => expect(requestsRegion()).toBeNull())
+    const priya = rowOf(await directory(), 'Priya Natarajan')
+    expect(within(priya).getByRole('button', { name: en.friend.add })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.friend.accept })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.friend.decline })).toBeNull()
+  })
+
+  it('leaves the focus alone when it had already left the section', async () => {
+    const { queryClient } = open()
+    await directory()
+    const accept = await within(requestsRegion()!).findByRole('button', { name: en.friend.accept })
+    act(() => accept.focus())
+    act(() => search().focus())
+    act(() => search().blur())
+    requests = []
+    await poll(queryClient)
+    await waitFor(() => expect(requestsRegion()).toBeNull())
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('with another one still waiting, focus goes to the heading of the requests', async () => {

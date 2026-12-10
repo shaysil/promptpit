@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type FocusEvent } from 'react'
 
 /**
  * For a part of the page that an action takes away with its buttons (an answered request). If the focus was there (or
@@ -19,5 +19,9 @@ export function useFocusHandover<T extends HTMLElement>(target: () => HTMLElemen
   const onFocus = () => {
     held.current = true
   }
-  return { ref, onFocus }
+  // Gone to something else outside the part. A button that is taken away blurs with no new target and stays held.
+  const onBlur = ({ currentTarget, relatedTarget }: FocusEvent<T>) => {
+    if (relatedTarget && !currentTarget.contains(relatedTarget)) held.current = false
+  }
+  return { ref, onFocus, onBlur }
 }

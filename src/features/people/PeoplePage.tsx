@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ErrorState, OfflineState } from '@/components/DataStates'
@@ -36,15 +36,32 @@ function Loading() {
 function Directory({ others, waiting }: { others: User[]; waiting: Set<string> }) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
+  const id = useId()
   const [query, setQuery] = useState('')
   const needle = query.trim().toLocaleLowerCase()
   const listed = needle ? others.filter((p) => matches(p, needle)) : others.filter((p) => !waiting.has(p.id))
   let found = ''
   if (listed.length) found = t('people.count', { count: listed.length, formatted: listed.length.toLocaleString(i18n.language) })
   else if (needle) found = t('people.noMatch', { query: isolate(query.trim()) })
+  const heading = (
+    <h2 id={id} className="sr-only">
+      {t('people.directory')}
+    </h2>
+  )
+
+  // Everyone else is up in Requests: there is nothing here to search.
+  if (!query && !listed.length) {
+    return (
+      <>
+        {heading}
+        <p className="m-0 text-meta text-muted max-sm:px-1.5">{t('people.allWaiting')}</p>
+      </>
+    )
+  }
 
   return (
     <>
+      {heading}
       <div className="relative">
         <SearchIcon aria-hidden className="pointer-events-none absolute inset-y-0 start-4 my-auto size-4 text-muted" />
         {/* Padded on both sides: what is typed may run the other way from the page. Empty, the hint follows the page. */}
@@ -62,7 +79,7 @@ function Directory({ others, waiting }: { others: User[]; waiting: Set<string> }
         {found}
       </p>
       {listed.length ? (
-        <ul aria-label={t('people.directory')} className={LIST}>
+        <ul aria-labelledby={id} className={LIST}>
           {listed.map((person) => (
             <li key={person.id} className="min-w-0">
               <PersonCard

@@ -2,7 +2,9 @@
 // The member's data is only read here: the profile and home specs count on it. Answering and sending is done by a new
 // account per run. The "Act as" flow of PLAN M5.1 is not covered: that dev tool does not exist yet.
 import type { Locator, Page } from '@playwright/test'
+import { SEED_POSTS } from '../../api/_db/seed/posts.ts'
 import { SEED_USERS } from '../../api/_db/seed/users.ts'
+import { WELCOME_PACKAGE } from '../../api/_db/seed/welcome.ts'
 import en from '../../src/i18n/en.json' with { type: 'json' }
 import he from '../../src/i18n/he.json' with { type: 'json' }
 import { ACCOUNTS, E2E_ENV, PASSWORD } from './env.ts'
@@ -10,6 +12,8 @@ import { expect, test } from './fixtures.ts'
 import { smallTargets } from './targets.ts'
 
 const nameOf = (handle: string) => SEED_USERS.find((u) => u.handle === handle)!.name
+/** The newest seeded post of the person who sends the welcome request. */
+const priyaPost = SEED_POSTS.filter((p) => p.authorId === WELCOME_PACKAGE.requestFrom).at(-1)!
 const noSidewaysScroll = (page: Page) =>
   page.evaluate((width) => document.documentElement.scrollWidth <= width, page.viewportSize()!.width)
 const box = async (locator: Locator) => (await locator.boundingBox())!
@@ -77,7 +81,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     test.describe('as a new person', () => {
       test.use({ account: 'none' })
 
-      test('accepts the welcome request, sends one and sees both on the Friends tab', async ({ page, baseURL }, testInfo) => {
+      test('accepts the welcome request, sends one, and gets the new friend in the list and the feed', async ({ page, baseURL }, testInfo) => {
         const who = `${lang}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}`
         const headers = { Origin: baseURL! }
         // page.request shares the page's cookies, so this signs the page in.
@@ -105,6 +109,13 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         await expect(grid.getByRole('listitem')).toHaveCount(5)
         await expect(grid.getByRole('button', { name: t.friend.friends })).toHaveCount(5)
         expect(await noSidewaysScroll(page)).toBe(true)
+
+        await page.goto('/?tab=friends')
+        const post = page
+          .locator('main [data-slot="post-card"]')
+          .filter({ has: page.locator(`a[href="/p/${priyaPost.id}"]`) })
+        await expect(post).toBeVisible()
+        await expect(post).toContainText(nameOf('priya-n'))
       })
     })
   })
