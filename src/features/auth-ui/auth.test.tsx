@@ -312,7 +312,7 @@ describe('/welcome', () => {
 
   it.each([
     [401, 'unauthenticated', 'bad_credentials', "That email and password don't match."],
-    [429, 'rate_limited', undefined, 'Too many attempts. Wait a minute and try again.'],
+    [429, 'rate_limited', undefined, 'Too many attempts. Try again later.'],
   ])('shows the message for %i %s', async (status, code, reason, message) => {
     server.use(http.post(`*${PATHS.signIn}`, () => failure(status, code, reason)))
     open('/welcome')
@@ -555,7 +555,7 @@ describe('GitHub and Google', () => {
     open('/welcome/create')
     await userEvent.click(await findRetry())
     await userEvent.click(await loaded())
-    expectInvalid('Invite code', 'Fill in every field.')
+    expectInvalid('Invite code', 'Enter the invite code first.')
     expect(starts()).toHaveLength(0)
     await type('Invite code', 'cohort')
     await userEvent.click(provider('GitHub'))
@@ -723,7 +723,7 @@ describe('GitHub and Google', () => {
     // A region that arrives together with its text is not reliably announced.
     const regions = screen.getAllByRole('alert')
     await userEvent.click(provider('GitHub'))
-    expect(regions).toContain(await screen.findByText('Too many attempts. Wait a minute and try again.'))
+    expect(regions).toContain(await screen.findByText('Too many attempts. Try again later.'))
   })
 
   it('shows only the configured provider', async () => {
@@ -748,12 +748,20 @@ describe('GitHub and Google', () => {
   it('asks for the invite code on the code field and calls nothing', async () => {
     open('/welcome/create')
     await userEvent.click(await loaded())
-    expectInvalid('Invite code', 'Fill in every field.')
+    expectInvalid('Invite code', 'Enter the invite code first.')
     for (const other of ['Name', 'Email', 'Password']) expectValid(other)
     await type('Invite code', '   ')
     await userEvent.click(provider('Google'))
     expect(starts()).toHaveLength(0)
     expect(assign).not.toHaveBeenCalled()
+  })
+
+  it("keeps \"Fill in every field.\" for Create account's own submit", async () => {
+    open('/welcome/create')
+    await loaded()
+    await press('Create account')
+    expectInvalid('Invite code', 'Fill in every field.')
+    expectInvalid('Name', 'Fill in every field.')
   })
 
   it('Create account sends the code once, then leaves for the provider', async () => {
@@ -827,7 +835,7 @@ describe('GitHub and Google', () => {
     server.use(http.post(`*${PATHS.socialStart}`, () => failure(429, 'rate_limited')))
     open('/welcome')
     await userEvent.click(await loaded())
-    const message = await screen.findByText('Too many attempts. Wait a minute and try again.')
+    const message = await screen.findByText('Too many attempts. Try again later.')
     inOrder(message, provider('GitHub'))
     expect(provider('GitHub')).toBeEnabled()
     expectValid('Email')

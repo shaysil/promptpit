@@ -5,12 +5,14 @@ import type { AuthErrorKey } from './auth-error'
 
 /**
  * Which control a message is about. `errorId` goes on FormError; `on` returns it for a failing control: one named by
- * the message, or an empty one when fields are missing.
+ * the message, or an empty one when the message asks for what is missing.
  */
 export function useFieldErrors(error: AuthErrorKey | undefined) {
   const errorId = useId()
   const on = (empty: boolean, ...about: AuthErrorKey[]) =>
-    error && (about.includes(error) || (empty && error === 'auth.error.missing')) ? errorId : undefined
+    error && (about.includes(error) || (empty && (error === 'auth.error.missing' || error === 'auth.error.inviteMissing')))
+      ? errorId
+      : undefined
   return { errorId, on }
 }
 

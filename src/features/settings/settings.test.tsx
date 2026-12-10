@@ -178,7 +178,7 @@ describe('connected sign-ins', () => {
     server.use(http.post(`*${PATHS.connectStart}`, () => failure(429, 'rate_limited')))
     open()
     await userEvent.click(await connect('Google'))
-    expect(await screen.findByText('Too many attempts. Wait a minute and try again.')).toBeInTheDocument()
+    expect(await screen.findByText('Too many attempts. Try again later.')).toBeInTheDocument()
     expect(await connect('Google')).toBeEnabled()
     expect(assign).not.toHaveBeenCalled()
   })
@@ -482,6 +482,15 @@ describe('admin accounts', () => {
     // Opened again it starts empty.
     const again = await openReset()
     expect(within(again).getByLabelText('New password')).toHaveValue('')
+  })
+
+  it('shows the new password with its spaces kept', async () => {
+    open()
+    const dialog = await openReset()
+    await userEvent.type(within(dialog).getByLabelText('New password'), 'two  spaces  here')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Set password' }))
+    const shown = await within(dialog).findByText('two  spaces  here', { normalizer: (text) => text })
+    expect(shown).toHaveClass('whitespace-pre-wrap')
   })
 
   const send = async (dialog: HTMLElement) => {

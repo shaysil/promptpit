@@ -68,7 +68,7 @@ export function ResetPasswordDialog({
               <span className="text-label">{t('settings.accounts.newPassword')}</span>
               <span
                 dir="ltr"
-                className="rounded-panel border border-line-strong p-3 font-mono text-body break-all select-all rtl:text-end"
+                className="rounded-panel border border-line-strong p-3 font-mono text-body break-all whitespace-pre-wrap select-all rtl:text-end"
               >
                 {done}
               </span>

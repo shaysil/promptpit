@@ -40,7 +40,7 @@ export function CreateAccountPage() {
 
   // The provider gives the name and email, so only the code is needed.
   const social = useSocialStart(
-    () => (inviteCode.trim() ? undefined : 'auth.error.missing'),
+    () => (inviteCode.trim() ? undefined : 'auth.error.inviteMissing'),
     (provider) => session.startSocial(provider, { next, inviteCode: inviteCode.trim() }),
   )
   const busy = form.pending || social.pending

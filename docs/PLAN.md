@@ -346,7 +346,7 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 - [x] **MS.2** Server: connect, accounts list, reset, block (§6.12). Done 2026-12-10 (7018b1b, 35321e4; reviewed).
 - [x] **MS.3** Data layer (§8.3). Done 2026-12-10 (8c14f8e, 5e9a676; reviewed).
 - [ ] **MS.4** Sign in and Create account screens (§6.2)
-- [ ] **MS.5** Settings: connected sign-ins and admin accounts (§6.10, §6.12)
+- [ ] **MS.5** Settings: connected sign-ins and admin accounts (§6.11, §6.12)
 - [ ] **MS.6** e2e, spec amendments and owner setup (§13.1)
 
 **Carried to later tasks:** M8.2 (the accounts and connected sign-ins cards exist), M9.2 (`navigateFallbackDenylist`), M9.5 (`check-secrets` names), M10.1 (the owner's OAuth setup).

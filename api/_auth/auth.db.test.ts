@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, like } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '../../shared/data-api.ts'
 import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, user } from '../_db/schema.ts'
@@ -262,17 +262,36 @@ describe('sign-in, rate limits and logging', () => {
     expect((await app.signIn('maya@x.io', 'longenough', { ip: '203.0.113.10' })).status).toBe(200)
   })
 
-  it('limits sign-up to 30 per hour per IP, keyed by x-real-ip and not by a forged x-forwarded-for', async () => {
-    // A wrong invite is refused cheaply, but the limiter counts it like any other attempt.
-    for (let i = 0; i < 30; i++) {
-      const res = await app.signUp({ inviteCode: 'wrong' }, { ip: '203.0.113.7', headers: { 'x-forwarded-for': `9.9.9.${i}` } })
-      expect(res.status).toBe(403)
-    }
-    const next = await app.signUp({ email: 'p@x.io' }, { ip: '203.0.113.7', headers: { 'x-forwarded-for': '9.9.9.99' } })
+  it('limits sign-up to 200 per hour per IP, keyed by x-real-ip and not by a forged x-forwarded-for', async () => {
+    // A good code with an empty name is refused cheaply and is no wrong guess, but the limiter counts it.
+    const attempt = (i: number) =>
+      app.signUp({}, { body: { name: '' }, ip: '203.0.113.7', headers: { 'x-forwarded-for': `9.9.9.${i % 250}` } })
+    for (let i = 0; i < 200; i++) expect((await attempt(i)).status).toBe(400)
+    const next = await app.signUp({ email: 'p@x.io' }, { ip: '203.0.113.7', headers: { 'x-forwarded-for': '9.9.9.251' } })
     expect(next.status).toBe(429)
     expect(await userCount()).toBe(0)
     expect((await app.signUp({ email: 'p@x.io' }, { ip: '203.0.113.8' })).status).toBe(200)
-  })
+  }, 45_000)
+
+  it('refuses the 31st sign-up after 30 wrong invite codes in an hour from one IP, even with the right code', async () => {
+    for (let i = 0; i < 30; i++) expect((await app.signUp({ inviteCode: 'wrong' }, { ip: '203.0.113.30' })).status).toBe(403)
+    const next = await app.signUp({}, { ip: '203.0.113.30' })
+    expect(next.status).toBe(429)
+    expect(Number(next.headers.get('retry-after'))).toBeGreaterThan(60)
+    expect(await userCount()).toBe(0)
+  }, 45_000)
+
+  it('lets a class on one address load the session: 600 get-session calls in a row, then 429', async () => {
+    const ip = '203.0.113.40'
+    const load = () => app.authFetch('/api/auth/get-session', { ip })
+    // Well over the library's own default of 100 per 10 seconds.
+    for (let i = 0; i < 150; i++) expect((await load()).status).toBe(200)
+    // The rest of the 600 are written into the counter rather than sent.
+    await db().update(rateLimit).set({ count: 599, lastRequest: Date.now() }).where(like(rateLimit.key, '%get-session'))
+    expect((await load()).status).toBe(200)
+    expect((await load()).status).toBe(429)
+    expect((await app.authFetch('/api/auth/get-session', { ip: '203.0.113.41' })).status).toBe(200)
+  }, 45_000)
 
   it('prefers x-real-ip over x-vercel-forwarded-for', async () => {
     for (let i = 0; i < 20; i++) await app.authFetch('/api/auth/sign-in/email', { body: {}, ip: '203.0.113.20', headers: { 'x-vercel-forwarded-for': `198.51.100.${i}` } })

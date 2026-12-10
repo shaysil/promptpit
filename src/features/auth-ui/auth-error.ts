@@ -28,6 +28,7 @@ export type AuthErrorKey =
   | ReturnType<typeof socialErrorKey>
   // Input that is not worth sending.
   | 'auth.error.missing'
+  | 'auth.error.inviteMissing'
   | 'auth.error.email'
   | 'auth.error.passwordTooLong'
   | 'auth.error.nameTooLong'

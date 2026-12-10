@@ -35,13 +35,16 @@ export const IP_HEADERS = ['x-real-ip', 'x-vercel-forwarded-for']
 
 /**
  * Per-IP limits (Better Auth's counters live in Postgres, `rate_limit`, so they hold across serverless instances).
- * Classroom Wi-Fi shares one IP, so these are generous (orchestrator decision, review round); the per-email failed
- * sign-in lockout (lockout.ts) is what slows password guessing.
+ * A class shares one Wi-Fi address, and the library's counter starts over only after `window` seconds with no request at
+ * all, so `max` has to cover a whole busy stretch. `/get-session` runs on every page load (the library's default of 100
+ * per 10 s was too few). Guessing is held back in lockout.ts: passwords by the per-email lockout, invite codes by the
+ * budget of wrong ones per IP.
  */
 export const RATE_LIMIT_RULES = {
+  '/get-session': { window: 10, max: 600 },
   '/sign-in/email': { window: 60, max: 20 },
-  '/sign-up/email': { window: 3600, max: 30 },
-  '/sign-in/social': { window: 60, max: 20 },
+  '/sign-up/email': { window: 3600, max: 200 },
+  '/sign-in/social': { window: 60, max: 60 },
 } as const
 
 /** With no trusted IP header every caller shares one bucket per path, so that bucket allows this many times the limit. */

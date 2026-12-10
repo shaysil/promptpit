@@ -108,7 +108,12 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         await requireAdmin(request, deps.auth())
         const userId = params.userId!
         await requireAccount(userId)
-        await deps.auth().api.unbanUser({ body: { userId }, headers: request.headers })
+        const auth = deps.auth()
+        // A sign-in that raced the block can leave a session behind, which unbanning would bring back to life, so those
+        // go first. Only a blocked account has any to end: anyone else (the admin too) stays signed in.
+        const [target] = await deps.db().select({ banned: user.banned }).from(user).where(eq(user.id, userId))
+        if (target?.banned) await auth.api.revokeUserSessions({ body: { userId }, headers: request.headers })
+        await auth.api.unbanUser({ body: { userId }, headers: request.headers })
         return json(null, { status: 204 })
       },
     },

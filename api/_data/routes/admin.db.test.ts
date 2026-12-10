@@ -287,6 +287,26 @@ describe('block and unblock', () => {
     expect(await sessionsOf(omar!.id)).toBe(0)
   })
 
+  it('unblock does not bring back a session written just after the block', async () => {
+    const { owner, maya } = await cast()
+    // Blocked, with a session still in the database: what a sign-in racing the block leaves behind.
+    await db().update(user).set({ banned: true }).where(eq(user.id, maya.id))
+    expect(await sessionsOf(maya.id)).toBe(1)
+
+    expect((await unblock(maya.id, owner.cookie)).status).toBe(204)
+    expect(await sessionsOf(maya.id)).toBe(0)
+    expect((await app.dataFetch('/api/data/me', { cookie: maya.cookie })).status).toBe(401)
+    expect(await sessionsOf(owner.id)).toBe(1)
+  })
+
+  it('unblocking someone who is not blocked leaves them signed in, oneself included', async () => {
+    const { owner, maya } = await cast()
+    expect((await unblock(maya.id, owner.cookie)).status).toBe(204)
+    expect((await unblock(owner.id, owner.cookie)).status).toBe(204)
+    expect((await app.dataFetch('/api/data/me', { cookie: maya.cookie })).status).toBe(200)
+    expect((await app.dataFetch('/api/data/me', { cookie: owner.cookie })).status).toBe(200)
+  })
+
   it('refuses a member (403) and a visitor (401); nothing changes', async () => {
     const { owner, maya } = await cast()
     expect((await block(owner.id, maya.cookie)).status).toBe(403)
@@ -355,14 +375,18 @@ describe('a session that survived a block (a sign-in racing it)', () => {
     expect(await sessionsOf(maya.id)).toBe(0)
   })
 
+  const NEW_PASSWORD = { body: { currentPassword: 'longenough', newPassword: 'brand-new-pass' } }
+
   it.each([
-    ['link-social', { body: { provider: 'github', callbackURL: '/after' } }],
-    ['list-accounts', {}],
-    ['change-password', { body: { currentPassword: 'longenough', newPassword: 'brand-new-pass' } }],
-  ])('is refused by %s, and is deleted', async (path, call) => {
+    ['link-social', '/api/auth/link-social', { body: { provider: 'github', callbackURL: '/after' } }],
+    ['list-accounts', '/api/auth/list-accounts', {}],
+    ['change-password', '/api/auth/change-password', NEW_PASSWORD],
+    // the shape `vercel.json`'s rewrite delivers
+    ['change-password through the rewrite', '/api/auth?__path=change-password', NEW_PASSWORD],
+  ])('is refused by %s, and is deleted', async (_label, url, call) => {
     const maya = await survivor()
     const [before] = await db().select().from(account).where(eq(account.userId, maya.id))
-    const res = await app.authFetch(`/api/auth/${path}`, { cookie: maya.cookie, ...call })
+    const res = await app.authFetch(url, { cookie: maya.cookie, ...call })
     expect(res.status).toBe(403)
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(await errorOf(res)).toMatchObject({ code: 'forbidden', reason: 'blocked' })

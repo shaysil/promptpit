@@ -528,9 +528,9 @@ describe('guessing the invite code', () => {
     expect((await guess(undefined, 'Cohort-7')).status).toBe(429)
   }, 45_000)
 
-  it('limits social starts to 20 a minute per IP', async () => {
+  it('limits social starts to 60 a minute per IP', async () => {
     const start = () => app.authFetch('/api/auth/sign-in/social', { body: { provider: 'github', callbackURL: '/' }, ip: IP })
-    for (let i = 0; i < 20; i++) expect((await start()).status).toBe(200)
+    for (let i = 0; i < 60; i++) expect((await start()).status).toBe(200)
     const next = await start()
     expect(next.status).toBe(429)
     expect(Number(next.headers.get('retry-after'))).toBeGreaterThan(0)
