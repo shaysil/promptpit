@@ -7,6 +7,7 @@ import { textDirection } from '@shared/rules/direction.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { Avatar } from '@/components/Avatar'
 import { Card } from '@/components/ui/card'
+import { useFriendState } from '@/data'
 import type { User } from '@/data/types'
 import { FriendButton } from '@/features/people/FriendButton'
 import { BLEED } from '@/features/profile/styles'
@@ -17,7 +18,7 @@ import { cn } from '@/lib/utils'
 import { describeNotification } from './describe'
 
 /** One person, or two of a group overlapping inside the same box, so every sentence starts at the same place. */
-function Faces({ actors }: { actors: User[] }) {
+function Faces({ actors, ring }: { actors: User[]; ring: string }) {
   const [first, second] = actors
   const face = (person: User, size: 28 | 44, className?: string) => (
     <Avatar
@@ -34,8 +35,23 @@ function Faces({ actors }: { actors: User[] }) {
   return (
     <span className="relative size-11 shrink-0">
       {face(second, 28, 'absolute end-0 bottom-0')}
-      {face(first, 28, 'absolute start-0 top-0 ring-2 ring-bg')}
+      {face(first, 28, cn('absolute start-0 top-0 ring-2', ring))}
     </span>
+  )
+}
+
+/**
+ * Accept and Decline, only while there is something to answer. The state changes before the list does, and the button's
+ * next state, Friends with Unfriend, has no place here.
+ */
+function Answer({ userId, name, onFocus }: { userId: string; name: string; onFocus: () => void }) {
+  const { data: friend } = useFriendState(userId)
+  // Not read yet, or not readable: the button has its own skeleton and Retry.
+  if (friend && friend.state !== 'incoming') return null
+  return (
+    <div className="relative z-10" onFocus={onFocus}>
+      <FriendButton userId={userId} name={name} quiet />
+    </div>
   )
 }
 
@@ -77,7 +93,8 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
   return (
     <li {...handover} className="min-w-0">
       <Card className={cn('relative flex min-w-0 items-start gap-3', unread && 'bg-unread', BLEED)}>
-        <Faces actors={actors.slice(0, 2)} />
+        {/* The ring cuts the front face out of the one behind, so it takes the card's fill. */}
+        <Faces actors={actors.slice(0, 2)} ring={unread ? 'ring-unread' : 'ring-bg'} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
           <div className="flex min-w-0 flex-col items-start self-stretch">
             <Link
@@ -102,14 +119,13 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
             </p>
           ) : null}
           {answerable && actor ? (
-            <div
-              className="relative z-10"
+            <Answer
+              userId={alert.actorIds[0]!}
+              name={actor.displayName}
               onFocus={() => {
                 answering.current = true
               }}
-            >
-              <FriendButton userId={alert.actorIds[0]!} name={actor.displayName} quiet />
-            </div>
+            />
           ) : null}
         </div>
         {unread ? (

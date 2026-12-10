@@ -373,7 +373,20 @@ export function useSuggestions(limit: number): DataState<User[]> {
 export function useNotifications(limit: number): DataState<NotificationWire[]> {
   const data = useData()
   const queryClient = useQueryClient()
-  const state = useRead(keys.notificationList(limit), (me) => data.notifications.list(me, limit), { poll: true })
+  const state = useRead(
+    keys.notificationList(limit),
+    async (me, { signal }) => {
+      const list = await data.notifications.list(me, limit)
+      if (signal.aborted) return list
+      for (const n of list) {
+        if (n.type === 'friend_request' && n.requestStatus === 'pending' && n.requestId) {
+          markWaiting(queryClient, n.actorIds[0]!, n.requestId)
+        }
+      }
+      return list
+    },
+    { poll: true },
+  )
   useEffect(() => {
     if (state.data) void queryClient.invalidateQueries({ queryKey: keys.unread })
   }, [state.data, queryClient])

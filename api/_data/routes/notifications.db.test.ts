@@ -118,6 +118,28 @@ describe('the quote of a comment alert', () => {
     await as(b)('DELETE', DATA_ROUTES.comment(gone.id))
     expect(await quotes()).toEqual(['kept', 'old'])
   })
+
+  it('never reaches back to a comment from before the alert', async () => {
+    await comment(b, 'old')
+    await as(a)('POST', DATA_ROUTES.notificationsReadAll())
+    await pause()
+    const gone = await comment(b, 'newer')
+    await as(b)('DELETE', DATA_ROUTES.comment(gone.id))
+    // Bob still has a comment on the post, so the unread alert stays, with nothing of its own to quote.
+    expect(await quotes()).toEqual([undefined, 'old'])
+  })
+
+  it('is never a comment by someone outside its people, like the owner replying', async () => {
+    await comment(b, 'from Bob')
+    await pause()
+    await comment(a, 'owner replies')
+    await pause()
+    const gone = await comment(c, 'from Cat')
+    expect(await quotes()).toEqual(['from Cat'])
+    // The reply now lies inside the alert's time span, and is the newest comment in it.
+    await as(c)('DELETE', DATA_ROUTES.comment(gone.id))
+    expect(await quotes()).toEqual(['from Bob'])
+  })
 })
 
 describe('request status on alerts', () => {

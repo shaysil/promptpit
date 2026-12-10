@@ -13,13 +13,14 @@ import { comments, friendRequests, notifications } from '../../_db/schema.ts'
 const QUOTE_LENGTH = 200
 
 /**
- * The newest comment, by one of the alert's people, up to the alert's latest activity: a read alert keeps its own
- * quote when a newer comment starts the next one.
+ * The newest comment, by one of the alert's people, between the alert's start and its latest activity: a read alert
+ * keeps its own quote when a newer comment starts the next one, and that one never quotes an older comment.
  */
 const quote = sql<string | null>`case when ${notifications.type} = 'comment' then (
   select left(${comments.body}, ${sql.raw(String(QUOTE_LENGTH))}) from ${comments}
   where ${comments.postId} = ${notifications.postId}
     and ${comments.authorId} = any(${notifications.actorIds})
+    and ${comments.createdAt} >= ${notifications.createdAt}
     and ${comments.createdAt} <= ${notifications.updatedAt}
   order by ${comments.createdAt} desc, ${comments.id} desc
   limit 1

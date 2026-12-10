@@ -163,10 +163,11 @@ describe('Alerts states (SPEC §6.10)', () => {
     expect(markAll()).toBeNull()
   })
 
-  it('says so when there are none, with nothing to mark', async () => {
+  it('says so when there are none, with a way to People and nothing to mark', async () => {
     alerts = []
     open()
     expect(await screen.findByText(en.alerts.empty)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: en.alerts.findPeople })).toHaveAttribute('href', '/people')
     expect(markAll()).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
   })
@@ -214,6 +215,16 @@ describe('the rows (SPEC §7.4)', () => {
     expect(list[1]!.querySelectorAll('[data-slot="avatar"]')).toHaveLength(2)
     expect(list[2]!.querySelectorAll('[data-slot="avatar"]')).toHaveLength(1)
     expect(within(list[1]!).getByText('5 min ago')).toHaveAttribute('datetime', alerts[1]!.updatedAt)
+  })
+
+  it("rings a group's front avatar with the card's own fill", async () => {
+    alerts = [...seeded(), alert('n7', 'like', [OMAR.id, BEN.id], { postId: 'p4', readAt: at(1), updatedAt: at(5000) })]
+    open()
+    const ringed = (row: HTMLElement) => row.querySelector('[data-slot="avatar"].ring-2')!
+    const unread = ringed(rows(await unreadList())[1]!)
+    expect(unread).toHaveClass('ring-unread')
+    expect(unread).not.toHaveClass('ring-bg')
+    expect(ringed(rows(readList())[2]!)).toHaveClass('ring-bg')
   })
 
   it('quotes a comment in its own box, with the direction of the text', async () => {
@@ -272,6 +283,33 @@ describe('a friend request in the list', () => {
     await waitFor(() => expect(link).toHaveFocus())
     expect(writes()).toEqual([`POST ${DATA_ROUTES.friendRequestAccept('r1')}`])
     expect(sentences(await unreadList())).toHaveLength(4)
+  })
+
+  it('never offers Unfriend while the list still calls it a request', async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    open()
+    const accept = await screen.findByRole('button', { name: en.friend.accept })
+    server.use(
+      http.get(`*${PATHS.notifications}`, async () => {
+        await held
+        return data(alerts as never)
+      }),
+    )
+    await userEvent.click(accept)
+    await waitFor(() => expect(screen.queryByRole('button', { name: en.friend.accept })).toBeNull())
+    const row = rows(await unreadList())[0]!
+    expect(within(row).getByRole('link')).toHaveTextContent('sent you a friend request')
+    expect(within(row).queryByRole('button')).toBeNull()
+    act(() => release())
+    const link = await screen.findByRole('link', { name: `You and ${isolate('Priya Natarajan')} are now friends` })
+    await waitFor(() => expect(link).toHaveFocus())
+  })
+
+  it('has its buttons although an older state of that person was still cached', async () => {
+    const { queryClient } = open()
+    queryClient.setQueryData(['friendState', PRIYA.id], { state: 'none' })
+    expect(await screen.findByRole('button', { name: en.friend.accept })).toBeInTheDocument()
   })
 
   it('Decline removes it, the badge follows and the focus is not lost', async () => {

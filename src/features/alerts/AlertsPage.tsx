@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CheckCheckIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { NOTIFICATIONS_MAX, type NotificationWire } from '@shared/data-api.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
@@ -129,8 +130,16 @@ export function AlertsPage() {
   else if (alerts.status === 'error') content = <ErrorState onRetry={alerts.refetch} />
   else if (users.status === 'error') content = <ErrorState onRetry={users.refetch} />
   else if (!alerts.data || !users.data) content = <Loading />
-  else if (alerts.data.length === 0) content = <p className="px-4 py-8 text-center text-muted">{t('alerts.empty')}</p>
-  else {
+  else if (alerts.data.length === 0) {
+    content = (
+      <div className="flex flex-col items-center gap-1 px-4 py-8 text-center">
+        <p className="m-0 text-muted">{t('alerts.empty')}</p>
+        <Link to="/people" className="inline-flex h-11 min-w-11 items-center text-label text-brand-text">
+          {t('alerts.findPeople')}
+        </Link>
+      </div>
+    )
+  } else {
     unread = alerts.data.filter((n) => !n.readAt)
     const read = alerts.data.filter((n) => n.readAt)
     content = (
