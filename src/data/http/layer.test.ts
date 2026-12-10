@@ -49,6 +49,9 @@ afterEach(() => {
 /** Requests other than the ones that only learn who is signed in. */
 const sent = () => seen.filter((s) => s.path !== '/api/auth/get-session' && s.path !== '/api/data/me')
 
+const STARTED = { url: 'https://provider.test/authorize?state=s1', redirect: true }
+const started = () => HttpResponse.json(STARTED)
+
 type Row = [name: string, run: (l: DataLayer) => Promise<unknown>, expected: [string, string, unknown?], reply: () => Response]
 
 const ROWS: Row[] = [
@@ -103,6 +106,37 @@ const ROWS: Row[] = [
   ['prefs.setAlerts', (l) => l.prefs.setAlerts('me', { like: false }), ['PATCH', '/api/data/prefs/alerts', { like: false }], () => data({ ...PREFS })],
   ['admin.accounts', (l) => l.admin.accounts(), ['GET', '/api/data/admin/accounts'], () => data([])],
   ['admin.setPassword', (l) => l.admin.setPassword('u2', 'password1'), ['POST', '/api/data/admin/accounts/u2/password', { newPassword: 'password1' }], empty],
+  ['admin.setBlocked (block)', (l) => l.admin.setBlocked('u2', true), ['POST', '/api/data/admin/accounts/u2/block'], empty],
+  ['admin.setBlocked (unblock)', (l) => l.admin.setBlocked('u2', false), ['POST', '/api/data/admin/accounts/u2/unblock'], empty],
+  ['session.socialProviders', (l) => l.session.socialProviders(), ['GET', '/api/auth/providers'], () => HttpResponse.json({ providers: ['github'] })],
+  [
+    'session.startSocial (sign in)',
+    (l) => l.session.startSocial('github', { next: '/people?x=1' }),
+    ['POST', '/api/auth/sign-in/social', { provider: 'github', callbackURL: '/people?x=1', errorCallbackURL: '/welcome?next=%2Fpeople%3Fx%3D1' }],
+    started,
+  ],
+  [
+    'session.startSocial (sign up)',
+    (l) => l.session.startSocial('google', { next: '/', inviteCode: 'Cohort-7' }),
+    [
+      'POST',
+      '/api/auth/sign-in/social',
+      { provider: 'google', callbackURL: '/', errorCallbackURL: '/welcome/create?next=%2F', requestSignUp: true, additionalData: { inviteCode: 'Cohort-7' } },
+    ],
+    started,
+  ],
+  [
+    'session.connectedProviders',
+    (l) => l.session.connectedProviders(),
+    ['GET', '/api/auth/list-accounts'],
+    () => HttpResponse.json([{ providerId: 'credential' }]),
+  ],
+  [
+    'session.startConnect',
+    (l) => l.session.startConnect('google'),
+    ['POST', '/api/auth/link-social', { provider: 'google', callbackURL: '/settings', errorCallbackURL: '/settings' }],
+    started,
+  ],
   [
     'session.signUp',
     (l) => l.session.signUp({ name: 'Maya', email: 'm@x.test', password: 'password1', inviteCode: 'code' }),
@@ -150,6 +184,62 @@ describe('each method sends the expected request', () => {
     )
     expect(await layer.likes.toggle('me', 'p1')).toEqual({ liked: !liked, likeCount: 1 })
     expect(sent().map((s) => s.method)).toEqual(['GET', method])
+  })
+})
+
+describe('social sign-in', () => {
+  it('gives the configured providers and the connected ones as plain lists', async () => {
+    server.use(
+      http.get('*/api/auth/providers', () => HttpResponse.json({ providers: ['github', 'google'] })),
+      http.get('*/api/auth/list-accounts', () => HttpResponse.json([{ providerId: 'credential' }, { providerId: 'github' }])),
+    )
+    expect(await layer.session.socialProviders()).toEqual(['github', 'google'])
+    expect(await layer.session.connectedProviders()).toEqual(['credential', 'github'])
+  })
+
+  it.each<[string, (l: DataLayer) => Promise<string>]>([
+    ['startSocial', (l) => l.session.startSocial('github', { next: '/' })],
+    ['startConnect', (l) => l.session.startConnect('github')],
+  ])('%s gives the URL to visit and does not go there', async (_name, run) => {
+    server.use(http.post('*/api/auth/sign-in/social', started), http.post('*/api/auth/link-social', started))
+    const before = window.location.href
+    expect(await run(layer)).toBe(STARTED.url)
+    expect(window.location.href).toBe(before)
+  })
+
+  it.each([
+    [403, 'forbidden', 'bad_invite'],
+    [429, 'rate_limited', undefined],
+  ])('a start answered %i rejects %s', async (status, code, reason) => {
+    server.use(http.post('*/api/auth/sign-in/social', () => failure(status, code, reason)))
+    const listener = vi.fn()
+    layer.session.subscribe(listener)
+    await expect(layer.session.startSocial('github', { next: '/', inviteCode: 'no' })).rejects.toMatchObject(
+      reason ? { code, reason } : { code },
+    )
+    expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+describe('account changes by an admin', () => {
+  const CHANGES: [string, (l: DataLayer) => Promise<unknown>][] = [
+    ['setBlocked', (l) => l.admin.setBlocked('u2', true)],
+    ['setPassword', (l) => l.admin.setPassword('u2', 'password1')],
+  ]
+
+  it.each(CHANGES)('%s makes the account list stale', async (_name, run) => {
+    server.use(http.post('*/api/data/admin/accounts/u2/*', empty))
+    queryClient.setQueryData(keys.accounts, [])
+    await run(layer)
+    expect(queryClient.getQueryState(keys.accounts)?.isInvalidated).toBe(true)
+  })
+
+  // A reset is several steps on the server, and a 404 means the row on screen is gone.
+  it.each(CHANGES)('a failed %s makes it stale too', async (_name, run) => {
+    server.use(http.post('*/api/data/admin/accounts/u2/*', () => failure(404, 'not_found')))
+    queryClient.setQueryData(keys.accounts, [])
+    await expect(run(layer)).rejects.toMatchObject({ code: 'not_found' })
+    expect(queryClient.getQueryState(keys.accounts)?.isInvalidated).toBe(true)
   })
 })
 

@@ -2,6 +2,7 @@
 // UI prefs are synchronous (localStorage); everything else is async. The implementation is src/data/http/.
 
 import type { AccountSummary, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
+import type { SocialProvider } from '@shared/domain/social.ts'
 import type {
   AlertPrefs,
   Comment,
@@ -38,6 +39,18 @@ export interface SessionRepo {
   /** Signs out the person's other devices. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>
   completeOnboarding(patch: ProfilePatch & { handle: string }): Promise<SessionInfo>
+  /** The providers the server has credentials for. Works signed out. */
+  socialProviders(): Promise<SocialProvider[]>
+  /**
+   * Starts a provider sign-in and resolves the URL to visit; the caller navigates. With `inviteCode` it is a sign-up
+   * (a failure returns to Create account, else to Sign in). `next` is where success lands: a same-origin path.
+   * Rejects `forbidden`/`bad_invite` or `rate_limited`.
+   */
+  startSocial(provider: SocialProvider, opts: { next: string } | { next: string; inviteCode: string }): Promise<string>
+  /** Provider ids of the signed-in account, `'credential'` meaning a password. */
+  connectedProviders(): Promise<string[]>
+  /** Resolves the URL to visit to connect a provider; the person comes back to Settings. */
+  startConnect(provider: SocialProvider): Promise<string>
   /** Fires on sign-in, sign-out, onboarding and any 401 that ends the session. */
   subscribe(fn: () => void): () => void
 }
@@ -110,7 +123,10 @@ export interface PrefsRepo {
 
 export interface AdminRepo {
   accounts(): Promise<AccountSummary[]>
+  /** Also disconnects the account's GitHub and Google sign-ins and signs the person out. */
   setPassword(userId: string, newPassword: string): Promise<void>
+  /** A blocked account cannot sign in, and is signed out at once. */
+  setBlocked(userId: string, blocked: boolean): Promise<void>
 }
 
 /** Local development only (SPEC §6.11). While disabled every method rejects `not_found` without a request. */

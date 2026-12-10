@@ -9,6 +9,7 @@ import {
   type PostCounts,
   type SessionInfo,
 } from '@shared/data-api.ts'
+import type { SocialProvider } from '@shared/domain/social.ts'
 import { liveTiles, type LiveTileEntry } from '@shared/rules/feed.ts'
 import { DataError } from './errors'
 import { STALE_MS, keys } from './http/keys'
@@ -67,6 +68,14 @@ export function useSession(): DataState<SessionInfo | null> {
 
 export function useCurrentUser(): User | undefined {
   return useSession().data?.user
+}
+
+/** The configured sign-in providers. Not behind the session: Sign in and Create account need them. */
+export function useSocialProviders(): DataState<SocialProvider[]> {
+  const data = useData()
+  const online = useOnline()
+  const query = useQuery({ ...READ, queryKey: keys.socialProviders, queryFn: () => data.session.socialProviders() })
+  return toState(query, online)
 }
 
 /**
@@ -307,6 +316,13 @@ export function useUsedModels(): string[] {
   return useRead(keys.models, () => data.posts.usedModels()).data ?? []
 }
 
+/** The signed-in account's sign-ins (provider ids, `'credential'` included). */
+export function useConnectedProviders(): DataState<string[]> {
+  const data = useData()
+  return useRead(keys.connectedProviders, () => data.session.connectedProviders())
+}
+
+/** Admins only; for anyone else it stays `loading` and asks nothing. */
 export function useAccounts(): DataState<AccountSummary[]> {
   const data = useData()
   const admin = useCurrentUser()?.role === 'admin'

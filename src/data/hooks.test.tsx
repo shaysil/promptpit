@@ -4,15 +4,18 @@ import { delay, HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COMMENT, INFO, OTHER, data, failure, page, post, record, server, sessionHandlers, type Seen } from './http/test-server'
+import { COMMENT, INFO, ME, OTHER, data, failure, page, post, record, server, sessionHandlers, type Seen } from './http/test-server'
 import {
   mergeFeedHead,
+  useAccounts,
   useComments,
+  useConnectedProviders,
   useFeed,
   useHasLiked,
   useLatestLiker,
   usePost,
   useSession,
+  useSocialProviders,
   useUnreadCount,
   useUser,
   useUserByHandle,
@@ -374,5 +377,78 @@ describe('polling and lookups', () => {
     const { result } = render(() => useUserByHandle('ghost'))
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(result.current.data).toBeNull()
+  })
+})
+
+describe('sign-in providers', () => {
+  const providers = () => HttpResponse.json({ providers: ['github'] })
+
+  it('are read while signed out, and kept when someone signs in', async () => {
+    server.use(
+      http.get('*/api/auth/get-session', () => HttpResponse.json(null)),
+      http.get('*/api/auth/providers', providers),
+      http.post('*/api/auth/sign-in/email', () => HttpResponse.json({ user: { id: 'me' } })),
+    )
+    const { result, rerender } = render(() => useSocialProviders())
+    await waitFor(() => expect(result.current.data).toEqual(['github']))
+    await act(() => layer.session.signIn('m@x.test', 'password1'))
+    rerender()
+    expect(result.current).toMatchObject({ status: 'ready', data: ['github'] })
+    expect(count('GET', '/api/auth/providers')).toBe(1)
+  })
+
+  it('offline: status offline and no data', async () => {
+    server.use(http.get('*/api/auth/providers', providers))
+    const { result } = render(() => useSocialProviders())
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(result.current.status).toBe('offline'))
+    expect(result.current.data).toBeUndefined()
+  })
+
+  it('the connected ones are read once signed in', async () => {
+    server.use(http.get('*/api/auth/list-accounts', () => HttpResponse.json([{ providerId: 'github' }])))
+    const { result } = render(() => useConnectedProviders())
+    await waitFor(() => expect(result.current.data).toEqual(['github']))
+  })
+
+  it('signed out, the connected ones are not asked for', async () => {
+    server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)))
+    const { result } = render(() => ({ session: useSession(), connected: useConnectedProviders() }))
+    await waitFor(() => expect(result.current.session.data).toBeNull())
+    await delay(20)
+    expect(result.current.connected.data).toBeUndefined()
+    expect(count('GET', '/api/auth/list-accounts')).toBe(0)
+  })
+})
+
+describe('accounts', () => {
+  const row = { userId: 'u2', displayName: 'Omar', handle: 'omar', email: 'o@x.test', createdAt: '2026-01-01T00:00:00.000Z', hasPassword: true, blocked: false }
+
+  it('an admin sees a block and a password reset without a manual refetch', async () => {
+    let current = row
+    server.use(
+      http.get('*/api/data/me', () => wire({ ...INFO, user: { ...ME, role: 'admin' } })),
+      http.get('*/api/data/admin/accounts', () => wire([current])),
+      http.post('*/api/data/admin/accounts/u2/block', () => {
+        current = { ...row, blocked: true }
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.post('*/api/data/admin/accounts/u2/password', () => new HttpResponse(null, { status: 204 })),
+    )
+    const { result } = render(() => useAccounts())
+    await waitFor(() => expect(result.current.data).toEqual([row]))
+    await act(() => layer.admin.setBlocked('u2', true))
+    await waitFor(() => expect(result.current.data?.[0]?.blocked).toBe(true))
+    await act(() => layer.admin.setPassword('u2', 'password1'))
+    await waitFor(() => expect(count('GET', '/api/data/admin/accounts')).toBe(3))
+  })
+
+  it('a member makes no accounts request', async () => {
+    const { result } = render(() => ({ session: useSession(), accounts: useAccounts() }))
+    await waitFor(() => expect(result.current.session.data?.user.id).toBe('me'))
+    await delay(20)
+    expect(result.current.accounts.data).toBeUndefined()
+    expect(count('GET', '/api/data/admin/accounts')).toBe(0)
   })
 })

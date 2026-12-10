@@ -2,6 +2,7 @@
 // missing or mistyped field fails the response.
 import { z } from 'zod'
 import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, SessionInfo, UnreadCount } from '@shared/data-api.ts'
+import { SOCIAL_PROVIDERS } from '@shared/domain/social.ts'
 import type { AlertPrefs, Comment, FriendRequest, FriendState, Post, User } from '@shared/domain/types.ts'
 
 const str = z.string()
@@ -29,6 +30,11 @@ export const sessionInfo: z.ZodType<SessionInfo> = z.looseObject({ user, email: 
 /** Sign-up and sign-in successes, and `get-session` (which is `null` when signed out): Better Auth's trimmed JSON. */
 export const authResult = z.looseObject({ user: z.looseObject({ id: str }) })
 export const authSession = authResult.nullable()
+export const socialProviders = z.looseObject({ providers: z.array(z.enum(SOCIAL_PROVIDERS)) })
+/** `sign-in/social` and `link-social`: where the browser goes next. */
+export const socialStart = z.looseObject({ url: str })
+/** `list-accounts`, trimmed by the server to the provider ids. */
+export const linkedAccounts = z.array(z.looseObject({ providerId: str }))
 
 const repo = z.looseObject({
   owner: str,

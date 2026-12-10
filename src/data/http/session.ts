@@ -34,8 +34,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     loadedAt = Date.now()
   }
 
-  const clearData = () =>
-    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.session[0] })
+  // The provider list is the server's setup, not a person's data, so it stays too.
+  const kept: unknown[] = [keys.session[0], keys.socialProviders[0]]
+  const clearData = () => queryClient.removeQueries({ predicate: (query) => !kept.includes(query.queryKey[0]) })
 
   /** The signed-in person changed (or went away): nothing cached for the previous one survives. */
   const reset = (info: SessionInfo | null) => {
@@ -92,6 +93,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     return info
   }
 
+  const start = async (path: string, body: unknown): Promise<string> =>
+    (await auth('POST', path, wire.socialStart, body)).url
+
   return {
     current: async () => (value !== undefined && Date.now() - loadedAt < STALE_MS ? value : load()),
     known: async () => (value !== undefined ? value : load()),
@@ -125,6 +129,20 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
       notify()
       return info
     },
+    socialProviders: async () => (await auth('GET', '/api/auth/providers', wire.socialProviders)).providers,
+    startSocial(provider, opts) {
+      const joining = 'inviteCode' in opts
+      return start('/api/auth/sign-in/social', {
+        provider,
+        callbackURL: opts.next,
+        errorCallbackURL: `${joining ? '/welcome/create' : '/welcome'}?next=${encodeURIComponent(opts.next)}`,
+        ...(joining ? { requestSignUp: true, additionalData: { inviteCode: opts.inviteCode } } : {}),
+      })
+    },
+    connectedProviders: async () =>
+      (await auth('GET', '/api/auth/list-accounts', wire.linkedAccounts)).map((account) => account.providerId),
+    startConnect: (provider) =>
+      start('/api/auth/link-social', { provider, callbackURL: '/settings', errorCallbackURL: '/settings' }),
     subscribe(fn) {
       listeners.add(fn)
       return () => void listeners.delete(fn)

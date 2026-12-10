@@ -6,6 +6,8 @@ export const STALE_MS = 30_000
 
 export const keys = {
   session: ['session'] as const,
+  socialProviders: ['socialProviders'] as const,
+  connectedProviders: ['connectedProviders'] as const,
   feeds: ['feed'] as const,
   feed: (tab: FeedTab, filter: FeedFilter) => ['feed', tab, filter] as const,
   feedHeads: ['feedHead'] as const,
