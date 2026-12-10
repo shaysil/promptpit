@@ -3,7 +3,7 @@
  * shapes (the face and the card), so they must look the same in light and dark. Everything else in Pit is a token.
  */
 export const PIT_FIXED_COLORS = {
-  /** The white face and the white prompt card (and the eye highlights). */
+  /** The white face, the white prompt card, the eye highlights and the heart glyph on the violet badge (Pit's own white shapes). */
   white: '#FFFFFF',
   /** The eyes and the smile. */
   feature: '#212121',

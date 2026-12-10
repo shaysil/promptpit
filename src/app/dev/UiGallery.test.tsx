@@ -64,17 +64,31 @@ describe('Community look reference sections', () => {
     expect(avatars.some((el) => el.classList.contains('bg-brand'))).toBe(false)
   })
 
-  it('Pit: light and dark, LTR and RTL, with and without badges, decorative and never mirrored', () => {
+  it('Pit: every expression, light and dark, LTR and RTL; the badges only on wave-card; decorative and never mirrored', () => {
     const { container } = render(<PitReference />)
     const frames = [...container.querySelectorAll<HTMLElement>('[data-frame]')]
     expect(frames.map((f) => f.dataset.frame).sort()).toEqual(['dark-ltr', 'dark-rtl', 'light-ltr', 'light-rtl'])
     for (const frame of frames) {
       expect(frame.classList.contains('dark')).toBe(frame.dataset.frame!.startsWith('dark'))
-      const pits = frame.querySelectorAll('svg[data-expression]')
-      expect(pits).toHaveLength(4)
+      const pits = [...frame.querySelectorAll('svg[data-expression]')]
       for (const pit of pits) expect(pit).toHaveAttribute('aria-hidden', 'true')
+      // The four sizes of wave-card, then one of each of the six expressions.
+      const sizes = frame.querySelector('[data-row="sizes"]')!
+      expect(sizes.querySelectorAll('svg[data-expression="wave-card"]')).toHaveLength(4)
       // Badges at 300 and 200 px with extras; none without them or at 150 px.
-      expect(frame.querySelectorAll('[data-pit="extras"]')).toHaveLength(2)
+      expect(sizes.querySelectorAll('[data-pit="extras"]')).toHaveLength(2)
+      const row = frame.querySelector('[data-row="expressions"]')!
+      expect([...row.querySelectorAll('svg[data-expression]')].map((p) => p.getAttribute('data-expression'))).toEqual([
+        'wave-card',
+        'wave',
+        'rest',
+        'offline',
+        'error',
+        'lost',
+      ])
+      expect(pits).toHaveLength(10)
+      // The extras of rest, offline and lost are part of them; wave-card shows no badges at this size.
+      expect(row.querySelectorAll('[data-pit="extras"]')).toHaveLength(3)
     }
   })
 

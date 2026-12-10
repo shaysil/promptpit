@@ -1,7 +1,7 @@
-// Dev-gallery reference for Pit, the mascot (SPEC §7.6, docs/design/SIGN-IN.md §5): light and dark, LTR and RTL, with
-// and without the badges. Pit never mirrors, so the RTL frames show the same drawing. Literal English demo labels are
-// allowed here (SPEC §9 exception for src/app/dev).
-import { Mascot } from '@/design/Mascot'
+// Dev-gallery reference for Pit, the mascot (SPEC §7.6, docs/design/SIGN-IN.md §5, docs/design/MASCOT.md §2): light and
+// dark, LTR and RTL, wave-card at four sizes with and without its badges, then each still expression. Pit never mirrors,
+// so the RTL frames show the same drawing. Literal English demo labels are allowed here (SPEC §9 exception for src/app/dev).
+import { Mascot, PIT_EXPRESSIONS } from '@/design/Mascot'
 import { cn } from '@/lib/utils'
 
 const VARIANTS = [
@@ -11,7 +11,7 @@ const VARIANTS = [
   { size: 150, extras: true, label: '150 px (badges ignored)' },
 ] as const
 
-/** Pit in the four theme x direction frames, at four sizes. */
+/** Pit in the four theme x direction frames: four sizes of wave-card, then every expression. */
 export function PitReference() {
   return (
     <div className="flex flex-wrap items-start gap-x-6 gap-y-8">
@@ -27,16 +27,26 @@ export function PitReference() {
               data-frame={`${theme}-${dir}`}
               // `light` re-scopes the tokens, so a light frame stays light on a page whose <html> is dark.
               className={cn(
-                'flex max-w-full flex-wrap items-end gap-6 rounded-card border border-line bg-brand-soft p-4 text-ink',
+                'flex max-w-full flex-col gap-8 rounded-card border border-line bg-brand-soft p-4 text-ink',
                 theme === 'dark' ? 'dark' : 'light',
               )}
             >
-              {VARIANTS.map((variant) => (
-                <div key={variant.label} className="flex flex-col gap-2">
-                  <Mascot size={variant.size} extras={variant.extras} />
-                  <span className="text-small text-muted">{variant.label}</span>
-                </div>
-              ))}
+              <div data-row="sizes" className="flex max-w-full flex-wrap items-end gap-6">
+                {VARIANTS.map((variant) => (
+                  <div key={variant.label} className="flex flex-col gap-2">
+                    <Mascot size={variant.size} extras={variant.extras} />
+                    <span className="text-small text-muted">{variant.label}</span>
+                  </div>
+                ))}
+              </div>
+              <div data-row="expressions" className="flex max-w-full flex-wrap items-end gap-6">
+                {PIT_EXPRESSIONS.map((expression) => (
+                  <div key={expression} className="flex flex-col gap-2">
+                    <Mascot expression={expression} size={170} />
+                    <span className="text-small text-muted">{expression}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </figure>
         )),
