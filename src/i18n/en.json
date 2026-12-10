@@ -296,10 +296,13 @@
   "auth": {
     "welcome": {
       "title": "Welcome to PromptPit",
-      "tagline": "Share your prompts and the projects you built with your cohort."
+      "tagline": "Share your prompts and the projects you built with your cohort.",
+      "noAccount": "No account yet?"
     },
     "email": "Email",
     "password": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "name": "Name",
     "signIn": "Sign in",
     "signOut": "Sign out",
@@ -327,6 +330,7 @@
       "title": "Create account",
       "submit": "Create account",
       "signInInstead": "Sign in instead",
+      "haveAccount": "Already have an account?",
       "passwordHint": "At least 8 characters.",
       "inviteCode": "Invite code",
       "inviteHint": "Enter the cohort code your course shared."

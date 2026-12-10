@@ -68,6 +68,32 @@
   line-height: 1;
 }
 
+/* The display title of the two sign-in pages (SPEC §7.6, docs/design/SIGN-IN.md §4): 36 / 800, 30 under 640 px. The one
+   size outside the type scale, approved for /welcome and /welcome/create only, so it is a utility here and not a role
+   in tokens.css (and not `text-*`, which `cn` would read as a colour). */
+@utility display-title {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  @media (width < 40rem) {
+    font-size: 30px;
+  }
+}
+
+/* The frosted card of the two sign-in pages (SPEC §7.1, §7.6; SIGN-IN.md §3), the one glass effect in the app: --bg at
+   72% over a 24 px blur, with a translucent white edge (90% in light, 8% in dark). Radius and shadow come from the
+   usual `rounded-card shadow-card`. */
+@utility frosted-card {
+  background-color: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgb(255 255 255 / 0.9);
+  &:is(.dark *):not(.light *) {
+    border-color: rgb(255 255 255 / 0.08);
+  }
+}
+
 @layer base {
   * {
     border-color: var(--line);

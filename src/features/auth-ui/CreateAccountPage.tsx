@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
-import { buttonVariants } from '@/components/ui/button'
+import { useSearchParams } from 'react-router'
 import { LIMITS, PASSWORD_MAX, displayNameSchema, useData } from '@/data'
-import { cn } from '@/lib/utils'
-import { Field, FormError, SubmitButton, useFieldErrors } from './form'
-import { LanguageToggle } from './LanguageToggle'
+import { Field, FormError, PasswordField, SubmitButton, useFieldErrors } from './form'
 import { safeNext, withNext } from './safe-next'
+import { SignInFooter } from './SignInFooter'
+import { SignInHeader } from './SignInHeader'
 import { SocialButtons } from './SocialButtons'
 import { useProviderButtons } from './useProviderButtons'
 import { useSocialStart } from './useSocialStart'
@@ -14,7 +13,10 @@ import { useSubmit } from './useSubmit'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** Create account with the cohort's invite code (SPEC §6.2). SignedOutOnly moves on to onboarding. */
+/**
+ * Create account with the cohort's invite code (SPEC §6.2), the card's contents in the order of docs/design/SIGN-IN.md
+ * §3; SignInLayout draws the page. SignedOutOnly moves on to onboarding.
+ */
 export function CreateAccountPage() {
   const { t } = useTranslation()
   const { session } = useData()
@@ -48,28 +50,18 @@ export function CreateAccountPage() {
   const { errorId, on } = useFieldErrors(form.error)
   // A message from the provider buttons sits under the code field and is only ever about that field.
   const { errorId: socialErrorId, on: onSocial } = useFieldErrors(social.error)
-  const buttons = (
-    <SocialButtons
-      {...providers}
-      pending={busy}
-      onPick={(provider) => {
-        form.clear()
-        void social.pick(provider)
-      }}
-    />
-  )
 
   return (
     <>
       <title>{`${t('auth.create.title')} | ${t('app.name')}`}</title>
-      <h1 className="text-title">{t('auth.create.title')}</h1>
+      <SignInHeader title={t('auth.create.title')} />
       <form
         noValidate
         onSubmit={(event) => {
           social.clear()
           void form.onSubmit(event)
         }}
-        className="mt-5 flex flex-col gap-4"
+        className="flex flex-col gap-4"
       >
         <Field
           label={t('auth.create.inviteCode')}
@@ -83,7 +75,6 @@ export function CreateAccountPage() {
           onValue={setInviteCode}
         />
         <FormError id={socialErrorId} message={social.error} />
-        {providers.below ? null : buttons}
         <Field
           label={t('auth.name')}
           autoComplete="name"
@@ -100,10 +91,9 @@ export function CreateAccountPage() {
           value={email}
           onValue={setEmail}
         />
-        <Field
+        <PasswordField
           label={t('auth.password')}
           hint={t('auth.create.passwordHint')}
-          type="password"
           autoComplete="new-password"
           errorId={on(!password, 'auth.error.weakPassword', 'auth.error.passwordTooLong')}
           value={password}
@@ -111,14 +101,19 @@ export function CreateAccountPage() {
         />
         <FormError id={errorId} message={form.error} />
         <SubmitButton pending={busy}>{t('auth.create.submit')}</SubmitButton>
-        {providers.below ? buttons : null}
+        {/* The provider buttons need only the invite code, the first field. */}
+        <SocialButtons
+          {...providers}
+          pending={busy}
+          onPick={(provider) => {
+            form.clear()
+            void social.pick(provider)
+          }}
+        />
       </form>
-      <div className="mt-3 flex flex-col items-center gap-2">
-        <Link to={withNext('/welcome', next)} className={cn(buttonVariants({ variant: 'text' }))}>
-          {t('auth.create.signInInstead')}
-        </Link>
-        <LanguageToggle />
-      </div>
+      <SignInFooter lead={t('auth.create.haveAccount')} to={withNext('/welcome', next)}>
+        {t('auth.create.signInInstead')}
+      </SignInFooter>
     </>
   )
 }

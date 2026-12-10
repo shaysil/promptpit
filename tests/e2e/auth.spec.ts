@@ -4,9 +4,10 @@ import he from '../../src/i18n/he.json' with { type: 'json' }
 import { ACCOUNTS, E2E_ENV, PASSWORD } from './env.ts'
 import { expect, test } from './fixtures.ts'
 
+// `exact`: the show/hide button inside the field is named "Show password" (SIGN-IN.md §3).
 async function signIn(page: Page, t: typeof en, email: string, password = PASSWORD) {
   await page.getByLabel(t.auth.email).fill(email)
-  await page.getByLabel(t.auth.password).fill(password)
+  await page.getByLabel(t.auth.password, { exact: true }).fill(password)
   await page.getByRole('button', { name: t.auth.signIn, exact: true }).click()
 }
 
@@ -26,7 +27,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await page.getByRole('link', { name: t.auth.create.link }).click()
       await page.getByLabel(t.auth.name).fill(`New ${who}`)
       await page.getByLabel(t.auth.email).fill(email)
-      await page.getByLabel(t.auth.password).fill(PASSWORD)
+      await page.getByLabel(t.auth.password, { exact: true }).fill(PASSWORD)
       await page.getByLabel(t.auth.create.inviteCode).fill(E2E_ENV.INVITE_CODE!)
       await page.getByRole('button', { name: t.auth.create.submit }).click()
 

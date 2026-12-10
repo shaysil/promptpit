@@ -61,6 +61,34 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       })
     }
 
+    // SIGN-IN.md §2, §3: one row of equal 48 px buttons under the form's own button, and no decoration (Pit, confetti)
+    // over the form or the language toggle.
+    test('the provider buttons sit side by side under Sign in, and nothing covers the form or the toggle', async ({ page }) => {
+      await page.goto('/welcome')
+      const submit = page.getByRole('button', { name: t.auth.signIn, exact: true })
+      const github = page.getByRole('button', { name: t.auth.social.github })
+      const google = page.getByRole('button', { name: t.auth.social.google })
+      await expect(google).toBeVisible()
+      await expect(github).toContainText('GitHub')
+      await expect(google).toContainText('Google')
+      const [s, a, b] = await Promise.all([submit, github, google].map(async (button) => (await button.boundingBox())!))
+      expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(a!.width - b!.width)).toBeLessThanOrEqual(1)
+      expect(Math.round(a!.height)).toBe(48)
+      expect(a!.y).toBeGreaterThanOrEqual(s!.y + s!.height)
+
+      const toggle = page.getByRole('button', { name: t.settings.language[lang === 'he' ? 'en' : 'he'], exact: true })
+      const targets = [page.getByLabel(t.auth.email), page.getByLabel(t.auth.password, { exact: true }), submit, github, google, toggle]
+      for (const target of targets) {
+        await target.scrollIntoViewIfNeeded()
+        const box = (await target.boundingBox())!
+        const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+        // What a press at its centre lands on is the control itself.
+        expect(await target.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), center)).toBe(true)
+      }
+      expect(await noSidewaysScroll(page)).toBe(true)
+    })
+
     test('Create account stays put on a wrong invite code and leaves with the right one', async ({ page }) => {
       const asked = await stubProviders(page.context())
       await page.goto('/welcome/create')
@@ -134,7 +162,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
 
       const signIn = async () => {
         await member.getByLabel(t.auth.email).fill(email)
-        await member.getByLabel(t.auth.password).fill(PASSWORD)
+        // `exact`: the show/hide button inside the field is named "Show password".
+        await member.getByLabel(t.auth.password, { exact: true }).fill(PASSWORD)
         await member.getByRole('button', { name: t.auth.signIn, exact: true }).click()
       }
       await member.reload()

@@ -310,10 +310,13 @@
   "auth": {
     "welcome": {
       "title": "ברוכים הבאים ל-PromptPit",
-      "tagline": "שיתוף פרומפטים ופרויקטים עם המחזור."
+      "tagline": "שיתוף פרומפטים ופרויקטים עם המחזור.",
+      "noAccount": "אין עדיין חשבון?"
     },
     "email": "אימייל",
     "password": "סיסמה",
+    "showPassword": "הצגת הסיסמה",
+    "hidePassword": "הסתרת הסיסמה",
     "name": "שם",
     "signIn": "כניסה",
     "signOut": "התנתקות",
@@ -341,6 +344,7 @@
       "title": "יצירת חשבון",
       "submit": "יצירת חשבון",
       "signInInstead": "כניסה לחשבון קיים",
+      "haveAccount": "כבר יש חשבון?",
       "passwordHint": "לפחות 8 תווים.",
       "inviteCode": "קוד הזמנה",
       "inviteHint": "קוד המחזור שהתקבל בקורס."

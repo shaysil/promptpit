@@ -74,6 +74,14 @@ function alertMessage() {
   return shown[0]!
 }
 
+/** Each element comes after the one before it in the document. */
+function inOrder(...elements: Element[]) {
+  for (let i = 1; i < elements.length; i++) {
+    const follows = elements[i - 1]!.compareDocumentPosition(elements[i]!) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(follows, `element ${i} comes after element ${i - 1}`).toBeTruthy()
+  }
+}
+
 /** A route that answers only when the returned function is called. */
 function hold(method: 'get' | 'post', path: string, reply: () => HttpResponse<never> | HttpResponse<object>) {
   let release!: () => void
@@ -504,38 +512,33 @@ describe('GitHub and Google', () => {
   const placeholder = () => document.querySelector('[data-slot="social-placeholder"]')
   const pageshow = (persisted: boolean) =>
     act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })))
-  const inOrder = (...elements: Element[]) => {
-    for (let i = 1; i < elements.length; i++) {
-      const follows = elements[i - 1]!.compareDocumentPosition(elements[i]!) & Node.DOCUMENT_POSITION_FOLLOWING
-      expect(follows, `element ${i} comes after element ${i - 1}`).toBeTruthy()
-    }
-  }
 
-  it('Sign in: providers, divider, then the form', async () => {
+  // SIGN-IN.md §3: the provider row sits under the form's own button on both pages.
+  it('Sign in: the form, then the divider and the providers', async () => {
     open('/welcome')
     await loaded()
     inOrder(
-      provider('GitHub'),
-      provider('Google'),
-      screen.getByText('or'),
       screen.getByLabelText('Email'),
       screen.getByLabelText('Password'),
       screen.getByRole('button', { name: 'Sign in' }),
+      screen.getByText('or'),
+      provider('GitHub'),
+      provider('Google'),
     )
   })
 
-  it('Create account: invite code, providers, divider, then name, email and password', async () => {
+  it('Create account: invite code, name, email and password, the submit, then the divider and the providers', async () => {
     open('/welcome/create')
     await loaded()
     inOrder(
       screen.getByLabelText('Invite code'),
-      provider('GitHub'),
-      provider('Google'),
-      screen.getByText('or'),
       screen.getByLabelText('Name'),
       screen.getByLabelText('Email'),
       screen.getByLabelText('Password'),
       screen.getByRole('button', { name: 'Create account' }),
+      screen.getByText('or'),
+      provider('GitHub'),
+      provider('Google'),
     )
   })
 
@@ -611,7 +614,13 @@ describe('GitHub and Google', () => {
     await loaded()
     await userEvent.click(screen.getByRole('link', { name: 'Create account' }))
     await heading('Create account')
-    inOrder(screen.getByLabelText('Invite code'), provider('GitHub'), screen.getByText('or'), screen.getByLabelText('Name'))
+    inOrder(
+      screen.getByLabelText('Invite code'),
+      screen.getByLabelText('Name'),
+      screen.getByRole('button', { name: 'Create account' }),
+      screen.getByText('or'),
+      provider('GitHub'),
+    )
   })
 
   it('offers to ask again in Hebrew', async () => {
@@ -635,7 +644,7 @@ describe('GitHub and Google', () => {
     // Two buttons' worth and the divider's line.
     expect(standIn.querySelectorAll('.h-12.rounded-pill')).toHaveLength(2)
     expect(standIn.children).toHaveLength(3)
-    inOrder(standIn, field)
+    inOrder(field, screen.getByRole('button', { name: path === '/welcome' ? 'Sign in' : 'Create account' }), standIn)
     if (path === '/welcome/create') inOrder(screen.getByLabelText('Invite code'), standIn)
     const [heldSlot, fieldSlot] = [slotOf(standIn), slotOf(field)]
     await type(label, 'x')
@@ -1013,6 +1022,165 @@ describe('GitHub and Google', () => {
     expect(screen.getByRole('button', { name: 'כניסה עם Google' })).toBeInTheDocument()
     expect(screen.getByText('או')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'אין עדיין חשבון. אפשר ליצור אחד עם קוד המחזור.' })).toBeInTheDocument()
+  })
+})
+
+// The page and the card of the two sign-in pages (SIGN-IN.md §2, §3, §5; SPEC §6.2, §7.6).
+describe('the sign-in page and card', () => {
+  const PAGES = [
+    { path: '/welcome', title: 'Welcome to PromptPit', submit: 'Sign in', route: PATHS.signIn },
+    { path: '/welcome/create', title: 'Create account', submit: 'Create account', route: PATHS.signUp },
+  ]
+
+  beforeEach(() => {
+    auth.set(null)
+    server.use(http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: ['github', 'google'] })))
+  })
+
+  const provider = (name: 'GitHub' | 'Google') => screen.getByRole('button', { name: `Continue with ${name}` })
+
+  it.each(PAGES)('$path: show/hide switches the password field, keeps the focus and sends nothing', async ({ path, title, route }) => {
+    open(path)
+    await heading(title)
+    const field = screen.getByLabelText('Password')
+    await userEvent.type(field, 'password-1')
+    const toggle = screen.getByRole('button', { name: 'Show password' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(field).toHaveAttribute('type', 'password')
+
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle).toHaveAccessibleName('Hide password')
+    expect(field).toHaveAttribute('type', 'text')
+    expect(field).toHaveValue('password-1')
+    expect(toggle).toHaveFocus()
+
+    // By key too: Enter and Space press the button, and neither sends the form.
+    await userEvent.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(toggle).toHaveAccessibleName('Show password')
+    expect(field).toHaveAttribute('type', 'password')
+    expect(toggle).toHaveFocus()
+    await userEvent.keyboard(' ')
+    expect(field).toHaveAttribute('type', 'text')
+    expect(toggle).toHaveFocus()
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(posts(route)).toHaveLength(0)
+    // A sent form with empty fields would say "Fill in every field.".
+    expect(screen.getAllByRole('alert').filter((region) => region.textContent)).toHaveLength(0)
+  })
+
+  it.each(PAGES)('$path: the show/hide button sits in the field, which keeps room for it', async ({ path, title }) => {
+    open(path)
+    await heading(title)
+    const field = screen.getByLabelText('Password')
+    const toggle = screen.getByRole('button', { name: 'Show password' })
+    expect(field.parentElement).toContainElement(toggle)
+    expect(toggle).toHaveAttribute('type', 'button')
+    expect(toggle).toHaveClass('size-11', 'end-0.5')
+    expect(field).toHaveClass('pe-13')
+  })
+
+  it.each(PAGES)('$path: the provider row comes after the submit button', async ({ path, submit }) => {
+    open(path)
+    const github = await screen.findByRole('button', { name: 'Continue with GitHub' })
+    inOrder(screen.getByRole('button', { name: submit }), screen.getByText('or'), github, provider('Google'))
+    // The brand name is the visible label; the accessible name stays "Continue with ...".
+    expect(within(github).getByText('GitHub')).toBeInTheDocument()
+    expect(within(provider('Google')).getByText('Google')).toBeInTheDocument()
+    // One row of equal buttons.
+    expect(github.parentElement).toBe(provider('Google').parentElement)
+    expect(github).toHaveClass('flex-1', 'h-12')
+  })
+
+  it.each(PAGES)('$path: the card opens with the app icon, named PromptPit, then the title', async ({ path, title }) => {
+    open(path)
+    const h1 = await heading(title)
+    const icon = screen.getByRole('img', { name: 'PromptPit' })
+    expect(screen.getByRole('main')).toContainElement(icon)
+    inOrder(icon, h1)
+    // The Ring P inside is drawn, not named again.
+    expect(icon.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(h1).toHaveClass('display-title')
+  })
+
+  it.each(PAGES)('$path: Pit and the confetti are decoration, and Pit is never mirrored in Hebrew', async ({ path }) => {
+    await initI18n('he')
+    open(path)
+    await screen.findByRole('heading', { level: 1 })
+    expect(document.documentElement.dir).toBe('rtl')
+    const pits = [...document.querySelectorAll('svg[data-expression]')]
+    // 150 px on phones, 200 px from 640 px, 500 px with the badges from 1024 px.
+    expect(pits.map((pit) => pit.getAttribute('width')).sort()).toEqual(['150', '200', '500'])
+    for (const pit of pits) {
+      expect(pit).toHaveAttribute('aria-hidden', 'true')
+      expect(pit).toHaveAttribute('direction', 'ltr')
+      expect(screen.getByRole('main')).not.toContainElement(pit as HTMLElement)
+      expect(pit.querySelector('[data-pit="extras"]') !== null).toBe(pit.getAttribute('width') === '500')
+      // Nothing on the way up flips it.
+      for (let el: Element | null = pit; el && el !== document.body; el = el.parentElement) {
+        expect(el.getAttribute('class') ?? '').not.toMatch(/rtl:|scale-x/)
+      }
+    }
+    const decor = [...document.querySelectorAll('[data-slot="sign-in-decor"]')]
+    expect(decor.length).toBeGreaterThan(0)
+    for (const layer of decor) {
+      expect(layer).toHaveAttribute('aria-hidden', 'true')
+      expect(layer).toHaveClass('pointer-events-none')
+      expect(layer.querySelectorAll('*').length).toBeGreaterThan(0)
+    }
+  })
+
+  it('the email and password fields stay left to right in Hebrew', async () => {
+    await initI18n('he')
+    open('/welcome')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.getByLabelText('אימייל')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByLabelText('סיסמה')).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByRole('button', { name: 'הצגת הסיסמה' })).toBeInTheDocument()
+  })
+
+  it('the language toggle sits on the page, outside the card', async () => {
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    const toggle = screen.getByRole('button', { name: 'עברית' })
+    expect(screen.getByRole('main')).not.toContainElement(toggle)
+  })
+
+  it('/welcome: "Forgot password?" comes between the password and Sign in', async () => {
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    inOrder(
+      screen.getByLabelText('Password'),
+      screen.getByRole('button', { name: 'Forgot password?' }),
+      screen.getByRole('button', { name: 'Sign in' }),
+    )
+  })
+
+  it('/welcome ends with "No account yet? Create account", keeping next', async () => {
+    open('/welcome?next=%2Falerts')
+    await heading('Welcome to PromptPit')
+    const link = screen.getByRole('link', { name: 'Create account' })
+    expect(link).toHaveAttribute('href', '/welcome/create?next=%2Falerts')
+    expect(link.parentElement).toHaveTextContent(/^No account yet\?\s*Create account$/)
+    inOrder(await screen.findByRole('button', { name: 'Continue with Google' }), link)
+  })
+
+  it('/welcome/create ends with "Already have an account? Sign in instead", keeping next', async () => {
+    open('/welcome/create?next=%2Falerts')
+    await heading('Create account')
+    const link = screen.getByRole('link', { name: 'Sign in instead' })
+    expect(link).toHaveAttribute('href', '/welcome?next=%2Falerts')
+    expect(link.parentElement).toHaveTextContent(/^Already have an account\?\s*Sign in instead$/)
+    inOrder(await screen.findByRole('button', { name: 'Continue with Google' }), link)
+  })
+
+  it('reads in Hebrew', async () => {
+    await initI18n('he')
+    open('/welcome')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.getByRole('link', { name: 'יצירת חשבון' }).parentElement).toHaveTextContent(/^אין עדיין חשבון\?/)
   })
 })
 

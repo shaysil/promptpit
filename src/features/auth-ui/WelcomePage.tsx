@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { buttonVariants } from '@/components/ui/button'
 import { useData } from '@/data'
-import { cn } from '@/lib/utils'
-import { Field, FormError, SubmitButton, useFieldErrors } from './form'
+import { Field, FormError, PasswordField, SubmitButton, useFieldErrors } from './form'
 import { ForgotPasswordNote } from './ForgotPasswordNote'
-import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
+import { SignInFooter } from './SignInFooter'
+import { SignInHeader } from './SignInHeader'
 import { SocialButtons } from './SocialButtons'
 import { useProviderButtons } from './useProviderButtons'
 import { useSocialStart } from './useSocialStart'
 import { useSubmit } from './useSubmit'
 
-/** Sign in (SPEC §6.2). SignedOutOnly moves on once the session exists. */
+/**
+ * Sign in (SPEC §6.2), the card's contents in the order of docs/design/SIGN-IN.md §3; SignInLayout draws the page.
+ * SignedOutOnly moves on once the session exists.
+ */
 export function WelcomePage() {
   const { t } = useTranslation()
   const { session } = useData()
@@ -34,29 +36,18 @@ export function WelcomePage() {
   const createPath = withNext('/welcome/create', next)
 
   const { errorId, on } = useFieldErrors(form.error)
-  const buttons = (
-    <SocialButtons
-      {...providers}
-      pending={busy}
-      onPick={(provider) => {
-        form.clear()
-        void social.pick(provider)
-      }}
-    />
-  )
 
   return (
     <>
       <title>{`${t('auth.welcome.title')} | ${t('app.name')}`}</title>
-      <h1 className="text-title">{t('auth.welcome.title')}</h1>
-      <p className="mt-1 text-muted-foreground">{t('auth.welcome.tagline')}</p>
+      <SignInHeader title={t('auth.welcome.title')} tagline={t('auth.welcome.tagline')} />
       <form
         noValidate
         onSubmit={(event) => {
           social.clear()
           void form.onSubmit(event)
         }}
-        className="mt-5 flex flex-col gap-4"
+        className="flex flex-col gap-4"
       >
         <FormError message={social.error}>
           {social.error === 'auth.social.noAccount' ? (
@@ -65,7 +56,6 @@ export function WelcomePage() {
             </Link>
           ) : null}
         </FormError>
-        {providers.below ? null : buttons}
         <Field
           label={t('auth.email')}
           type="email"
@@ -75,28 +65,30 @@ export function WelcomePage() {
           value={email}
           onValue={setEmail}
         />
-        <Field
-          label={t('auth.password')}
-          type="password"
-          autoComplete="current-password"
-          errorId={on(!password, 'auth.error.badCredentials')}
-          value={password}
-          onValue={setPassword}
-        />
+        <div className="-mb-2 flex flex-col">
+          <PasswordField
+            label={t('auth.password')}
+            autoComplete="current-password"
+            errorId={on(!password, 'auth.error.badCredentials')}
+            value={password}
+            onValue={setPassword}
+          />
+          <ForgotPasswordNote />
+        </div>
         <FormError id={errorId} message={form.error} />
         <SubmitButton pending={busy}>{t('auth.signIn')}</SubmitButton>
-        {providers.below ? buttons : null}
+        <SocialButtons
+          {...providers}
+          pending={busy}
+          onPick={(provider) => {
+            form.clear()
+            void social.pick(provider)
+          }}
+        />
       </form>
-      <div className="mt-3 flex flex-col items-center gap-2">
-        <ForgotPasswordNote />
-        <Link
-          to={createPath}
-          className={cn(buttonVariants({ variant: 'secondary', className: 'w-full' }))}
-        >
-          {t('auth.create.link')}
-        </Link>
-        <LanguageToggle />
-      </div>
+      <SignInFooter lead={t('auth.welcome.noAccount')} to={createPath}>
+        {t('auth.create.link')}
+      </SignInFooter>
     </>
   )
 }

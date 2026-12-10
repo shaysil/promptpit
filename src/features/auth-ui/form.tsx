@@ -1,4 +1,5 @@
-import { useId, type ComponentProps, type ReactNode } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+import { useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -69,6 +70,62 @@ export function Field({
   return (
     <Labelled label={label} hint={hint} errorId={errorId}>
       {(ids) => <Input {...props} {...ids} dir={dir} value={value} onChange={(e) => onValue(e.target.value)} />}
+    </Labelled>
+  )
+}
+
+/**
+ * A password field with a show/hide button inside it at the inline-end (SPEC §6.2, SIGN-IN.md §3): 44 px, `aria-pressed`,
+ * named for what it does next. The field keeps room for the button (`pe-13`) and stays left to right in Hebrew. The
+ * button is `type="button"`, so pressing it never sends the form, and the focus stays on it.
+ */
+export function PasswordField({
+  label,
+  hint,
+  errorId,
+  value,
+  onValue,
+  autoComplete,
+}: {
+  label: string
+  hint?: ReactNode
+  errorId?: string
+  value: string
+  onValue: (value: string) => void
+  autoComplete: 'current-password' | 'new-password'
+}) {
+  const { t } = useTranslation()
+  const [shown, setShown] = useState(false)
+  const Icon = shown ? EyeOff : Eye
+  return (
+    <Labelled label={label} hint={hint} errorId={errorId}>
+      {(ids) => (
+        <div className="relative">
+          <Input
+            {...ids}
+            type={shown ? 'text' : 'password'}
+            dir="ltr"
+            autoComplete={autoComplete}
+            autoCapitalize="none"
+            spellCheck={false}
+            value={value}
+            onChange={(e) => onValue(e.target.value)}
+            className="pe-13"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-pressed={shown}
+            aria-controls={ids.id}
+            aria-label={t(shown ? 'auth.hidePassword' : 'auth.showPassword')}
+            onClick={() => setShown(!shown)}
+            className="absolute end-0.5 top-0.5 rounded-panel text-muted-foreground"
+          >
+            <Icon className="size-5" />
+          </Button>
+        </div>
+      )}
     </Labelled>
   )
 }
