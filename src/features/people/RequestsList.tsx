@@ -1,32 +1,11 @@
-import { useId, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useId, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { IncomingRequest } from '@shared/data-api.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { BLEED } from '@/features/profile/styles'
+import { useFocusHandover } from '@/lib/useFocusHandover'
 import { FriendButton } from './FriendButton'
 import { PersonCard } from './PersonCard'
-
-/**
- * An answered request leaves the list and takes its buttons with it. If the focus was there (or was dropped when a
- * button was replaced), it goes on to `target()` instead of being lost.
- */
-function useFocusHandover<T extends HTMLElement>(target: () => HTMLElement | null) {
-  const ref = useRef<T>(null)
-  const held = useRef(false)
-  const next = useRef(target)
-  useLayoutEffect(() => {
-    const node = ref.current
-    return () => {
-      const active = document.activeElement
-      const lost = !active || active === document.body || node?.contains(active)
-      if (held.current && lost) next.current()?.focus({ preventScroll: true })
-    }
-  }, [])
-  const onFocus = () => {
-    held.current = true
-  }
-  return { ref, onFocus }
-}
 
 function RequestRow({ from, heading }: IncomingRequest & { heading: RefObject<HTMLHeadingElement | null> }) {
   const handover = useFocusHandover<HTMLLIElement>(() => heading.current)

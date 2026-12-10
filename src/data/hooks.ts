@@ -2,6 +2,7 @@
 // Offline, every hook gives `status: 'offline'` and no data, never stale data (SPEC §6.13). The one exception is the
 // list of sign-in providers, which is not app data (see useSocialProviders).
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import {
   FEED_PAGE_SIZE,
   type AccountSummary,
@@ -326,10 +327,18 @@ export function useSuggestions(limit: number): DataState<User[]> {
   return useRead(keys.suggestions(limit), (me) => data.friends.suggestions(me, limit))
 }
 
-/** At most 100 rows; there is no cursor. Offer Accept only when `requestStatus` is `pending`. */
+/**
+ * At most 100 rows; there is no cursor. Offer Accept only when `requestStatus` is `pending`. The badge polls on its own
+ * timer, so a list that changed reads its number again.
+ */
 export function useNotifications(limit: number): DataState<NotificationWire[]> {
   const data = useData()
-  return useRead(keys.notificationList(limit), (me) => data.notifications.list(me, limit), { poll: true })
+  const queryClient = useQueryClient()
+  const state = useRead(keys.notificationList(limit), (me) => data.notifications.list(me, limit), { poll: true })
+  useEffect(() => {
+    if (state.data) void queryClient.invalidateQueries({ queryKey: keys.unread })
+  }, [state.data, queryClient])
+  return state
 }
 
 export function useUnreadCount(): number {

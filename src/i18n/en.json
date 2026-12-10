@@ -102,7 +102,28 @@
   "alerts": {
     "unreadCount_one": "{{count}} unread alert",
     "unreadCount_other": "{{count}} unread alerts",
-    "title": "Alerts"
+    "title": "Alerts",
+    "loading": "Loading alerts",
+    "empty": "No alerts yet.",
+    "new": "New",
+    "earlier": "Earlier",
+    "markAll": "Mark all as read",
+    "like": {
+      "single": "{{a}} liked your post",
+      "pair": "{{a}} and {{b}} liked your post",
+      "many_one": "{{a}} and {{count}} other liked your post",
+      "many_other": "{{a}} and {{count}} others liked your post"
+    },
+    "comment": {
+      "single": "{{a}} commented on your post",
+      "pair": "{{a}} and {{b}} commented on your post",
+      "many_one": "{{a}} and {{count}} other commented on your post",
+      "many_other": "{{a}} and {{count}} others commented on your post"
+    },
+    "friendRequest": "{{a}} sent you a friend request",
+    "nowFriends": "You and {{a}} are now friends",
+    "friendAccept": "{{a}} accepted your friend request",
+    "friendPost": "{{a}} shared a new post"
   },
   "feed": {
     "title": "Feed",

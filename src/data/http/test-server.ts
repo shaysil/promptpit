@@ -101,6 +101,9 @@ export const PATHS = {
   postComments: '/api/data/posts/:id/comments',
   comment: '/api/data/comments/:id',
   unread: '/api/data/notifications/unread-count',
+  notifications: '/api/data/notifications',
+  notificationRead: '/api/data/notifications/:id/read',
+  notificationsReadAll: '/api/data/notifications/read-all',
 } as const
 
 /** A server with one person's session that signing in, up and out and onboarding really change. */

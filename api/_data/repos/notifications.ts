@@ -1,13 +1,29 @@
 // The caller's alerts (PLAN M2.9, SPEC §6.10). `events.ts` creates them; here they are read and marked. A group is one
 // row, so it counts once. Server-only; takes an injected Db.
-import { and, count, desc, eq, isNull } from 'drizzle-orm'
+import { and, count, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NotificationWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { FriendRequest } from '../../../shared/domain/types.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
-import { friendRequests, notifications } from '../../_db/schema.ts'
+import { comments, friendRequests, notifications } from '../../_db/schema.ts'
+
+/** Characters of a comment that a comment alert quotes (SPEC §7.4); also what the direction rule reads (§9). */
+const QUOTE_LENGTH = 200
+
+/**
+ * The newest comment, by one of the alert's people, up to the alert's latest activity: a read alert keeps its own
+ * quote when a newer comment starts the next one.
+ */
+const quote = sql<string | null>`case when ${notifications.type} = 'comment' then (
+  select left(${comments.body}, ${sql.raw(String(QUOTE_LENGTH))}) from ${comments}
+  where ${comments.postId} = ${notifications.postId}
+    and ${comments.authorId} = any(${notifications.actorIds})
+    and ${comments.createdAt} <= ${notifications.updatedAt}
+  order by ${comments.createdAt} desc, ${comments.id} desc
+  limit 1
+) end`
 
 export function createNotificationsServer(db: Db, opts: { now?: () => Date } = {}) {
   const now = () => opts.now?.() ?? new Date()
@@ -15,10 +31,10 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date } = {
   const unread = (me: SessionUser) => and(mine(me), isNull(notifications.readAt))
 
   return {
-    /** Newest activity first, each friend alert with its request's current status (one query). */
+    /** Newest activity first, with a friend alert's request status and a comment alert's quote (one query). */
     async list(me: SessionUser, limit: number): Promise<NotificationWire[]> {
       const rows = await db
-        .select({ n: notifications, requestStatus: friendRequests.status })
+        .select({ n: notifications, requestStatus: friendRequests.status, quote })
         .from(notifications)
         .leftJoin(friendRequests, eq(friendRequests.id, notifications.requestId))
         .where(mine(me))
@@ -27,6 +43,7 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date } = {
       return rows.map((row) => ({
         ...toNotification(row.n),
         ...(row.requestStatus ? { requestStatus: row.requestStatus as FriendRequest['status'] } : {}),
+        ...(row.quote ? { quote: row.quote } : {}),
       }))
     },
 

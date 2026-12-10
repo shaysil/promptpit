@@ -2,7 +2,7 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES, type NotificationWire, type UnreadCount } from '../../../shared/data-api.ts'
-import type { AlertPrefs, FriendRequest, Post } from '../../../shared/domain/types.ts'
+import type { AlertPrefs, Comment, FriendRequest, Post } from '../../../shared/domain/types.ts'
 import { alertPrefs, notifications } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person } from '../../test/cast.ts'
 import { createTestDb } from '../../test/db.ts'
@@ -85,6 +85,38 @@ describe('notifications', () => {
     expect((await as(a)('POST', DATA_ROUTES.notificationsReadAll())).status).toBe(204)
     expect(await unread(a)).toBe(0)
     expect(await unread(c)).toBe(1)
+  })
+})
+
+describe('the quote of a comment alert', () => {
+  const pause = () => new Promise((r) => setTimeout(r, 10))
+  const comment = async (p: Person, body: string) =>
+    (await as(p)<Comment>('POST', DATA_ROUTES.postComments(postId), { body })).data
+  const quotes = async () => (await list(a)).data.map((n) => n.quote)
+
+  it('is the newest comment of its people, cut to 200 characters; other types have none', async () => {
+    await comment(b, 'first from Bob')
+    await pause()
+    await comment(c, 'שאלה מ-Cat')
+    expect(await quotes()).toEqual(['שאלה מ-Cat'])
+    await pause()
+    await comment(b, '🙂'.repeat(250))
+    expect(await quotes()).toEqual(['🙂'.repeat(200)])
+    await as(c)('PUT', DATA_ROUTES.postLike(postId))
+    const like = (await list(a)).data.find((n) => n.type === 'like')!
+    expect(like).not.toHaveProperty('quote')
+  })
+
+  it('stays with its own alert once read, and follows a deleted comment', async () => {
+    await comment(b, 'old')
+    await as(a)('POST', DATA_ROUTES.notificationsReadAll())
+    await pause()
+    await comment(c, 'kept')
+    await pause()
+    const gone = await comment(b, 'newer')
+    expect(await quotes()).toEqual(['newer', 'old'])
+    await as(b)('DELETE', DATA_ROUTES.comment(gone.id))
+    expect(await quotes()).toEqual(['kept', 'old'])
   })
 })
 

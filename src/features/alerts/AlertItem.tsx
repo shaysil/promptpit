@@ -1,0 +1,121 @@
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import type { NotificationWire } from '@shared/data-api.ts'
+import { avatarSrc } from '@shared/rules/avatar.ts'
+import { textDirection } from '@shared/rules/direction.ts'
+import { MAIN_ID } from '@/app/layouts/SkipLink'
+import { Avatar } from '@/components/Avatar'
+import { Card } from '@/components/ui/card'
+import type { User } from '@/data/types'
+import { FriendButton } from '@/features/people/FriendButton'
+import { BLEED } from '@/features/profile/styles'
+import { shortAgoPhrase } from '@/lib/time'
+import { useFocusHandover } from '@/lib/useFocusHandover'
+import { useUiDir } from '@/lib/useUiDir'
+import { cn } from '@/lib/utils'
+import { describeNotification } from './describe'
+
+/** One person, or two of a group overlapping inside the same box, so every sentence starts at the same place. */
+function Faces({ actors }: { actors: User[] }) {
+  const [first, second] = actors
+  const face = (person: User, size: 28 | 44, className?: string) => (
+    <Avatar
+      name={person.displayName}
+      handle={person.handle || undefined}
+      src={avatarSrc(person)}
+      size={size}
+      className={className}
+      decorative
+    />
+  )
+  if (!first) return null
+  if (!second) return face(first, 44)
+  return (
+    <span className="relative size-11 shrink-0">
+      {face(second, 28, 'absolute end-0 bottom-0')}
+      {face(first, 28, 'absolute start-0 top-0 ring-2 ring-bg')}
+    </span>
+  )
+}
+
+/** The post, or the person for the friend alerts (SPEC §6.10). */
+function pathOf(n: NotificationWire, actor: User | undefined): string {
+  if (n.type === 'friend_request' || n.type === 'friend_accept') {
+    return actor?.handle ? `/u/${encodeURIComponent(actor.handle)}` : '/people'
+  }
+  return n.postId ? `/p/${encodeURIComponent(n.postId)}` : '/'
+}
+
+interface AlertItemProps {
+  alert: NotificationWire
+  /** The people of `alert.actorIds`, in its order; an unknown one has an empty handle. */
+  actors: User[]
+  onOpen: () => void
+}
+
+/** One row of Alerts (SPEC §7.4). The whole card opens what the alert is about, through its sentence. */
+export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
+  const { t, i18n } = useTranslation()
+  const uiDir = useUiDir()
+  const link = useRef<HTMLAnchorElement>(null)
+  const { key, values } = describeNotification(alert, actors, { requestStatus: alert.requestStatus })
+  const unread = !alert.readAt
+  const answerable = alert.type === 'friend_request' && alert.requestStatus === 'pending'
+  const actor = actors[0]
+  // A declined request takes its row with it; a row that is opened or read moves, and the page keeps the focus.
+  const handover = useFocusHandover<HTMLLIElement>(() => document.getElementById(MAIN_ID))
+
+  // Accepting takes the buttons out of a row that stays: the focus goes on to its sentence.
+  const answering = useRef(false)
+  useEffect(() => {
+    if (answerable || !answering.current) return
+    answering.current = false
+    if (!document.activeElement || document.activeElement === document.body) link.current?.focus({ preventScroll: true })
+  }, [answerable])
+
+  return (
+    <li {...handover} className="min-w-0">
+      <Card className={cn('relative flex min-w-0 items-start gap-3', unread && 'bg-unread', BLEED)}>
+        <Faces actors={actors.slice(0, 2)} />
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+          <div className="flex min-w-0 flex-col items-start self-stretch">
+            <Link
+              ref={link}
+              to={pathOf(alert, actor)}
+              onClick={onOpen}
+              className="max-w-full text-body break-words after:absolute after:inset-0 after:rounded-card"
+            >
+              {t(key as never, values)}
+            </Link>
+            <time dateTime={alert.updatedAt} className="text-meta text-muted">
+              {shortAgoPhrase(alert.updatedAt, t, i18n.language)}
+            </time>
+          </div>
+          {alert.quote ? (
+            <p
+              data-slot="alert-quote"
+              dir={textDirection(alert.quote, uiDir)}
+              className="m-0 line-clamp-2 self-stretch rounded-panel border border-line bg-bg px-3 py-2 text-meta break-words"
+            >
+              {alert.quote}
+            </p>
+          ) : null}
+          {answerable && actor ? (
+            <div
+              className="relative z-10"
+              onFocus={() => {
+                answering.current = true
+              }}
+            >
+              <FriendButton userId={alert.actorIds[0]!} name={actor.displayName} quiet />
+            </div>
+          ) : null}
+        </div>
+        {unread ? (
+          <span data-slot="unread-dot" aria-hidden className="size-2.5 shrink-0 self-center rounded-pill bg-brand-mark" />
+        ) : null}
+      </Card>
+    </li>
+  )
+}

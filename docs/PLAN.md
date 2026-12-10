@@ -356,7 +356,8 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 
 - [x] **MN.6 People** (owner request "update all the other screens"; builds **M5.1** in the network layout, NETWORK §7)
   - Notes (2026-12-10): e2e is `tests/e2e/people.spec.ts` (not `friends.spec.ts`). The M5.1 "Act as" flow is not covered, since that dev tool does not exist (M2.12): Accept is tested with a new account answering its welcome request, and the Friends feed showing an accepted friend's posts has no e2e yet. Add friend is neutral in rows (NETWORK §5, §7). Screenshots: `.verify/network/people-*.png`.
-- [ ] **MN.7 Alerts** (builds **M8.1** in the network layout)
+- [x] **MN.7 Alerts** (builds **M8.1** in the network layout)
+  - Notes (2026-12-10): `GET /api/data/notifications` rows of type `comment` now carry `quote` (the newest comment of the alert's people up to its latest activity, 200 characters). The unread dot is `--brand-mark` (§7.1: dark `--brand` is under 3:1 on the unread row). The nav badge keeps MN.1's "99+" (M8.1 says "9+"; **open for the owner**). Accepting in a row does not mark it read (§6.10: tapping and Mark all as read do). "Simulate activity" does not exist (M2.12), so `alerts.spec.ts` makes its own alerts. In the full `npm run check` one Vitest worker crashed while starting `api/test/harness.db.test.ts`; that file passed alone (29/29). Screenshots: `.verify/network/alerts-*.png`.
 - [ ] **MN.8 Settings and profile editing** (builds **M8.2** and the rest of **M5.2** in the network layout)
 - [ ] **MN.9 Sign-in, create account, onboarding, composer, not-found:** bring to the network layout look
 - [ ] **MN.10 Design skill** updated to the screens as built (`.claude/skills/promptpit-design/SKILL.md`)
@@ -1440,7 +1441,7 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 ## M8: Alerts and settings
 **Done when:** §6.10 and §6.11 are complete, including preferences and grouping.
 
-- [ ] **M8.1 Alerts page and badge** (§6.10)
+- [x] **M8.1 Alerts page and badge** (§6.10) — built in **MN.7** (see its notes)
   - **Files:** `src/features/alerts/{AlertsPage,AlertItem,AlertsBadge}.tsx`, `src/features/alerts/describe.ts`, badge wiring in BottomNav/IconRail/SideNav, tests. e2e: `tests/e2e/alerts.spec.ts`.
   - **Produces:**
     ```ts

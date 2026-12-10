@@ -127,6 +127,7 @@ export const notifications: z.ZodType<NotificationWire[]> = z.array(
     readAt: opt,
     groupKey: opt,
     requestStatus: requestStatus.optional(),
+    quote: opt,
   }),
 )
 export const unreadCount: z.ZodType<UnreadCount> = z.looseObject({ count: z.number() })

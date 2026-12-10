@@ -113,10 +113,12 @@ export interface IncomingRequest {
 
 /**
  * One row of `GET /notifications`. `requestStatus` is the linked friend request's status, absent without one. Only
- * `pending` can be answered; `accepted` stays after a later unfriend.
+ * `pending` can be answered; `accepted` stays after a later unfriend. `quote` is the start of the comment a comment
+ * alert is about.
  */
 export interface NotificationWire extends Notification {
   requestStatus?: FriendRequest['status']
+  quote?: string
 }
 
 /** `GET /notifications/unread-count`: unread rows, so a group counts once (SPEC §6.10). */

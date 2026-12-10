@@ -1,0 +1,59 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import i18n, { initI18n } from '@/i18n'
+import he from '@/i18n/he.json'
+import type { Notification } from '@/data/types'
+import { isolate } from '@/lib/bidi'
+import { describeNotification } from './describe'
+
+beforeAll(async () => {
+  await initI18n('en')
+})
+
+const alert = (type: Notification['type'], actorIds: string[]): Notification => ({
+  id: 'n1',
+  recipientId: 'me',
+  type,
+  actorIds,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+})
+const people = (...names: string[]) => names.map((displayName) => ({ displayName }))
+const [omar, maya] = [isolate('Omar'), isolate('Maya')]
+
+const text = (n: Notification, names: string[], requestStatus?: 'pending' | 'accepted', lng = 'en') => {
+  const { key, values } = describeNotification(n, people(...names), { requestStatus })
+  return i18n.t(key as never, { ...values, lng }) as unknown as string
+}
+
+describe('describeNotification (SPEC §6.10)', () => {
+  it.each([
+    ['like', 'liked your post'],
+    ['comment', 'commented on your post'],
+  ] as const)('names one, two, then the first and the others for %s alerts', (type, did) => {
+    expect(text(alert(type, ['a']), ['Omar'])).toBe(`${omar} ${did}`)
+    expect(text(alert(type, ['a', 'b']), ['Omar', 'Maya'])).toBe(`${omar} and ${maya} ${did}`)
+    expect(text(alert(type, ['a', 'b', 'c']), ['Omar', 'Maya', 'Ben'])).toBe(`${omar} and 2 others ${did}`)
+  })
+
+  it('counts the others from the alert, so three people are "2 others" and Hebrew takes its form for two', () => {
+    const three = alert('like', ['a', 'b', 'c'])
+    expect(describeNotification(three, people('Omar', 'Maya', 'Ben'), {}).values.count).toBe(2)
+    expect(text(three, ['Omar', 'Maya', 'Ben'], undefined, 'he')).toBe(he.alerts.like.many_two.replace('{{a}}', omar))
+    const five = alert('comment', ['a', 'b', 'c', 'd', 'e'])
+    expect(text(five, ['Omar'], undefined, 'he')).toBe(
+      he.alerts.comment.many_other.replace('{{a}}', omar).replace('{{count}}', '4'),
+    )
+  })
+
+  it('a friend request reads as sent while it waits and as friends once accepted', () => {
+    const request = alert('friend_request', ['a'])
+    expect(text(request, ['Omar'], 'pending')).toBe(`${omar} sent you a friend request`)
+    expect(text(request, ['Omar'])).toBe(`${omar} sent you a friend request`)
+    expect(text(request, ['Omar'], 'accepted')).toBe(`You and ${omar} are now friends`)
+  })
+
+  it('has the accept and new-post sentences', () => {
+    expect(text(alert('friend_accept', ['a']), ['Omar'], 'accepted')).toBe(`${omar} accepted your friend request`)
+    expect(text(alert('friend_post', ['a']), ['Omar'])).toBe(`${omar} shared a new post`)
+  })
+})
