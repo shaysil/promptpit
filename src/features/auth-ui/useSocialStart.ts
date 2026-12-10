@@ -20,9 +20,11 @@ export function useSocialStart(
     return code ? socialErrorKey(code) : undefined
   })
 
-  // Back from the provider's page can restore this one as it was left, buttons held.
+  // Back from the provider's page can restore this one as it was left, buttons held. `persisted` says that happened:
+  // `pageshow` also ends a first load, which a press can come before.
   useEffect(() => {
-    const release = () => {
+    const release = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
       running.current = false
       setPending(false)
     }

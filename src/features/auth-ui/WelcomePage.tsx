@@ -18,7 +18,7 @@ export function WelcomePage() {
   const { session } = useData()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const providers = useSocialProviders().data ?? []
+  const providers = useSocialProviders()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const form = useSubmit(
@@ -47,17 +47,16 @@ export function WelcomePage() {
         }}
         className="mt-5 flex flex-col gap-4"
       >
-        {social.error === 'auth.social.noAccount' ? (
-          <div role="alert" className="text-meta text-danger">
+        <FormError message={social.error}>
+          {social.error === 'auth.social.noAccount' ? (
             <Link to={createPath} className="inline-flex min-h-11 items-center underline">
               {t(social.error)}
             </Link>
-          </div>
-        ) : social.error ? (
-          <FormError message={social.error} />
-        ) : null}
+          ) : null}
+        </FormError>
         <SocialButtons
-          providers={providers}
+          providers={providers.data ?? []}
+          loading={providers.status === 'loading'}
           pending={busy}
           onPick={(provider) => {
             form.clear()

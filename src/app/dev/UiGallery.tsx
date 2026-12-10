@@ -392,6 +392,7 @@ function Gallery() {
         <Card className="grid max-w-md gap-4 p-3.5">
           <SocialButtons providers={['github', 'google']} pending={false} onPick={() => undefined} />
           <SocialButtons providers={['github', 'google']} pending onPick={() => undefined} />
+          <SocialButtons providers={[]} loading pending={false} onPick={() => undefined} />
         </Card>
       </Section>
 

@@ -70,11 +70,20 @@ export function Field({
   )
 }
 
-export function FormError({ id, message }: { id?: string; message: AuthErrorKey | undefined }) {
+/** Always mounted, so a message that arrives is announced. `children` stands in for the plain text of the message. */
+export function FormError({
+  id,
+  message,
+  children,
+}: {
+  id?: string
+  message: AuthErrorKey | undefined
+  children?: ReactNode
+}) {
   const { t } = useTranslation()
   return (
     <div id={id} role="alert" className="text-meta text-danger empty:hidden">
-      {message ? t(message) : null}
+      {children ?? (message ? t(message) : null)}
     </div>
   )
 }

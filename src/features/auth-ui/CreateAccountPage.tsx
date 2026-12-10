@@ -19,7 +19,7 @@ export function CreateAccountPage() {
   const { session } = useData()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
-  const providers = useSocialProviders().data ?? []
+  const providers = useSocialProviders()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -71,9 +71,10 @@ export function CreateAccountPage() {
           value={inviteCode}
           onValue={setInviteCode}
         />
-        {social.error ? <FormError id={socialErrorId} message={social.error} /> : null}
+        <FormError id={socialErrorId} message={social.error} />
         <SocialButtons
-          providers={providers}
+          providers={providers.data ?? []}
+          loading={providers.status === 'loading'}
           pending={busy}
           onPick={(provider) => {
             form.clear()

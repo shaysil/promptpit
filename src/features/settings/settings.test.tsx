@@ -156,7 +156,10 @@ describe('connected sign-ins', () => {
     expect(asked(PATHS.connectStart)).toHaveLength(1)
     expect(await connect('GitHub')).toBeDisabled()
     expect(await connect('Google')).toBeDisabled()
-    act(() => void window.dispatchEvent(new Event('pageshow')))
+    // A first load's pageshow releases nothing; only a page restored from the back/forward cache does.
+    act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })))
+    expect(await connect('GitHub')).toBeDisabled()
+    act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
     expect(await connect('GitHub')).toBeEnabled()
     await userEvent.click(await connect('Google'))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(2))

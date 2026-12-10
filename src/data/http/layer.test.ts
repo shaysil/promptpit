@@ -214,6 +214,17 @@ describe('social sign-in', () => {
     expect(location.replace).not.toHaveBeenCalled()
   })
 
+  // The URL goes straight to `location.assign`.
+  it.each(['http://provider.test/a', 'javascript:alert(1)', 'data:text/html,x', '//provider.test/a', '/welcome', ''])(
+    'refuses to hand over %j as the URL to visit',
+    async (url) => {
+      const reply = () => HttpResponse.json({ url, redirect: true })
+      server.use(http.post('*/api/auth/sign-in/social', reply), http.post('*/api/auth/link-social', reply))
+      await expect(layer.session.startSocial('github', { next: '/' })).rejects.toMatchObject({ code: 'server' })
+      await expect(layer.session.startConnect('github')).rejects.toMatchObject({ code: 'server' })
+    },
+  )
+
   it('an invite code that is undefined is a plain sign-in, not a sign-up', async () => {
     server.use(http.post('*/api/auth/sign-in/social', started))
     await layer.session.startSocial('github', { next: '/', inviteCode: undefined as string | undefined })

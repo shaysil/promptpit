@@ -66,6 +66,26 @@ const posts = (path: string) => seen.filter((r) => r.method === 'POST' && r.path
 const type = (label: string, value: string) => userEvent.type(screen.getByLabelText(label), value)
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 
+/** The one message on screen. An empty alert region is hidden (`empty:hidden`), which jsdom does not apply. */
+function alertMessage() {
+  const shown = screen.getAllByRole('alert').filter((region) => region.textContent)
+  expect(shown).toHaveLength(1)
+  return shown[0]!
+}
+
+/** A route that answers only when the returned function is called. */
+function hold(method: 'get' | 'post', path: string, reply: () => HttpResponse<never> | HttpResponse<object>) {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  server.use(
+    http[method](`*${path}`, async () => {
+      await gate
+      return reply()
+    }),
+  )
+  return release
+}
+
 async function fillSignIn() {
   await type('Email', 'maya@example.test')
   await type('Password', 'password-1')
@@ -217,7 +237,7 @@ describe('failing fields', () => {
     await waitFor(() => expectInvalid('Email', "That email and password don't match."))
     expectInvalid('Password', "That email and password don't match.")
     await press('Sign in')
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Too many attempts.'))
+    await waitFor(() => expect(alertMessage()).toHaveTextContent('Too many attempts.'))
     expectValid('Email')
     expectValid('Password')
   })
@@ -298,7 +318,7 @@ describe('/welcome', () => {
     await heading('Welcome to PromptPit')
     await fillSignIn()
     await press('Sign in')
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message))
+    await waitFor(() => expect(alertMessage()).toHaveTextContent(message))
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   })
 
@@ -306,7 +326,7 @@ describe('/welcome', () => {
     open('/welcome')
     await heading('Welcome to PromptPit')
     await press('Sign in')
-    expect(screen.getByRole('alert')).toHaveTextContent('Fill in every field.')
+    expect(alertMessage()).toHaveTextContent('Fill in every field.')
     expect(posts(PATHS.signIn)).toHaveLength(0)
   })
 
@@ -385,7 +405,7 @@ describe('/welcome/create and onboarding', () => {
     await heading('Create account')
     await fillCreate()
     await press('Create account')
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message))
+    await waitFor(() => expect(alertMessage()).toHaveTextContent(message))
   })
 
   it('does not send a short password', async () => {
@@ -393,7 +413,7 @@ describe('/welcome/create and onboarding', () => {
     await heading('Create account')
     await fillCreate('short')
     await press('Create account')
-    expect(screen.getByRole('alert')).toHaveTextContent('Use at least 8 characters.')
+    expect(alertMessage()).toHaveTextContent('Use at least 8 characters.')
     expect(posts(PATHS.signUp)).toHaveLength(0)
   })
 
@@ -403,11 +423,11 @@ describe('/welcome/create and onboarding', () => {
     open('/onboarding')
     await heading('Set up your profile')
     await press('Finish setup')
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('That handle is taken. Try another.'))
+    await waitFor(() => expect(alertMessage()).toHaveTextContent('That handle is taken. Try another.'))
     await userEvent.clear(screen.getByLabelText('Handle'))
     await type('Handle', 'a b')
     await press('Finish setup')
-    expect(screen.getByRole('alert')).toHaveTextContent('Use 3 to 30 lowercase letters, digits or hyphens.')
+    expect(alertMessage()).toHaveTextContent('Use 3 to 30 lowercase letters, digits or hyphens.')
     expect(posts(PATHS.onboarding)).toHaveLength(1)
   })
 })
@@ -439,6 +459,9 @@ describe('GitHub and Google', () => {
   const provider = (name: 'GitHub' | 'Google') => screen.getByRole('button', { name: `Continue with ${name}` })
   const loaded = () => screen.findByRole('button', { name: 'Continue with GitHub' })
   const starts = () => posts(PATHS.socialStart)
+  const placeholder = () => document.querySelector('[data-slot="social-placeholder"]')
+  const pageshow = (persisted: boolean) =>
+    act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })))
   const inOrder = (...elements: Element[]) => {
     for (let i = 1; i < elements.length; i++) {
       const follows = elements[i - 1]!.compareDocumentPosition(elements[i]!) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -482,6 +505,79 @@ describe('GitHub and Google', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
     expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
     expect(screen.queryByText('or')).not.toBeInTheDocument()
+    expect(placeholder()).toBeNull()
+  })
+
+  it.each([
+    ['/welcome', 'Email'],
+    ['/welcome/create', 'Name'],
+  ])('%s holds the place of the buttons while they load, so the fields do not move', async (path, label) => {
+    const answer = hold('get', PATHS.providers, () => HttpResponse.json({ providers: ['github', 'google'] }))
+    open(path)
+    const field = await screen.findByLabelText(label)
+    const form = field.closest('form')!
+    const slotOf = (element: Element) => [...form.children].findIndex((child) => child.contains(element))
+    const standIn = placeholder()!
+    expect(standIn).toHaveAttribute('aria-hidden', 'true')
+    // Two buttons' worth and the divider's line.
+    expect(standIn.querySelectorAll('.h-12.rounded-pill')).toHaveLength(2)
+    expect(standIn.children).toHaveLength(3)
+    inOrder(standIn, field)
+    if (path === '/welcome/create') inOrder(screen.getByLabelText('Invite code'), standIn)
+    const [heldSlot, fieldSlot] = [slotOf(standIn), slotOf(field)]
+    await type(label, 'x')
+    answer()
+    expect(slotOf(await loaded())).toBe(heldSlot)
+    expect(placeholder()).toBeNull()
+    expect(slotOf(field)).toBe(fieldSlot)
+    expect(screen.getByLabelText(label)).toBe(field)
+    expect(field).toHaveValue('x')
+  })
+
+  it('asks for the providers while the session is still being read', async () => {
+    server.use(http.get(`*${PATHS.session}`, () => new Promise<never>(() => {})))
+    open('/welcome')
+    expect(await screen.findByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    await waitFor(() => expect(seen.some((r) => r.path === PATHS.providers)).toBe(true))
+  })
+
+  it('a failed provider list leaves no buttons, and email sign-in works', async () => {
+    server.use(http.get(`*${PATHS.providers}`, () => failure(500, 'server_error')))
+    const { url } = open('/welcome?next=%2Falerts')
+    await heading('Welcome to PromptPit')
+    await waitFor(() => expect(placeholder()).toBeNull(), { timeout: 5000 })
+    expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('or')).not.toBeInTheDocument()
+    await fillSignIn()
+    await press('Sign in')
+    await heading('Alerts')
+    expect(url()).toBe('/alerts')
+  })
+
+  it.each([
+    ['/welcome', PATHS.signIn, 'Sign in', () => fillSignIn()],
+    ['/welcome/create', PATHS.signUp, 'Create account', () => fillCreate()],
+  ])('%s holds the provider buttons while the form is being sent', async (path, route, submit, fill) => {
+    server.use(http.post(`*${route}`, () => new Promise<never>(() => {})))
+    open(path)
+    await loaded()
+    await fill()
+    await press(submit)
+    expect(provider('GitHub')).toBeDisabled()
+    expect(provider('Google')).toBeDisabled()
+    await userEvent.click(provider('GitHub'))
+    expect(starts()).toHaveLength(0)
+  })
+
+  it.each(['/welcome', '/welcome/create'])('%s: the message region is there before the message', async (path) => {
+    server.use(http.post(`*${PATHS.socialStart}`, () => failure(429, 'rate_limited')))
+    open(path)
+    await loaded()
+    if (path === '/welcome/create') await type('Invite code', 'cohort')
+    // A region that arrives together with its text is not reliably announced.
+    const regions = screen.getAllByRole('alert')
+    await userEvent.click(provider('GitHub'))
+    expect(regions).toContain(await screen.findByText('Too many attempts. Wait a minute and try again.'))
   })
 
   it('shows only the configured provider', async () => {
@@ -548,12 +644,24 @@ describe('GitHub and Google', () => {
     await userEvent.click(await loaded())
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
     expect(provider('GitHub')).toBeDisabled()
-    act(() => void window.dispatchEvent(new Event('pageshow')))
+    pageshow(true)
     expect(provider('GitHub')).toBeEnabled()
     expect(provider('Google')).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
     await userEvent.click(provider('Google'))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(2))
+  })
+
+  it('the pageshow of a first load does not release a start in flight', async () => {
+    const answer = hold('post', PATHS.socialStart, () => HttpResponse.json({ url: PROVIDER_URL }))
+    open('/welcome')
+    await userEvent.click(await loaded())
+    pageshow(false)
+    expect(provider('GitHub')).toBeDisabled()
+    await userEvent.click(provider('Google'))
+    answer()
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+    expect(starts()).toHaveLength(1)
   })
 
   it('shows a refused invite code on the code field and stays', async () => {
@@ -635,14 +743,14 @@ describe('GitHub and Google', () => {
     await heading('Welcome to PromptPit')
     await press('Sign in')
     expect(screen.queryByText('Sign-in was cancelled.')).not.toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('Fill in every field.')
+    expect(alertMessage()).toHaveTextContent('Fill in every field.')
   })
 
   it('drops the form message when a provider is pressed', async () => {
     open('/welcome')
     await loaded()
     await press('Sign in')
-    expect(screen.getByRole('alert')).toHaveTextContent('Fill in every field.')
+    expect(alertMessage()).toHaveTextContent('Fill in every field.')
     await userEvent.click(provider('GitHub'))
     expect(screen.queryByText('Fill in every field.')).not.toBeInTheDocument()
   })
@@ -653,7 +761,7 @@ describe('GitHub and Google', () => {
     await heading('Welcome to PromptPit')
     await fillSignIn()
     await press('Sign in')
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(BLOCKED))
+    await waitFor(() => expect(alertMessage()).toHaveTextContent(BLOCKED))
   })
 
   it('reads in Hebrew', async () => {
