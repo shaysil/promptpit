@@ -131,7 +131,8 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     },
     socialProviders: async () => (await auth('GET', '/api/auth/providers', wire.socialProviders)).providers,
     startSocial(provider, opts) {
-      const joining = 'inviteCode' in opts
+      // By value: the types let an `undefined` code through, and that must not ask to create an account.
+      const joining = opts.inviteCode !== undefined
       return start('/api/auth/sign-in/social', {
         provider,
         callbackURL: opts.next,

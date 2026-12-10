@@ -188,6 +188,8 @@ describe('each method sends the expected request', () => {
 })
 
 describe('social sign-in', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   it('gives the configured providers and the connected ones as plain lists', async () => {
     server.use(
       http.get('*/api/auth/providers', () => HttpResponse.json({ providers: ['github', 'google'] })),
@@ -202,9 +204,37 @@ describe('social sign-in', () => {
     ['startConnect', (l) => l.session.startConnect('github')],
   ])('%s gives the URL to visit and does not go there', async (_name, run) => {
     server.use(http.post('*/api/auth/sign-in/social', started), http.post('*/api/auth/link-social', started))
-    const before = window.location.href
+    // jsdom does not navigate, so only a stand-in can tell that nothing tried to.
+    const { origin, href } = window.location
+    const location = { origin, href, assign: vi.fn(), replace: vi.fn() }
+    vi.stubGlobal('location', location)
     expect(await run(layer)).toBe(STARTED.url)
-    expect(window.location.href).toBe(before)
+    expect(location.href).toBe(href)
+    expect(location.assign).not.toHaveBeenCalled()
+    expect(location.replace).not.toHaveBeenCalled()
+  })
+
+  it('an invite code that is undefined is a plain sign-in, not a sign-up', async () => {
+    server.use(http.post('*/api/auth/sign-in/social', started))
+    await layer.session.startSocial('github', { next: '/', inviteCode: undefined as string | undefined })
+    await vi.waitFor(() =>
+      expect(sent()[0]?.body).toStrictEqual({ provider: 'github', callbackURL: '/', errorCallbackURL: '/welcome?next=%2F' }),
+    )
+  })
+
+  it.each([
+    ['accepted', started],
+    ['refused', () => failure(403, 'forbidden', 'bad_invite')],
+  ])('an %s sign-up start keeps the invite code nowhere', async (_name, reply) => {
+    server.use(http.post('*/api/auth/sign-in/social', reply))
+    await layer.session.startSocial('github', { next: '/', inviteCode: 'Secret-Cohort-7' }).catch(() => {})
+    await vi.waitFor(() => expect(JSON.stringify(sent()[0]?.body)).toContain('Secret-Cohort-7'))
+    const kept = JSON.stringify([
+      Array.from({ length: localStorage.length }, (_, i) => [localStorage.key(i), localStorage.getItem(localStorage.key(i)!)]),
+      queryClient.getQueryCache().getAll().map((query) => [query.queryKey, query.state]),
+      queryClient.getMutationCache().getAll().map((mutation) => [mutation.options.mutationKey, mutation.state]),
+    ])
+    expect(kept).not.toContain('Secret-Cohort-7')
   })
 
   it.each([

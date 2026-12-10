@@ -34,7 +34,7 @@ export interface SessionRepo {
   signIn(email: string, password: string): Promise<SessionInfo>
   /** Rejects `forbidden`/`bad_invite`, `conflict`/`email_taken` or `invalid`/`weak_password`. */
   signUp(input: SignUpInput): Promise<SessionInfo>
-  /** Clears every cached query. */
+  /** Clears every cached query except the provider list. */
   signOut(): Promise<void>
   /** Signs out the person's other devices. */
   changePassword(currentPassword: string, newPassword: string): Promise<void>
@@ -46,7 +46,10 @@ export interface SessionRepo {
    * (a failure returns to Create account, else to Sign in). `next` is where success lands: a same-origin path.
    * Rejects `forbidden`/`bad_invite` or `rate_limited`.
    */
-  startSocial(provider: SocialProvider, opts: { next: string } | { next: string; inviteCode: string }): Promise<string>
+  startSocial(
+    provider: SocialProvider,
+    opts: { next: string; inviteCode?: never } | { next: string; inviteCode: string },
+  ): Promise<string>
   /** Provider ids of the signed-in account, `'credential'` meaning a password. */
   connectedProviders(): Promise<string[]>
   /** Resolves the URL to visit to connect a provider; the person comes back to Settings. */
