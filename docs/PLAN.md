@@ -18,7 +18,7 @@
 
 **Spec:** `docs/SPEC.md` (cite §). Design for the 2026-12-04 change: `docs/superpowers/specs/2026-12-04-shared-database-design.md`. Visual reference: `docs/design/visual-directions.html`, column A. Orchestration: `PROMPT.md`.
 
-**Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
+**Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **MW (sign-in pages and Pit)**, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
 
 ## Global constraints
 - Node ≥ 22.22 (this machine: 24.14). Package majors as in §8.1. Never install `react-router-dom`; import from `react-router` / `react-router/dom`. No `baseUrl` in tsconfig.
@@ -354,6 +354,17 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
   - **Open for the owner:** `/sign-in/email` is 20 per quiet minute per IP and `/change-password` 3 per 10 s per IP (a class on one address can hit both); a GitHub/Google-only account cannot have one connection removed except by Block; create the admin account before sharing the invite code (`ADMIN_EMAILS` trusts an unverified email).
 
 **Carried to later tasks:** M8.2 (the accounts and connected sign-ins cards exist), M9.2 (`navigateFallbackDenylist`), M9.5 (`check-secrets` names), M10.1 (the owner's OAuth setup).
+
+- [x] **MS.7 Profile menu with Sign out** (owner decision 2026-12-10, §6.1): the Profile item in the top bar and tab bar opens a menu with My profile, Settings and Sign out. Done 2026-12-10 (999446e, dc9b497; reviewed). web 1149/1149; e2e shell, auth and social pass on phone and desktop. Open minor: a very fast second Sign out press between the request finishing and the page changing sends another (harmless) sign-out.
+
+## MW: Sign-in pages and Pit (owner decision 2026-12-10)
+
+Design: `docs/design/SIGN-IN.md` (wins over SPEC for `/welcome` and `/welcome/create` until MW.1 amends it), mockups `docs/design/sign-in.html`, mascot files `docs/design/mascot/`. Colours, logos, fonts, existing strings and every sign-in behaviour stay as they are; no value in `src/design/tokens.css`, `LogoMark`, `GoogleLogo`, `docs/design/icons` or the icons in `public/` changes.
+
+- [ ] **MW.1 Spec and design skill** (§6.2, §7, §13.1): SPEC §6.2 page layout (provider buttons below the submit, side by side); §7 the display title on the sign-in pages only, the frosted card and Pit; a dated §13.1 entry; SIGN-IN.md §8 into `.claude/skills/promptpit-design/SKILL.md`; commit the design files.
+- [ ] **MW.2 Pit** (`src/design/Mascot.tsx` from `docs/design/mascot/pit-themed.svg`): token colours (fixed colours only for Pit's own white shapes, kept in `src/design/`), `size` and `extras` props, never mirrored, `aria-hidden` by default, no extras under 200 px; in the `/dev/ui` gallery in light, dark, LTR and RTL.
+- [ ] **MW.3 Page and card** (SIGN-IN.md §2, §3, §6, §7): tinted page, frosted card, Pit with confetti from 1024 px and on the card's top edge below that; app icon, display title, show/hide password (`aria-pressed`, accessible name), the side-by-side provider row (`SocialButtons` `below`), new footers, four new strings in en and he. Every existing auth test keeps passing; new tests for show/hide and for the provider row below the submit.
+- [ ] **MW.4 Gate:** `/welcome` and `/welcome/create` match `docs/design/sign-in.html` at 390, 820 and 1280 px, light and dark, en and he (screenshots `.verify/sign-in/`); `npm run check` and the auth e2e specs green.
 
 - [x] **MN.6 People** (owner request "update all the other screens"; builds **M5.1** in the network layout, NETWORK §7)
   - Notes (2026-12-10): e2e is `tests/e2e/people.spec.ts` (not `friends.spec.ts`). The M5.1 "Act as" flow is not covered, since that dev tool does not exist (M2.12): Accept is tested with a new account answering its welcome request, followed by that friend's post on the Friends feed. Add friend is neutral in rows (NETWORK §5, §7). Screenshots: `.verify/network/people-*.png`.
