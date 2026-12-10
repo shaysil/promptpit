@@ -63,6 +63,33 @@
     "backToFeed": "חזרה לפיד"
   },
   "settings": {
+    "connected": {
+      "title": "דרכי כניסה מחוברות",
+      "hint": "כניסה בלחיצה אחת מכל מכשיר.",
+      "github": "GitHub",
+      "google": "Google",
+      "on": "מחובר",
+      "connect": "חיבור",
+      "connectNamed": "חיבור {{provider}}"
+    },
+    "accounts": {
+      "title": "חשבונות",
+      "hint": "מוצג רק למנהל הקורס.",
+      "blocked": "חסום",
+      "reset": "איפוס סיסמה",
+      "resetNamed": "איפוס סיסמה: {{name}}",
+      "block": "חסימה",
+      "blockNamed": "חסימה: {{name}}",
+      "unblock": "ביטול חסימה",
+      "unblockNamed": "ביטול חסימה: {{name}}",
+      "blockTitle": "לחסום את {{name}}?",
+      "blockBody": "החשבון ינותק מכל המכשירים ולא תהיה אפשרות להיכנס עד לביטול החסימה. הפוסטים יישארו.",
+      "resetTitle": "איפוס סיסמה: {{name}}",
+      "resetBody": "יש להגדיר סיסמה חדשה ולהעביר אותה באופן אישי. הפעולה מנתקת את החשבון מכל המכשירים ומנתקת את GitHub ואת Google.",
+      "newPassword": "סיסמה חדשה",
+      "setPassword": "הגדרת סיסמה",
+      "resetDone": "הסיסמה הוחלפה. החיבורים ל-GitHub ול-Google נותקו, ואפשר לחבר אותם שוב בהגדרות."
+    },
     "language": {
       "title": "שפה",
       "en": "English",

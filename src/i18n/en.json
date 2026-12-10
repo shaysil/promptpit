@@ -58,6 +58,33 @@
     "backToFeed": "Back to feed"
   },
   "settings": {
+    "connected": {
+      "title": "Connected sign-ins",
+      "hint": "Sign in with one tap on any device.",
+      "github": "GitHub",
+      "google": "Google",
+      "on": "Connected",
+      "connect": "Connect",
+      "connectNamed": "Connect {{provider}}"
+    },
+    "accounts": {
+      "title": "Accounts",
+      "hint": "Only the course admin sees this.",
+      "blocked": "Blocked",
+      "reset": "Reset password",
+      "resetNamed": "Reset password for {{name}}",
+      "block": "Block",
+      "blockNamed": "Block {{name}}",
+      "unblock": "Unblock",
+      "unblockNamed": "Unblock {{name}}",
+      "blockTitle": "Block {{name}}?",
+      "blockBody": "They are signed out everywhere and can't sign in until unblocked. Their posts stay.",
+      "resetTitle": "Reset password for {{name}}",
+      "resetBody": "Set a new password and pass it on yourself. This signs them out and disconnects GitHub and Google.",
+      "newPassword": "New password",
+      "setPassword": "Set password",
+      "resetDone": "The password was changed. GitHub and Google were disconnected; they can be connected again from Settings."
+    },
     "language": {
       "title": "Language",
       "en": "English",
