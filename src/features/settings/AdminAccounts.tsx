@@ -15,11 +15,19 @@ import { isolate } from '@/lib/bidi'
 import { useUiDir } from '@/lib/useUiDir'
 import { ResetPasswordDialog } from './ResetPasswordDialog'
 
-/** Every real account, with Reset password and Block (SPEC §6.12). Render it for the admin only. */
+type OpenDialog = { kind: 'reset' | 'block'; userId: string; name: string }
+
+/**
+ * Every real account, with Reset password and Block (SPEC §6.12). Render it for the admin only. The dialogs live here,
+ * not on a row: offline the rows go, and an open dialog has to stay to take what is typed and give the outcome.
+ */
 export function AdminAccounts({ myId }: { myId: string }) {
   const { t } = useTranslation()
+  const { admin } = useData()
   const headingId = useId()
   const accounts = useAccounts()
+  const [dialog, setDialog] = useState<OpenDialog | null>(null)
+  const close = () => setDialog(null)
   return (
     <Card as="section" aria-labelledby={headingId}>
       <h2 id={headingId} className="text-name">
@@ -38,22 +46,42 @@ export function AdminAccounts({ myId }: { myId: string }) {
       ) : (
         <ul className="mt-2">
           {accounts.data?.map((account) => (
-            <AccountRow key={account.userId} account={account} own={account.userId === myId} />
+            <AccountRow key={account.userId} account={account} own={account.userId === myId} onOpen={setDialog} />
           ))}
         </ul>
       )}
+      {dialog?.kind === 'block' ? (
+        <ConfirmDialog
+          open
+          tone="danger"
+          title={t('settings.accounts.blockTitle', { name: dialog.name })}
+          body={t('settings.accounts.blockBody')}
+          confirmLabel={t('settings.accounts.block')}
+          onConfirm={() => admin.setBlocked(dialog.userId, true)}
+          onOpenChange={(open) => !open && close()}
+        />
+      ) : null}
+      {/* Unmounted on close, so the password typed into it is gone with it. */}
+      {dialog?.kind === 'reset' ? (
+        <ResetPasswordDialog userId={dialog.userId} name={dialog.name} onClose={close} />
+      ) : null}
     </Card>
   )
 }
 
 /** The buttons wrap under the name when the row is too narrow for both. Your own row has none. */
-function AccountRow({ account, own }: { account: AccountSummary; own: boolean }) {
+function AccountRow({
+  account,
+  own,
+  onOpen,
+}: {
+  account: AccountSummary
+  own: boolean
+  onOpen: (dialog: OpenDialog) => void
+}) {
   const { t } = useTranslation()
   const uiDir = useUiDir()
   const { admin } = useData()
-  const [confirming, setConfirming] = useState(false)
-  // `round` gives each opening of the reset dialog a fresh form.
-  const [reset, setReset] = useState({ open: false, round: 0 })
   const running = useRef(false)
   const [unblocking, setUnblocking] = useState(false)
   const { userId, displayName, handle, email, hasPassword, blocked } = account
@@ -86,7 +114,7 @@ function AccountRow({ account, own }: { account: AccountSummary; own: boolean })
             {blocked ? <Badge variant="danger">{t('settings.accounts.blocked')}</Badge> : null}
           </div>
           {/* `rtl:text-end` of a left-to-right line is the row's own start in Hebrew. */}
-          <span dir="ltr" className="block truncate font-mono text-code text-muted rtl:text-end">
+          <span dir="ltr" className="block font-mono text-code break-all text-muted rtl:text-end">
             {email}
           </span>
         </div>
@@ -98,7 +126,7 @@ function AccountRow({ account, own }: { account: AccountSummary; own: boolean })
               variant="secondary"
               size="sm"
               aria-label={t('settings.accounts.resetNamed', { name })}
-              onClick={() => setReset(({ round }) => ({ open: true, round: round + 1 }))}
+              onClick={() => onOpen({ kind: 'reset', userId, name })}
             >
               {t('settings.accounts.reset')}
             </Button>
@@ -108,29 +136,13 @@ function AccountRow({ account, own }: { account: AccountSummary; own: boolean })
             size="sm"
             aria-label={t(blocked ? 'settings.accounts.unblockNamed' : 'settings.accounts.blockNamed', { name })}
             aria-disabled={unblocking || undefined}
-            className="aria-disabled:opacity-50"
-            onClick={() => (blocked ? void unblock() : setConfirming(true))}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            onClick={() => (blocked ? void unblock() : onOpen({ kind: 'block', userId, name }))}
           >
             {t(blocked ? 'settings.accounts.unblock' : 'settings.accounts.block')}
           </Button>
         </div>
       )}
-      <ConfirmDialog
-        open={confirming}
-        tone="danger"
-        title={t('settings.accounts.blockTitle', { name })}
-        body={t('settings.accounts.blockBody')}
-        confirmLabel={t('settings.accounts.block')}
-        onConfirm={() => admin.setBlocked(userId, true)}
-        onOpenChange={setConfirming}
-      />
-      <ResetPasswordDialog
-        key={reset.round}
-        open={reset.open}
-        userId={userId}
-        name={name}
-        onOpenChange={(open) => setReset((current) => ({ ...current, open }))}
-      />
     </li>
   )
 }

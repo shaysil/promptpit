@@ -44,7 +44,8 @@ function ConnectedCard({ providers }: { providers: DataState<SocialProvider[]> }
         {t('settings.connected.title')}
       </h2>
       <p className="mt-1 text-meta text-muted">{t('settings.connected.hint')}</p>
-      <div className="mt-2">
+      {/* FormError stays mounted to be announced; only a message gets the space. */}
+      <div className={error ? 'mt-2' : undefined}>
         <FormError message={error} />
       </div>
       {status === 'offline' ? (

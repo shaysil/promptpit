@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { routes } from '@/app/router'
 import { Toaster } from '@/components/ui/sonner'
 import { DataProvider, createHttpDataLayer, type AccountSummary } from '@/data'
-import { INFO, ME, PATHS, data, empty, failure, fakeAuth, record, server, type Seen } from '@/data/http/test-server'
+import { INFO, ME, OTHER, PATHS, data, empty, failure, fakeAuth, record, server, type Seen } from '@/data/http/test-server'
 import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
 import { isolate } from '@/lib/bidi'
@@ -88,6 +88,14 @@ function open(path = '/settings') {
       </DataProvider>
     </QueryClientProvider>,
   )
+  return { router, layer }
+}
+
+/** A reply that waits until the test lets it go. */
+function held() {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  return { gate, release }
 }
 
 /** A route of one account. */
@@ -125,6 +133,7 @@ describe('connected sign-ins', () => {
     open()
     const section = await card('Connected sign-ins')
     expect(within(section).getByText('Sign in with one tap on any device.')).toBeInTheDocument()
+    expect(within(section).getByRole('alert').parentElement).not.toHaveClass('mt-2')
     expect(await connect('Google')).toHaveTextContent('Connect')
     expect(row('GitHub')).toHaveTextContent('Connected')
     expect(within(row('GitHub')).queryByRole('button')).not.toBeInTheDocument()
@@ -195,7 +204,8 @@ describe('connected sign-ins', () => {
 
   it('shows the message for the error it came back with', async () => {
     open('/settings?error=account_already_linked_to_different_user')
-    expect(await screen.findByText('That sign-in is already connected to another account.')).toBeInTheDocument()
+    const message = await screen.findByText('That sign-in is already connected to another account.')
+    expect(message.parentElement).toHaveClass('mt-2')
   })
 
   it('renders nothing from a hand-edited address', async () => {
@@ -263,6 +273,44 @@ describe('admin accounts', () => {
     expect(asked(PATHS.adminAccounts)).toHaveLength(0)
   })
 
+  it('goes away, with its dialog, when someone else signs in on the same screen', async () => {
+    const { layer } = open()
+    await rowOf('Noa Levi')
+    await userEvent.click(reset('Noa Levi')!)
+    await screen.findByRole('dialog')
+    server.use(
+      http.post(`*${PATHS.signIn}`, () => {
+        auth.set({ ...INFO, user: OTHER })
+        return HttpResponse.json({ user: { id: OTHER.id } })
+      }),
+    )
+    await act(() => layer.session.signIn('omar@example.test', 'password-1'))
+    await waitFor(() => expect(queryCard('Accounts')).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await settle()
+    const before = asked(PATHS.adminAccounts).length
+    act(() => onlineManager.setOnline(false))
+    expect(queryCard('Accounts')).not.toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    await settle()
+    expect(queryCard('Accounts')).not.toBeInTheDocument()
+    expect(asked(PATHS.adminAccounts)).toHaveLength(before)
+  })
+
+  it('is not there for a member who signs in after the admin signed out', async () => {
+    const { router, layer } = open()
+    await rowOf('Noa Levi')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await screen.findByRole('heading', { level: 1, name: 'Welcome to PromptPit' })
+    const before = asked(PATHS.adminAccounts).length
+    await act(() => layer.session.signIn('maya@example.test', 'password-1'))
+    await act(() => router.navigate('/settings'))
+    await settingsShown()
+    await settle()
+    expect(queryCard('Accounts')).not.toBeInTheDocument()
+    expect(asked(PATHS.adminAccounts)).toHaveLength(before)
+  })
+
   it('lists each account with the actions it can take', async () => {
     open()
     const section = await card('Accounts')
@@ -287,7 +335,10 @@ describe('admin accounts', () => {
   it('keeps emails left to right and takes the direction of a name from its letters', async () => {
     accounts = [account('yael', 'יעל כהן')]
     open()
-    expect(await screen.findByText('yael@example.test')).toHaveAttribute('dir', 'ltr')
+    const email = await screen.findByText('yael@example.test')
+    expect(email).toHaveAttribute('dir', 'ltr')
+    expect(email).toHaveClass('break-all')
+    expect(email).not.toHaveClass('truncate')
     expect(screen.getByText('יעל כהן')).toHaveAttribute('dir', 'rtl')
   })
 
@@ -337,6 +388,33 @@ describe('admin accounts', () => {
     expect(unblock('Lior Azulay')).not.toHaveAttribute('aria-disabled')
   })
 
+  const readOnce = () => {
+    let reads = 0
+    server.use(
+      http.get(`*${PATHS.adminAccounts}`, () => (reads++ === 0 ? data(accounts as never) : new Promise<never>(() => {}))),
+    )
+  }
+
+  it('Unblock turns the row at once, so another press cannot send it again', async () => {
+    readOnce()
+    open()
+    await rowOf('Lior Azulay')
+    await userEvent.click(unblock('Lior Azulay')!)
+    await waitFor(() => expect(block('Lior Azulay')).toBeInTheDocument())
+    expect(unblock('Lior Azulay')).not.toBeInTheDocument()
+    expect(asked(on(PATHS.adminUnblock, 'lior'))).toHaveLength(1)
+  })
+
+  it('Block turns the row at once too', async () => {
+    readOnce()
+    open()
+    await rowOf('Noa Levi')
+    await userEvent.click(block('Noa Levi')!)
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Block' }))
+    await waitFor(() => expect(unblock('Noa Levi')).toBeInTheDocument())
+    expect(block('Noa Levi')).not.toBeInTheDocument()
+  })
+
   const openReset = async () => {
     await rowOf('Noa Levi')
     await userEvent.click(reset('Noa Levi')!)
@@ -355,7 +433,7 @@ describe('admin accounts', () => {
     await userEvent.click(field)
     await userEvent.paste('x'.repeat(129))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Set password' }))
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Use 128 characters or fewer for your password.')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('A password can be at most 128 characters.')
     expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0)
   })
 
@@ -363,7 +441,11 @@ describe('admin accounts', () => {
     open()
     const dialog = await openReset()
     expect(dialog).toHaveTextContent('disconnects GitHub and Google')
-    await userEvent.type(within(dialog).getByLabelText('New password'), 'new-pass-1')
+    expect(within(dialog).getByRole('heading')).not.toHaveAttribute('dir')
+    const field = within(dialog).getByLabelText('New password')
+    expect(field).toHaveAttribute('dir', 'ltr')
+    expect(field).toHaveClass('font-mono')
+    await userEvent.type(field, 'new-pass-1')
     await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Set password' }))
     const done = await within(dialog).findByText(
       'The password was changed. GitHub and Google were disconnected; they can be connected again from Settings.',
@@ -372,12 +454,93 @@ describe('admin accounts', () => {
     expect(asked(on(PATHS.adminPassword, 'noa'))).toHaveLength(1)
     expect(asked(on(PATHS.adminPassword, 'noa'))[0]?.body).toEqual({ newPassword: 'new-pass-1' })
     expect(within(dialog).queryByLabelText('New password')).not.toBeInTheDocument()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    // What was set stays in view, to pass on.
+    const shown = within(dialog).getByText('new-pass-1')
+    expect(shown).toHaveAttribute('dir', 'ltr')
+    expect(shown).toHaveClass('font-mono', 'select-all')
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    expect(shown.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(close)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(reset('Noa Levi')).toHaveFocus())
+    expect(document.body.innerHTML).not.toContain('new-pass-1')
     // Opened again it starts empty.
     const again = await openReset()
     expect(within(again).getByLabelText('New password')).toHaveValue('')
+  })
+
+  const send = async (dialog: HTMLElement) => {
+    await userEvent.type(within(dialog).getByLabelText('New password'), 'new-pass-1')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Set password' }))
+  }
+
+  it('holds the dialog buttons while sending without dropping focus', async () => {
+    const { gate, release } = held()
+    server.use(
+      http.post(`*${PATHS.adminPassword}`, async () => {
+        await gate
+        return empty()
+      }),
+    )
+    open()
+    const dialog = await openReset()
+    await send(dialog)
+    const submit = within(dialog).getByRole('button', { name: 'Set password' })
+    for (const button of [submit, within(dialog).getByRole('button', { name: 'Cancel' })]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveClass('aria-disabled:pointer-events-none')
+      expect(button).not.toHaveAttribute('disabled')
+    }
+    expect(submit).toHaveFocus()
+    await userEvent.keyboard('{Enter}{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    release()
+    expect(await within(dialog).findByText('new-pass-1')).toBeInTheDocument()
+    expect(asked(on(PATHS.adminPassword, 'noa'))).toHaveLength(1)
+  })
+
+  it('keeps the reset dialog and what was typed when the connection drops', async () => {
+    open()
+    const dialog = await openReset()
+    await userEvent.type(within(dialog).getByLabelText('New password'), 'new-pass-1')
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(screen.queryByText('noa@example.test')).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(within(dialog).getByLabelText('New password')).toHaveValue('new-pass-1')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Set password' }))
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent("You're offline."))
+    act(() => onlineManager.setOnline(true))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Set password' }))
+    expect(await within(dialog).findByText('new-pass-1')).toBeInTheDocument()
+    expect(asked(on(PATHS.adminPassword, 'noa'))).toHaveLength(1)
+  })
+
+  it('still gives the outcome of a reset that was in flight when the connection dropped', async () => {
+    const { gate, release } = held()
+    server.use(
+      http.post(`*${PATHS.adminPassword}`, async () => {
+        await gate
+        return empty()
+      }),
+    )
+    open()
+    const dialog = await openReset()
+    await send(dialog)
+    act(() => onlineManager.setOnline(false))
+    release()
+    expect(await within(dialog).findByText('new-pass-1')).toBeInTheDocument()
+  })
+
+  it('keeps the Block question when the connection drops', async () => {
+    open()
+    await rowOf('Noa Levi')
+    await userEvent.click(block('Noa Levi')!)
+    const dialog = await screen.findByRole('dialog')
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(screen.queryByText('noa@example.test')).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Block' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Something went wrong. Try again.')
   })
 
   it('keeps the reset dialog open when the server fails', async () => {
@@ -389,7 +552,7 @@ describe('admin accounts', () => {
     await waitFor(() =>
       expect(within(dialog).getByRole('alert')).toHaveTextContent('Something went wrong. Try again.'),
     )
-    expect(within(dialog).getByRole('button', { name: 'Set password' })).toBeEnabled()
+    expect(within(dialog).getByRole('button', { name: 'Set password' })).not.toHaveAttribute('aria-disabled')
     expect(dialog).not.toHaveTextContent('The password was changed.')
   })
 
@@ -420,11 +583,16 @@ describe('admin accounts', () => {
     expect(within(section).queryByRole('listitem')).not.toBeInTheDocument()
   })
 
-  it('shows no stale accounts once the connection drops', async () => {
+  it('says offline, with no stale rows, once the connection drops', async () => {
     open()
     await rowOf('Noa Levi')
     act(() => onlineManager.setOnline(false))
-    await waitFor(() => expect(screen.queryByText('noa@example.test')).not.toBeInTheDocument())
+    const section = await card('Accounts')
+    await waitFor(() => expect(within(section).getByRole('status')).toHaveTextContent("You're offline"))
+    expect(within(section).queryByRole('listitem')).not.toBeInTheDocument()
+    expect(within(section).queryByText('noa@example.test')).not.toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    expect(await rowOf('Noa Levi')).toBeInTheDocument()
   })
 
   it('reads in Hebrew', async () => {

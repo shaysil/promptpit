@@ -82,6 +82,7 @@
       "resetTitle": "Reset password for {{name}}",
       "resetBody": "Set a new password and pass it on yourself. This signs them out and disconnects GitHub and Google.",
       "newPassword": "New password",
+      "passwordTooLong": "A password can be at most 128 characters.",
       "setPassword": "Set password",
       "resetDone": "The password was changed. GitHub and Google were disconnected; they can be connected again from Settings."
     },

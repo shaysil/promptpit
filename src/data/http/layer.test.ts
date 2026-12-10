@@ -275,6 +275,27 @@ describe('account changes by an admin', () => {
     expect(queryClient.getQueryState(keys.accounts)?.isInvalidated).toBe(true)
   })
 
+  // The row says so as soon as the change resolves, not one read later, so the button cannot send it again.
+  it.each([true, false])('setBlocked(%s) writes the cached row before the list is read again', async (blocked) => {
+    server.use(http.post('*/api/data/admin/accounts/u2/*', empty))
+    queryClient.setQueryData(keys.accounts, [
+      { userId: 'u2', blocked: !blocked },
+      { userId: 'u3', blocked: !blocked },
+    ])
+    await layer.admin.setBlocked('u2', blocked)
+    expect(queryClient.getQueryData(keys.accounts)).toEqual([
+      { userId: 'u2', blocked },
+      { userId: 'u3', blocked: !blocked },
+    ])
+  })
+
+  it('a failed setBlocked leaves the cached row as it was', async () => {
+    server.use(http.post('*/api/data/admin/accounts/u2/*', () => failure(500, 'server_error')))
+    queryClient.setQueryData(keys.accounts, [{ userId: 'u2', blocked: false }])
+    await expect(layer.admin.setBlocked('u2', true)).rejects.toMatchObject({ code: 'server' })
+    expect(queryClient.getQueryData(keys.accounts)).toEqual([{ userId: 'u2', blocked: false }])
+  })
+
   // A reset is several steps on the server, and a 404 means the row on screen is gone.
   it.each(CHANGES)('a failed %s makes it stale too', async (_name, run) => {
     server.use(http.post('*/api/data/admin/accounts/u2/*', () => failure(404, 'not_found')))

@@ -13,25 +13,28 @@ import { LIMITS, PASSWORD_MAX, useData } from '@/data'
 import { Field, FormError, useFieldErrors } from '@/features/auth-ui/form'
 import { useSubmit } from '@/features/auth-ui/useSubmit'
 
+// Not `disabled`, as in ConfirmDialog: focus stays where it is while the request runs.
+const HELD = 'aria-disabled:pointer-events-none aria-disabled:opacity-50'
+
 /**
  * The admin sets a new password and passes it on by hand (SPEC §6.12). The server also signs the person out and
- * disconnects GitHub and Google, so the dialog says so before and after. Give it a new `key` for each opening.
+ * disconnects GitHub and Google, so the dialog says so before and after. Mounted only while open: the password lives
+ * in its state and nowhere else.
  */
 export function ResetPasswordDialog({
-  open,
   userId,
   name,
-  onOpenChange,
+  onClose,
 }: {
-  open: boolean
   userId: string
   name: string
-  onOpenChange: (open: boolean) => void
+  onClose: () => void
 }) {
   const { t } = useTranslation()
   const { admin } = useData()
   const [password, setPassword] = useState('')
-  const [done, setDone] = useState(false)
+  /** The password that was set, once it is. */
+  const [done, setDone] = useState<string>()
   const { onSubmit, pending, error } = useSubmit(
     () => {
       if (password.length < LIMITS.passwordMin) return 'auth.error.weakPassword'
@@ -40,27 +43,36 @@ export function ResetPasswordDialog({
     },
     async () => {
       await admin.setPassword(userId, password)
-      setDone(true)
+      setDone(password)
     },
   )
   const { errorId, on } = useFieldErrors(error)
-  const sending = pending && !done
+  const sending = pending && done === undefined
   const close = () => {
-    if (!sending) onOpenChange(false)
+    if (!sending) onClose()
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent showCloseButton={false} aria-busy={sending || undefined}>
         <DialogHeader>
-          <DialogTitle dir="auto">{t('settings.accounts.resetTitle', { name })}</DialogTitle>
-          {done ? null : <DialogDescription>{t('settings.accounts.resetBody')}</DialogDescription>}
+          <DialogTitle>{t('settings.accounts.resetTitle', { name })}</DialogTitle>
+          {done === undefined ? <DialogDescription>{t('settings.accounts.resetBody')}</DialogDescription> : null}
         </DialogHeader>
-        {done ? (
+        {done !== undefined ? (
           <>
             <p role="status" className="text-meta">
               {t('settings.accounts.resetDone')}
             </p>
+            <div className="flex flex-col gap-1">
+              <span className="text-label">{t('settings.accounts.newPassword')}</span>
+              <span
+                dir="ltr"
+                className="rounded-panel border border-line-strong p-3 font-mono text-body break-all select-all rtl:text-end"
+              >
+                {done}
+              </span>
+            </div>
             <DialogFooter>
               {/* The field that had focus is gone. */}
               <Button ref={(node: HTMLElement | null) => node?.focus()} variant="secondary" onClick={close}>
@@ -74,6 +86,8 @@ export function ResetPasswordDialog({
             <Field
               label={t('settings.accounts.newPassword')}
               hint={t('auth.create.passwordHint')}
+              dir="ltr"
+              className="font-mono"
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
@@ -82,12 +96,21 @@ export function ResetPasswordDialog({
               value={password}
               onValue={setPassword}
             />
-            <FormError id={errorId} message={error} />
+            <FormError id={errorId} message={error}>
+              {/* The sign-up message speaks of "your password"; this one is someone else's. */}
+              {error === 'auth.error.passwordTooLong' ? t('settings.accounts.passwordTooLong') : undefined}
+            </FormError>
             <DialogFooter>
-              <Button type="button" variant="secondary" disabled={sending} onClick={close}>
+              <Button
+                type="button"
+                variant="secondary"
+                aria-disabled={sending || undefined}
+                className={HELD}
+                onClick={close}
+              >
                 {t('common.cancel')}
               </Button>
-              <Button type="submit" disabled={sending}>
+              <Button type="submit" aria-disabled={sending || undefined} className={HELD}>
                 {t('settings.accounts.setPassword')}
               </Button>
             </DialogFooter>
