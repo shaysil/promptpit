@@ -15,8 +15,9 @@ const BUSY = 'aria-disabled:pointer-events-none aria-disabled:opacity-50'
 /**
  * The friend button and its states (SPEC §6.8): Add friend; Requested with Cancel request; Accept and Decline; Friends
  * with Unfriend behind a confirm dialog. Nothing for yourself. One action at a time, however fast the taps are.
+ * `quiet` is for rows of people (NETWORK §5, §7): Add friend is neutral there, so a list is not a column of violet.
  */
-export function FriendButton({ userId, name }: { userId: string; name: string }) {
+export function FriendButton({ userId, name, quiet }: { userId: string; name: string; quiet?: boolean }) {
   const { t } = useTranslation()
   const data = useData()
   const me = useCurrentUser()
@@ -79,7 +80,7 @@ export function FriendButton({ userId, name }: { userId: string; name: string })
   return (
     <div ref={box} data-slot="friend-button" className="flex flex-wrap items-center gap-2">
       {friend.state === 'none' ? (
-        <Button {...guard} onClick={() => void add()}>
+        <Button {...guard} variant={quiet ? 'secondary' : 'primary'} onClick={() => void add()}>
           <UserPlusIcon aria-hidden />
           {t('friend.add')}
         </Button>

@@ -84,6 +84,7 @@ export const PATHS = {
   userFriends: '/api/data/users/:id/friends',
   userPostCounts: '/api/data/users/:id/post-counts',
   friendSuggestions: '/api/data/friends/suggestions',
+  incoming: '/api/data/friends/incoming',
   friendRequests: '/api/data/friends/requests',
   friendState: '/api/data/friends/state/:otherId',
   friendRequestTo: '/api/data/friends/requests/to/:toId',

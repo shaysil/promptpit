@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { ErrorState, OfflineState } from '@/components/DataStates'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFriends } from '@/data'
+import { FriendButton } from '@/features/people/FriendButton'
 import { PersonCard } from '@/features/people/PersonCard'
 
 const GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2'
@@ -38,7 +39,7 @@ export function ProfileFriends({ userId, own }: { userId: string; own: boolean }
     <ul aria-label={t('profile.tab.friends')} className={GRID}>
       {friends.map((person) => (
         <li key={person.id} className="min-w-0">
-          <PersonCard person={person} />
+          <PersonCard person={person} action={<FriendButton userId={person.id} name={person.displayName} quiet />} />
         </li>
       ))}
     </ul>

@@ -354,7 +354,8 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 
 **Carried to later tasks:** M8.2 (the accounts and connected sign-ins cards exist), M9.2 (`navigateFallbackDenylist`), M9.5 (`check-secrets` names), M10.1 (the owner's OAuth setup).
 
-- [ ] **MN.6 People** (owner request "update all the other screens"; builds **M5.1** in the network layout, NETWORK §7)
+- [x] **MN.6 People** (owner request "update all the other screens"; builds **M5.1** in the network layout, NETWORK §7)
+  - Notes (2026-12-10): e2e is `tests/e2e/people.spec.ts` (not `friends.spec.ts`). The M5.1 "Act as" flow is not covered, since that dev tool does not exist (M2.12): Accept is tested with a new account answering its welcome request, and the Friends feed showing an accepted friend's posts has no e2e yet. Add friend is neutral in rows (NETWORK §5, §7). Screenshots: `.verify/network/people-*.png`.
 - [ ] **MN.7 Alerts** (builds **M8.1** in the network layout)
 - [ ] **MN.8 Settings and profile editing** (builds **M8.2** and the rest of **M5.2** in the network layout)
 - [ ] **MN.9 Sign-in, create account, onboarding, composer, not-found:** bring to the network layout look
@@ -1204,7 +1205,7 @@ Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps
 ## M5: People, friends, profiles
 **Done when:** §6.8 and §6.9 are complete, and the Friends tab and right rail are wired.
 
-- [ ] **M5.1 People directory and requests** (§6.8)
+- [x] **M5.1 People directory and requests** (§6.8) — built in **MN.6** (see its notes)
   - **Files:** `src/features/people/{PeoplePage,PersonCard,RequestsList}.tsx`, tests. e2e: `tests/e2e/friends.spec.ts`.
   - **Behavior:**
     - Search is case-insensitive (`toLocaleLowerCase`) over `displayName` and `githubUsername`.

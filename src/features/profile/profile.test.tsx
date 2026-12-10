@@ -224,6 +224,10 @@ describe('tabs', () => {
     expect(within(grid).getByRole('link', { name: 'Chen Wei' })).toHaveAttribute('href', '/u/chen')
     expect(within(grid).getByText('@chen')).toHaveAttribute('dir', 'ltr')
     expect(within(grid).getByText('Systems nerd.')).toHaveClass('truncate')
+    // Each friend who is not you has the friend button, above the card's own link.
+    const chen = within(grid).getAllByRole('listitem')[1]!
+    const add = await within(chen).findByRole('button', { name: en.friend.add })
+    expect(add.closest('[data-slot="person-action"]')).toHaveClass('relative', 'z-10')
     expect(cards()).toHaveLength(0)
     expect(projectsCard()).toBeNull()
   })

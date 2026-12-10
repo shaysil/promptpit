@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { avatarSrc } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
@@ -5,28 +6,43 @@ import { Avatar } from '@/components/Avatar'
 import { Card } from '@/components/ui/card'
 import type { User } from '@/data/types'
 import { useUiDir } from '@/lib/useUiDir'
+import { cn } from '@/lib/utils'
 
-/** A person in a grid (NETWORK §7: like a cohort row, wider). The whole card opens the profile, through the name. */
-export function PersonCard({ person }: { person: User }) {
+interface PersonCardProps {
+  person: User
+  /** Sits above the card's link: at the inline-end, or under the text where the card is narrow. */
+  action?: ReactNode
+  className?: string
+}
+
+/** A person in a list or grid (NETWORK §7: like a cohort row, wider). The whole card opens the profile, through the name. */
+export function PersonCard({ person, action, className }: PersonCardProps) {
   const uiDir = useUiDir()
   return (
-    <Card className="relative flex h-full min-w-0 items-start gap-3">
+    <Card className={cn('relative flex h-full min-w-0 items-start gap-3', className)}>
       <Avatar name={person.displayName} handle={person.handle} src={avatarSrc(person)} size={44} decorative />
-      <div className="flex min-w-0 flex-1 flex-col items-start">
-        <Link
-          to={`/u/${encodeURIComponent(person.handle)}`}
-          dir={textDirection(person.displayName, uiDir)}
-          className="max-w-full text-label break-words after:absolute after:inset-0 after:rounded-card"
-        >
-          {person.displayName}
-        </Link>
-        <span dir="ltr" className="max-w-full truncate font-mono text-code text-muted">
-          @{person.handle}
-        </span>
-        {person.bio ? (
-          <p dir={textDirection(person.bio, uiDir)} className="m-0 self-stretch truncate text-meta">
-            {person.bio}
-          </p>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-[1_1_220px] flex-col items-start">
+          <Link
+            to={`/u/${encodeURIComponent(person.handle)}`}
+            dir={textDirection(person.displayName, uiDir)}
+            className="max-w-full text-label break-words after:absolute after:inset-0 after:rounded-card"
+          >
+            {person.displayName}
+          </Link>
+          <span dir="ltr" className="max-w-full truncate font-mono text-code text-muted">
+            @{person.handle}
+          </span>
+          {person.bio ? (
+            <p dir={textDirection(person.bio, uiDir)} className="m-0 self-stretch truncate text-meta">
+              {person.bio}
+            </p>
+          ) : null}
+        </div>
+        {action ? (
+          <div data-slot="person-action" className="relative z-10 max-w-full">
+            {action}
+          </div>
         ) : null}
       </div>
     </Card>

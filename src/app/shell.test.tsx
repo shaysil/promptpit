@@ -26,7 +26,9 @@ const emptyColumns = () => [
   http.get(`*${PATHS.userPostCounts}`, () => data({ prompts: 0, projects: 0 })),
   http.get(`*${PATHS.friendSuggestions}`, () => data([])),
 ]
-beforeEach(() => server.use(...sessionHandlers(), emptyFeed(), ...emptyColumns()))
+// People reads the directory and the requests waiting; here both are empty.
+const emptyPeople = () => [http.get(`*${PATHS.users}`, () => data([])), http.get(`*${PATHS.incoming}`, () => data([]))]
+beforeEach(() => server.use(...sessionHandlers(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {

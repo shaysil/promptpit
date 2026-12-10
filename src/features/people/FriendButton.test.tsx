@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay } from 'msw'
 import { http } from 'msw/http'
@@ -50,12 +50,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function open(userId = 'u2') {
+function open(userId = 'u2', quiet = false) {
   const queryClient = new QueryClient()
   render(
     <QueryClientProvider client={queryClient}>
       <DataProvider layer={createHttpDataLayer({ queryClient })}>
-        <FriendButton userId={userId} name="Omar" />
+        <FriendButton userId={userId} name="Omar" quiet={quiet} />
       </DataProvider>
     </QueryClientProvider>,
   )
@@ -170,6 +170,17 @@ describe('FriendButton (SPEC §6.8)', () => {
     const add = await button(en.friend.add)
     expect(writes()).toEqual([`DELETE ${DATA_ROUTES.friend('u2')}`])
     await waitFor(() => expect(add).toHaveFocus())
+  })
+
+  it('in a row (quiet) Add friend is neutral, and Accept stays primary', async () => {
+    open('u2', true)
+    const add = await button(en.friend.add)
+    expect(add).not.toHaveClass('bg-brand')
+    expect(add).toHaveClass('border-line-strong')
+    cleanup()
+    state = { state: 'incoming', requestId: 'r1' }
+    open('u2', true)
+    expect(await button(en.friend.accept)).toHaveClass('bg-brand')
   })
 
   it('is in Hebrew', async () => {

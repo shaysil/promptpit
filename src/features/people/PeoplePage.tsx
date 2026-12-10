@@ -1,8 +1,116 @@
+import { useState } from 'react'
+import { SearchIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { ErrorState, OfflineState } from '@/components/DataStates'
 import { PageHeader } from '@/components/PageHeader'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useCurrentUser, useIncomingRequests, useUsers } from '@/data'
+import type { User } from '@/data/types'
+import { BLEED } from '@/features/profile/styles'
+import { isolate } from '@/lib/bidi'
+import { useUiDir } from '@/lib/useUiDir'
+import { cn } from '@/lib/utils'
+import { FriendButton } from './FriendButton'
+import { PersonCard } from './PersonCard'
+import { RequestsList } from './RequestsList'
 
-/** Placeholder screen (M1.4). The real one replaces this body. */
+const LIST = 'flex flex-col gap-3 max-sm:gap-2'
+
+/** Name or GitHub username, whatever the case (SPEC §6.8). `needle` is already lower case. */
+const matches = (person: User, needle: string) =>
+  [person.displayName, person.githubUsername].some((text) => text?.toLocaleLowerCase().includes(needle))
+
+function Loading() {
+  const { t } = useTranslation()
+  return (
+    <div role="status" aria-label={t('people.loading')} className={LIST}>
+      {[0, 1, 2].map((n) => (
+        <Skeleton key={n} className={cn('h-24 rounded-card', BLEED)} />
+      ))}
+    </div>
+  )
+}
+
+/** The search and everyone it finds. Whoever is waiting for an answer is at the top already, unless searched for. */
+function Directory({ others, waiting }: { others: User[]; waiting: Set<string> }) {
+  const { t, i18n } = useTranslation()
+  const uiDir = useUiDir()
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLocaleLowerCase()
+  const listed = needle ? others.filter((p) => matches(p, needle)) : others.filter((p) => !waiting.has(p.id))
+  let found = ''
+  if (listed.length) found = t('people.count', { count: listed.length, formatted: listed.length.toLocaleString(i18n.language) })
+  else if (needle) found = t('people.noMatch', { query: isolate(query.trim()) })
+
+  return (
+    <>
+      <div className="relative">
+        <SearchIcon aria-hidden className="pointer-events-none absolute inset-y-0 start-4 my-auto size-4 text-muted" />
+        {/* Padded on both sides: what is typed may run the other way from the page. Empty, the hint follows the page. */}
+        <Input
+          type="search"
+          dir={query ? 'auto' : uiDir}
+          aria-label={t('people.search')}
+          placeholder={t('people.searchPlaceholder')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="px-11"
+        />
+      </div>
+      <p role="status" className="m-0 text-meta text-muted max-sm:px-1.5">
+        {found}
+      </p>
+      {listed.length ? (
+        <ul aria-label={t('people.directory')} className={LIST}>
+          {listed.map((person) => (
+            <li key={person.id} className="min-w-0">
+              <PersonCard
+                person={person}
+                className={BLEED}
+                action={<FriendButton userId={person.id} name={person.displayName} quiet />}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  )
+}
+
+/** `/people` (SPEC §6.8, NETWORK §7): one centred column with the waiting requests, a search and the cohort. */
 export function PeoplePage() {
   const { t } = useTranslation()
-  return <PageHeader title={t('people.title')} />
+  const me = useCurrentUser()
+  const users = useUsers()
+  const incoming = useIncomingRequests()
+  const requests = incoming.data ?? []
+
+  let content
+  if (users.status === 'offline' || incoming.status === 'offline') content = <OfflineState />
+  else if (users.status === 'error') content = <ErrorState onRetry={users.refetch} />
+  else if (!users.data || incoming.status === 'loading') content = <Loading />
+  else {
+    const others = users.data.filter((p) => p.id !== me?.id)
+    content = (
+      <>
+        {requests.length ? <RequestsList requests={requests} /> : null}
+        {incoming.status === 'error' ? <ErrorState onRetry={incoming.refetch} /> : null}
+        {others.length ? (
+          <Directory others={others} waiting={new Set(requests.map((r) => r.from.id))} />
+        ) : (
+          <p className="px-4 py-8 text-center text-muted">{t('people.empty')}</p>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <div data-slot="people" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 max-sm:gap-2">
+      <div className="max-sm:px-1.5">
+        <PageHeader title={t('people.title')} placeholder={false} />
+      </div>
+      {content}
+    </div>
+  )
 }

@@ -154,7 +154,16 @@
     }
   },
   "people": {
-    "title": "People"
+    "title": "People",
+    "loading": "Loading people",
+    "requests": "Friend requests",
+    "search": "Search people",
+    "searchPlaceholder": "Name or GitHub username",
+    "directory": "Everyone in the cohort",
+    "count_one": "{{formatted}} person",
+    "count_other": "{{formatted}} people",
+    "noMatch": "No one matches “{{query}}”.",
+    "empty": "No one else is here yet."
   },
   "profile": {
     "title": "Profile",
