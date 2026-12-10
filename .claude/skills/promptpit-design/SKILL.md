@@ -9,13 +9,14 @@ The approved design is the **network layout** (owner decision 2026-12-09): a cal
 
 ## Where the truth lives (read in this order when a detail matters)
 
-1. `docs/design/NETWORK.md`: layout, post card and side columns (wins over everything below).
+1. `docs/design/NETWORK.md`: layout, post card and side columns (wins over everything below, except that SIGN-IN.md wins for the `/welcome` pages and MASCOT.md for Pit).
 2. `docs/design/network.html`: mockups (home desktop light and dark, phone, phone in Hebrew, profile). Open it in a browser to compare.
 3. `docs/design/CLEAN-PASS.md`: colour rules, prompt and output blocks, type scale, shape, direction rule (everything NETWORK.md keeps).
 4. `docs/design/COMMUNITY-LOOK.md`: the tokens both keep.
 5. `docs/SPEC.md` §6.1, §6.2, §6.3, §6.4.3, §6.5.3, §6.9, §7, §9. Until SPEC is amended for the network layout, NETWORK.md wins where they differ.
 6. `docs/design/SIGN-IN.md` (with mockups `docs/design/sign-in.html`): the sign-in pages and Pit (owner decision 2026-12-10); it wins for `/welcome` and `/welcome/create`.
-7. `src/design/tokens.css`: the real values. Never trust a number in this skill over the file.
+7. `docs/design/MASCOT.md` (with mockups `docs/design/pit-in-app.html`): Pit in the app, its expressions, the empty and problem states, the new-member card and the loading screen (owner decision 2026-12-10); it wins for Pit wherever it appears.
+8. `src/design/tokens.css`: the real values. Never trust a number in this skill over the file.
 
 If the skill and the docs disagree, the docs win, and the skill should be corrected.
 
@@ -82,6 +83,18 @@ Inputs are 16 px (no iOS zoom). Avatars under 28 px show no initials. Never use 
 - Provider buttons sit below the submit, side by side: logo + brand name, accessible name "Continue with ...".
 - Pit (src/design/Mascot.tsx, source docs/design/mascot/pit-themed.svg): token colours, never mirrored,
   decorative (aria-hidden) on these pages, no extras under 200 px.
+
+## Pit in the app
+
+- Rules: docs/design/MASCOT.md; mockups: docs/design/pit-in-app.html.
+- Pit only where a screen would otherwise be empty or something went wrong, plus the new-member card on
+  home. Never in the feed, post cards, dialogs, toasts or forms; never twice on a screen; skeletons while
+  pages and lists load.
+- <Mascot expression="wave-card|wave|rest|offline|error|lost|walk" size={...} />, aria-hidden, never mirrored.
+- Pit moves only on the app-start loading screen (MASCOT.md section 5): it walks after 400 ms, stands still with
+  reduced motion, and appears nowhere else.
+- Empty and problem states use DataStates with the mascot prop: Pit, title 18/600, one muted line, at most
+  one action (next step primary, Retry secondary).
 
 ## Text direction and Hebrew
 
