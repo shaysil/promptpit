@@ -69,6 +69,8 @@ export const PATHS = {
   signIn: '/api/auth/sign-in/email',
   signUp: '/api/auth/sign-up/email',
   signOut: '/api/auth/sign-out',
+  providers: '/api/auth/providers',
+  socialStart: '/api/auth/sign-in/social',
   me: '/api/data/me',
   onboarding: '/api/data/me/onboarding',
   users: '/api/data/users',
@@ -101,6 +103,8 @@ export function fakeAuth() {
         HttpResponse.json(current ? { user: { id: current.user.id }, session: { expiresAt: null } } : null),
       ),
       http.get(`*${PATHS.me}`, () => (current ? data(current as never) : failure(401, 'unauthenticated'))),
+      // No provider is set up unless a test says so.
+      http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: [] })),
       http.post(`*${PATHS.signIn}`, () => signedIn(INFO)),
       http.post(`*${PATHS.signUp}`, () => signedIn({ ...INFO, onboarded: false })),
       http.post(`*${PATHS.signOut}`, () => {

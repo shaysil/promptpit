@@ -75,6 +75,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ThemePref } from '@/data/ui-prefs'
 import { useOverlay } from '@/app/overlay'
+import { SocialButtons } from '@/features/auth-ui/SocialButtons'
 import { Field } from '@/features/composer/fields/Field'
 import { ModelInput } from '@/features/composer/fields/ModelCombobox'
 import { BlockField } from '@/features/composer/fields/PromptFields'
@@ -385,6 +386,13 @@ function Gallery() {
           <Input placeholder="Disabled" disabled />
           <Textarea placeholder="Write a caption" dir="auto" />
         </div>
+      </Section>
+
+      <Section title="Sign-in providers">
+        <Card className="grid max-w-md gap-4 p-3.5">
+          <SocialButtons providers={['github', 'google']} pending={false} onPick={() => undefined} />
+          <SocialButtons providers={['github', 'google']} pending onPick={() => undefined} />
+        </Card>
       </Section>
 
       <Section title="Composer pieces">

@@ -211,7 +211,18 @@
     "sessionError": "Your account didn't load. Check the connection and retry.",
     "forgot": {
       "link": "Forgot password?",
-      "note": "There's no email reset yet. Ask your course admin to set a new password and pass it on to you."
+      "note": "There's no email reset yet. Ask your course admin to set a new password and pass it on to you. If you joined with GitHub or Google, use that button."
+    },
+    "social": {
+      "github": "Continue with GitHub",
+      "google": "Continue with Google",
+      "or": "or",
+      "cancelled": "Sign-in was cancelled.",
+      "noAccount": "No account yet. Create one with the cohort code.",
+      "accountExists": "There is already an account with this email. Sign in with your password, then connect it in Settings.",
+      "noEmail": "That account has no verified email address. Use another way to sign in.",
+      "alreadyUsed": "That sign-in is already connected to another account.",
+      "failed": "Sign-in didn't finish. Try again."
     },
     "create": {
       "link": "Create account",
@@ -234,7 +245,8 @@
     "error": {
       "badCredentials": "That email and password don't match.",
       "badInvite": "That invite code doesn't match. Ask your course admin for the current one.",
-      "emailTaken": "There's already an account with this email. Sign in instead.",
+      "emailTaken": "There's already an account with this email. Sign in instead, with your password or the GitHub or Google button.",
+      "blocked": "This account is blocked. Ask your course admin.",
       "weakPassword": "Use at least 8 characters.",
       "handleTaken": "That handle is taken. Try another.",
       "rateLimited": "Too many attempts. Wait a minute and try again.",

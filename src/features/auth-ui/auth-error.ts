@@ -1,4 +1,5 @@
 import { DataError } from '@/data'
+import type { socialErrorKey } from './social-error'
 
 /** The message for a failed sign-in, sign-up, onboarding or sign-out (SPEC §6.2). */
 export function authErrorKey(error: unknown) {
@@ -14,6 +15,8 @@ export function authErrorKey(error: unknown) {
       return 'auth.error.weakPassword' as const
     case 'handle_taken':
       return 'auth.error.handleTaken' as const
+    case 'blocked':
+      return 'auth.error.blocked' as const
   }
   if (error.code === 'rate_limited') return 'auth.error.rateLimited' as const
   if (error.code === 'offline') return 'auth.error.offline' as const
@@ -22,6 +25,7 @@ export function authErrorKey(error: unknown) {
 
 export type AuthErrorKey =
   | ReturnType<typeof authErrorKey>
+  | ReturnType<typeof socialErrorKey>
   // Input that is not worth sending.
   | 'auth.error.missing'
   | 'auth.error.email'

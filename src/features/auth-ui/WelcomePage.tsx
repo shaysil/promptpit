@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { useData } from '@/data'
+import { useData, useSocialProviders } from '@/data'
 import { cn } from '@/lib/utils'
 import { Field, FormError, useFieldErrors } from './form'
 import { ForgotPasswordNote } from './ForgotPasswordNote'
 import { LanguageToggle } from './LanguageToggle'
 import { safeNext, withNext } from './safe-next'
+import { SocialButtons } from './SocialButtons'
+import { useSocialStart } from './useSocialStart'
 import { useSubmit } from './useSubmit'
 
 /** Sign in (SPEC §6.2). SignedOutOnly moves on once the session exists. */
@@ -15,21 +17,53 @@ export function WelcomePage() {
   const { t } = useTranslation()
   const { session } = useData()
   const [params] = useSearchParams()
+  const next = safeNext(params.get('next'))
+  const providers = useSocialProviders().data ?? []
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const { onSubmit, pending, error } = useSubmit(
+  const form = useSubmit(
     () => (email.trim() && password ? undefined : 'auth.error.missing'),
     () => session.signIn(email.trim(), password),
   )
+  const social = useSocialStart(
+    () => undefined,
+    (provider) => session.startSocial(provider, { next }),
+  )
+  const busy = form.pending || social.pending
+  const createPath = withNext('/welcome/create', next)
 
-  const { errorId, on } = useFieldErrors(error)
+  const { errorId, on } = useFieldErrors(form.error)
 
   return (
     <>
       <title>{`${t('auth.welcome.title')} | ${t('app.name')}`}</title>
       <h1 className="text-title">{t('auth.welcome.title')}</h1>
       <p className="mt-1 text-muted-foreground">{t('auth.welcome.tagline')}</p>
-      <form noValidate onSubmit={onSubmit} className="mt-5 flex flex-col gap-4">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          social.clear()
+          void form.onSubmit(event)
+        }}
+        className="mt-5 flex flex-col gap-4"
+      >
+        {social.error === 'auth.social.noAccount' ? (
+          <div role="alert" className="text-meta text-danger">
+            <Link to={createPath} className="inline-flex min-h-11 items-center underline">
+              {t(social.error)}
+            </Link>
+          </div>
+        ) : social.error ? (
+          <FormError message={social.error} />
+        ) : null}
+        <SocialButtons
+          providers={providers}
+          pending={busy}
+          onPick={(provider) => {
+            form.clear()
+            void social.pick(provider)
+          }}
+        />
         <Field
           label={t('auth.email')}
           type="email"
@@ -47,15 +81,15 @@ export function WelcomePage() {
           value={password}
           onValue={setPassword}
         />
-        <FormError id={errorId} message={error} />
-        <Button type="submit" size="lg" disabled={pending}>
+        <FormError id={errorId} message={form.error} />
+        <Button type="submit" size="lg" disabled={busy}>
           {t('auth.signIn')}
         </Button>
       </form>
       <div className="mt-3 flex flex-col items-center gap-2">
         <ForgotPasswordNote />
         <Link
-          to={withNext('/welcome/create', safeNext(params.get('next')))}
+          to={createPath}
           className={cn(buttonVariants({ variant: 'secondary', className: 'w-full' }))}
         >
           {t('auth.create.link')}

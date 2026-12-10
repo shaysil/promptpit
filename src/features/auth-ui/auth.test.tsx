@@ -2,10 +2,11 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '@/app/router'
 import { DataProvider, createHttpDataLayer } from '@/data'
 import { INFO, PATHS, failure, fakeAuth, record, server, type Seen } from '@/data/http/test-server'
@@ -371,7 +372,12 @@ describe('/welcome/create and onboarding', () => {
 
   it.each([
     [403, 'forbidden', 'bad_invite', "That invite code doesn't match. Ask your course admin for the current one."],
-    [409, 'conflict', 'email_taken', "There's already an account with this email. Sign in instead."],
+    [
+      409,
+      'conflict',
+      'email_taken',
+      "There's already an account with this email. Sign in instead, with your password or the GitHub or Google button.",
+    ],
     [400, 'invalid_input', 'weak_password', 'Use at least 8 characters.'],
   ])('shows the message for %i %s %s', async (status, code, reason, message) => {
     server.use(http.post(`*${PATHS.signUp}`, () => failure(status, code, reason)))
@@ -403,6 +409,261 @@ describe('/welcome/create and onboarding', () => {
     await press('Finish setup')
     expect(screen.getByRole('alert')).toHaveTextContent('Use 3 to 30 lowercase letters, digits or hyphens.')
     expect(posts(PATHS.onboarding)).toHaveLength(1)
+  })
+})
+
+describe('GitHub and Google', () => {
+  const PROVIDER_URL = 'https://provider.test/authorize?client_id=x'
+  const NO_ACCOUNT = 'No account yet. Create one with the cohort code.'
+  const FAILED = "Sign-in didn't finish. Try again."
+  const BAD_INVITE = "That invite code doesn't match."
+  const BLOCKED = 'This account is blocked. Ask your course admin.'
+  const realLocation = window.location
+  const assign = vi.fn()
+
+  beforeEach(() => {
+    auth.set(null)
+    assign.mockReset()
+    // jsdom cannot navigate. `href` stays: relative requests are resolved against it.
+    vi.stubGlobal('location', { href: realLocation.href, origin: realLocation.origin, assign })
+    server.use(
+      http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: ['github', 'google'] })),
+      http.post(`*${PATHS.socialStart}`, () => HttpResponse.json({ url: PROVIDER_URL, redirect: true })),
+    )
+  })
+  afterEach(() => {
+    // Not unstubAllGlobals: the setup file's stubs have to survive.
+    vi.stubGlobal('location', realLocation)
+  })
+
+  const provider = (name: 'GitHub' | 'Google') => screen.getByRole('button', { name: `Continue with ${name}` })
+  const loaded = () => screen.findByRole('button', { name: 'Continue with GitHub' })
+  const starts = () => posts(PATHS.socialStart)
+  const inOrder = (...elements: Element[]) => {
+    for (let i = 1; i < elements.length; i++) {
+      const follows = elements[i - 1]!.compareDocumentPosition(elements[i]!) & Node.DOCUMENT_POSITION_FOLLOWING
+      expect(follows, `element ${i} comes after element ${i - 1}`).toBeTruthy()
+    }
+  }
+
+  it('Sign in: providers, divider, then the form', async () => {
+    open('/welcome')
+    await loaded()
+    inOrder(
+      provider('GitHub'),
+      provider('Google'),
+      screen.getByText('or'),
+      screen.getByLabelText('Email'),
+      screen.getByLabelText('Password'),
+      screen.getByRole('button', { name: 'Sign in' }),
+    )
+  })
+
+  it('Create account: invite code, providers, divider, then name, email and password', async () => {
+    open('/welcome/create')
+    await loaded()
+    inOrder(
+      screen.getByLabelText('Invite code'),
+      provider('GitHub'),
+      provider('Google'),
+      screen.getByText('or'),
+      screen.getByLabelText('Name'),
+      screen.getByLabelText('Email'),
+      screen.getByLabelText('Password'),
+      screen.getByRole('button', { name: 'Create account' }),
+    )
+  })
+
+  it.each(['/welcome', '/welcome/create'])('%s shows no buttons and no divider without providers', async (path) => {
+    server.use(http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: [] })))
+    open(path)
+    await screen.findByLabelText('Password')
+    await waitFor(() => expect(seen.some((r) => r.path === PATHS.providers)).toBe(true))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('or')).not.toBeInTheDocument()
+  })
+
+  it('shows only the configured provider', async () => {
+    server.use(http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: ['google'] })))
+    open('/welcome')
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Continue with GitHub' })).not.toBeInTheDocument()
+  })
+
+  it('Sign in starts without asking to create an account, then leaves for the provider', async () => {
+    open('/welcome?next=%2Falerts')
+    await userEvent.click(await loaded())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(PROVIDER_URL))
+    expect(starts()).toHaveLength(1)
+    expect(starts()[0]?.body).toEqual({
+      provider: 'github',
+      callbackURL: '/alerts',
+      errorCallbackURL: '/welcome?next=%2Falerts',
+    })
+  })
+
+  it('asks for the invite code on the code field and calls nothing', async () => {
+    open('/welcome/create')
+    await userEvent.click(await loaded())
+    expectInvalid('Invite code', 'Fill in every field.')
+    for (const other of ['Name', 'Email', 'Password']) expectValid(other)
+    await type('Invite code', '   ')
+    await userEvent.click(provider('Google'))
+    expect(starts()).toHaveLength(0)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('Create account sends the code once, then leaves for the provider', async () => {
+    open('/welcome/create?next=%2Falerts')
+    await loaded()
+    await type('Invite code', ' cohort ')
+    await userEvent.click(provider('Google'))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(PROVIDER_URL))
+    expect(assign).toHaveBeenCalledTimes(1)
+    expect(starts()).toHaveLength(1)
+    expect(starts()[0]?.body).toEqual({
+      provider: 'google',
+      callbackURL: '/alerts',
+      errorCallbackURL: '/welcome/create?next=%2Falerts',
+      requestSignUp: true,
+      additionalData: { inviteCode: 'cohort' },
+    })
+    expect(posts(PATHS.signUp)).toHaveLength(0)
+  })
+
+  it('two quick presses start once and hold every button (Review focus 4)', async () => {
+    open('/welcome')
+    await userEvent.dblClick(await loaded())
+    await userEvent.click(provider('Google'))
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+    expect(starts()).toHaveLength(1)
+    for (const button of [provider('GitHub'), provider('Google'), screen.getByRole('button', { name: 'Sign in' })]) {
+      expect(button).toBeDisabled()
+    }
+  })
+
+  it('works again when Back restores the frozen screen (Review focus 3)', async () => {
+    open('/welcome')
+    await userEvent.click(await loaded())
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+    expect(provider('GitHub')).toBeDisabled()
+    act(() => void window.dispatchEvent(new Event('pageshow')))
+    expect(provider('GitHub')).toBeEnabled()
+    expect(provider('Google')).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+    await userEvent.click(provider('Google'))
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows a refused invite code on the code field and stays', async () => {
+    server.use(http.post(`*${PATHS.socialStart}`, () => failure(403, 'forbidden', 'bad_invite')))
+    open('/welcome/create')
+    await loaded()
+    await type('Invite code', 'wrong')
+    await userEvent.click(provider('GitHub'))
+    await waitFor(() => expectInvalid('Invite code', BAD_INVITE))
+    for (const other of ['Name', 'Email', 'Password']) expectValid(other)
+    inOrder(screen.getByLabelText('Invite code'), screen.getByText(new RegExp(BAD_INVITE)), provider('GitHub'))
+    expect(provider('GitHub')).toBeEnabled()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('shows a rate limit above the buttons and keeps them usable', async () => {
+    server.use(http.post(`*${PATHS.socialStart}`, () => failure(429, 'rate_limited')))
+    open('/welcome')
+    await userEvent.click(await loaded())
+    const message = await screen.findByText('Too many attempts. Wait a minute and try again.')
+    inOrder(message, provider('GitHub'))
+    expect(provider('GitHub')).toBeEnabled()
+    expectValid('Email')
+  })
+
+  it.each([
+    ['access_denied', 'Sign-in was cancelled.'],
+    ['signup_disabled', NO_ACCOUNT],
+    ['account_not_linked', 'There is already an account with this email. Sign in with your password, then connect it in Settings.'],
+    ['email_not_found', 'That account has no verified email address. Use another way to sign in.'],
+    ['email_not_verified', 'That account has no verified email address. Use another way to sign in.'],
+    ['BAD_INVITE', BAD_INVITE],
+    ['BANNED_USER', BLOCKED],
+    ['banned', BLOCKED],
+    ['account_already_linked_to_different_user', 'That sign-in is already connected to another account.'],
+    ['sign_in_failed', FAILED],
+    ['__proto__', FAILED],
+  ])('?error=%s shows its message', async (code, message) => {
+    open(`/welcome?error=${code}`)
+    await heading('Welcome to PromptPit')
+    expect(screen.getByText(message, { exact: false })).toBeInTheDocument()
+  })
+
+  it('renders nothing from a hand-edited address (Review focus 5)', async () => {
+    const hostile = '<img src=x>'
+    open(`/welcome?error=${encodeURIComponent(hostile)}&error_description=${encodeURIComponent('Call 555-0100')}`)
+    await loaded()
+    expect(screen.getByText(FAILED)).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('img src')
+    expect(document.body.innerHTML).not.toContain('&lt;img')
+    expect(document.body.textContent).not.toContain('555-0100')
+    expect(document.title).not.toContain('img')
+  })
+
+  it.each(['//evil.test', 'https://evil.test/'])('passes ?next=%s on as the feed', async (next) => {
+    open(`/welcome?next=${encodeURIComponent(next)}`)
+    await userEvent.click(await loaded())
+    await waitFor(() => expect(starts()).toHaveLength(1))
+    expect(starts()[0]?.body).toMatchObject({ callbackURL: '/', errorCallbackURL: '/welcome?next=%2F' })
+  })
+
+  it('links the no-account message to Create account, keeping next', async () => {
+    const { url } = open('/welcome?next=%2Falerts&error=signup_disabled')
+    await userEvent.click(await screen.findByRole('link', { name: NO_ACCOUNT }))
+    await heading('Create account')
+    expect(url()).toBe('/welcome/create?next=%2Falerts')
+    expect(screen.queryByText(NO_ACCOUNT)).not.toBeInTheDocument()
+  })
+
+  it('marks the code field for ?error=BAD_INVITE on Create account', async () => {
+    open('/welcome/create?error=BAD_INVITE')
+    await heading('Create account')
+    expectInvalid('Invite code', BAD_INVITE)
+    expectValid('Name')
+  })
+
+  it('drops the message from the address once another attempt is made', async () => {
+    open('/welcome?error=access_denied')
+    await heading('Welcome to PromptPit')
+    await press('Sign in')
+    expect(screen.queryByText('Sign-in was cancelled.')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill in every field.')
+  })
+
+  it('drops the form message when a provider is pressed', async () => {
+    open('/welcome')
+    await loaded()
+    await press('Sign in')
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill in every field.')
+    await userEvent.click(provider('GitHub'))
+    expect(screen.queryByText('Fill in every field.')).not.toBeInTheDocument()
+  })
+
+  it('tells a blocked account so after an email sign-in', async () => {
+    server.use(http.post(`*${PATHS.signIn}`, () => failure(403, 'forbidden', 'blocked')))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    await fillSignIn()
+    await press('Sign in')
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(BLOCKED))
+  })
+
+  it('reads in Hebrew', async () => {
+    open('/welcome?error=signup_disabled')
+    await loaded()
+    await press('עברית')
+    expect(await screen.findByRole('button', { name: 'כניסה עם GitHub' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'כניסה עם Google' })).toBeInTheDocument()
+    expect(screen.getByText('או')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'אין עדיין חשבון. אפשר ליצור אחד עם קוד המחזור.' })).toBeInTheDocument()
   })
 })
 

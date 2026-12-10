@@ -27,5 +27,5 @@ export function useSubmit(check: () => AuthErrorKey | undefined, send: () => Pro
     }
   }
 
-  return { onSubmit, pending, error }
+  return { onSubmit, pending, error, clear: () => setError(undefined) }
 }
