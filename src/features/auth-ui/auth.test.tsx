@@ -460,6 +460,16 @@ describe('GitHub and Google', () => {
   const provider = (name: 'GitHub' | 'Google') => screen.getByRole('button', { name: `Continue with ${name}` })
   const loaded = () => screen.findByRole('button', { name: 'Continue with GitHub' })
   const starts = () => posts(PATHS.socialStart)
+  // Held, not `disabled`: a browser moves the focus off a button the moment it is disabled (jsdom does not).
+  const expectHeld = (button: HTMLElement) => {
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toHaveAttribute('disabled')
+    expect(button).toHaveClass('aria-disabled:opacity-50')
+  }
+  const expectFree = (button: HTMLElement) => {
+    expect(button).not.toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toHaveAttribute('disabled')
+  }
   const placeholder = () => document.querySelector('[data-slot="social-placeholder"]')
   const pageshow = (persisted: boolean) =>
     act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })))
@@ -635,8 +645,8 @@ describe('GitHub and Google', () => {
     await loaded()
     await fill()
     await press(submit)
-    expect(provider('GitHub')).toBeDisabled()
-    expect(provider('Google')).toBeDisabled()
+    expectHeld(provider('GitHub'))
+    expectHeld(provider('Google'))
     await userEvent.click(provider('GitHub'))
     expect(starts()).toHaveLength(0)
   })
@@ -788,19 +798,19 @@ describe('GitHub and Google', () => {
     await userEvent.click(provider('Google'))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
     expect(starts()).toHaveLength(1)
-    for (const button of [provider('GitHub'), provider('Google'), screen.getByRole('button', { name: 'Sign in' })]) {
-      expect(button).toBeDisabled()
-    }
+    expectHeld(provider('GitHub'))
+    expectHeld(provider('Google'))
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
   })
 
   it('works again when Back restores the frozen screen (Review focus 3)', async () => {
     open('/welcome')
     await userEvent.click(await loaded())
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
-    expect(provider('GitHub')).toBeDisabled()
+    expectHeld(provider('GitHub'))
     pageshow(true)
-    expect(provider('GitHub')).toBeEnabled()
-    expect(provider('Google')).toBeEnabled()
+    expectFree(provider('GitHub'))
+    expectFree(provider('Google'))
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
     await userEvent.click(provider('Google'))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(2))
@@ -811,7 +821,7 @@ describe('GitHub and Google', () => {
     open('/welcome')
     await userEvent.click(await loaded())
     pageshow(false)
-    expect(provider('GitHub')).toBeDisabled()
+    expectHeld(provider('GitHub'))
     await userEvent.click(provider('Google'))
     answer()
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
@@ -827,8 +837,40 @@ describe('GitHub and Google', () => {
     await waitFor(() => expectInvalid('Invite code', BAD_INVITE))
     for (const other of ['Name', 'Email', 'Password']) expectValid(other)
     inOrder(screen.getByLabelText('Invite code'), screen.getByText(new RegExp(BAD_INVITE)), provider('GitHub'))
-    expect(provider('GitHub')).toBeEnabled()
+    expectFree(provider('GitHub'))
     expect(assign).not.toHaveBeenCalled()
+  })
+
+  it.each(['/welcome', '/welcome/create'])(
+    '%s keeps the focus on the pressed button while it is held and after a refusal',
+    async (path) => {
+      const answer = hold('post', PATHS.socialStart, () => failure(403, 'forbidden', 'bad_invite') as HttpResponse<object>)
+      open(path)
+      await loaded()
+      if (path === '/welcome/create') await type('Invite code', 'wrong')
+      await userEvent.click(provider('GitHub'))
+      await waitFor(() => expect(starts()).toHaveLength(1))
+      expectHeld(provider('GitHub'))
+      expect(provider('GitHub')).toHaveFocus()
+      // Pressing again, by pointer or by key, does nothing.
+      await userEvent.click(provider('GitHub'))
+      await userEvent.keyboard('{Enter}')
+      await userEvent.keyboard(' ')
+      await userEvent.click(provider('Google'))
+      expect(starts()).toHaveLength(1)
+      act(() => provider('GitHub').focus())
+      answer()
+      await waitFor(() => expectFree(provider('GitHub')))
+      expect(provider('GitHub')).toHaveFocus()
+    },
+  )
+
+  it.each(['/welcome', '/welcome/create'])('%s draws the language toggle as a violet link, 44 px tall', async (path) => {
+    open(path)
+    await loaded()
+    const toggle = screen.getByRole('button', { name: 'עברית' })
+    expect(toggle).toHaveClass('text-brand-text', 'h-11')
+    expect(toggle).not.toHaveClass('text-ink')
   })
 
   it('shows a rate limit above the buttons and keeps them usable', async () => {
@@ -837,7 +879,7 @@ describe('GitHub and Google', () => {
     await userEvent.click(await loaded())
     const message = await screen.findByText('Too many attempts. Try again later.')
     inOrder(message, provider('GitHub'))
-    expect(provider('GitHub')).toBeEnabled()
+    expectFree(provider('GitHub'))
     expectValid('Email')
   })
 

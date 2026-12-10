@@ -128,6 +128,16 @@ describe('connected sign-ins', () => {
 
   const connect = (name: string) => screen.findByRole('button', { name: `Connect ${name}` })
   const row = (name: string) => screen.getByText(name).closest('li')!
+  // Held, not `disabled`: a browser moves the focus off a button the moment it is disabled (jsdom does not).
+  const expectHeld = (button: HTMLElement) => {
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toHaveAttribute('disabled')
+    expect(button).toHaveClass('aria-disabled:opacity-50')
+  }
+  const expectFree = (button: HTMLElement) => {
+    expect(button).not.toHaveAttribute('aria-disabled', 'true')
+    expect(button).not.toHaveAttribute('disabled')
+  }
 
   it('shows what is connected, and Connect for the rest', async () => {
     open()
@@ -163,13 +173,13 @@ describe('connected sign-ins', () => {
     await userEvent.click(await connect('Google'))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
     expect(asked(PATHS.connectStart)).toHaveLength(1)
-    expect(await connect('GitHub')).toBeDisabled()
-    expect(await connect('Google')).toBeDisabled()
+    expectHeld(await connect('GitHub'))
+    expectHeld(await connect('Google'))
     // A first load's pageshow releases nothing; only a page restored from the back/forward cache does.
     act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })))
-    expect(await connect('GitHub')).toBeDisabled()
+    expectHeld(await connect('GitHub'))
     act(() => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
-    expect(await connect('GitHub')).toBeEnabled()
+    expectFree(await connect('GitHub'))
     await userEvent.click(await connect('Google'))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(2))
   })
@@ -179,8 +189,10 @@ describe('connected sign-ins', () => {
     open()
     await userEvent.click(await connect('Google'))
     expect(await screen.findByText('Too many attempts. Try again later.')).toBeInTheDocument()
-    expect(await connect('Google')).toBeEnabled()
+    expectFree(await connect('Google'))
     expect(assign).not.toHaveBeenCalled()
+    // The focus stays where the press was.
+    expect(await connect('Google')).toHaveFocus()
   })
 
   it('has no row for a provider that is not set up', async () => {
@@ -259,6 +271,12 @@ describe('connected sign-ins', () => {
     const section = await card('Connected sign-ins')
     expect(within(section).getByRole('status')).toHaveTextContent("You're offline")
     expect(screen.queryByRole('button', { name: 'Connect Google' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the language toggle neutral: it is only a link on the signed-out screens', async () => {
+    open()
+    await settingsShown()
+    expect(screen.getByRole('button', { name: 'עברית' })).toHaveClass('text-ink')
   })
 
   it('reads in Hebrew', async () => {
@@ -355,6 +373,21 @@ describe('admin accounts', () => {
     expect(email).toHaveClass('break-all')
     expect(email).not.toHaveClass('truncate')
     expect(screen.getByText('יעל כהן')).toHaveAttribute('dir', 'rtl')
+  })
+
+  // A wrapped name is aligned by its box, so the box keeps the page's direction and only the letters take their own.
+  it.each([
+    ['en', 'יעל כהן בן-שושן', 'rtl'],
+    ['he', 'Alexandria-Bartholomew Featherstonehaugh Montgomery Jr', 'ltr'],
+  ] as const)('aligns a name with the row (%s) and reads it in its own direction', async (lang, displayName, dir) => {
+    await initI18n(lang)
+    accounts = [account('long', displayName)]
+    open()
+    const name = await screen.findByText(displayName)
+    expect(name).toHaveAttribute('dir', dir)
+    expect(name).not.toHaveClass('max-w-full')
+    expect(name.parentElement).toHaveClass('max-w-full', 'break-words')
+    expect(name.parentElement).not.toHaveAttribute('dir')
   })
 
   it('Block asks first, in the danger tone', async () => {

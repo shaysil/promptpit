@@ -71,7 +71,10 @@ function ConnectedCard({ providers }: { providers: DataState<SocialProvider[]> }
                     variant="secondary"
                     size="sm"
                     aria-label={t('settings.connected.connectNamed', { provider: t(name) })}
+                    // Held with `aria-disabled`, so the focus stays on it.
                     disabled={pending}
+                    focusableWhenDisabled
+                    className="aria-disabled:opacity-50"
                     onClick={() => void pick(provider)}
                   >
                     {t('settings.connected.connect')}

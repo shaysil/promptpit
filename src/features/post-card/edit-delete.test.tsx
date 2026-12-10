@@ -144,6 +144,37 @@ describe('editing', () => {
     expect(sent('PATCH').map((r) => r.body)).toEqual([{ caption: 'Better words' }])
   })
 
+  // `dir="auto"` of an empty field is left to right, which turns a Hebrew placeholder around.
+  it('leaves an empty field to the page’s direction, and to the typist once something is in it', async () => {
+    posts = [mine({ type: 'prompt', prompt: 'Do it' })]
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    const model = await within(dialog).findByRole('combobox', { name: en.composer.prompt.model })
+    const output = box(dialog, en.composer.prompt.output)
+    const caption = box(dialog, en.composer.caption.optional)
+    expect(caption).toHaveAttribute('dir', 'auto')
+    for (const field of [model, output]) expect(field).not.toHaveAttribute('dir')
+    await retype(caption, '')
+    expect(caption).not.toHaveAttribute('dir')
+    for (const field of [model, output, caption]) {
+      await userEvent.type(field, 'x')
+      expect(field).toHaveAttribute('dir', 'auto')
+      await userEvent.clear(field)
+      expect(field).not.toHaveAttribute('dir')
+    }
+  })
+
+  // The dialog's own background is `--surface` in the dark theme, the same as the output field's.
+  it('gives the output field an edge in the dark theme', async () => {
+    posts = [mine({ type: 'prompt', prompt: 'Do it' })]
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    const output = await within(dialog).findByRole('textbox', { name: en.composer.prompt.output })
+    expect(output.parentElement).toHaveClass('bg-surface', 'dark:border', 'dark:border-line-strong')
+  })
+
   it('edits the prompt, model and output of a prompt post; the type, and the repository, stay', async () => {
     posts = [mine({ type: 'prompt', prompt: 'Do it', model: 'Claude', output: 'Done' })]
     server.use(patching())

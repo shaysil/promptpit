@@ -23,7 +23,7 @@ export function SettingsPage() {
       <div className="mt-4 flex flex-col gap-4">
         <ConnectedSignIns />
         <Card className="flex flex-wrap items-center gap-3">
-          <LanguageToggle />
+          <LanguageToggle variant="ghost" />
           <SignOutButton />
         </Card>
         {/* By role, not by what the list says: for a member it stays loading and asks nothing. */}

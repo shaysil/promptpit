@@ -24,7 +24,10 @@ interface BlockProps extends FieldProps {
   mono?: boolean
 }
 
-/** A block-shaped textarea: the prompt block's look (`--brand-soft`, `--brand-line`) or the output block's (`--surface`). */
+/**
+ * A block-shaped textarea: the prompt block's look (`--brand-soft`, `--brand-line`) or the output block's (`--surface`).
+ * A dark dialog is `--surface` too, so there the output field gets the inputs' border.
+ */
 export function BlockField({ label, placeholder, max, tone, dir, mono, value, error, onChange, onBlur }: BlockProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -35,7 +38,7 @@ export function BlockField({ label, placeholder, max, tone, dir, mono, value, er
       <div
         className={cn(
           'min-w-0 rounded-panel px-3.5 pb-3 text-ink',
-          tone === 'prompt' ? 'border border-brand-line bg-brand-soft' : 'bg-surface',
+          tone === 'prompt' ? 'border border-brand-line bg-brand-soft' : 'bg-surface dark:border dark:border-line-strong',
         )}
       >
         <div className="flex h-11 items-center justify-between gap-3">

@@ -71,6 +71,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(alertText(page)).toHaveText(t.auth.error.badInvite)
       await expect(page).toHaveURL(/\/welcome\/create$/)
       await expect(button).toBeEnabled()
+      // The press keeps the focus: a button that is `disabled` while it waits would drop it to <body>.
+      await expect(button).toBeFocused()
       expect(asked).toEqual([])
       expect(await noSidewaysScroll(page)).toBe(true)
 

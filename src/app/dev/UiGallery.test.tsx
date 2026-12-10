@@ -224,7 +224,8 @@ describe('UiGallery page', { timeout: 8_000 }, () => {
     expect(await screen.findByRole('option', { name: 'Custom model' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'מודל פנימי' }).querySelector('[dir]')).toHaveAttribute('dir', 'rtl')
     expect(screen.getByRole('textbox', { name: 'Prompt' })).toHaveAttribute('dir', 'ltr')
-    expect(screen.getByRole('textbox', { name: 'Output (optional)' })).toHaveAttribute('dir', 'auto')
+    // Empty, it follows the page; typed in, the letters decide.
+    expect(screen.getByRole('textbox', { name: 'Output (optional)' })).not.toHaveAttribute('dir')
     expect(screen.getByText('Enter a web address that starts with https://')).toBeInTheDocument()
   })
 

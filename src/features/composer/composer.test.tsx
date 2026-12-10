@@ -376,7 +376,11 @@ describe('prompt posts', () => {
     mount('prompt')
     await ready()
     const model = screen.getByRole('combobox', { name: en.composer.prompt.model })
+    // Empty, the placeholder follows the page (SPEC §9).
+    expect(model).not.toHaveAttribute('dir')
+    await userEvent.type(model, 'x')
     expect(model).toHaveAttribute('dir', 'auto')
+    await userEvent.clear(model)
     await userEvent.click(model)
     const option = await screen.findByRole('option', { name: 'מודל פנימי' })
     expect(option.querySelector('[dir]')).toHaveAttribute('dir', 'rtl')

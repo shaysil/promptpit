@@ -108,8 +108,9 @@ function AccountRow({
         <Avatar name={displayName} handle={handle ?? undefined} size={38} decorative />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1.5">
-            <span dir={textDirection(displayName, uiDir)} className="max-w-full text-label break-words">
-              {displayName}
+            {/* The outer box aligns a wrapped name with the row; the inner one reads its letters their own way. */}
+            <span className="max-w-full text-label break-words">
+              <span dir={textDirection(displayName, uiDir)}>{displayName}</span>
             </span>
             {blocked ? <Badge variant="danger">{t('settings.accounts.blocked')}</Badge> : null}
           </div>

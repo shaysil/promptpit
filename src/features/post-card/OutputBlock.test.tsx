@@ -16,6 +16,8 @@ describe('OutputBlock', () => {
     render(<OutputBlock output="Created 9 files." />)
     const block = screen.getByRole('group', { name: 'Output' })
     expect(block).toHaveClass('bg-surface', 'rounded-panel', 'px-3.5')
+    // No border on the card and the post page, in either theme.
+    expect(block.className).not.toMatch(/(^|[\s:])border/)
     expect(block).not.toHaveClass('border')
     expect(screen.getByText('Output')).toHaveClass('text-small', 'font-semibold', 'text-muted')
     expect(screen.getByText('Created 9 files.')).toHaveClass('overflow-x-auto', 'whitespace-pre-wrap')
