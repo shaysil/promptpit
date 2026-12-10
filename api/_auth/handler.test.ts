@@ -96,6 +96,28 @@ describe('vercel.json', () => {
   })
 })
 
+describe('the content type Better Auth is given', () => {
+  it.each(['application/json; charset=utf-8', 'APPLICATION/JSON', `application/json;x=1, application/x-www-form-urlencoded`])(
+    'is plain application/json for a body sent as "%s"',
+    async (type) => {
+      let seen: string | null = null
+      const auth = () =>
+        ({
+          handler: async (request: Request) => {
+            seen = request.headers.get('content-type')
+            return Response.json({})
+          },
+        }) as unknown as Auth
+      const handler = createAuthHandler({ auth, db: () => ({}) as never, trustedOrigins: () => [ORIGIN] })
+      const res = await handler(
+        new Request(`${ORIGIN}/api/auth/sign-up/email`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': type }, body: '{}' }),
+      )
+      expect(res.status).toBe(200)
+      expect(seen).toBe('application/json')
+    },
+  )
+})
+
 describe('a callback that fails outside the library', () => {
   const noDb = () => {
     throw new Error('no database here')

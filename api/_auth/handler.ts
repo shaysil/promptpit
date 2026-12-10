@@ -10,7 +10,7 @@ import type { Db } from '../_db/client.ts'
 import { user } from '../_db/schema.ts'
 import { apiError, handle, sameOrigin } from '../_lib/http.ts'
 import { AUTH_BASE_PATH, type Auth, SIGN_IN_ERROR_PATH } from './auth.ts'
-import { lockoutRetryAfter, recordSignInFailure } from './lockout.ts'
+import { claimSignInAttempt } from './lockout.ts'
 import { findSession } from './session.ts'
 
 /**
@@ -42,8 +42,11 @@ const BLOCK_CHECKED = new Set(['/get-session', '/link-social', '/list-accounts',
  */
 const JSON_ONLY = new Set(['/sign-up/email', '/sign-in/email', '/sign-in/social'])
 
-/** True when the media type is exactly `application/json`; parameters such as `charset` may follow. */
-const isJson = (headers: Headers): boolean => headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() === 'application/json'
+/**
+ * True when the header starts with the media type `application/json`; parameters such as `charset` may follow. Matched
+ * on the value as sent: JS's `trim()` would also drop characters (a no-break space) that Better Auth does not.
+ */
+const isJson = (headers: Headers): boolean => /^application\/json[ \t]*(;|$)/i.test(headers.get('content-type') ?? '')
 
 /**
  * The request Better Auth should see, or a response to send instead. Two URL shapes reach the function (the same two as
@@ -110,23 +113,25 @@ function map(status: number, code: string | undefined): Mapped {
   return { status: 500, code: 'server_error', message: 'Something went wrong' }
 }
 
-async function errorResponse(response: Response, ctx: { path: string; db: Db; request: Request }): Promise<Response> {
-  let code: string | undefined
+/** Better Auth's own error code, when the response carries one. */
+async function errorCode(response: Response): Promise<string | undefined> {
+  if (response.status < 400) return undefined
   try {
     const body = (await response.clone().json()) as { code?: unknown }
-    if (typeof body.code === 'string') code = body.code
+    return typeof body.code === 'string' ? body.code : undefined
   } catch {
     // not JSON (the rate limiter and 404s answer plain text or `{ message }`)
+    return undefined
   }
+}
+
+async function errorResponse(response: Response, ctx: { path: string; db: Db; request: Request }): Promise<Response> {
+  const code = await errorCode(response)
   let mapped = map(response.status, code)
   // Two sign-ups for one email at once: both pass the "is it taken" lookup and the loser hits the unique index, which
   // Better Auth reports as a generic failure. Say what happened when the email now exists.
   if (ctx.path === '/sign-up/email' && code === 'FAILED_TO_CREATE_USER' && (await emailExists(ctx.db, ctx.request))) {
     mapped = map(409, 'USER_ALREADY_EXISTS')
-  }
-  if (ctx.path === '/sign-in/email' && code === 'INVALID_EMAIL_OR_PASSWORD') {
-    const email = await emailFromBody(ctx.request)
-    if (email) await recordSignInFailure(ctx.db, email).catch(() => console.error('[auth] could not record a failed sign-in'))
   }
   const result = apiError(mapped.code, mapped.message, mapped.status, mapped.reason)
   const retry = response.headers.get('x-retry-after')
@@ -247,8 +252,10 @@ export function createAuthHandler(opts: {
       response.headers.set('Cache-Control', 'no-store')
       return response
     }
-    if (JSON_ONLY.has(normalized.path) && !isJson(normalized.request.headers)) {
-      return apiError('invalid_input', 'Request body must be JSON', 415)
+    if (JSON_ONLY.has(normalized.path)) {
+      if (!isJson(normalized.request.headers)) return apiError('invalid_input', 'Request body must be JSON', 415)
+      // Better Auth reads the header its own way (a list can hold a second type): it gets ours, not the client's.
+      normalized.request.headers.set('content-type', 'application/json')
     }
     // `disableRefresh`: renewing is left to the endpoint, which also re-sends the cookie. get-session goes on when
     // blocked: the session is gone by then, so it answers null and clears the cookie.
@@ -262,20 +269,25 @@ export function createAuthHandler(opts: {
     // Keep a copy for the checks around the call: the handler consumes the body.
     const spare = ['/sign-up/email', '/sign-in/email'].includes(normalized.path) ? normalized.request.clone() : undefined
 
-    // Too many failed sign-ins for this email: refuse before Better Auth looks at the password.
-    if (normalized.path === '/sign-in/email' && spare) {
-      const email = await emailFromBody(spare.clone())
-      const retryAfter = email ? await lockoutRetryAfter(opts.db(), email) : 0
-      if (retryAfter > 0) return tooMany('Too many failed sign-ins for this email. Try again later.', retryAfter)
+    // Failed sign-ins are limited per email: a try is taken before Better Auth looks at the password, or refused.
+    const email = normalized.path === '/sign-in/email' && spare ? await emailFromBody(spare.clone()) : undefined
+    const attempt = email ? await claimSignInAttempt(opts.db(), email) : undefined
+    if (attempt && 'retryAfter' in attempt) {
+      return tooMany('Too many failed sign-ins for this email. Try again later.', attempt.retryAfter)
     }
 
     let response: Response
+    let wrongPassword = false
     try {
       response = await opts.auth().handler(normalized.request)
+      wrongPassword = attempt !== undefined && (await errorCode(response)) === 'INVALID_EMAIL_OR_PASSWORD'
     } catch (error) {
       if (error instanceof DataError) throw error
       console.error(`[auth] unhandled ${error instanceof Error ? error.name : typeof error}`)
       return isCallback ? callbackFailed() : apiError('server_error', 'Something went wrong', 500)
+    } finally {
+      // However the call ended. If this fails, the try lapses by itself.
+      await attempt?.settle(wrongPassword).catch(() => console.error('[auth] could not end a sign-in try'))
     }
     if (isCallback && response.status >= 400) return callbackFailed()
     if (response.status < 400) {

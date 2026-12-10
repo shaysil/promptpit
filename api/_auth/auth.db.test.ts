@@ -427,6 +427,9 @@ describe('a body that is not JSON', () => {
   const ROUTES = ['/sign-up/email', '/sign-in/email', '/sign-in/social']
   const FORM = 'application/x-www-form-urlencoded'
   const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString()
+  // JS's trim() takes the no-break space for blank, better-call's JSON pattern does not and finds the second type, and
+  // the form parser reads the last type of a list.
+  const DRESSED_AS_JSON = `\u00a0application/json;, ${FORM}`
 
   it('does not get past the lockout of an email', async () => {
     await app.signUp()
@@ -439,9 +442,20 @@ describe('a body that is not JSON', () => {
     expect(res.headers.getSetCookie()).toEqual([])
   })
 
+  it('does not take a form post dressed up as JSON past the lockout', async () => {
+    await app.signUp()
+    for (let i = 0; i < 5; i++) expect((await app.signIn('maya@x.io', 'wrong-password')).status).toBe(401)
+    const res = await app.authFetch('/api/auth/sign-in/email', {
+      headers: { 'content-type': DRESSED_AS_JSON },
+      body: form({ email: 'maya@x.io', password: 'longenough' }),
+    })
+    expect(res.headers.getSetCookie()).toEqual([])
+    expect(res.status).toBe(415)
+  })
+
   it.each(
     ROUTES.flatMap((path) =>
-      [FORM, `${FORM}; x=application/json`, 'multipart/form-data; boundary=x', 'text/plain', 'application/jsonx', 'application/csp+json', 'application/json, text/plain', ''].map(
+      [FORM, `${FORM}; x=application/json`, 'multipart/form-data; boundary=x', 'text/plain', 'application/jsonx', 'application/csp+json', 'application/json, text/plain', '', DRESSED_AS_JSON, '\u00a0application/json'].map(
         (type) => [path, type] as const,
       ),
     ),
