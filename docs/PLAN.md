@@ -343,7 +343,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 Design: `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`. Task steps: `docs/superpowers/plans/2026-12-10-social-sign-in.md`. Runs after M3 and before the first deploy.
 
 - [x] **MS.1** Server: sign-in and sign-up behind the invite code (§6.2). Done 2026-12-10 (8c05b9d, 1b17f90; reviewed).
-- [ ] **MS.2** Server: connect, accounts list, reset, block (§6.12)
+- [x] **MS.2** Server: connect, accounts list, reset, block (§6.12). Done 2026-12-10 (7018b1b, 35321e4; reviewed).
 - [ ] **MS.3** Data layer (§8.3)
 - [ ] **MS.4** Sign in and Create account screens (§6.2)
 - [ ] **MS.5** Settings: connected sign-ins and admin accounts (§6.10, §6.12)
