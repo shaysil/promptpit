@@ -112,7 +112,8 @@ const repoRef = z
 /** A GitHub repo reference as the client sends it (`PUT /posts/:id/repo`); the url is rewritten to its canonical form. */
 export const repoRefSchema: z.ZodType<RepoRef> = repoRef
 
-const linkPreview = z.strictObject({
+/** The link preview as stored on a post and returned by `/api/link-preview` (SPEC §8.4, §8.5). */
+export const linkPreviewSchema = z.strictObject({
   url: httpUrl,
   title: z.string().optional(),
   description: z.string().optional(),
@@ -179,7 +180,7 @@ const linkPost = z.strictObject({
   type: z.literal('link'),
   caption,
   url: httpUrl,
-  preview: linkPreview.optional(),
+  preview: linkPreviewSchema.optional(),
   repo: repoRef.optional(),
 })
 
