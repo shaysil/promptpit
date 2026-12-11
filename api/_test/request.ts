@@ -69,9 +69,11 @@ export function createTestApp(db: Db, opts: { env?: Partial<ServerEnv>; now?: ()
   const auth = createAuth({ db, env, ...(opts.now ? { now: opts.now } : {}) })
   const trusted = trustedOriginsFor(env)
   const authHandler = createAuthHandler({ auth: () => auth, db: () => db, trustedOrigins: () => trusted })
-  const dataRouter = createRouter(createDataRoutes({ db: () => db, auth: () => auth, ...(opts.now ? { now: opts.now } : {}) }), {
-    allowedOrigins: () => trusted,
-  })
+  // The GitHub token comes from the test env (unset unless a test passes one), never from process.env.
+  const dataRouter = createRouter(
+    createDataRoutes({ db: () => db, auth: () => auth, githubToken: () => env.githubToken, ...(opts.now ? { now: opts.now } : {}) }),
+    { allowedOrigins: () => trusted },
+  )
 
   const build = (path: string, call: Call = {}): Request => {
     const method = call.method ?? (call.body !== undefined ? 'POST' : 'GET')

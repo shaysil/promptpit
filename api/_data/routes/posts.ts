@@ -4,7 +4,9 @@ import { DataError } from '../../../shared/domain/errors.ts'
 import { feedQueryParamsSchema, pageQueryParamsSchema } from '../../../shared/data-api.ts'
 import { newPostInputSchema, postPatchSchema, repoRefSchema } from '../../../shared/domain/schemas.ts'
 import { requireMember } from '../../_auth/session.ts'
+import { GitHubError } from '../../_lib/github.ts'
 import { json, parseBody, parseQuery } from '../../_lib/http.ts'
+import { githubErrorResponse, repoInfoLookup } from '../../_proxy/github-repo.ts'
 import { createPostsServer } from '../repos/posts.ts'
 import type { Route } from '../router.ts'
 import type { RouteDeps } from './deps.ts'
@@ -13,6 +15,8 @@ export function postsRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
   const posts = () => createPostsServer(deps.db(), deps.now ? { now: deps.now } : {})
+  // The GitHub lookup of `GET /github/repo` (same cache), for the repo refresh.
+  const repoInfo = repoInfoLookup(deps)
 
   return [
     {
@@ -92,7 +96,12 @@ export function postsRoutes(deps: RouteDeps): Route[] {
       async handler({ request, params }) {
         const me = await member(request)
         const repo = await parseBody(request, repoRefSchema)
-        await posts().refreshRepo(me, params.id!, repo)
+        try {
+          await posts().refreshRepo(me, params.id!, repo, repoInfo)
+        } catch (error) {
+          if (error instanceof GitHubError) return githubErrorResponse(error)
+          throw error
+        }
         return json(null, { status: 204 })
       },
     },

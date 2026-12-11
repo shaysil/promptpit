@@ -9,4 +9,6 @@ export interface RouteDeps {
   db: () => Db
   auth: () => Auth
   now?: () => Date
+  /** `GITHUB_TOKEN` for the GitHub routes (PLAN M6.3); production reads it from `serverEnv()`. */
+  githubToken?: () => string | undefined
 }
