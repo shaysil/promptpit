@@ -41,7 +41,7 @@ describe('serverEnv off Vercel', () => {
     expect(env.databaseUrl).toBe(LOCAL_DB_URL)
     expect(env.inviteCode).toBe('local-invite')
     expect(env.devTools).toBe(true)
-    expect(env.onVercel).toBe(false)
+    expect(env.deployed).toBe(false)
     expect(env.authSecret.length).toBeGreaterThanOrEqual(32)
     expect(env.adminEmails).toEqual([])
     expect(env.githubToken).toBeUndefined()
@@ -122,10 +122,11 @@ describe('the committed secrets', () => {
   ] as const
   const deployed = { BETTER_AUTH_URL: 'https://app.test' }
 
-  it.each(secrets)('refuses %s on Vercel or with a non-local database, without printing it', (_, secret) => {
+  it.each(secrets)('refuses %s when deployed or with a non-local database, without printing it', (_, secret) => {
     for (const source of [
       { VERCEL: '1', DATABASE_URL: NEON },
       { VERCEL: '1', DATABASE_URL: LOCAL_DB_URL },
+      { RENDER: 'true', DATABASE_URL: NEON },
       { DATABASE_URL: NEON, PP_ALLOW_REMOTE_DB: '1' },
     ]) {
       let thrown: unknown
@@ -145,7 +146,7 @@ describe('the committed secrets', () => {
   })
 })
 
-describe('serverEnv on Vercel', () => {
+describe('serverEnv on Vercel (deployed)', () => {
   it('requires DATABASE_URL', () => {
     expect(() => serverEnv({ VERCEL: '1' })).toThrow('DATABASE_URL is not set')
   })
@@ -165,7 +166,7 @@ describe('serverEnv on Vercel', () => {
   it('requires BETTER_AUTH_URL, as an https origin (Better Auth must never infer it from the Host header)', () => {
     const base = { VERCEL: '1', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32) }
     expect(() => serverEnv(base)).toThrow('BETTER_AUTH_URL is not set')
-    expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'http://app.test' })).toThrow('must be https')
+    expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'http://app.test' })).toThrow('BETTER_AUTH_URL must be https when deployed')
     expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'not a url' })).toThrow('absolute http(s) URL')
     expect(serverEnv({ ...base, BETTER_AUTH_URL: 'https://app.test' }).authUrl).toBe('https://app.test')
   })
@@ -177,7 +178,7 @@ describe('serverEnv on Vercel', () => {
       BETTER_AUTH_SECRET: 's'.repeat(32),
       BETTER_AUTH_URL: 'https://app.test',
     })
-    expect(env.onVercel).toBe(true)
+    expect(env.deployed).toBe(true)
     expect(env.devTools).toBe(false)
     expect(env.inviteCode).toBeUndefined()
   })
@@ -191,5 +192,48 @@ describe('serverEnv on Vercel', () => {
     })
     expect(env.inviteCode).toBeUndefined()
     expect(env.devTools).toBe(false)
+  })
+})
+
+describe('serverEnv on Render', () => {
+  const base = {
+    RENDER: 'true',
+    DATABASE_URL: NEON,
+    BETTER_AUTH_SECRET: 's'.repeat(32),
+    BETTER_AUTH_URL: 'https://app.test',
+  }
+
+  it('is deployed: no dev defaults, no dev tools', () => {
+    const env = serverEnv(base)
+    expect(env.deployed).toBe(true)
+    expect(env.devTools).toBe(false)
+    expect(env.inviteCode).toBeUndefined()
+  })
+
+  it('never uses dev tools or the dev defaults, even with a local database URL', () => {
+    const env = serverEnv({ ...base, DATABASE_URL: LOCAL_DB_URL })
+    expect(env.devTools).toBe(false)
+    expect(env.inviteCode).toBeUndefined()
+    expect(() => serverEnv({ RENDER: 'true', DATABASE_URL: LOCAL_DB_URL, BETTER_AUTH_URL: 'https://app.test' })).toThrow(
+      'BETTER_AUTH_SECRET is not set',
+    )
+  })
+
+  it('requires DATABASE_URL, the secret and an https BETTER_AUTH_URL', () => {
+    expect(() => serverEnv({ RENDER: 'true' })).toThrow('DATABASE_URL is not set')
+    expect(() => serverEnv({ RENDER: 'true', DATABASE_URL: NEON })).toThrow('BETTER_AUTH_SECRET is not set')
+    expect(() => serverEnv({ ...base, BETTER_AUTH_URL: undefined })).toThrow('BETTER_AUTH_URL is not set')
+    expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'http://app.test' })).toThrow(
+      'BETTER_AUTH_URL must be https when deployed',
+    )
+  })
+
+  it.each(['false', '1', 'TRUE', ''])('RENDER=%j is not deployed', (value) => {
+    expect(serverEnv({ RENDER: value }).deployed).toBe(false)
+    expect(() => serverEnv({ RENDER: value, DATABASE_URL: NEON })).toThrow('PP_ALLOW_REMOTE_DB')
+  })
+
+  it('VERCEL=1 alone is still deployed', () => {
+    expect(serverEnv({ ...base, RENDER: undefined, VERCEL: '1' }).deployed).toBe(true)
   })
 })

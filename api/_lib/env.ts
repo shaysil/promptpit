@@ -10,7 +10,7 @@ const DEV_INVITE_CODE = 'local-invite'
 // The e2e value committed in .env.e2e. Both are public, so neither may sign a real session.
 const E2E_AUTH_SECRET = 'promptpit-e2e-only-secret-not-for-production-0123456789'
 const PUBLIC_SECRETS = new Set([DEV_AUTH_SECRET, E2E_AUTH_SECRET])
-/** The Vite dev server's origin: the default public origin off Vercel with a local database. */
+/** The Vite dev server's origin: the default public origin when not deployed, with a local database. */
 export const DEV_AUTH_URL = 'http://localhost:5173'
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -41,14 +41,15 @@ export class ConfigError extends Error {
 export interface ServerEnv {
   databaseUrl: string
   authSecret: string
-  /** The app's public origin (SPEC §8.6): required on Vercel (https), `http://localhost:5173` by default off Vercel with a local database. */
+  /** The app's public origin (SPEC §8.6): required when deployed (https), `http://localhost:5173` by default when not deployed, with a local database. */
   authUrl: string
   inviteCode: string | undefined
   adminEmails: string[]
   githubToken: string | undefined
   /** The sign-in providers that are on: those with both a client id and a client secret (SPEC §6.2). */
   oauth: Partial<Record<SocialProvider, { clientId: string; clientSecret: string }>>
-  onVercel: boolean
+  /** Running on Vercel (`VERCEL=1`) or Render (`RENDER=true`): a remote database is intended and no dev defaults apply. */
+  deployed: boolean
   devTools: boolean
 }
 
@@ -70,23 +71,23 @@ function readOAuth(source: Source): ServerEnv['oauth'] {
 }
 
 function parse(source: Source): ServerEnv {
-  const onVercel = read(source, 'VERCEL') === '1'
+  const deployed = read(source, 'VERCEL') === '1' || read(source, 'RENDER') === 'true'
   const configuredUrl = read(source, 'DATABASE_URL')
-  if (onVercel && !configuredUrl) throw new ConfigError('DATABASE_URL is not set')
+  if (deployed && !configuredUrl) throw new ConfigError('DATABASE_URL is not set')
   const databaseUrl = configuredUrl ?? LOCAL_DB_URL
   const local = isLocalDbUrl(databaseUrl)
-  if (!onVercel && !local && read(source, 'PP_ALLOW_REMOTE_DB') !== '1') {
+  if (!deployed && !local && read(source, 'PP_ALLOW_REMOTE_DB') !== '1') {
     throw new ConfigError(
       'DATABASE_URL points at a non-local database. Local development and tests never use the shared database; set PP_ALLOW_REMOTE_DB=1 to opt in explicitly.',
     )
   }
 
-  // Dev-only defaults apply off Vercel and only with a local database.
-  const devDefaults = !onVercel && local
+  // Dev-only defaults apply when not deployed and only with a local database.
+  const devDefaults = !deployed && local
   const configuredSecret = read(source, 'BETTER_AUTH_SECRET')
   const secret = configuredSecret ?? (devDefaults ? DEV_AUTH_SECRET : undefined)
   if (secret === undefined) throw new ConfigError('BETTER_AUTH_SECRET is not set')
-  // Any secret you set must be strong, on Vercel or not; only the built-in dev default is exempt.
+  // Any secret you set must be strong, deployed or not; only the built-in dev default is exempt.
   if (configuredSecret !== undefined && configuredSecret.length < 32) {
     throw new ConfigError('BETTER_AUTH_SECRET must be at least 32 characters')
   }
@@ -108,7 +109,7 @@ function parse(source: Source): ServerEnv {
     if (parsedUrl?.protocol !== 'https:' && parsedUrl?.protocol !== 'http:') {
       throw new ConfigError('BETTER_AUTH_URL must be an absolute http(s) URL')
     }
-    if (onVercel && parsedUrl.protocol !== 'https:') throw new ConfigError('BETTER_AUTH_URL must be https on Vercel')
+    if (deployed && parsedUrl.protocol !== 'https:') throw new ConfigError('BETTER_AUTH_URL must be https when deployed')
   }
 
   return {
@@ -122,8 +123,8 @@ function parse(source: Source): ServerEnv {
       .filter(Boolean),
     githubToken: read(source, 'GITHUB_TOKEN'),
     oauth: readOAuth(source),
-    onVercel,
-    devTools: !onVercel && local,
+    deployed,
+    devTools: !deployed && local,
   }
 }
 

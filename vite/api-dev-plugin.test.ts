@@ -224,6 +224,19 @@ describe('editing a handler', () => {
 })
 
 describe('loadServerEnv', () => {
+  it('skips RENDER even when the file sets it, and keeps a real RENDER', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'pp-env-'))
+    writeFileSync(path.join(dir, '.env'), 'RENDER=true\nPP_X=1\n')
+    const target: NodeJS.ProcessEnv = {}
+    loadServerEnv('development', dir, target)
+    expect(target.RENDER).toBeUndefined()
+    expect(target.PP_X).toBe('1')
+    const onRender: NodeJS.ProcessEnv = { RENDER: 'true' }
+    loadServerEnv('development', dir, onRender)
+    expect(onRender.RENDER).toBe('true')
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   it('skips VERCEL even when the file sets it, and keeps a real VERCEL', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'pp-env-'))
     writeFileSync(path.join(dir, '.env'), 'VERCEL=1\nPP_X=1\n')

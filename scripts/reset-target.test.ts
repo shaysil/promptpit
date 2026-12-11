@@ -43,7 +43,7 @@ describe('resolveResetTarget', () => {
 describe('scripts/db-reset.mjs', () => {
   const run = (args: string[], env: Record<string, string>) =>
     spawnSync(process.execPath, ['scripts/db-reset.mjs', ...args], {
-      env: { ...process.env, ...env, PP_ALLOW_REMOTE_DB: '', VERCEL: '' },
+      env: { ...process.env, ...env, PP_ALLOW_REMOTE_DB: '', VERCEL: '', RENDER: '' },
       encoding: 'utf8',
       timeout: 30_000,
     })

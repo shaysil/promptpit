@@ -52,14 +52,14 @@ export function resolveApiFile(apiRoot: string, segments: string[]): string | un
 
 /**
  * Copies server variables from the env files into process.env, for keys not already set.
- * `VERCEL` is never copied: serverEnv() treats it as "deployed, a remote database is intended", so a `VERCEL=1` in
- * an env file would switch off its refusal of a non-local DATABASE_URL (api/_test/guard.ts). Only the real process
- * environment can say it is on Vercel.
+ * `VERCEL` and `RENDER` are never copied: serverEnv() treats either as "deployed, a remote database is intended", so
+ * `VERCEL=1` or `RENDER=true` in an env file would switch off its refusal of a non-local DATABASE_URL and turn on
+ * production mode (api/_test/guard.ts). Only the real process environment can say it is deployed.
  */
 export function loadServerEnv(mode: string, envDir: string, target: NodeJS.ProcessEnv = process.env): void {
   const loaded = loadEnv(mode, envDir, '')
   for (const [key, value] of Object.entries(loaded)) {
-    if (key === 'VERCEL') continue
+    if (key === 'VERCEL' || key === 'RENDER') continue
     if (target[key] === undefined) target[key] = value
   }
 }

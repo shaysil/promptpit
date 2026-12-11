@@ -9,6 +9,7 @@ describe('guardTestEnv', () => {
     ['no opt-in', {}],
     ['PP_ALLOW_REMOTE_DB=1', { PP_ALLOW_REMOTE_DB: '1' }],
     ['VERCEL=1', { VERCEL: '1' }],
+    ['RENDER=true', { RENDER: 'true' }],
     ['both', { VERCEL: '1', PP_ALLOW_REMOTE_DB: '1' }],
   ])('refuses a non-local DATABASE_URL (%s), without echoing it', (_label, extra) => {
     const env: Record<string, string | undefined> = { DATABASE_URL: NEON, ...extra }
@@ -23,11 +24,12 @@ describe('guardTestEnv', () => {
     expect(error?.message).not.toContain('neon.tech')
   })
 
-  it('removes VERCEL and PP_ALLOW_REMOTE_DB, and keeps a local DATABASE_URL and everything else', () => {
+  it('removes VERCEL, RENDER and PP_ALLOW_REMOTE_DB, and keeps a local DATABASE_URL and everything else', () => {
     const local = 'postgres://promptpit:promptpit@127.0.0.1:5432/promptpit'
     const env: Record<string, string | undefined> = {
       DATABASE_URL: local,
       VERCEL: '1',
+      RENDER: 'true',
       PP_ALLOW_REMOTE_DB: '1',
       GITHUB_TOKEN: 'keep',
     }
@@ -40,9 +42,9 @@ describe('guardTestEnv', () => {
   })
 
   it('after the guard, serverEnv sees neither opt-in', () => {
-    const env: Record<string, string | undefined> = { VERCEL: '1', PP_ALLOW_REMOTE_DB: '1' }
+    const env: Record<string, string | undefined> = { VERCEL: '1', RENDER: 'true', PP_ALLOW_REMOTE_DB: '1' }
     guardTestEnv(env)
-    expect(serverEnv(env).onVercel).toBe(false)
+    expect(serverEnv(env).deployed).toBe(false)
     expect(() => serverEnv({ ...env, DATABASE_URL: NEON })).toThrow('PP_ALLOW_REMOTE_DB')
   })
 })
