@@ -66,6 +66,10 @@ const ROUTES: Row[] = [
   { method: 'GET', path: '/api/data/embed-check?url=https%3A%2F%2Fsite.test%2F', pattern: '/embed-check' },
   // M6.3: the GitHub repo route (no GitHub response is mocked either).
   { method: 'GET', path: '/api/data/github/repo?owner=mdn&repo=dom-examples', pattern: '/github/repo' },
+  // M6.4: the code viewer's GitHub routes (no GitHub response is mocked).
+  { method: 'GET', path: '/api/data/github/tree?owner=mdn&repo=dom-examples&ref=main', pattern: '/github/tree' },
+  { method: 'GET', path: '/api/data/github/file?owner=mdn&repo=dom-examples&ref=main&path=README.md', pattern: '/github/file' },
+  { method: 'GET', path: '/api/data/github/readme?owner=mdn&repo=dom-examples', pattern: '/github/readme' },
 ]
 
 describe('M2.8 and M2.9 routes', () => {

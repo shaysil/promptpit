@@ -1,0 +1,129 @@
+{
+  "repo": {
+    "id": 81828816,
+    "name": "dom-examples",
+    "full_name": "mdn/dom-examples",
+    "owner": {
+      "login": "mdn",
+      "type": "Organization"
+    },
+    "private": false,
+    "html_url": "https://github.com/mdn/dom-examples",
+    "description": "Code examples that accompany various MDN DOM and Web API documentation pages",
+    "fork": false,
+    "homepage": "https://developer.mozilla.org/en-US/docs/Web/API",
+    "language": "JavaScript",
+    "stargazers_count": 4055,
+    "pushed_at": "2026-11-18T07:50:22Z",
+    "created_at": "2017-02-13T13:37:14Z",
+    "default_branch": "main",
+    "has_pages": true,
+    "is_template": false,
+    "archived": false
+  },
+  "tree": {
+    "sha": "142834eb2d1e0aaa9d12759382f2363298c1e5d6",
+    "truncated": false,
+    "tree": [
+      {
+        "path": ".editorconfig",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "afc63ba199812277a9cb2c2f8708ddd30c38c168",
+        "size": 270
+      },
+      {
+        "path": ".gitattributes",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "176a458f94e0ea5272ce67c36bf30b6be9caf623",
+        "size": 12
+      },
+      {
+        "path": ".github",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "ad050416d6119c01e2c39a88421e1682a975ac1c"
+      },
+      {
+        "path": ".gitignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e43b0f988953ae3a84b00331d0ccf5f7d51cb3cf",
+        "size": 10
+      },
+      {
+        "path": ".prettierrc.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c1044f6f67e6ffb692e0f25e96b14851dc3ffb7",
+        "size": 30
+      },
+      {
+        "path": "CODE_OF_CONDUCT.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "498baa3fb0f09a2042d2c8657b67fc7832cc2c30",
+        "size": 691
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ef7ed6b26b6039fa5945a9828feb99a9668f7901",
+        "size": 3046
+      },
+      {
+        "path": "LICENSE",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "670154e3538863b2d9891fd5483160fbdfc89164",
+        "size": 6555
+      },
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c8fa6a096c03c6cc273de1ad998fccb2835df87",
+        "size": 22108
+      },
+      {
+        "path": "SECURITY.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5033b966cd13b8cc9ab8450fec6a566c4c61b155",
+        "size": 1334
+      },
+      {
+        "path": "abort-api",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "e2f01baa31a93cec2da9128ff2eed16c3b7d1252"
+      },
+      {
+        "path": "abort-api/index.html",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "42bb80d06ab1b194140e8647357867e3f11eac32",
+        "size": 3089
+      },
+      {
+        "path": "abort-api/sintel.mp4",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f2c97f53c9efa895da0fe0195aae2a0dc6997657",
+        "size": 92428590
+      },
+      {
+        "path": "audiocontext-setsinkid",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "a19e48912df97270fe3a67e2d79dbf7b467d9366"
+      }
+    ]
+  },
+  "readme": {
+    "path": "README.md",
+    "html": "<div id=\"readme\" class=\"md\" data-path=\"README.md\"><article class=\"markdown-body entry-content container-lg\" itemprop=\"text\"><div class=\"markdown-heading\" dir=\"auto\"><h1 class=\"heading-element\" dir=\"auto\">dom-examples</h1><a id=\"user-content-dom-examples\" class=\"anchor\" aria-label=\"Permalink: dom-examples\" href=\"#dom-examples\"><svg class=\"octicon octicon-link\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M0 0h16v16H0z\"></path></svg></a></div>\n<p dir=\"auto\">Code examples that accompany various MDN DOM and Web API documentation pages.</p>\n<p dir=\"auto\">The <a href=\"webgl-examples/README.md\">\"webgl-examples\"</a> directory contains a number of WebGL examples that demonstrate the <a href=\"https://developer.mozilla.org/docs/Web/API/WebGL_API\" rel=\"nofollow\">WebGL API</a>, which is used for 2D and 3D graphics on the web.</p>\n</article></div>"
+  }
+}

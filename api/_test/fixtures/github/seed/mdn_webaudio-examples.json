@@ -1,0 +1,115 @@
+{
+  "repo": {
+    "id": 81461723,
+    "name": "webaudio-examples",
+    "full_name": "mdn/webaudio-examples",
+    "owner": {
+      "login": "mdn",
+      "type": "Organization"
+    },
+    "private": false,
+    "html_url": "https://github.com/mdn/webaudio-examples",
+    "description": "Code examples that accompany the MDN Web Docs pages relating to Web Audio.",
+    "fork": false,
+    "homepage": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API",
+    "language": "HTML",
+    "stargazers_count": 1443,
+    "pushed_at": "2026-10-03T13:50:04Z",
+    "created_at": "2017-02-09T15:01:40Z",
+    "default_branch": "main",
+    "has_pages": true,
+    "is_template": false,
+    "archived": false
+  },
+  "tree": {
+    "sha": "5582dbc39f241117c27c516b21243b041dc69fcb",
+    "truncated": false,
+    "tree": [
+      {
+        "path": ".editorconfig",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "afc63ba199812277a9cb2c2f8708ddd30c38c168",
+        "size": 270
+      },
+      {
+        "path": ".github",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "c35c8e9dda67a520b0b4881cb1ac2477995abcd3"
+      },
+      {
+        "path": ".prettierignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "18e52c70ee3b12adff1f74f9bf1114893c34cace",
+        "size": 76
+      },
+      {
+        "path": ".prettierrc.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c1044f6f67e6ffb692e0f25e96b14851dc3ffb7",
+        "size": 30
+      },
+      {
+        "path": "CODE_OF_CONDUCT.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0d424fd88957cd19f105dd59f41006bfdb2b3344",
+        "size": 690
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7fad6b314c0b0a412fad62fed8414ed9259516fc",
+        "size": 3737
+      },
+      {
+        "path": "LICENSE",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "670154e3538863b2d9891fd5483160fbdfc89164",
+        "size": 6555
+      },
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5b698a0191dd002798f91f82ddae93a9b31e7ef1",
+        "size": 11153
+      },
+      {
+        "path": "REVIEWING.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9a7c2798bbddded58f85fa79925dfbd84f8783ec",
+        "size": 1142
+      },
+      {
+        "path": "SECURITY.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5033b966cd13b8cc9ab8450fec6a566c4c61b155",
+        "size": 1334
+      },
+      {
+        "path": "audio-analyser",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "bdfb70c77527d3b7fbfb916c314be952d143e8f1"
+      },
+      {
+        "path": "audio-basics",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "bc4d4c1786c4f66896e3c370db7f952521df0ec2"
+      }
+    ]
+  },
+  "readme": {
+    "path": "README.md",
+    "html": "<div id=\"readme\" class=\"md\" data-path=\"README.md\"><article class=\"markdown-body entry-content container-lg\" itemprop=\"text\"><div class=\"markdown-heading\" dir=\"auto\"><h1 class=\"heading-element\" dir=\"auto\">webaudio-examples</h1><a id=\"user-content-webaudio-examples\" class=\"anchor\" aria-label=\"Permalink: webaudio-examples\" href=\"#webaudio-examples\"><svg class=\"octicon octicon-link\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M0 0h16v16H0z\"></path></svg></a></div>\n<p dir=\"auto\">Code examples that accompany the MDN Web Docs pages relating to Web Audio.</p>\n</article></div>"
+  }
+}

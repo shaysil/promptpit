@@ -1,0 +1,116 @@
+{
+  "repo": {
+    "id": 257485422,
+    "name": "vite",
+    "full_name": "vitejs/vite",
+    "owner": {
+      "login": "vitejs",
+      "type": "Organization"
+    },
+    "private": false,
+    "html_url": "https://github.com/vitejs/vite",
+    "description": "Next generation frontend tooling. It's fast!",
+    "fork": false,
+    "homepage": "http://vite.dev",
+    "language": "TypeScript",
+    "stargazers_count": 84495,
+    "pushed_at": "2026-12-07T15:03:26Z",
+    "created_at": "2020-04-21T05:03:57Z",
+    "default_branch": "main",
+    "has_pages": false,
+    "is_template": false,
+    "archived": false
+  },
+  "tree": {
+    "sha": "b021d811b97b565993924d8711a1162926ad4d52",
+    "truncated": false,
+    "tree": [
+      {
+        "path": ".editorconfig",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9d08a1a828a3bd2d60de3952744df29f9add27fa",
+        "size": 147
+      },
+      {
+        "path": ".git-blame-ignore-revs",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c12e7d170d2a8baf02aa03043bc31f6dccd0576a",
+        "size": 252
+      },
+      {
+        "path": ".gitattributes",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6313b56c57848efce05faa7aa7e901ccfc2886ea",
+        "size": 19
+      },
+      {
+        "path": ".github",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "72dcda54daa0a5300f0637ecac16c9ea40e17e27"
+      },
+      {
+        "path": ".gitignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "94046d2fe20896400edc924822e06ca9e954fc71",
+        "size": 485
+      },
+      {
+        "path": ".oxfmtrc.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8dc194863362b900388efcc116b80a227b7057ff",
+        "size": 1268
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c322ddacc3b863fc34b15e8804f29565d4a992ce",
+        "size": 23593
+      },
+      {
+        "path": "LICENSE",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b7e97ecb6aa4dd70b3e3a637afa2ae16feb7cd12",
+        "size": 1101
+      },
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "069c468a98123f873f4626f6fb5a666389cdfb45",
+        "size": 3416
+      },
+      {
+        "path": "docs",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "4aa86c1cdecb63f608eb46c670517e758c10f26e"
+      },
+      {
+        "path": "netlify.toml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5369df06a540da2a65521d281e6c593c7182310d",
+        "size": 219
+      },
+      {
+        "path": "oxlint.config.ts",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2fe73209f4e291871c28a1c9d0a21b4525aa1cbd",
+        "size": 10306
+      }
+    ]
+  },
+  "readme": {
+    "path": "README.md",
+    "html": "<div id=\"readme\" class=\"md\" data-path=\"README.md\"><article class=\"markdown-body entry-content container-lg\" itemprop=\"text\"><p align=\"center\" dir=\"auto\"><a href=\"https://vite.dev\" rel=\"nofollow\"><img alt=\"vite logo\" src=\"https://camo.githubusercontent.com/31dbcdf7522b87875aafcf7d060ba8e4e66a55d8e9f0aad8dc30143e609d0243/68747470733a2f2f766974652e6465762f766974652d6461726b2e737667\" height=\"60\" data-canonical-src=\"https://vite.dev/vite-dark.svg\"></a></p>\n<table>\n<tbody><tr>\n<td><a href=\"packages/vite\">vite</a></td>\n</tr></tbody></table>\n<p dir=\"auto\">See <a href=\"CONTRIBUTING.md\">Contributing Guide</a>.</p>\n<p dir=\"auto\"><a href=\"LICENSE\">MIT</a>.</p>\n</article></div>"
+  }
+}

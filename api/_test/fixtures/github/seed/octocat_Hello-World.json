@@ -1,0 +1,41 @@
+{
+  "repo": {
+    "id": 1296269,
+    "name": "Hello-World",
+    "full_name": "octocat/Hello-World",
+    "owner": {
+      "login": "octocat",
+      "type": "User"
+    },
+    "private": false,
+    "html_url": "https://github.com/octocat/Hello-World",
+    "description": "My first repository on GitHub!",
+    "fork": false,
+    "homepage": "",
+    "language": null,
+    "stargazers_count": 4096,
+    "pushed_at": "2024-08-20T23:54:42Z",
+    "created_at": "2011-01-26T19:01:12Z",
+    "default_branch": "master",
+    "has_pages": false,
+    "is_template": false,
+    "archived": false
+  },
+  "tree": {
+    "sha": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+    "truncated": false,
+    "tree": [
+      {
+        "path": "README",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "980a0d5f19a64b4b30a87d4206aade58726b60e3",
+        "size": 13
+      }
+    ]
+  },
+  "readme": {
+    "path": "README",
+    "html": "<div id=\"readme\" class=\"\" data-path=\"README\"><div class=\"plain\"><pre style=\"white-space: pre-wrap\">Hello World!\n</pre></div></div>"
+  }
+}
