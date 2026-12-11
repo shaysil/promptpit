@@ -682,7 +682,7 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
     msw.use(repoHandler(github()))
     const post = await repoPost()
     const before = Date.now()
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     const after = await read(post.id)
     expect(after.repo.snapshot).toMatchObject({
       description: 'fresh',
@@ -698,7 +698,7 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
   it('omits a null description or language, and cuts a description over the stored limit', async () => {
     msw.use(repoHandler(github({ description: 'd'.repeat(600), language: null })))
     const post = await repoPost()
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     const snapshot = (await read(post.id)).repo.snapshot as Record<string, unknown>
     expect(snapshot.description).toBe('d'.repeat(500))
     expect('language' in snapshot).toBe(false)
@@ -710,38 +710,62 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
       http.get(pagesUrl, () => new HttpResponse('<html></html>', { headers: { 'Content-Type': 'text/html' } })),
     )
     const post = await repoPost({ liveUrl: 'https://mine.example/', liveUrlSource: 'author' })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo).toMatchObject({ liveUrl: pagesUrl, liveUrlSource: 'pages' })
   })
 
   it('uses the homepage when there is no Pages site', async () => {
     msw.use(repoHandler(github({ homepage: 'https://x.vercel.app' })))
     const post = await repoPost()
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo).toMatchObject({ liveUrl: 'https://x.vercel.app', liveUrlSource: 'homepage' })
   })
 
   it('keeps an existing author URL when GitHub finds nothing, even when the body carries another liveUrl', async () => {
     msw.use(repoHandler(github()))
     const post = await repoPost({ liveUrl: 'https://mine.example/', liveUrlSource: 'author' })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo).toMatchObject({ liveUrl: 'https://mine.example/', liveUrlSource: 'author' })
   })
 
   it('drops a Pages or homepage URL that GitHub no longer gives', async () => {
     msw.use(repoHandler(github()))
     const post = await repoPost({ liveUrl: 'https://x.vercel.app', liveUrlSource: 'homepage' })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     const repo = (await read(post.id)).repo
     expect(repo.liveUrl).toBeUndefined()
     expect(repo.liveUrlSource).toBeUndefined()
+  })
+
+  it('answers 200 with the refreshed post', async () => {
+    msw.use(repoHandler(github()))
+    const post = await repoPost()
+    const res = await client(createTestApp(handle.db), b.cookie)<WithRepo>('PUT', DATA_ROUTES.postRepo(post.id), sent)
+    expect(res.status).toBe(200)
+    expect(res.data).toMatchObject({ id: post.id, repo: { snapshot: { stars: 99, description: 'fresh' } } })
+  })
+
+  it('is a no-op for a stored snapshot under 10 minutes old (server clock): the stored post, and GitHub is not called (I4)', async () => {
+    const recent = { ...clientSnapshot, stars: 7, fetchedAt: new Date(Date.now() - 9 * 60_000).toISOString() }
+    const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, snapshot: recent } })
+    const urls: string[] = []
+    const listener = ({ request }: { request: Request }) => urls.push(request.url)
+    msw.events.on('request:start', listener)
+    try {
+      const res = await client(createTestApp(handle.db), b.cookie)<WithRepo>('PUT', DATA_ROUTES.postRepo(post.id), sent)
+      expect(res.status).toBe(200)
+      expect(res.data.repo.snapshot).toEqual(recent)
+    } finally {
+      msw.events.removeListener('request:start', listener)
+    }
+    expect(urls).toEqual([])
   })
 
   it('keeps a stored snapshot fetched later than this one (a concurrent refresh), within the clock-skew window', async () => {
     msw.use(repoHandler(github()))
     const later = { ...clientSnapshot, stars: 7, fetchedAt: new Date(Date.now() + 2 * 60_000).toISOString() }
     const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, snapshot: later } })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo.snapshot!.stars).toBe(7)
   })
 
@@ -750,7 +774,7 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
     for (const fetchedAt of ['2099-01-01T00:00:00Z', new Date(Date.now() + 10 * 60_000).toISOString()]) {
       const future = { ...clientSnapshot, stars: 7, fetchedAt }
       const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, liveUrl: 'https://fake.example/', liveUrlSource: 'pages', snapshot: future } })
-      expect(await put(b, post.id)).toBe(204)
+      expect(await put(b, post.id)).toBe(200)
       const repo = (await read(post.id)).repo
       expect(repo.snapshot!.stars).toBe(99)
       expect(Date.parse(repo.snapshot!.fetchedAt)).toBeLessThanOrEqual(Date.now())
@@ -777,7 +801,7 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
   it('compares owner and name case-insensitively, but is 400 for another repo or a post with no repo, 404 for no post, without calling GitHub', async () => {
     msw.use(repoHandler(github()))
     const post = await repoPost()
-    expect(await put(b, post.id, { ...REPO, owner: 'MDN', url: 'https://github.com/MDN/dom-examples' })).toBe(204)
+    expect(await put(b, post.id, { ...REPO, owner: 'MDN', url: 'https://github.com/MDN/dom-examples' })).toBe(200)
     const plain = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x' })
     const urls: string[] = []
     const listener = ({ request }: { request: Request }) => urls.push(request.url)

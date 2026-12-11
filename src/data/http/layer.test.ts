@@ -79,7 +79,7 @@ const ROWS: Row[] = [
     'posts.refreshRepoRef',
     (l) => l.posts.refreshRepoRef('p1', { owner: 'a', name: 'b', url: 'https://github.com/a/b' }),
     ['PUT', '/api/data/posts/p1/repo', { owner: 'a', name: 'b', url: 'https://github.com/a/b' }],
-    empty,
+    () => data(post('p1') as never),
   ],
   ['posts.byAuthor (projects)', (l) => l.posts.byAuthor('u2', 50, undefined, 'projects'), ['GET', '/api/data/users/u2/posts?limit=50&filter=projects'], () => data(page([]) as never)],
   ['posts.usedModels', (l) => l.posts.usedModels(), ['GET', '/api/data/models'], () => data(['m'])],
@@ -322,11 +322,41 @@ describe('account changes by an admin', () => {
 })
 
 describe('Live this week', () => {
-  it('a refreshed repo makes it stale: its live URL is what puts a post there', async () => {
-    server.use(http.put('*/api/data/posts/p1/repo', empty))
+  it('a refresh that changes the live URL makes it stale: its live URL is what puts a post there', async () => {
+    const repo = { owner: 'a', name: 'b', url: 'https://github.com/a/b' }
+    server.use(http.put('*/api/data/posts/p1/repo', () => data(post('p1', { type: 'link', url: repo.url, repo: { ...repo, liveUrl: 'https://b.example/' } } as never) as never)))
+    queryClient.setQueryData(keys.post('p1'), post('p1', { type: 'link', url: repo.url, repo } as never))
     queryClient.setQueryData(keys.live, [])
-    await layer.posts.refreshRepoRef('p1', { owner: 'a', name: 'b', url: 'https://github.com/a/b' })
+    await layer.posts.refreshRepoRef('p1', repo)
     expect(queryClient.getQueryState(keys.live)?.isInvalidated).toBe(true)
+  })
+})
+
+describe('the repo refresh (M6.5 fix round, I4)', () => {
+  const repo = { owner: 'a', name: 'b', url: 'https://github.com/a/b' }
+  const stored = (id: string, stars: number) => post(id, { type: 'link', url: repo.url, repo: { ...repo, snapshot: { stars, pushedAt: '2026-01-01T00:00:00Z', defaultBranch: 'main', fetchedAt: '2026-01-01T00:00:00Z' } } } as never)
+
+  it('puts the answer into the cached post, feeds and projects, and reads no feed again', async () => {
+    server.use(http.put('*/api/data/posts/p1/repo', () => data(stored('p1', 99) as never)))
+    queryClient.setQueryData(keys.feed('everyone', 'all'), { pages: [page([stored('p1', 1), post('p2')])], pageParams: [undefined] })
+    queryClient.setQueryData(keys.userProjects('u2'), [stored('p1', 1)])
+    queryClient.setQueryData(keys.post('p1'), stored('p1', 1))
+    await layer.posts.refreshRepoRef('p1', repo)
+    const starsOf = (p: unknown) => (p as { repo: { snapshot: { stars: number } } }).repo.snapshot.stars
+    const feed = queryClient.getQueryData<{ pages: { items: unknown[] }[] }>(keys.feed('everyone', 'all'))!
+    expect(starsOf(feed.pages[0]!.items[0])).toBe(99)
+    expect(starsOf(queryClient.getQueryData<unknown[]>(keys.userProjects('u2'))![0])).toBe(99)
+    expect(starsOf(queryClient.getQueryData(keys.post('p1')))).toBe(99)
+    expect(queryClient.getQueryState(keys.feed('everyone', 'all'))?.isInvalidated).toBe(false)
+    expect(seen.filter((r) => r.method === 'GET')).toEqual([])
+  })
+
+  it('sends one request per post in a session, however many cards ask', async () => {
+    server.use(http.put('*/api/data/posts/:id/repo', ({ params }) => data(stored(String(params.id), 2) as never)))
+    await Promise.all([1, 2, 3].map(() => layer.posts.refreshRepoRef('p1', repo)))
+    await layer.posts.refreshRepoRef('p1', repo)
+    await Promise.all(['p2', 'p3'].map((id) => layer.posts.refreshRepoRef(id, repo)))
+    expect(seen.filter((r) => r.method === 'PUT').map((r) => r.path).sort()).toEqual(['/api/data/posts/p1/repo', '/api/data/posts/p2/repo', '/api/data/posts/p3/repo'])
   })
 })
 

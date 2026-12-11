@@ -97,12 +97,12 @@ export function postsRoutes(deps: RouteDeps): Route[] {
         const me = await member(request)
         const repo = await parseBody(request, repoRefSchema)
         try {
-          await posts().refreshRepo(me, params.id!, repo, repoInfo)
+          // The post as stored afterwards: refreshed, or unchanged when its snapshot is under 10 minutes old.
+          return json(await posts().refreshRepo(me, params.id!, repo, repoInfo))
         } catch (error) {
           if (error instanceof GitHubError) return githubErrorResponse(error)
           throw error
         }
-        return json(null, { status: 204 })
       },
     },
   ]
