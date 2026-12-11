@@ -1671,7 +1671,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 ## M4: Likes, comments, likers list, post detail
 **Done when:** the §6.4.3 footer, §6.7 and `/p/:postId` are complete.
 
-- [ ] **M4.1 Like button, likers line, likers list, friend button** (§6.7, §6.8)
+- [x] **M4.1 Like button, likers line, likers list, friend button** (§6.7, §6.8)
   - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** actions row without stacked liker avatars (`LikersLine`); a zero count is hidden.
   - **Files:** `src/features/engagement/{LikeButton,LikersLine,LikersDialog}.tsx` (LikersDialog registers the overlay `likers`), `src/features/people/FriendButton.tsx`, tests. e2e: `tests/e2e/engagement.spec.ts`.
   - **Produces:**
