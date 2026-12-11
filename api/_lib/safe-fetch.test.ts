@@ -219,6 +219,16 @@ describe('safeFetch', () => {
     expect((await safeFetch('https://html.test/', { requireHtml: true })).body).toBe('<p>ok</p>')
   })
 
+  it('with requireOk, fails a non-2xx answer as http_status before the content-type check', async () => {
+    msw.use(
+      http.get('https://gone.test/', () => new HttpResponse('missing', { status: 404, headers: { 'Content-Type': 'text/plain' } })),
+      http.get('https://ok.test/', () => new HttpResponse('<p>ok</p>', { headers: { 'Content-Type': 'text/html' } })),
+    )
+    await expect(safeFetch('https://gone.test/', { requireOk: true, requireHtml: true })).rejects.toMatchObject({ reason: 'http_status' })
+    expect((await safeFetch('https://gone.test/')).status).toBe(404)
+    expect((await safeFetch('https://ok.test/', { requireOk: true })).status).toBe(200)
+  })
+
   it('gives up after timeoutMs', async () => {
     msw.use(
       http.get('https://slow.test/', async () => {

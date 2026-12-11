@@ -23,7 +23,7 @@ export class BlockedUrlError extends Error {
   }
 }
 
-export type SafeFetchFailure = 'timeout' | 'too_many_redirects' | 'not_html' | 'network'
+export type SafeFetchFailure = 'timeout' | 'too_many_redirects' | 'http_status' | 'not_html' | 'network'
 
 /** The fetch was allowed but did not give a usable answer. The message never holds the URL. */
 export class SafeFetchError extends Error {
@@ -158,6 +158,8 @@ export interface SafeFetchOptions {
   maxBytes?: number
   /** Stop reading after this marker (case-insensitive), e.g. `</head>`; the body ends with it. */
   stopAfter?: string
+  /** Fail with SafeFetchError('http_status') unless the final status is 2xx (checked before `requireHtml`). */
+  requireOk?: boolean
   /** Fail with SafeFetchError('not_html') unless the final response is `text/html`. */
   requireHtml?: boolean
 }
@@ -243,6 +245,10 @@ export async function safeFetch(url: string, opts: SafeFetchOptions = {}): Promi
         if (redirects >= maxRedirects) throw new SafeFetchError('too_many_redirects')
         current = checkUrl(location, current)
         continue
+      }
+      if (opts.requireOk && (status < 200 || status > 299)) {
+        response.destroy()
+        throw new SafeFetchError('http_status')
       }
       const headers = toHeaders(response)
       if (opts.requireHtml && !/^\s*text\/html\s*(;|$)/i.test(headers.get('content-type') ?? '')) {

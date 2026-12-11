@@ -3,6 +3,7 @@ import { getDb } from '../../_db/client.ts'
 import { embedCheckRoutes } from '../../_proxy/embed-check.ts'
 import { githubCodeRoutes } from '../../_proxy/github-code.ts'
 import { githubRepoRoutes } from '../../_proxy/github-repo.ts'
+import { linkPreviewRoutes } from '../../_proxy/link-preview.ts'
 import type { Route } from '../router.ts'
 import { adminRoutes } from './admin.ts'
 import { commentsRoutes } from './comments.ts'
@@ -35,6 +36,7 @@ export function createDataRoutes(deps: RouteDeps): Route[] {
     ...devRoutes(deps),
     ...githubRepoRoutes(deps),
     ...githubCodeRoutes(deps),
+    ...linkPreviewRoutes(deps),
   ]
 }
 
