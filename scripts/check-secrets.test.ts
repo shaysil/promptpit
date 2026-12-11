@@ -60,7 +60,7 @@ describe('scanDir', () => {
 
   it.each(SECRET_NAMES as string[])('fails on the name %s', (name) => {
     put('a.js', `process.env.${name}`)
-    expect(scan(dir, {})).toEqual([{ file: join('assets', 'a.js'), rule: name }])
+    expect(scan(dir, {})).toContainEqual({ file: join('assets', 'a.js'), rule: name })
   })
 
   it('lists the names the task requires', () => {
@@ -68,6 +68,7 @@ describe('scanDir', () => {
       expect.arrayContaining([
         'GITHUB_TOKEN',
         'DATABASE_URL',
+        'DATABASE_URL_UNPOOLED',
         'BETTER_AUTH_SECRET',
         'INVITE_CODE',
         'ADMIN_EMAILS',
@@ -88,6 +89,37 @@ describe('scanDir', () => {
     const findings = scan(dir, { INVITE_CODE: 'correct-horse-battery', GITHUB_TOKEN: '' })
     expect(findings).toEqual([{ file: join('assets', 'a.js'), rule: 'value of INVITE_CODE' }])
     expect(JSON.stringify(findings)).not.toContain('correct-horse')
+  })
+
+  it('matches a short secret only as a whole token', () => {
+    put('a.js', 'x="the demoted team, join-us"')
+    expect(scan(dir, { INVITE_CODE: 'demo' })).toEqual([])
+    expect(scan(dir, { INVITE_CODE: 'join' })).toEqual([])
+    put('b.js', 'x="demo"')
+    expect(scan(dir, { INVITE_CODE: 'demo' })).toEqual([{ file: join('assets', 'b.js'), rule: 'value of INVITE_CODE' }])
+  })
+
+  it('checks ids and bucket names by name only, not by value', () => {
+    put('a.js', 'x="promptpit promptpit-assets 12345-client-id"')
+    const env = { S3_BUCKET: 'promptpit', S3_TEST_BUCKET: 'promptpit-assets', GITHUB_CLIENT_ID: '12345-client-id', AWS_REGION: 'eu' }
+    expect(scan(dir, env)).toEqual([])
+  })
+
+  it('finds a non-ASCII value, as written and URL-encoded', () => {
+    put('a.js', 'x="סיסמה-סודית-123"')
+    put('b.js', `x="${encodeURIComponent('סיסמה-סודית-123')}"`)
+    const findings = scan(dir, { BETTER_AUTH_SECRET: 'סיסמה-סודית-123' })
+    expect(findings.map((f) => f.file).sort()).toEqual([join('assets', 'a.js'), join('assets', 'b.js')])
+  })
+
+  it('finds a value with a quote in its JSON-escaped form', () => {
+    put('a.js', String.raw`x={"k":"pa\"ss\\word-long"}`)
+    expect(scan(dir, { INVITE_CODE: 'pa"ss\\word-long' })).toEqual([{ file: join('assets', 'a.js'), rule: 'value of INVITE_CODE' }])
+  })
+
+  it('matches ADMIN_EMAILS ignoring case', () => {
+    put('a.js', 'x="Owner@Example.COM"')
+    expect(scan(dir, { ADMIN_EMAILS: 'owner@example.com' })).toEqual([{ file: join('assets', 'a.js'), rule: 'value of ADMIN_EMAILS' }])
   })
 
   it('checks each address of ADMIN_EMAILS', () => {
