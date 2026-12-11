@@ -2,11 +2,11 @@ import { defineConfig, devices } from '@playwright/test'
 import { E2E_ENV } from './tests/e2e/env.ts'
 
 // PLAN M9.2: the service worker, the manifest and offline, against a production build served by the production server
-// (server/index.ts, with its CSP and caching headers) on its own port, over the local e2e database. No MSW: a build
-// has no mock worker, and the e2e mode's VITE_MOCK_API is left out of the build.
+// (server/index.ts, with its CSP and caching headers) on its own port, over the local e2e database. GitHub answers from
+// the recorded fixtures (.env.e2e PP_GITHUB_FIXTURES=1, M6.5), as in the main e2e run.
 const PORT = 4174
 const baseURL = `http://localhost:${PORT}`
-const { VITE_MOCK_API: _mock, ...serverEnv } = E2E_ENV
+const serverEnv = E2E_ENV
 
 export default defineConfig({
   testDir: './tests/e2e-pwa',

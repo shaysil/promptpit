@@ -8,7 +8,7 @@ import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_ROUTES } from '@shared/data-api.ts'
 import { createHttpDataLayer, DataProvider, type PostCounts } from '@/data'
-import { data, failure, ME, OTHER, page, PATHS, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { data, failure, githubHandlers, ME, OTHER, page, PATHS, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
@@ -30,6 +30,7 @@ let scrolled: Element[]
 
 const handlers = () => [
   ...sessionHandlers(),
+  ...githubHandlers({ 'o/app': 'https://app.example' }),
   http.get(`*${PATHS.userByHandle}`, ({ params }) => {
     const found = people.find((p) => p.handle === params.handle)
     return found ? data(found as never) : failure(404, 'not_found')
@@ -281,10 +282,11 @@ describe('Posts tab', () => {
     const card = projectsCard()!
     const grid = within(card).getByRole('list')
     expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-2')
-    expect(within(card).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['o/app', 'o/lib'])
+    // Live cards (M6.5): a repo stored bare shows a skeleton until GitHub answers.
+    await waitFor(() => expect(within(card).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['o/app', 'o/lib']))
     for (const band of card.querySelectorAll('[data-slot="repo-band"]')) expect(band).toHaveClass('h-24')
-    // Post cards keep the 112 px band.
-    expect(cards()[1]!.querySelector('[data-slot="repo-band"]')).toHaveClass('h-28')
+    // Post cards keep the 112 px band (once GitHub has answered: the live card loads a repo stored bare).
+    await waitFor(() => expect(cards()[1]!.querySelector('[data-slot="repo-band"]')).toHaveClass('h-28'))
     expect(card.compareDocumentPosition(cards()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(seen.some((s) => s.path === DATA_ROUTES.userPosts('u2', { limit: 50, filter: 'projects' }))).toBe(true)
   })
@@ -293,8 +295,9 @@ describe('Posts tab', () => {
     projects = [project('new', 'app', 'https://app.example'), project('old', 'app')]
     open()
     await loadedPosts()
-    expect(within(projectsCard()!).getAllByRole('group')).toHaveLength(1)
-    expect(within(projectsCard()!).getByRole('button', { name: en.repo.openLive })).toBeInTheDocument()
+    expect(await within(projectsCard()!).findAllByRole('group')).toHaveLength(1)
+    // The live site is GitHub's answer for o/app.
+    expect(await within(projectsCard()!).findByRole('button', { name: en.repo.openLive })).toBeInTheDocument()
   })
 
   it('has no Projects card for a person with no projects', async () => {

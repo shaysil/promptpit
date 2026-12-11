@@ -2,6 +2,7 @@
 import { HttpResponse, type JsonBodyType } from 'msw'
 import { http } from 'msw/http'
 import { setupServer } from 'msw/node'
+import { DATA_ROUTES } from '@shared/data-api.ts'
 import type { Comment, Post, User } from '@shared/domain/types.ts'
 
 export const server = setupServer()
@@ -48,6 +49,41 @@ export const failure = (status: number, code: string, reason?: string) =>
 export const sessionHandlers = () => [
   http.get('*/api/auth/get-session', () => HttpResponse.json({ user: { id: 'me' }, session: { expiresAt: null } })),
   http.get('*/api/data/me', () => data(INFO as unknown as JsonBodyType)),
+]
+
+/**
+ * The GitHub repo route (M6.5) for any repo the screens' tests post: GitHub's answer has no description, and a live
+ * site only for the `owner/name` keys of `live`. The cards' background refresh (`PUT /posts/:id/repo`) is answered as
+ * the server does, 200 `{ data: post }`: a link post whose repo has GitHub's facts as a fresh snapshot (the client
+ * takes only its `repo`). (src/mocks/handlers.ts serves the seed fixtures.)
+ */
+export const githubHandlers = (live: Record<string, string> = {}) => [
+  http.get(`*${new URL(DATA_ROUTES.githubRepo('o', 'r'), 'http://localhost').pathname}`, ({ request }) => {
+    const query = new URL(request.url).searchParams
+    const owner = query.get('owner') ?? ''
+    const name = query.get('repo') ?? ''
+    return data({
+      owner,
+      name,
+      fullName: `${owner}/${name}`,
+      url: `https://github.com/${owner}/${name}`,
+      description: null,
+      language: null,
+      stars: 0,
+      pushedAt: '2026-01-01T00:00:00Z',
+      defaultBranch: 'main',
+      homepage: null,
+      hasPages: false,
+      live: live[`${owner}/${name}`] ? { url: live[`${owner}/${name}`], source: 'homepage' } : null,
+    })
+  }),
+  http.put('*/api/data/posts/:id/repo', async ({ params, request }) => {
+    const { owner, name, url } = (await request.json()) as { owner: string; name: string; url: string }
+    const liveUrl = live[`${owner}/${name}`]
+    const snapshot = { stars: 0, pushedAt: '2026-01-01T00:00:00Z', defaultBranch: 'main', fetchedAt: new Date().toISOString() }
+    const repo = { owner, name, url, ...(liveUrl ? { liveUrl, liveUrlSource: 'homepage' as const } : {}), snapshot }
+    return data(post(String(params.id), { type: 'link', url, repo } as Partial<Post>) as unknown as JsonBodyType)
+  }),
 ]
 
 /** Records every request the server receives. Returns the live list. */

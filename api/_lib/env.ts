@@ -51,6 +51,11 @@ export interface ServerEnv {
   /** Running on Vercel (`VERCEL=1`) or Render (`RENDER=true`): a remote database is intended and no dev defaults apply. */
   deployed: boolean
   devTools: boolean
+  /**
+   * `PP_GITHUB_FIXTURES=1` (local e2e only, PLAN M6.5): the GitHub client answers from the recorded seed-repo fixtures
+   * and never calls api.github.com. A deployed server refuses to start with it.
+   */
+  githubFixtures: boolean
 }
 
 type Source = Record<string, string | undefined>
@@ -112,6 +117,9 @@ function parse(source: Source): ServerEnv {
     if (deployed && parsedUrl.protocol !== 'https:') throw new ConfigError('BETTER_AUTH_URL must be https when deployed')
   }
 
+  const githubFixtures = read(source, 'PP_GITHUB_FIXTURES') === '1'
+  if (deployed && githubFixtures) throw new ConfigError('PP_GITHUB_FIXTURES is for local e2e only; unset it on a deployed server')
+
   return {
     databaseUrl,
     authSecret: secret,
@@ -125,6 +133,7 @@ function parse(source: Source): ServerEnv {
     oauth: readOAuth(source),
     deployed,
     devTools: !deployed && local,
+    githubFixtures,
   }
 }
 

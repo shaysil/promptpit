@@ -49,6 +49,8 @@ export interface Composer {
   submit(): Promise<Post | null>
   /** Drops the draft and empties the form. */
   discard(): Promise<void>
+  /** GitHub detection (SPEC §6.4.2): the lower-case `owner/name` found with a live site, or null. */
+  setLiveDetected(fullName: string | null): void
 }
 
 /**
@@ -65,6 +67,7 @@ export function useComposer(initialType?: PostType): Composer {
   const [failure, setFailure] = useState<SubmitFailure>()
   const [draftStatus, setDraftStatus] = useState<DraftStatus>('idle')
   const [loaded, setLoaded] = useState(false)
+  const [liveDetectedFor, setLiveDetected] = useState<string | null>(null)
 
   // Offline the session has no person; the last known one still owns the draft. Opened offline (after a reload), that is
   // the member who last used this device (§6.13): their draft shows and keeps saving, and Post is refused as offline.
@@ -166,12 +169,12 @@ export function useComposer(initialType?: PostType): Composer {
   )
   const touch = useCallback((name: FieldName) => setTouched((current) => (current.has(name) ? current : new Set(current).add(name))), [])
 
-  const allErrors = useMemo(() => fieldErrors(state), [state])
+  const allErrors = useMemo(() => fieldErrors(state, { liveDetectedFor }), [state, liveDetectedFor])
   const errors = useMemo(
     () => Object.fromEntries(Object.entries(allErrors).filter(([name]) => touched.has(name))) as FieldErrors,
     [allErrors, touched],
   )
-  const input = useMemo(() => buildInput(state), [state])
+  const input = useMemo(() => buildInput(state, { liveDetectedFor }), [state, liveDetectedFor])
 
   const submit = useCallback(async (): Promise<Post | null> => {
     const body = input
@@ -232,5 +235,6 @@ export function useComposer(initialType?: PostType): Composer {
     hasContent: !isBlank(state),
     submit,
     discard,
+    setLiveDetected,
   }
 }

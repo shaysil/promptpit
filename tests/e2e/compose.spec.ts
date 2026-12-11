@@ -96,7 +96,15 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await form.getByRole('textbox', { name: t.composer.prompt.label }).fill('Refactor this function.\nKeep the tests green.')
       await form.getByRole('combobox', { name: t.composer.prompt.model }).fill('Claude Sonnet 5.5')
       await form.getByRole('textbox', { name: t.composer.prompt.output }).fill('## Result\n\nDone.')
-      await form.getByRole('textbox', { name: t.composer.repo.label }).fill('https://github.com/e2e-owner/e2e-repo/tree/main')
+      // Detection (SPEC §6.4.2) answers from the mocks' fixtures: a Pages repo shows its live card and no author field...
+      const repoField = form.getByRole('textbox', { name: t.composer.repo.label })
+      await repoField.fill('https://github.com/mdn/dom-examples')
+      const detected = form.locator('[data-slot="repo-detected"]')
+      await expect(detected.getByRole('button', { name: t.repo.openLive })).toBeVisible()
+      await expect(form.getByText(t.composer.repo.noLive)).toHaveCount(0)
+      // ...a repo with no live site offers it.
+      await repoField.fill('https://github.com/octocat/Hello-World/tree/master')
+      await expect(detected.getByRole('group', { name: 'octocat/Hello-World' })).toBeVisible()
       await expect(form.getByText(t.composer.repo.noLive)).toBeVisible()
       await form.getByRole('button', { name: t.composer.post, exact: true }).click()
       await expect(page.getByText(t.composer.posted, { exact: true })).toBeVisible()
@@ -106,7 +114,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(card.locator('[data-slot="prompt-block"]')).toContainText('Refactor this function.')
       await expect(card.locator('[data-slot="prompt-block"]')).toContainText('Claude Sonnet 5.5')
       await expect(card.locator('[data-slot="output-block"]').getByRole('heading', { name: 'Result' })).toBeVisible()
-      await expect(card.locator('[data-slot="repo-attachment"]')).toContainText('e2e-owner/e2e-repo')
+      await expect(card.locator('[data-slot="repo-attachment"]')).toContainText('octocat/Hello-World')
+      await expect(card.locator('[data-slot="repo-attachment"]')).toContainText('My first repository on GitHub!')
     })
 
     test('keeps a draft across closing the composer, and Discard removes it', async ({ page }, testInfo) => {
@@ -153,5 +162,28 @@ test.describe('where the composer lives', () => {
     await expect(dialog.getByRole('textbox', { name: en.composer.caption.text })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(button).toBeFocused()
+  })
+})
+
+// SPEC §8.7, PLAN M6.5: the e2e server answers GitHub from the recorded fixtures (PP_GITHUB_FIXTURES), with no network.
+test('the GitHub routes answer from the server fixtures, and the repo refresh runs end to end', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const status = async (path: string) => (await fetch(path)).status
+    const pages = (await (await fetch('/api/data/github/repo?owner=mdn&repo=dom-examples')).json()) as { data: { live: unknown } }
+    return {
+      worker: navigator.serviceWorker?.controller?.scriptURL ?? null,
+      pages: pages.data.live,
+      rateLimited: await status('/api/data/github/repo?owner=fixture&repo=rate-limited'),
+      missing: await status('/api/data/github/repo?owner=fixture&repo=missing'),
+      emptyTree: ((await (await fetch('/api/data/github/tree?owner=fixture&repo=empty&ref=main')).json()) as { data: { entries: unknown[] } }).data.entries,
+    }
+  })
+  expect(result).toEqual({
+    worker: null,
+    pages: { url: 'https://mdn.github.io/dom-examples/', source: 'pages' },
+    rateLimited: 429,
+    missing: 404,
+    emptyTree: [],
   })
 })

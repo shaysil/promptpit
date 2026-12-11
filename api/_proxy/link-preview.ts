@@ -4,7 +4,8 @@
 // text/html only, no cookies) and parsed by extractPreview. A page that is not HTML gets the minimal preview
 // { url, fetchedAt }. The preview's `url` is always the address the member pasted (normalized), never the redirect
 // target. Answers are cached for a day (private, plus a per-process LRU with a byte budget, keyed without the
-// fragment); failures are never cached.
+// fragment); failures are never cached. With `PP_GITHUB_FIXTURES=1` (local e2e, M6.5) nothing is fetched: the preview is
+// built from the hostname.
 import { z } from 'zod'
 import type { LinkPreviewResponse } from '../../shared/api.ts'
 import { httpUrl, isVideoHost } from '../../shared/domain/schemas.ts'
@@ -12,10 +13,12 @@ import { parseGitHubRepoUrl } from '../../shared/rules/github.ts'
 import { requireSession } from '../_auth/session.ts'
 import { createCachedLoader } from '../_lib/cache.ts'
 import { apiError, InvalidInputError, json, parseQuery } from '../_lib/http.ts'
+import { fixtureLinkPreview } from '../_lib/github-fixtures.ts'
 import { extractPreview, minimalPreview } from '../_lib/og.ts'
 import { BlockedUrlError, SafeFetchError, safeFetch } from '../_lib/safe-fetch.ts'
 import type { Route } from '../_data/router.ts'
 import type { RouteDeps } from '../_data/routes/deps.ts'
+import { usesGitHubFixtures } from './github-repo.ts'
 
 const MAX_AGE = 86_400
 const CACHE_ENTRIES = 1000
@@ -77,6 +80,7 @@ export function linkPreviewRoutes(deps: RouteDeps): Route[] {
         const { url: raw } = parseQuery(request, querySchema)
         const pasted = new URL(raw)
         if (hasOwnCard(pasted.href)) throw new InvalidInputError('GitHub repositories and videos have their own cards')
+        if (usesGitHubFixtures(deps)) return json(fixtureLinkPreview(pasted.href), { maxAge: MAX_AGE })
         const key = new URL(pasted)
         key.hash = ''
         try {

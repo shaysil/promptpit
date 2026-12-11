@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useCallback, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { Textarea } from '@/components/ui/textarea'
@@ -79,13 +79,15 @@ interface PromptFieldsProps {
   touch(name: 'prompt' | 'model' | 'output' | 'repo' | 'liveUrl'): void
   /** An edit cannot change the repository (SPEC §6.4.4). */
   withRepo?: boolean
+  onLiveDetected?(fullName: string | null): void
 }
 
 /**
  * The Prompt post's fields (SPEC §6.4.1): the prompt in the prompt block's look (always left to right, like the
  * post), the model, the output (`--surface`, Markdown), and an optional GitHub repository.
  */
-export function PromptFields({ field, errors, set, touch, withRepo = true }: PromptFieldsProps) {
+export function PromptFields({ field, errors, set, touch, withRepo = true, onLiveDetected }: PromptFieldsProps) {
+  const setLiveUrl = useCallback((value: string) => set('liveUrl', value), [set])
   const { t } = useTranslation()
   const bind = (name: 'prompt' | 'model' | 'output' | 'repo') => ({
     value: field(name),
@@ -119,8 +121,9 @@ export function PromptFields({ field, errors, set, touch, withRepo = true }: Pro
           withInput
           liveUrl={field('liveUrl')}
           liveError={errors.liveUrl}
-          onLiveUrlChange={(value) => set('liveUrl', value)}
+          onLiveUrlChange={setLiveUrl}
           onLiveUrlBlur={() => touch('liveUrl')}
+          onLiveDetected={onLiveDetected}
         />
       ) : null}
     </div>

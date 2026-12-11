@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { matchesFilter } from '@shared/rules/feed.ts'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import { createHttpDataLayer, DataProvider, type PostCounts } from '@/data'
-import { ME, OTHER, PATHS, data, failure, page, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { ME, OTHER, PATHS, data, failure, githubHandlers, page, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { FeedFilter, Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
@@ -82,6 +82,7 @@ beforeEach(() => {
   counts = { prompts: 5, projects: 2, posts: 6 }
   server.use(
     ...sessionHandlers(),
+    ...githubHandlers(),
     feedHandler,
     http.get(`*${PATHS.userFriends}`, () => data(friends as never)),
     http.get(`*${PATHS.user}`, () => data(OTHER as never)),

@@ -20,9 +20,11 @@ const OutputMarkdown = lazy(() =>
 )
 
 const viewCode = (repo: RepoRef) => () => openExternal(repo.url)
-const openLive = (repo: RepoRef) => () => openExternal(repo.liveUrl!)
+const openLive = (url: string) => openExternal(url)
 
-export function PostBody({ post, full = false, now }: { post: Post; full?: boolean; now?: Date }) {
+/** `live`: an attached repo is read from GitHub and a stale stored snapshot refreshed (PLAN M6.5). */
+export function PostBody({ post, full = false, now, live = false }: { post: Post; full?: boolean; now?: Date; live?: boolean }) {
+  const mode = live ? 'live' : 'static'
   switch (post.type) {
     case 'text':
       return null
@@ -37,7 +39,9 @@ export function PostBody({ post, full = false, now }: { post: Post; full?: boole
               </Suspense>
             </OutputBlock>
           ) : null}
-          {post.repo ? <RepoAttachment repo={post.repo} onViewCode={viewCode(post.repo)} onOpenLive={openLive(post.repo)} /> : null}
+          {post.repo ? (
+            <RepoAttachment mode={mode} postId={post.id} repo={post.repo} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
+          ) : null}
         </>
       )
     case 'video': {
@@ -46,7 +50,9 @@ export function PostBody({ post, full = false, now }: { post: Post; full?: boole
       return <VideoEmbed source={post.video.source} id={post.video.id} hash={hash} />
     }
     case 'link': {
-      if (post.repo) return <RepoCard repo={post.repo} now={now} onViewCode={viewCode(post.repo)} onOpenLive={openLive(post.repo)} />
+      if (post.repo) {
+        return <RepoCard mode={mode} postId={post.id} repo={post.repo} now={now} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
+      }
       const video = parseVideoUrl(post.url)
       if (video) return <VideoEmbed {...video} title={post.preview?.title} image={post.preview?.image} />
       return <LinkCard url={post.url} preview={post.preview} />

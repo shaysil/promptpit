@@ -1,13 +1,17 @@
 import { DATA_ROUTES, type FeedPageWire } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { PostsRepo } from '../repos'
-import type { FeedPage } from '../types'
+import type { FeedPage, Post } from '../types'
 import { orUndefined, type HttpContext } from './context'
 import { dropPost, keys, patchPost } from './keys'
 import * as wire from './wire'
 
+const repoOf = (post: Post) => ('repo' in post ? post.repo : undefined)
+
 export function createPosts(ctx: HttpContext): PostsRepo {
   const { queryClient } = ctx
+  /** Posts whose repo this session has asked the server to refresh (§6.5.2): at most one request each. */
+  const refreshed = new Set<string>()
 
   /** One page request, which also fills the caches the post cards read, so they need no request each. */
   async function page(path: string): Promise<FeedPage> {
@@ -90,8 +94,23 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       ctx.invalidate(keys.feeds, keys.userPostsAll, keys.userProjectsAll, keys.models, keys.notifications, keys.live, keys.postCountsAll)
     },
     async refreshRepoRef(postId, repo) {
-      await ctx.call('PUT', DATA_ROUTES.postRepo(postId), wire.nothing, repo)
-      ctx.invalidate(keys.feeds, keys.userPostsAll, keys.userProjectsAll, keys.post(postId), keys.live)
+      // Once per post in this session: every mounted copy of a card (feed, profile, post page) asks, one request goes.
+      if (refreshed.has(postId)) return
+      refreshed.add(postId)
+      const post = await ctx.call('PUT', DATA_ROUTES.postRepo(postId), wire.post, repo)
+      // Only this post's repo changes, in place: no feed is read again. The rest of the answer may be older than the
+      // cache (a like, comment or edit made while the PUT was on its way), so it is not copied. Live this week
+      // follows a live URL that changed.
+      const fresh = repoOf(post)
+      let liveChanged = false
+      const replace = (old: Post): Post => {
+        if (old.id !== postId || !fresh || (old.type !== 'link' && old.type !== 'prompt')) return old
+        liveChanged ||= old.repo?.liveUrl !== fresh.liveUrl
+        return { ...old, repo: fresh }
+      }
+      patchPost(queryClient, postId, replace)
+      queryClient.setQueriesData<Post[]>({ queryKey: keys.userProjectsAll }, (items) => items?.map(replace))
+      if (liveChanged) ctx.invalidate(keys.live)
     },
     usedModels: () => ctx.call('GET', DATA_ROUTES.models(), wire.strings),
     countsByAuthor: (authorId) => ctx.call('GET', DATA_ROUTES.userPostCounts(authorId), wire.postCounts),

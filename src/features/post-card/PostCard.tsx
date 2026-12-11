@@ -63,6 +63,7 @@ export function PostCard({ post, full, onComment, onDeleted, children, className
       full={full}
       onComment={onComment}
       menu={<PostMenu post={post} onDeleted={onDeleted} />}
+      live
       className={className}
     >
       {children}

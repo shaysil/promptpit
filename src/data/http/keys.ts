@@ -47,6 +47,14 @@ export const keys = {
   alertPrefs: ['alertPrefs'] as const,
   accounts: ['accounts'] as const,
   storage: ['storage'] as const,
+  // The proxy routes (M6.5). GitHub owner and repo names are case-insensitive; refs and paths are not.
+  githubRepo: (owner: string, repo: string) => ['github', 'repo', owner.toLowerCase(), repo.toLowerCase()] as const,
+  githubTree: (owner: string, repo: string, ref: string, path?: string) =>
+    ['github', 'tree', owner.toLowerCase(), repo.toLowerCase(), ref, path ?? ''] as const,
+  githubFile: (owner: string, repo: string, ref: string, path: string) =>
+    ['github', 'file', owner.toLowerCase(), repo.toLowerCase(), ref, path] as const,
+  githubReadme: (owner: string, repo: string) => ['github', 'readme', owner.toLowerCase(), repo.toLowerCase()] as const,
+  embedCheck: (url: string) => ['embedCheck', url] as const,
 }
 
 const postLists = [keys.feeds, keys.userPostsAll]

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GitHubLogo } from '@/components/GitHubLogo'
 import { Input } from '@/components/ui/input'
+import { useRepoInfo } from '@/data'
+import { RepoCard } from '@/features/github/RepoCard'
+import { openExternal } from '@/lib/openExternal'
 import { repoRefFromUrl, type ErrorKey } from '../validate'
 import { Field } from './Field'
 
@@ -29,16 +31,39 @@ interface RepoFieldProps {
   liveError?: ErrorKey
   onLiveUrlChange(value: string): void
   onLiveUrlBlur(): void
+  /** Called with the lower-case `owner/name` when GitHub finds a live site for it, else with null. */
+  onLiveDetected?(fullName: string | null): void
 }
 
 /**
  * The GitHub repository of a Link or Prompt post (SPEC §6.4.2). Once the address names a repository (read 400 ms after
- * typing stops) a small tile shows it, and an optional field takes the live site. Until the GitHub routes arrive (M6)
- * no live site is ever found, so that field is always offered.
+ * typing stops) the live project card shows it with the live site GitHub found (§6.5.2). Only when GitHub has answered
+ * and found none (or could not answer) is the optional author live-site field offered.
  */
-export function RepoField({ value, withInput, error, onChange, onBlur, liveUrl, liveError, onLiveUrlChange, onLiveUrlBlur }: RepoFieldProps) {
+export function RepoField({
+  value,
+  withInput,
+  error,
+  onChange,
+  onBlur,
+  liveUrl,
+  liveError,
+  onLiveUrlChange,
+  onLiveUrlBlur,
+  onLiveDetected,
+}: RepoFieldProps) {
   const { t } = useTranslation()
   const repo = repoRefFromUrl(useDebounced(value, REPO_DEBOUNCE_MS))
+  // The card reads the same query, so this sends nothing more.
+  const info = useRepoInfo(repo?.owner ?? '', repo?.name ?? '')
+  // Asked once GitHub has answered without a live site, failed, or cannot be asked now (offline: the query is paused).
+  const askLive = repo !== null && (!info.isPending || info.fetchStatus === 'paused') && !info.data?.live
+  const detected = repo && info.data?.live ? `${repo.owner}/${repo.name}`.toLowerCase() : null
+  // GitHub's live site wins (§6.5.2): an author site typed before is cleared, and the hidden field is never sent.
+  useEffect(() => {
+    onLiveDetected?.(detected)
+    if (detected && liveUrl) onLiveUrlChange('')
+  }, [detected, liveUrl, onLiveDetected, onLiveUrlChange])
   return (
     <div className="flex flex-col gap-3">
       {withInput ? (
@@ -64,31 +89,33 @@ export function RepoField({ value, withInput, error, onChange, onBlur, liveUrl, 
           data-slot="repo-detected"
           className="flex flex-col gap-3 rounded-panel bg-surface p-3 dark:border dark:border-line-strong"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            {/* The Repo tile of the composer card's shortcuts (NETWORK §3): a sky square with the GitHub logo. */}
-            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-panel bg-tint-sky text-on-tint">
-              <GitHubLogo className="size-4" />
-            </span>
-            <span className="sr-only">{t('composer.repo.detected')}</span>
-            <span dir="ltr" className="min-w-0 font-mono text-code break-all">
-              {repo.owner}/{repo.name}
-            </span>
-          </div>
-          <Field label={t('composer.repo.noLive')} error={liveError ? t(liveError) : undefined}>
-            {(props) => (
-              <Input
-                {...props}
-                type="url"
-                inputMode="url"
-                dir="ltr"
-                autoComplete="off"
-                value={liveUrl}
-                placeholder="https://"
-                onChange={(event) => onLiveUrlChange(event.target.value)}
-                onBlur={onLiveUrlBlur}
-              />
-            )}
-          </Field>
+          <span className="sr-only">{t('composer.repo.detected')}</span>
+          <RepoCard
+            key={`${repo.owner}/${repo.name}`.toLowerCase()}
+            mode="live"
+            repo={repo}
+            compact
+            className="bg-panel"
+            onViewCode={() => openExternal(repo.url)}
+            onOpenLive={openExternal}
+          />
+          {askLive ? (
+            <Field label={t('composer.repo.noLive')} error={liveError ? t(liveError) : undefined}>
+              {(props) => (
+                <Input
+                  {...props}
+                  type="url"
+                  inputMode="url"
+                  dir="ltr"
+                  autoComplete="off"
+                  value={liveUrl}
+                  placeholder="https://"
+                  onChange={(event) => onLiveUrlChange(event.target.value)}
+                  onBlur={onLiveUrlBlur}
+                />
+              )}
+            </Field>
+          ) : null}
         </div>
       ) : null}
     </div>

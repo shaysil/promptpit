@@ -9,6 +9,7 @@ import { requireSession } from '../_auth/session.ts'
 import { createLru } from '../_lib/cache.ts'
 import { serverEnv } from '../_lib/env.ts'
 import { createGitHubClient, GitHubError, type GitHubClient, type GitHubRepoJson } from '../_lib/github.ts'
+import { confirmFixtureLiveUrl, createFixtureGitHubClient } from '../_lib/github-fixtures.ts'
 import { apiError, json, parseQuery } from '../_lib/http.ts'
 import { confirmLiveUrl, resolveLiveUrl } from '../_lib/live-url.ts'
 import type { Route } from '../_data/router.ts'
@@ -46,6 +47,20 @@ async function toRepoInfo(json: GitHubRepoJson, confirm: (url: string) => Promis
   return parsed.data
 }
 
+/** Whether this route set answers GitHub from the recorded fixtures (local e2e, `PP_GITHUB_FIXTURES=1`). */
+export function usesGitHubFixtures(deps: RouteDeps): boolean {
+  if (deps.githubFixtures) return deps.githubFixtures()
+  // Tests that inject a token (or none) configure GitHub themselves and never read the environment.
+  if (deps.githubToken) return false
+  return (deps.env ? deps.env() : serverEnv()).githubFixtures
+}
+
+/** The GitHub client of a route set: the fixtures, or api.github.com with `GITHUB_TOKEN`. */
+export function githubClientFor(deps: RouteDeps): GitHubClient {
+  if (usesGitHubFixtures(deps)) return createFixtureGitHubClient()
+  return createGitHubClient({ token: deps.githubToken ? deps.githubToken() : serverEnv().githubToken })
+}
+
 export type RepoInfoLookup = (owner: string, name: string) => Promise<RepoInfo>
 
 function createRepoInfoLookup(deps: RouteDeps): RepoInfoLookup {
@@ -53,7 +68,8 @@ function createRepoInfoLookup(deps: RouteDeps): RepoInfoLookup {
   const inFlight = new Map<string, Promise<RepoInfo>>()
   let client: GitHubClient | undefined
   // Opened on the first lookup, so building the routes reads no secret.
-  const github = () => (client ??= createGitHubClient({ token: deps.githubToken ? deps.githubToken() : serverEnv().githubToken }))
+  const github = () => (client ??= githubClientFor(deps))
+  const confirm = (url: string) => (usesGitHubFixtures(deps) ? confirmFixtureLiveUrl(url) : confirmLiveUrl(url))
 
   return (owner, name) => {
     // GitHub owner and repo names are case-insensitive.
@@ -64,7 +80,7 @@ function createRepoInfoLookup(deps: RouteDeps): RepoInfoLookup {
     if (!pending) {
       pending = github()
         .getRepo(owner, name)
-        .then((repo) => toRepoInfo(repo, confirmLiveUrl))
+        .then((repo) => toRepoInfo(repo, confirm))
         .then((info) => {
           cache.set(key, info)
           return info

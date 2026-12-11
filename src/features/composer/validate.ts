@@ -40,10 +40,21 @@ export function repoSource(state: ComposerState): string {
   return state.type === 'prompt' ? field(state, 'repo') : ''
 }
 
-/** The repo to send: from the address, with the live site the author gave when there is one. */
-function repoOf(state: ComposerState): RepoRef | undefined {
+/** What GitHub detection said (SPEC §6.4.2): the lower-case `owner/name` of the repository found with a live site. */
+export interface Detection {
+  liveDetectedFor?: string | null
+}
+
+/** True when GitHub found a live site for the repository named now: the author's own live site is then not used. */
+function liveDetected(ref: RepoRef, detection: Detection): boolean {
+  return detection.liveDetectedFor === `${ref.owner}/${ref.name}`.toLowerCase()
+}
+
+/** The repo to send: from the address, with the live site the author gave when there is one (and GitHub found none). */
+function repoOf(state: ComposerState, detection: Detection): RepoRef | undefined {
   const ref = repoRefFromUrl(repoSource(state))
   if (!ref) return undefined
+  if (liveDetected(ref, detection)) return ref
   const liveUrl = field(state, 'liveUrl').trim()
   return liveUrl && isHttpUrl(liveUrl) ? { ...ref, liveUrl, liveUrlSource: 'author' } : ref
 }
@@ -63,7 +74,7 @@ export function issueError(type: PostType, path: readonly PropertyKey[]): [Field
 }
 
 /** The request body for a state whose fields passed the field rules, as the schema will read it. */
-function candidate(state: ComposerState): unknown {
+function candidate(state: ComposerState, detection: Detection): unknown {
   const caption = state.caption.trim()
   const common = caption ? { caption } : {}
   switch (state.type) {
@@ -75,13 +86,13 @@ function candidate(state: ComposerState): unknown {
       return video && { type: 'video', ...common, video: { source: video.source, id: video.id, url } }
     }
     case 'link': {
-      const repo = repoOf(state)
+      const repo = repoOf(state, detection)
       return { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}) }
     }
     case 'prompt': {
       const model = field(state, 'model').trim()
       const output = field(state, 'output').trimEnd()
-      const repo = repoOf(state)
+      const repo = repoOf(state, detection)
       return {
         type: 'prompt',
         ...common,
@@ -95,7 +106,7 @@ function candidate(state: ComposerState): unknown {
 }
 
 /** Every problem the current input has, required fields included (the screen shows those of fields the person touched). */
-export function fieldErrors(state: ComposerState): FieldErrors {
+export function fieldErrors(state: ComposerState, detection: Detection = {}): FieldErrors {
   const errors: FieldErrors = {}
   const { type } = state
   if (charCount(state.caption) > LIMITS.caption) errors.caption = 'composer.error.tooLong'
@@ -113,12 +124,13 @@ export function fieldErrors(state: ComposerState): FieldErrors {
     if (field(state, 'repo').trim() && !repoRefFromUrl(field(state, 'repo'))) errors.repo = 'composer.error.repo'
   }
   // The live site belongs to a repository: with none named by the current source it is not sent, so it cannot block.
-  if (repoRefFromUrl(repoSource(state)) && field(state, 'liveUrl').trim() && !isHttpUrl(field(state, 'liveUrl'))) {
+  const ref = repoRefFromUrl(repoSource(state))
+  if (ref && !liveDetected(ref, detection) && field(state, 'liveUrl').trim() && !isHttpUrl(field(state, 'liveUrl'))) {
     errors.liveUrl = 'composer.error.liveUrl'
   }
   if (Object.keys(errors).length > 0) return errors
   // The schema has the last word, and whatever it refuses is shown on the field that holds it, never as a silent Post.
-  const parsed = newPostInputSchema.safeParse(candidate(state))
+  const parsed = newPostInputSchema.safeParse(candidate(state, detection))
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const [name, key] = issueError(type, issue.path)
@@ -129,9 +141,9 @@ export function fieldErrors(state: ComposerState): FieldErrors {
 }
 
 /** The request body for a valid state; null while anything is missing or wrong. */
-export function buildInput(state: ComposerState): NewPostInput | null {
-  if (Object.keys(fieldErrors(state)).length > 0) return null
-  const parsed = newPostInputSchema.safeParse(candidate(state))
+export function buildInput(state: ComposerState, detection: Detection = {}): NewPostInput | null {
+  if (Object.keys(fieldErrors(state, detection)).length > 0) return null
+  const parsed = newPostInputSchema.safeParse(candidate(state, detection))
   return parsed.success ? parsed.data : null
 }
 

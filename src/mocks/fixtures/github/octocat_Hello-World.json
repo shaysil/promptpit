@@ -1,0 +1,33 @@
+{
+  "repo": {
+    "owner": "octocat",
+    "name": "Hello-World",
+    "fullName": "octocat/Hello-World",
+    "url": "https://github.com/octocat/Hello-World",
+    "description": "My first repository on GitHub!",
+    "language": null,
+    "stars": 4096,
+    "pushedAt": "2024-08-20T23:54:42Z",
+    "defaultBranch": "master",
+    "homepage": null,
+    "hasPages": false,
+    "live": null
+  },
+  "tree": {
+    "ref": "master",
+    "sha": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+    "truncated": false,
+    "entries": [
+      {
+        "path": "README",
+        "type": "blob",
+        "size": 13
+      }
+    ]
+  },
+  "readme": {
+    "html": "<div id=\"user-content-readme\"><div><pre>Hello World!\n</pre></div></div>",
+    "path": "README"
+  },
+  "embed": null
+}

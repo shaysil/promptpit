@@ -222,4 +222,11 @@ export const DATA_ROUTES = {
   notificationRead: (notificationId: string) => `/api/data/notifications/${id(notificationId)}/read`,
   notificationsReadAll: () => '/api/data/notifications/read-all',
   alertPrefs: () => '/api/data/prefs/alerts',
+  // The proxy routes (M6, mounted in the data router; responses in shared/api.ts)
+  githubRepo: (owner: string, repo: string) => `/api/data/github/repo${query({ owner, repo })}`,
+  githubTree: (owner: string, repo: string, ref: string, path?: string) => `/api/data/github/tree${query({ owner, repo, ref, path })}`,
+  githubFile: (owner: string, repo: string, ref: string, path: string) => `/api/data/github/file${query({ owner, repo, ref, path })}`,
+  githubReadme: (owner: string, repo: string) => `/api/data/github/readme${query({ owner, repo })}`,
+  embedCheck: (url: string) => `/api/data/embed-check${query({ url })}`,
+  linkPreview: (url: string) => `/api/data/link-preview${query({ url })}`,
 } as const

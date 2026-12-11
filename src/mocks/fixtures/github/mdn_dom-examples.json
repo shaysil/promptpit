@@ -1,0 +1,101 @@
+{
+  "repo": {
+    "owner": "mdn",
+    "name": "dom-examples",
+    "fullName": "mdn/dom-examples",
+    "url": "https://github.com/mdn/dom-examples",
+    "description": "Code examples that accompany various MDN DOM and Web API documentation pages",
+    "language": "JavaScript",
+    "stars": 4055,
+    "pushedAt": "2026-11-18T07:50:22Z",
+    "defaultBranch": "main",
+    "homepage": "https://developer.mozilla.org/en-US/docs/Web/API",
+    "hasPages": true,
+    "live": {
+      "url": "https://mdn.github.io/dom-examples/",
+      "source": "pages"
+    }
+  },
+  "tree": {
+    "ref": "main",
+    "sha": "142834eb2d1e0aaa9d12759382f2363298c1e5d6",
+    "truncated": false,
+    "entries": [
+      {
+        "path": ".editorconfig",
+        "type": "blob",
+        "size": 270
+      },
+      {
+        "path": ".gitattributes",
+        "type": "blob",
+        "size": 12
+      },
+      {
+        "path": ".github",
+        "type": "tree"
+      },
+      {
+        "path": ".gitignore",
+        "type": "blob",
+        "size": 10
+      },
+      {
+        "path": ".prettierrc.json",
+        "type": "blob",
+        "size": 30
+      },
+      {
+        "path": "CODE_OF_CONDUCT.md",
+        "type": "blob",
+        "size": 691
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "type": "blob",
+        "size": 3046
+      },
+      {
+        "path": "LICENSE",
+        "type": "blob",
+        "size": 6555
+      },
+      {
+        "path": "README.md",
+        "type": "blob",
+        "size": 22108
+      },
+      {
+        "path": "SECURITY.md",
+        "type": "blob",
+        "size": 1334
+      },
+      {
+        "path": "abort-api",
+        "type": "tree"
+      },
+      {
+        "path": "abort-api/index.html",
+        "type": "blob",
+        "size": 3089
+      },
+      {
+        "path": "abort-api/sintel.mp4",
+        "type": "blob",
+        "size": 92428590
+      },
+      {
+        "path": "audiocontext-setsinkid",
+        "type": "tree"
+      }
+    ]
+  },
+  "readme": {
+    "html": "<div id=\"user-content-readme\"><div dir=\"auto\"><h1 dir=\"auto\">dom-examples</h1><a id=\"user-content-dom-examples\" class=\"\" aria-label=\"Permalink: dom-examples\" href=\"#dom-examples\"></a></div>\n<p dir=\"auto\">Code examples that accompany various MDN DOM and Web API documentation pages.</p>\n<p dir=\"auto\">The <a href=\"https://github.com/mdn/dom-examples/blob/HEAD/webgl-examples/README.md\">\"webgl-examples\"</a> directory contains a number of WebGL examples that demonstrate the <a href=\"https://developer.mozilla.org/docs/Web/API/WebGL_API\">WebGL API</a>, which is used for 2D and 3D graphics on the web.</p>\n</div>",
+    "path": "README.md"
+  },
+  "embed": {
+    "embeddable": true,
+    "finalUrl": "https://mdn.github.io/dom-examples/"
+  }
+}

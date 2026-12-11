@@ -237,3 +237,19 @@ describe('serverEnv on Render', () => {
     expect(serverEnv({ ...base, RENDER: undefined, VERCEL: '1' }).deployed).toBe(true)
   })
 })
+
+describe('PP_GITHUB_FIXTURES (PLAN M6.5: e2e answers GitHub from the recorded fixtures)', () => {
+  const deployed = { RENDER: 'true', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://app.test' }
+
+  it('is off by default and on with 1 when not deployed', () => {
+    expect(serverEnv({}).githubFixtures).toBe(false)
+    expect(serverEnv({ PP_GITHUB_FIXTURES: '0' }).githubFixtures).toBe(false)
+    expect(serverEnv({ PP_GITHUB_FIXTURES: '1' }).githubFixtures).toBe(true)
+    expect(serverEnv(deployed).githubFixtures).toBe(false)
+  })
+
+  it('refuses to start a deployed server with it set', () => {
+    expect(() => serverEnv({ ...deployed, PP_GITHUB_FIXTURES: '1' })).toThrow(ConfigError)
+    expect(() => serverEnv({ ...deployed, VERCEL: '1', RENDER: undefined, PP_GITHUB_FIXTURES: '1' })).toThrow('PP_GITHUB_FIXTURES')
+  })
+})

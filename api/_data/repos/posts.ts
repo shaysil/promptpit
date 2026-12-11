@@ -28,10 +28,32 @@ const MODELS_MAX = 50
 /** The comments a feed card shows (SPEC §6.4.3). */
 const LATEST_PER_POST = 2
 
+/** A stored snapshot younger than this is not refreshed (the GitHub cache time, SPEC §6.5.2). */
+const REFRESH_AFTER_MS = 10 * 60_000
+
 /** How far ahead of the server clock a stored `fetchedAt` may be and still count as a real, later refresh. */
 const CLOCK_SKEW_MS = 5 * 60_000
 
 const actorOf = (me: SessionUser) => ({ id: me.userId, role: me.role })
+
+const sameRepo = (a: RepoRef, b: RepoRef) =>
+  a.owner.toLowerCase() === b.owner.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase()
+
+/**
+ * The repo a new post stores (M6.3 review): only the reference, never a client's GitHub facts. A link post's repo is
+ * the one its url names (none when it names none, whatever was sent). The snapshot and a `pages` or `homepage` live
+ * site are dropped; an `author` live site stays, since GitHub cannot know it. The card's refresh (`refreshRepo`) fetches
+ * the facts later.
+ */
+function bareRepo(input: NewPostInput): NewPostInput {
+  if (input.type !== 'link' && input.type !== 'prompt') return input
+  const { repo: sent, ...rest } = input
+  const named = input.type === 'link' ? repoRefFromUrl(input.url) : sent
+  if (!named) return rest
+  const ref: RepoRef = { owner: named.owner, name: named.name, url: `https://github.com/${named.owner}/${named.name}` }
+  const author = sent && sameRepo(sent, ref) && sent.liveUrlSource === 'author' && sent.liveUrl
+  return { ...rest, repo: author ? { ...ref, liveUrl: author, liveUrlSource: 'author' } : ref } as NewPostInput
+}
 
 /** The viewer's cursor, decoded. A cursor that is not exactly what `encodeCursor` makes is `invalid` (400), never a 500. */
 function readCursor(before: string | undefined): { createdAt: string; id: string } | undefined {
@@ -191,7 +213,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           .from(posts)
           .where(and(eq(posts.authorId, me.userId), gt(posts.createdAt, since)))
         if ((recent?.n ?? 0) >= RATE.posts.max) throw new DataError('rate_limited', 'You are posting too fast. Try again in a few minutes.')
-        const [row] = await tx.insert(posts).values(postRow(me.userId, parsed.data, at)).returning()
+        const [row] = await tx.insert(posts).values(postRow(me.userId, bareRepo(parsed.data), at)).returning()
         if (!row) throw new DataError('server', 'Insert failed')
         await notifyFriendsOfPost(tx, me.userId, row.id, at)
         return toPost(row)
@@ -275,9 +297,10 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
      * homepage, SPEC §6.5.2); when GitHub gives none, an `author` URL stays and any other is dropped. `edited_at` never
      * moves, and a stored snapshot fetched later than this one is kept (unless it is more than 5 minutes ahead of the
      * server clock, which only a client could have written). GitHub is called outside the transaction, and
-     * not at all when the post or its repo does not match.
+     * not at all when the post or its repo does not match, or when the stored snapshot is under 10 minutes old (M6.5
+     * fix round: many cards refreshing one post cost one GitHub call). Returns the post as stored afterwards.
      */
-    async refreshRepo(_me: SessionUser, id: string, repo: RepoRef, lookup: (owner: string, name: string) => Promise<RepoInfo>): Promise<void> {
+    async refreshRepo(_me: SessionUser, id: string, repo: RepoRef, lookup: (owner: string, name: string) => Promise<RepoInfo>): Promise<Post> {
       const parsed = repoRefSchema.safeParse(repo)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid repo')
       const incoming = parsed.data
@@ -289,9 +312,13 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
         return current
       }
 
-      const [found] = await db.select({ body: posts.body }).from(posts).where(eq(posts.id, id))
+      const [found] = await db.select().from(posts).where(eq(posts.id, id))
       if (!found) throw new DataError('not_found', 'Post not found')
       const stored = repoOf(found.body)
+      // Fetched under 10 minutes ago (by this server's clock, within the skew): nothing to do, and GitHub is not asked.
+      const storedAt = stored.snapshot ? Date.parse(stored.snapshot.fetchedAt) : Number.NaN
+      const nowMs = now().getTime()
+      if (storedAt > nowMs - REFRESH_AFTER_MS && storedAt <= nowMs + CLOCK_SKEW_MS) return toPost(found)
       const info = await lookup(stored.owner, stored.name)
       const fetchedAt = now().toISOString()
       const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
@@ -304,13 +331,13 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
         fetchedAt,
       }
 
-      await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         const current = repoOf(row.body)
         // A later snapshot (a concurrent refresh) stays, unless it is dated beyond the clock skew: a client-made future
         // date would otherwise block every refresh.
-        const storedAt = current.snapshot ? Date.parse(current.snapshot.fetchedAt) : NaN
-        if (storedAt > Date.parse(fetchedAt) && storedAt <= now().getTime() + CLOCK_SKEW_MS) return
+        const currentAt = current.snapshot ? Date.parse(current.snapshot.fetchedAt) : NaN
+        if (currentAt > Date.parse(fetchedAt) && currentAt <= now().getTime() + CLOCK_SKEW_MS) return toPost(row)
         const { liveUrl: _url, liveUrlSource: _source, snapshot: _old, ...rest } = current
         const live = info.live
           ? { liveUrl: info.live.url, liveUrlSource: info.live.source }
@@ -320,7 +347,8 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
         const next = repoRefSchema.safeParse({ ...rest, ...live, snapshot })
         if (!next.success) throw new DataError('server', 'GitHub sent facts that do not fit')
         const body = { ...row.body, repo: next.data }
-        await tx.update(posts).set({ body: body as PostBodyJson }).where(eq(posts.id, id))
+        const [updated] = await tx.update(posts).set({ body: body as PostBodyJson }).where(eq(posts.id, id)).returning()
+        return toPost(updated!)
       })
     },
 

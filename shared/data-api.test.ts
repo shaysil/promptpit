@@ -56,6 +56,16 @@ describe('data-api', () => {
     expect(DATA_ROUTES.postLikers('p')).toBe('/api/data/posts/p/likers')
   })
 
+  it('builds the M6 proxy paths under /api/data, encoding the query', () => {
+    expect(DATA_ROUTES.githubRepo('mdn', 'dom-examples')).toBe('/api/data/github/repo?owner=mdn&repo=dom-examples')
+    expect(DATA_ROUTES.githubTree('o', 'r', 'main')).toBe('/api/data/github/tree?owner=o&repo=r&ref=main')
+    expect(DATA_ROUTES.githubTree('o', 'r', 'feat/x', 'src/a b')).toBe('/api/data/github/tree?owner=o&repo=r&ref=feat%2Fx&path=src%2Fa+b')
+    expect(DATA_ROUTES.githubFile('o', 'r', 'main', 'a&b.ts')).toBe('/api/data/github/file?owner=o&repo=r&ref=main&path=a%26b.ts')
+    expect(DATA_ROUTES.githubReadme('o', 'r')).toBe('/api/data/github/readme?owner=o&repo=r')
+    expect(DATA_ROUTES.embedCheck('https://x.dev/?a=1')).toBe('/api/data/embed-check?url=https%3A%2F%2Fx.dev%2F%3Fa%3D1')
+    expect(DATA_ROUTES.linkPreview('https://x.dev/')).toBe('/api/data/link-preview?url=https%3A%2F%2Fx.dev%2F')
+  })
+
   it('parses the feed query: defaults, ranges, digits only, no unknown keys', () => {
     expect(feedQueryParamsSchema.parse({})).toEqual({ tab: 'everyone', filter: 'all', limit: 10 })
     expect(feedQueryParamsSchema.parse({ tab: 'friends', filter: 'projects', limit: '50', before: 'abc' })).toEqual({

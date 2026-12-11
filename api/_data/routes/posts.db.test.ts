@@ -3,7 +3,7 @@ import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES, type FeedPageWire, type PostWire } from '../../../shared/data-api.ts'
-import type { Comment, NewPostInput, Post } from '../../../shared/domain/types.ts'
+import type { Comment, NewPostInput, Post, RepoRef } from '../../../shared/domain/types.ts'
 import { encodeCursor, matchesFilter } from '../../../shared/rules/feed.ts'
 import { postRow, toPost } from '../../_db/mappers.ts'
 import { alertPrefs, comments, likes, notifications, posts } from '../../_db/schema.ts'
@@ -364,6 +364,49 @@ describe('POST /posts', () => {
     expect(res.data).not.toHaveProperty('editedAt')
   })
 
+  it('stores a client-sent repo bare: its snapshot and a Pages or homepage live URL are dropped, an author URL stays (M6.3 review)', async () => {
+    const snapshot = { description: 'fake', language: 'Rust', stars: 999_999, pushedAt: '2026-12-02T00:00:00Z', defaultBranch: 'x', fetchedAt: '2026-12-07T00:00:00Z' }
+    const urls: string[] = []
+    const listener = ({ request }: { request: Request }) => urls.push(request.url)
+    msw.events.on('request:start', listener)
+    const create = async (repo: Record<string, unknown>) => {
+      const res = await as(a)<Post & { repo?: unknown }>('POST', DATA_ROUTES.posts(), { type: 'prompt', prompt: 'p', repo: { ...REPO, ...repo } })
+      expect(res.status).toBe(201)
+      const [row] = await db().select().from(posts).where(eq(posts.id, res.data.id))
+      return { sent: res.data.repo, stored: (row!.body as { repo?: unknown }).repo }
+    }
+    try {
+      const faked = await create({ liveUrl: 'https://evil.example/', liveUrlSource: 'pages', snapshot })
+      expect(faked).toEqual({ sent: REPO, stored: REPO })
+      expect((await create({ liveUrl: 'https://evil.example/', liveUrlSource: 'homepage' })).stored).toEqual(REPO)
+      expect((await create({ liveUrl: 'https://evil.example/' })).stored).toEqual(REPO)
+      const author = { liveUrl: 'https://mine.example/', liveUrlSource: 'author' }
+      expect(await create({ ...author, snapshot })).toEqual({ sent: { ...REPO, ...author }, stored: { ...REPO, ...author } })
+    } finally {
+      msw.events.removeListener('request:start', listener)
+    }
+    // Stored bare: the card's refresh (PUT /posts/:id/repo) fetches the facts later, so creating calls nobody.
+    expect(urls).toEqual([])
+  })
+
+  it("makes a link post's repo the one its url names, and drops a repo its url does not name", async () => {
+    const link = async (url: string, repo: Record<string, unknown>) => {
+      const res = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'link', url, repo })
+      expect(res.status).toBe(201)
+      const [row] = await db().select().from(posts).where(eq(posts.id, res.data.id))
+      return { repo: (row!.body as { repo?: unknown }).repo, hasRepo: row!.hasRepo }
+    }
+    const other = { owner: 'someone', name: 'other', url: 'https://github.com/someone/other', liveUrl: 'https://mine.example/', liveUrlSource: 'author' }
+    expect(await link('https://github.com/mdn/dom-examples/tree/main', other)).toEqual({ repo: REPO, hasRepo: true })
+    expect(await link('https://example.com/a', other)).toEqual({ repo: undefined, hasRepo: false })
+    // The same repository (any letter case) keeps the author's live site.
+    const same = { ...REPO, owner: 'MDN', url: 'https://github.com/MDN/dom-examples', liveUrl: 'https://mine.example/', liveUrlSource: 'author' }
+    expect(await link('https://github.com/mdn/dom-examples', same)).toEqual({
+      repo: { ...REPO, liveUrl: 'https://mine.example/', liveUrlSource: 'author' },
+      hasRepo: true,
+    })
+  })
+
   it('takes the author from the session: a body naming another author or counters is refused', async () => {
     for (const extra of [{ authorId: b.id }, { likeCount: 99 }, { id: 'mine' }, { isSeed: true }]) {
       expect((await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x', ...extra })).status).toBe(400)
@@ -626,20 +669,20 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
   })
   const read = async (id: string) => (await as(c)<WithRepo>('GET', DATA_ROUTES.post(id))).data
 
+  // A post stored with facts from an earlier refresh (POST /posts itself stores a repo bare since M6.5).
   async function repoPost(repo: Record<string, unknown> = {}) {
-    const created = await as(a)<Post>('POST', DATA_ROUTES.posts(), {
+    return insertPost(a.id, 5, {
       type: 'prompt',
       prompt: 'p',
-      repo: { ...REPO, snapshot: { ...clientSnapshot, stars: 1, description: 'old' }, ...repo },
+      repo: { ...REPO, snapshot: { ...clientSnapshot, stars: 1, description: 'old' }, ...repo } as RepoRef,
     })
-    return created.data
   }
 
   it('lets another person refresh: the snapshot is GitHub\'s, a client-sent one is ignored, editedAt does not move', async () => {
     msw.use(repoHandler(github()))
     const post = await repoPost()
     const before = Date.now()
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     const after = await read(post.id)
     expect(after.repo.snapshot).toMatchObject({
       description: 'fresh',
@@ -655,7 +698,7 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
   it('omits a null description or language, and cuts a description over the stored limit', async () => {
     msw.use(repoHandler(github({ description: 'd'.repeat(600), language: null })))
     const post = await repoPost()
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     const snapshot = (await read(post.id)).repo.snapshot as Record<string, unknown>
     expect(snapshot.description).toBe('d'.repeat(500))
     expect('language' in snapshot).toBe(false)
@@ -667,38 +710,62 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
       http.get(pagesUrl, () => new HttpResponse('<html></html>', { headers: { 'Content-Type': 'text/html' } })),
     )
     const post = await repoPost({ liveUrl: 'https://mine.example/', liveUrlSource: 'author' })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo).toMatchObject({ liveUrl: pagesUrl, liveUrlSource: 'pages' })
   })
 
   it('uses the homepage when there is no Pages site', async () => {
     msw.use(repoHandler(github({ homepage: 'https://x.vercel.app' })))
     const post = await repoPost()
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo).toMatchObject({ liveUrl: 'https://x.vercel.app', liveUrlSource: 'homepage' })
   })
 
   it('keeps an existing author URL when GitHub finds nothing, even when the body carries another liveUrl', async () => {
     msw.use(repoHandler(github()))
     const post = await repoPost({ liveUrl: 'https://mine.example/', liveUrlSource: 'author' })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo).toMatchObject({ liveUrl: 'https://mine.example/', liveUrlSource: 'author' })
   })
 
   it('drops a Pages or homepage URL that GitHub no longer gives', async () => {
     msw.use(repoHandler(github()))
     const post = await repoPost({ liveUrl: 'https://x.vercel.app', liveUrlSource: 'homepage' })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     const repo = (await read(post.id)).repo
     expect(repo.liveUrl).toBeUndefined()
     expect(repo.liveUrlSource).toBeUndefined()
+  })
+
+  it('answers 200 with the refreshed post', async () => {
+    msw.use(repoHandler(github()))
+    const post = await repoPost()
+    const res = await client(createTestApp(handle.db), b.cookie)<WithRepo>('PUT', DATA_ROUTES.postRepo(post.id), sent)
+    expect(res.status).toBe(200)
+    expect(res.data).toMatchObject({ id: post.id, repo: { snapshot: { stars: 99, description: 'fresh' } } })
+  })
+
+  it('is a no-op for a stored snapshot under 10 minutes old (server clock): the stored post, and GitHub is not called (I4)', async () => {
+    const recent = { ...clientSnapshot, stars: 7, fetchedAt: new Date(Date.now() - 9 * 60_000).toISOString() }
+    const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, snapshot: recent } })
+    const urls: string[] = []
+    const listener = ({ request }: { request: Request }) => urls.push(request.url)
+    msw.events.on('request:start', listener)
+    try {
+      const res = await client(createTestApp(handle.db), b.cookie)<WithRepo>('PUT', DATA_ROUTES.postRepo(post.id), sent)
+      expect(res.status).toBe(200)
+      expect(res.data.repo.snapshot).toEqual(recent)
+    } finally {
+      msw.events.removeListener('request:start', listener)
+    }
+    expect(urls).toEqual([])
   })
 
   it('keeps a stored snapshot fetched later than this one (a concurrent refresh), within the clock-skew window', async () => {
     msw.use(repoHandler(github()))
     const later = { ...clientSnapshot, stars: 7, fetchedAt: new Date(Date.now() + 2 * 60_000).toISOString() }
     const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, snapshot: later } })
-    expect(await put(b, post.id)).toBe(204)
+    expect(await put(b, post.id)).toBe(200)
     expect((await read(post.id)).repo.snapshot!.stars).toBe(7)
   })
 
@@ -707,7 +774,7 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
     for (const fetchedAt of ['2099-01-01T00:00:00Z', new Date(Date.now() + 10 * 60_000).toISOString()]) {
       const future = { ...clientSnapshot, stars: 7, fetchedAt }
       const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, liveUrl: 'https://fake.example/', liveUrlSource: 'pages', snapshot: future } })
-      expect(await put(b, post.id)).toBe(204)
+      expect(await put(b, post.id)).toBe(200)
       const repo = (await read(post.id)).repo
       expect(repo.snapshot!.stars).toBe(99)
       expect(Date.parse(repo.snapshot!.fetchedAt)).toBeLessThanOrEqual(Date.now())
@@ -734,7 +801,7 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
   it('compares owner and name case-insensitively, but is 400 for another repo or a post with no repo, 404 for no post, without calling GitHub', async () => {
     msw.use(repoHandler(github()))
     const post = await repoPost()
-    expect(await put(b, post.id, { ...REPO, owner: 'MDN', url: 'https://github.com/MDN/dom-examples' })).toBe(204)
+    expect(await put(b, post.id, { ...REPO, owner: 'MDN', url: 'https://github.com/MDN/dom-examples' })).toBe(200)
     const plain = await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x' })
     const urls: string[] = []
     const listener = ({ request }: { request: Request }) => urls.push(request.url)

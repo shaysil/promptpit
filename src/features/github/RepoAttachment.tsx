@@ -6,11 +6,16 @@ import { GitHubLogo } from '@/components/GitHubLogo'
 import { Button } from '@/components/ui/button'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
+import { useLiveRepo } from './useLiveRepo'
 
 interface RepoAttachmentProps {
   repo: RepoRef
+  /** `live` takes the live site from GitHub and refreshes the post's stale snapshot (PLAN M6.5); it shows no loading state. */
+  mode?: 'static' | 'live'
+  postId?: string
   onViewCode: () => void
-  onOpenLive: () => void
+  /** Opens the live site; called with its URL. */
+  onOpenLive: (url: string) => void
   className?: string
 }
 
@@ -19,7 +24,17 @@ interface RepoAttachmentProps {
  * description (the part that opens the code viewer), then one pill: a primary Open app with a live URL, else a
  * secondary View code.
  */
-export function RepoAttachment({ repo, onViewCode, onOpenLive, className }: RepoAttachmentProps) {
+export function RepoAttachment({ mode = 'static', ...props }: RepoAttachmentProps) {
+  return mode === 'live' ? <LiveRepoAttachment {...props} /> : <RepoAttachmentView {...props} />
+}
+
+/** The stored repo until GitHub answers, and also when it fails: the one-line attachment has no error state. */
+function LiveRepoAttachment({ repo: stored, postId, ...props }: Omit<RepoAttachmentProps, 'mode'>) {
+  const { repo, status } = useLiveRepo(stored, postId)
+  return <RepoAttachmentView {...props} repo={status ? stored : repo} />
+}
+
+function RepoAttachmentView({ repo, onViewCode, onOpenLive, className }: Omit<RepoAttachmentProps, 'mode' | 'postId'>) {
   const { t } = useTranslation()
   const uiDir = useUiDir()
   const fullName = `${repo.owner}/${repo.name}`
@@ -47,7 +62,7 @@ export function RepoAttachment({ repo, onViewCode, onOpenLive, className }: Repo
         </span>
       </button>
       {repo.liveUrl ? (
-        <Button size="sm" className="shrink-0" aria-label={t('repo.openAppLabel')} onClick={onOpenLive}>
+        <Button size="sm" className="shrink-0" aria-label={t('repo.openAppLabel')} onClick={() => onOpenLive(repo.liveUrl!)}>
           <PlayIcon aria-hidden className="size-3 fill-current" />
           {t('repo.openApp')}
         </Button>
