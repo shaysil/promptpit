@@ -45,6 +45,17 @@ describe('the live site', () => {
     expect(fieldErrors(state('prompt', '', { prompt: 'p', repo: 'https://github.com/a/b', liveUrl: 'nope' }))).toEqual({ liveUrl: 'composer.error.liveUrl' })
     expect(buildInput(state('prompt', '', { prompt: 'p', repo: 'https://github.com/a/b', liveUrl: 'nope' }))).toBeNull()
   })
+
+  it('is ignored while GitHub found a live site for the repository named now (fix round 1, I1)', () => {
+    const typed = state('link', '', { url: 'https://github.com/mdn/dom-examples', liveUrl: 'nope' })
+    const found = { liveDetectedFor: 'mdn/dom-examples' }
+    expect(fieldErrors(typed, found)).toEqual({})
+    expect(buildInput(typed, found)).toEqual({ type: 'link', url: 'https://github.com/mdn/dom-examples', repo: { owner: 'mdn', name: 'dom-examples', url: 'https://github.com/mdn/dom-examples' } })
+    // Any letter case of the same repository.
+    expect(buildInput(state('link', '', { url: 'https://github.com/MDN/Dom-Examples', liveUrl: 'https://x.example' }), found)).not.toHaveProperty('repo.liveUrl')
+    // A site detected for another repository does not hide this one's.
+    expect(fieldErrors(state('link', '', { url: 'https://github.com/a/b', liveUrl: 'nope' }), found)).toEqual({ liveUrl: 'composer.error.liveUrl' })
+  })
 })
 
 describe('what the schema refuses always has a visible message', () => {

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type Ref } from 'react'
+import { useCallback, useRef, useState, type FormEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -32,6 +32,7 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
   const finished = useRef(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const field = (name: string) => state.fields[name] ?? ''
+  const setLiveUrl = useCallback((value: string) => setField('liveUrl', value), [setField])
 
   async function send(event?: FormEvent) {
     event?.preventDefault()
@@ -65,12 +66,13 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
             onBlur={() => touch('url')}
             liveUrl={field('liveUrl')}
             liveError={errors.liveUrl}
-            onLiveUrlChange={(value) => setField('liveUrl', value)}
+            onLiveUrlChange={setLiveUrl}
             onLiveUrlBlur={() => touch('liveUrl')}
+            onLiveDetected={composer.setLiveDetected}
           />
         </>
       ) : null}
-      {state.type === 'prompt' ? <PromptFields field={field} errors={errors} set={setField} touch={touch} /> : null}
+      {state.type === 'prompt' ? <PromptFields field={field} errors={errors} set={setField} touch={touch} onLiveDetected={composer.setLiveDetected} /> : null}
       {composer.failure ? (
         <p role="alert" className="m-0 text-meta text-danger">
           {t(composer.failure)}

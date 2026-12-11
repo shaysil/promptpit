@@ -394,6 +394,27 @@ describe('prompt posts', () => {
     expect(screen.queryByText(en.composer.repo.noLive)).toBeNull()
   })
 
+  it('drops an author live site typed for a repo without one once the address names a repo with a Pages site (I1)', async () => {
+    mount('link')
+    await ready()
+    const url = screen.getByRole('textbox', { name: en.composer.link.label })
+    await userEvent.type(url, 'https://github.com/octocat/Hello-World')
+    await userEvent.type(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 }), 'https://mine.example')
+    await userEvent.clear(url)
+    await userEvent.type(url, 'https://github.com/mdn/dom-examples')
+    const card = await screen.findByRole('group', { name: 'mdn/dom-examples' }, { timeout: 2000 })
+    await within(card).findByRole('button', { name: en.repo.openLive })
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: en.composer.repo.noLive })).toBeNull())
+    await waitFor(() => expect(postButton()).toBeEnabled())
+    await userEvent.click(postButton())
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(creates()[0]!.body).toEqual({
+      type: 'link',
+      url: 'https://github.com/mdn/dom-examples',
+      repo: { owner: 'mdn', name: 'dom-examples', url: 'https://github.com/mdn/dom-examples' },
+    })
+  }, 15_000)
+
   it('detects a repo with no live site: the card offers View code and the author live-site field appears', async () => {
     mount('link')
     await ready()

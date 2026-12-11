@@ -31,6 +31,8 @@ interface RepoFieldProps {
   liveError?: ErrorKey
   onLiveUrlChange(value: string): void
   onLiveUrlBlur(): void
+  /** Called with the lower-case `owner/name` when GitHub finds a live site for it, else with null. */
+  onLiveDetected?(fullName: string | null): void
 }
 
 /**
@@ -38,12 +40,29 @@ interface RepoFieldProps {
  * typing stops) the live project card shows it with the live site GitHub found (§6.5.2). Only when GitHub has answered
  * and found none (or could not answer) is the optional author live-site field offered.
  */
-export function RepoField({ value, withInput, error, onChange, onBlur, liveUrl, liveError, onLiveUrlChange, onLiveUrlBlur }: RepoFieldProps) {
+export function RepoField({
+  value,
+  withInput,
+  error,
+  onChange,
+  onBlur,
+  liveUrl,
+  liveError,
+  onLiveUrlChange,
+  onLiveUrlBlur,
+  onLiveDetected,
+}: RepoFieldProps) {
   const { t } = useTranslation()
   const repo = repoRefFromUrl(useDebounced(value, REPO_DEBOUNCE_MS))
   // The card reads the same query, so this sends nothing more.
   const info = useRepoInfo(repo?.owner ?? '', repo?.name ?? '')
   const askLive = repo !== null && !info.isPending && !info.data?.live
+  const detected = repo && info.data?.live ? `${repo.owner}/${repo.name}`.toLowerCase() : null
+  // GitHub's live site wins (§6.5.2): an author site typed before is cleared, and the hidden field is never sent.
+  useEffect(() => {
+    onLiveDetected?.(detected)
+    if (detected && liveUrl) onLiveUrlChange('')
+  }, [detected, liveUrl, onLiveDetected, onLiveUrlChange])
   return (
     <div className="flex flex-col gap-3">
       {withInput ? (
