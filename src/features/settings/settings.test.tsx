@@ -106,9 +106,16 @@ function held() {
 const on = (path: string, userId: string) => path.replace(':userId', userId)
 const asked = (path: string) => seen.filter((r) => r.path === path)
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)))
-const settingsShown = () => screen.findByRole('heading', { level: 1, name: 'Settings' })
+// The first render in a cold worker (several test files start at once) also loads the lazy layout and route modules, which
+// can take more than the 1 s default. The heading is still the condition; only the wait is longer, and only on a slow start.
+const COLD_START_MS = 10_000
+// A longer wait must fit inside the test's own timeout (5 s by default).
+vi.setConfig({ testTimeout: 15_000 })
+const settingsShown = () => screen.findByRole('heading', { level: 1, name: 'Settings' }, { timeout: COLD_START_MS })
 const card = async (name: string) =>
-  (await screen.findByRole('heading', { level: 2, name })).closest<HTMLElement>('[data-slot="card"]')!
+  (await screen.findByRole('heading', { level: 2, name }, { timeout: COLD_START_MS })).closest<HTMLElement>(
+    '[data-slot="card"]',
+  )!
 const queryCard = (name: string) => screen.queryByRole('heading', { level: 2, name })
 
 describe('connected sign-ins', () => {
