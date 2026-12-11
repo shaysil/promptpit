@@ -67,6 +67,8 @@ const rectOf = (target: Locator, text = false) =>
 /**
  * The drawn shapes that must stay clear of the form and the toggle (SIGN-IN.md §5, §6): each part of the Pit on screen
  * and each confetti piece. The shapes behind the card (`data-decor="backdrop"`) sit there on purpose.
+ * Each shape counts only where it is painted: an SVG that clips (`overflow: hidden`) paints nothing outside its own box,
+ * and the walking Pit's ground dashes run past that box on both sides so the sliding loop has no seam (MASCOT.md §5).
  */
 const decorShapes = (page: Page) =>
   page.evaluate(() =>
@@ -75,7 +77,15 @@ const decorShapes = (page: Page) =>
         'svg[data-expression] g[data-pit] > *, svg[data-expression] [data-pit]:not(g), [data-decor="confetti"] > *',
       ),
     ]
-      .map((el) => el.getBoundingClientRect())
+      .map((el) => {
+        const r = el.getBoundingClientRect()
+        const svg = el.closest('svg')
+        if (svg === null || svg === el || getComputedStyle(svg).overflow === 'visible') return r
+        const clip = svg.getBoundingClientRect()
+        const left = Math.max(r.left, clip.left)
+        const top = Math.max(r.top, clip.top)
+        return new DOMRect(left, top, Math.min(r.right, clip.right) - left, Math.min(r.bottom, clip.bottom) - top)
+      })
       .filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY })),
   )
@@ -216,6 +226,9 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     test.use({ lang, account: 'admin' })
 
     test('a blocked member is signed out and refused until unblocked', async ({ page, browser, playwright, baseURL }, testInfo) => {
+      // Two browsers and three full app loads. Each load in a new browser context fetches the dev server's ~210 modules
+      // again (5 to 7 s each on the test machine), so the steps alone took 28 s of the default 30 s on a phone.
+      test.slow()
       const who = `${lang}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}`
       const email = `block-${who}@e2e.test`
 
