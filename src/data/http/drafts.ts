@@ -4,7 +4,9 @@ import { z } from 'zod'
 import { DataError } from '@shared/domain/errors.ts'
 import type { DraftsRepo } from '../repos'
 
-const key = (userId: string) => `pp.draft.${userId}`
+// Exported so tests name the stored entry without repeating the literal (src/architecture.test.ts keeps it under src/data/).
+export const draftKey = (userId: string) => `pp.draft.${userId}`
+const key = draftKey
 
 // Browsers name a full storage differently; old Firefox and WebKit are recognised by name or legacy code.
 const isQuota = (error: unknown) =>

@@ -6,6 +6,7 @@ import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpDataLayer, DataProvider, type DataLayer } from '@/data'
 import { INFO, OTHER, PATHS, data, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { draftKey } from '@/data/http/drafts'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import { Composer } from './Composer'
@@ -251,7 +252,7 @@ describe('sending', () => {
   it('opened offline after an earlier visit, shows that member’s draft, keeps typing and refuses Post (§6.13)', async () => {
     // An earlier visit left the hint and a draft; now the session cannot be read.
     localStorage.setItem('pp.signedIn', INFO.user.id)
-    localStorage.setItem(`pp.draft.${INFO.user.id}`, JSON.stringify({ type: 'text', caption: 'From before', fields: {}, savedAt: '2026-01-01T00:00:00.000Z' }))
+    localStorage.setItem(draftKey(INFO.user.id), JSON.stringify({ type: 'text', caption: 'From before', fields: {}, savedAt: '2026-01-01T00:00:00.000Z' }))
     act(() => onlineManager.setOnline(false))
     mount()
     expect(await screen.findByDisplayValue('From before')).toBeInTheDocument()
