@@ -1,6 +1,6 @@
 // Auth screens, route guard and sign out over the real HTTP data layer, with msw as the server (PLAN M2.11).
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
@@ -211,6 +211,31 @@ describe('route guard', () => {
     expect(screen.queryByRole('button')).toBeNull()
     act(() => onlineManager.setOnline(true))
     expect(await heading('Alerts')).toBeInTheDocument()
+  })
+
+  it('opened offline after an earlier visit, opens the shell with the screen’s own offline state (§6.13)', async () => {
+    open('/alerts')
+    await heading('Alerts')
+    cleanup()
+    act(() => onlineManager.setOnline(false))
+    open('/alerts')
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    expect(await screen.findByText("You're offline")).toBeInTheDocument()
+    expect(screen.queryByText(OFFLINE)).not.toBeInTheDocument()
+  })
+
+  it('forgets the earlier visit once the session is gone, so opening offline shows the notice again', async () => {
+    open('/alerts')
+    await heading('Alerts')
+    cleanup()
+    auth.set(null)
+    open('/alerts')
+    await heading('Welcome to PromptPit')
+    cleanup()
+    act(() => onlineManager.setOnline(false))
+    open('/alerts')
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
   })
 
   it('does not keep the screen offline for an account that is not onboarded', async () => {

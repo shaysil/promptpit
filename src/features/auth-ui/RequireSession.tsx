@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { useSession } from '@/data'
+import { useSession, wasSignedIn } from '@/data'
 import { safeNext, withNext } from './safe-next'
 import { clearSigningOut, isSigningOut } from './sign-out-intent'
 import { LoadingScreen } from './LoadingScreen'
@@ -29,8 +29,10 @@ export function RequireSession({ children }: { children: ReactNode }) {
   }, [signedIn])
 
   // Offline the session is unknown, not gone: for someone who was in, the shell stays, and so does whatever is being
-  // typed (§6.13). Nobody else gets the app without a session answer.
-  if (status === 'offline') return known?.onboarded ? children : <OfflineNotice />
+  // typed (§6.13); so it does after a reload for the member who last used this device (`wasSignedIn`, a flag only).
+  // Nobody else gets the app without a session answer.
+  const wasIn = known === undefined ? wasSignedIn() : Boolean(known?.onboarded)
+  if (status === 'offline') return wasIn ? children : <OfflineNotice />
   if (status === 'error') return <SessionError onRetry={refetch} />
   if (data === undefined) return <LoadingScreen />
 

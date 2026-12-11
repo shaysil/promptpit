@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { DATA_ROUTES, type SessionInfo } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { SessionRepo } from '../repos'
+import { rememberSession } from '../session-hint'
 import type { User } from '../types'
 import type { Call } from './context'
 import { STALE_MS, keys } from './keys'
@@ -34,6 +35,7 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
   const put = (info: SessionInfo | null) => {
     value = info
     loadedAt = Date.now()
+    rememberSession(info)
   }
 
   // The provider list is the server's setup, not a person's data, so it stays too.
