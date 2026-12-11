@@ -25,6 +25,7 @@ describe('LikersLine', () => {
     [1, 'Sofia Alvarez', 'Sofia Alvarez likes this'],
     [2, 'Sofia Alvarez and 1 other', 'Sofia Alvarez and 1 other like this'],
     [3, 'Sofia Alvarez and 2 others', 'Sofia Alvarez and 2 others like this'],
+    [24, 'Sofia Alvarez and 23 others', 'Sofia Alvarez and 23 others like this'],
   ])('%i likes in English', (count, visible, accessible) => {
     line(count)
     expect(text()).toBe(visible)
@@ -36,6 +37,7 @@ describe('LikersLine', () => {
     [2, 'Sofia Alvarez ועוד אחד', 'לייק מאת Sofia Alvarez ועוד אחד'],
     [3, 'Sofia Alvarez ועוד שניים', 'לייק מאת Sofia Alvarez ועוד שניים'],
     [23, 'Sofia Alvarez ועוד 22', 'לייק מאת Sofia Alvarez ועוד 22'],
+    [24, 'Sofia Alvarez ועוד 23', 'לייק מאת Sofia Alvarez ועוד 23'],
   ])('%i likes in Hebrew (impersonal)', async (count, visible, accessible) => {
     await initI18n('he')
     line(count)

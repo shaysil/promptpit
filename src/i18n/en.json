@@ -463,6 +463,12 @@
     "notFound": "This post doesn't exist or was deleted.",
     "loading": "Loading the post"
   },
+  "likers": {
+    "title": "Likes",
+    "description": "People who like this post, newest first",
+    "loading": "Loading the likes",
+    "empty": "No likes yet"
+  },
   "comments": {
     "title": "Comments",
     "loading": "Loading comments",
