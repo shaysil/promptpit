@@ -2004,7 +2004,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 **Done when:** §6.13 is complete (including the 2026-12-04 offline behaviour) and the §10 accessibility and performance targets are met. (The §6.2 screens moved to M2.11.)
 
 - **M9.1 (removed 2026-12-04):** sign-in, create account and onboarding are real now and built in **M2.11**. The ID stays unused.
-- [ ] **M9.2 PWA manifest, icons, service worker, update toast, offline** (§6.13)
+- [x] **M9.2 PWA manifest, icons, service worker, update toast, offline** (§6.13)
   - **Files:**
     - `vite.config.ts` (VitePWA), `public/pwa-icon.svg` (per §6.13 as amended 2026-12-07: a vermilion rounded square with a heavy white "P" whose corner forms a bubble tail), `pwa-assets.config.ts`.
     - `src/features/pwa/UpdateToast.tsx`, `src/components/OfflineState.tsx` (one shared "You're offline" state used by every data screen), offline states in RepoCard, LinkCard and the viewers.
