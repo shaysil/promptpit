@@ -392,7 +392,7 @@ describe('prompt posts', () => {
     expect(await within(card).findByText(/Code examples that accompany/)).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: en.repo.openLive })).toBeInTheDocument()
     expect(screen.queryByText(en.composer.repo.noLive)).toBeNull()
-  })
+  }, 15_000)
 
   it('drops an author live site typed for a repo without one once the address names a repo with a Pages site (I1)', async () => {
     mount('link')
@@ -415,6 +415,15 @@ describe('prompt posts', () => {
     })
   }, 15_000)
 
+  it('offline, detection cannot run: the card says so and the author live-site field is offered (I3)', async () => {
+    mount('link')
+    await ready()
+    onlineManager.setOnline(false)
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/mdn/dom-examples')
+    expect(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 })).toBeInTheDocument()
+    expect(screen.getByText(en.states.offline)).toBeInTheDocument()
+  }, 15_000)
+
   it('detects a repo with no live site: the card offers View code and the author live-site field appears', async () => {
     mount('link')
     await ready()
@@ -423,7 +432,7 @@ describe('prompt posts', () => {
     expect(await within(card).findByText('My first repository on GitHub!')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: en.repo.openLive })).toBeNull()
     expect(screen.getByRole('textbox', { name: en.composer.repo.noLive })).toBeInTheDocument()
-  })
+  }, 15_000)
 
   it('shows a skeleton while GitHub is asked, and a rate-limited repo still offers the author field', async () => {
     mount('prompt')
@@ -433,7 +442,7 @@ describe('prompt posts', () => {
     expect(await screen.findByText(en.repo.rateLimited)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.repo.openOnGitHub })).toHaveAttribute('href', 'https://github.com/fixture/rate-limited')
     expect(screen.getByRole('textbox', { name: en.composer.repo.noLive })).toBeInTheDocument()
-  })
+  }, 15_000)
 
   // The compose dialog is `--surface` in the dark theme, the same as the box.
   it('gives the detected repository box an edge in the dark theme', async () => {

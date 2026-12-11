@@ -3,12 +3,14 @@
 import { useEffect, useRef } from 'react'
 import type { RepoInfo } from '@shared/api.ts'
 import type { RepoRef } from '@shared/domain/types.ts'
-import { useData, useRepoInfo } from '@/data'
+import { useData, useOnline, useRepoInfo } from '@/data'
 
 /** A stored snapshot older than this is refreshed when the repo is viewed (the server's GitHub cache time). */
 export const REFRESH_AFTER_MS = 10 * 60_000
 
-export type RepoPreviewStatus = 'loading' | 'error' | 'rate-limited'
+export type RepoPreviewStatus = 'loading' | 'error' | 'rate-limited' | 'offline'
+/** A small line under a stored snapshot shown because GitHub could not be asked right now. */
+export type RepoPreviewNote = 'offline' | 'rate-limited' | 'unavailable'
 
 /** True when the stored snapshot is missing (no `fetchedAt`) or was fetched `REFRESH_AFTER_MS` or more before `now`. */
 export function isStale(fetchedAt: string | undefined, now: number): boolean {
@@ -41,11 +43,17 @@ function merge(repo: RepoRef, info: RepoInfo, fetchedAt: number): RepoRef {
 
 /**
  * The repo to show and the preview's state. While GitHub is asked, a stored snapshot is shown as it is (cards render at
- * once, §6.5.2); with none the state is `loading`. A failed answer is `error` or `rate-limited`. With a `postId`, fresh
- * data refreshes a stale stored snapshot once (`posts.refreshRepoRef`; the server fetches the facts itself).
+ * once, §6.5.2); with none the state is `loading`. When GitHub cannot be asked now (offline, rate-limited, a network or
+ * upstream failure) a stored snapshot stays, with a `note`; with none the state is `offline`, `rate-limited` or `error`.
+ * A repo GitHub says is gone is `error` either way. With a `postId`, fresh data refreshes a stale stored snapshot once
+ * (`posts.refreshRepoRef`; the server fetches the facts itself).
  */
-export function useLiveRepo(repo: RepoRef, postId?: string): { repo: RepoRef; status: RepoPreviewStatus | undefined } {
+export function useLiveRepo(
+  repo: RepoRef,
+  postId?: string,
+): { repo: RepoRef; status: RepoPreviewStatus | undefined; note?: RepoPreviewNote } {
   const info = useRepoInfo(repo.owner, repo.name)
+  const online = useOnline()
   const data = useData()
   const refreshed = useRef<string | null>(null)
   const fetchedAt = repo.snapshot?.fetchedAt
@@ -59,6 +67,13 @@ export function useLiveRepo(repo: RepoRef, postId?: string): { repo: RepoRef; st
   }, [postId, info.data, fetchedAt, data, repo.owner, repo.name, repo.url])
 
   if (info.data) return { repo: merge(repo, info.data, info.dataUpdatedAt), status: undefined }
-  if (info.error) return { repo, status: info.error.code === 'rate_limited' ? 'rate-limited' : 'error' }
-  return { repo, status: repo.snapshot ? undefined : 'loading' }
+  const code = info.error?.code
+  if (code === 'not_found') return { repo, status: 'error' }
+  // A query that cannot run offline waits ("paused") with no error.
+  const note: RepoPreviewNote | undefined =
+    info.fetchStatus === 'paused' || (!online && !info.error) ? 'offline' : code === 'rate_limited' ? 'rate-limited' : code ? 'unavailable' : undefined
+  if (repo.snapshot) return note ? { repo, status: undefined, note } : { repo, status: undefined }
+  if (note === 'offline') return { repo, status: 'offline' }
+  if (note) return { repo, status: note === 'rate-limited' ? 'rate-limited' : 'error' }
+  return { repo, status: 'loading' }
 }

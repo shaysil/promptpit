@@ -11,7 +11,7 @@ import { longAgo } from '@/lib/time'
 import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
-import { useLiveRepo, type RepoPreviewStatus } from './useLiveRepo'
+import { useLiveRepo, type RepoPreviewNote, type RepoPreviewStatus } from './useLiveRepo'
 
 interface RepoCardProps {
   repo: RepoRef
@@ -21,6 +21,8 @@ interface RepoCardProps {
   postId?: string
   /** The preview's state (SPEC §6.5.3); without it the card is ready. */
   status?: RepoPreviewStatus
+  /** Why a stored snapshot is shown instead of GitHub's answer (live mode). */
+  note?: RepoPreviewNote
   onViewCode: () => void
   /** Opens the live site; called with its URL. */
   onOpenLive: (url: string) => void
@@ -35,17 +37,24 @@ interface RepoCardProps {
  * `owner/name`; the description (two lines), the meta row (language dot, stars, last update) and View code (secondary)
  * with Open live app (primary, only with a live URL). Projects never look like people: no circle, no initials.
  */
+const MESSAGE = {
+  error: 'repo.unavailable',
+  'rate-limited': 'repo.rateLimited',
+  offline: 'states.offline',
+  unavailable: 'repo.unavailable',
+} as const
+
 export function RepoCard({ mode = 'static', ...props }: RepoCardProps) {
   return mode === 'live' ? <LiveRepoCard {...props} /> : <RepoCardView {...props} />
 }
 
 /** The card with GitHub's answer: a skeleton while a repo with no stored snapshot loads, then the data or the error. */
 function LiveRepoCard({ repo: stored, postId, ...props }: Omit<RepoCardProps, 'mode'>) {
-  const { repo, status } = useLiveRepo(stored, postId)
-  return <RepoCardView {...props} repo={repo} status={status} />
+  const { repo, status, note } = useLiveRepo(stored, postId)
+  return <RepoCardView {...props} repo={repo} status={status} note={note} />
 }
 
-function RepoCardView({ repo, status, onViewCode, onOpenLive, compact, now, className }: Omit<RepoCardProps, 'mode' | 'postId'>) {
+function RepoCardView({ repo, status, note, onViewCode, onOpenLive, compact, now, className }: Omit<RepoCardProps, 'mode' | 'postId'>) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const fullName = `${repo.owner}/${repo.name}`
@@ -95,7 +104,7 @@ function RepoCardView({ repo, status, onViewCode, onOpenLive, compact, now, clas
         ) : null}
         {status ? (
           <>
-            <p className="m-0 text-meta text-muted">{t(status === 'error' ? 'repo.unavailable' : 'repo.rateLimited')}</p>
+            <p className="m-0 text-meta text-muted">{t(MESSAGE[status])}</p>
             <a href={repo.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center self-start text-label text-brand-text">
               {t('repo.openOnGitHub')}
             </a>
@@ -124,6 +133,11 @@ function RepoCardView({ repo, status, onViewCode, onOpenLive, compact, now, clas
                 ) : null}
                 <span className="whitespace-nowrap">{t('repo.updated', { when: longAgo(snapshot.pushedAt, i18n.language, now) })}</span>
               </div>
+            ) : null}
+            {note ? (
+              <p data-slot="repo-note" className="m-0 text-meta text-muted">
+                {t(MESSAGE[note])}
+              </p>
             ) : null}
             <div className="flex flex-wrap gap-x-2 gap-y-1">
               <Button size="sm" variant="secondary" onClick={onViewCode}>

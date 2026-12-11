@@ -56,7 +56,8 @@ export function RepoField({
   const repo = repoRefFromUrl(useDebounced(value, REPO_DEBOUNCE_MS))
   // The card reads the same query, so this sends nothing more.
   const info = useRepoInfo(repo?.owner ?? '', repo?.name ?? '')
-  const askLive = repo !== null && !info.isPending && !info.data?.live
+  // Asked once GitHub has answered without a live site, failed, or cannot be asked now (offline: the query is paused).
+  const askLive = repo !== null && (!info.isPending || info.fetchStatus === 'paused') && !info.data?.live
   const detected = repo && info.data?.live ? `${repo.owner}/${repo.name}`.toLowerCase() : null
   // GitHub's live site wins (§6.5.2): an author site typed before is cleared, and the hidden field is never sent.
   useEffect(() => {

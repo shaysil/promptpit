@@ -1,7 +1,8 @@
 // The live project card (PLAN M6.5, SPEC §6.5.2, §6.5.3; Review focus 4): it reads the repo through the GitHub route
 // (the browser mocks' fixtures here) and refreshes a stale stored snapshot.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -86,12 +87,54 @@ describe('RepoCard live mode', () => {
     expect(onOpenLive).toHaveBeenCalledWith('https://mine.example/')
   })
 
-  it('rate-limited: the busy message and an Open on GitHub link, even over a stored snapshot', async () => {
-    const repo = { ...ref('fixture', 'rate-limited'), snapshot: snapshot(minutesAgo(1)) }
-    card(repo)
+  it('rate-limited with no stored snapshot: the busy message and an Open on GitHub link', async () => {
+    card(ref('fixture', 'rate-limited'))
     expect(await screen.findByText('GitHub previews are busy right now. Try again in a few minutes.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', 'https://github.com/fixture/rate-limited')
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('rate-limited over a stored snapshot: the stored card stays, with the busy line (I3)', async () => {
+    card({ ...ref('fixture', 'rate-limited'), snapshot: snapshot(minutesAgo(1)) })
+    expect(await screen.findByText('GitHub previews are busy right now. Try again in a few minutes.')).toHaveAttribute('data-slot', 'repo-note')
+    expect(screen.getByText('Stored description')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View code' })).toBeInTheDocument()
+  })
+
+  it('a network failure over a stored snapshot keeps it, with "Preview unavailable" as a line (I3)', async () => {
+    server.use(http.get(`*${new URL(DATA_ROUTES.githubRepo('o', 'r'), 'http://x').pathname}`, () => HttpResponse.error()))
+    card({ ...MDN, snapshot: snapshot(minutesAgo(1)) })
+    expect(await screen.findByText('Preview unavailable', {}, { timeout: 4000 })).toHaveAttribute('data-slot', 'repo-note')
+    expect(screen.getByText('Stored description')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View code' })).toBeInTheDocument()
+  })
+
+  it('a repo GitHub says is gone is "Preview unavailable" even over a stored snapshot', async () => {
+    card({ ...ref('fixture', 'missing'), snapshot: snapshot(minutesAgo(1)) })
+    expect(await screen.findByText('Preview unavailable')).not.toHaveAttribute('data-slot', 'repo-note')
+    expect(screen.queryByText('Stored description')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open on GitHub' })).toBeInTheDocument()
+  })
+
+  describe('offline (I3)', () => {
+    afterEach(() => onlineManager.setOnline(true))
+
+    it('keeps a stored snapshot, with the offline line, and asks nothing', async () => {
+      onlineManager.setOnline(false)
+      card({ ...MDN, snapshot: snapshot(minutesAgo(30)) }, { postId: 'p1' })
+      expect(await screen.findByText("You're offline")).toHaveAttribute('data-slot', 'repo-note')
+      expect(screen.getByText('Stored description')).toBeInTheDocument()
+      expect(seen).toEqual([])
+    })
+
+    it('with no stored snapshot shows the repo name, Open on GitHub and the offline text', async () => {
+      onlineManager.setOnline(false)
+      card(MDN)
+      expect(await screen.findByText("You're offline")).toBeInTheDocument()
+      expect(screen.getByText('mdn/dom-examples')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', MDN.url)
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
   })
 
   it('missing: "Preview unavailable", the repo name and an Open on GitHub link', async () => {
