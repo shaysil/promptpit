@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { DataProvider, createHttpDataLayer } from '@/data'
+import { DEV_PATHS } from '@/data/http/demo'
 import { INFO, ME, OTHER, PATHS, data, empty, fakeAuth, record, server, type Seen } from '@/data/http/test-server'
 import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
@@ -18,8 +19,9 @@ const YAEL = { ...OTHER, id: 'u-yael', handle: 'yael-cohen', displayName: 'יע�
 
 let auth: ReturnType<typeof fakeAuth>
 let seen: Seen[]
-const dev = (path: string) => seen.filter((s) => s.path.startsWith('/api/data/dev/') && s.path === path)
-const anyDev = () => seen.filter((s) => s.path.startsWith('/api/data/dev/'))
+const DEV = Object.values(DEV_PATHS) as string[]
+const dev = (path: string) => seen.filter((s) => s.path === path)
+const anyDev = () => seen.filter((s) => DEV.includes(s.path))
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterAll(() => server.close())
@@ -30,12 +32,12 @@ beforeEach(async () => {
   server.use(
     ...auth.handlers,
     http.get(`*${PATHS.users}`, () => data([ME, OTHER, YAEL] as never)),
-    http.post('*/api/data/dev/act-as', () => {
+    http.post(`*${DEV_PATHS.actAs}`, () => {
       auth.set({ ...INFO, user: OTHER, devTools: true } as typeof INFO)
       return empty()
     }),
-    http.post('*/api/data/dev/simulate', () => data({ actions: 4 })),
-    http.post('*/api/data/dev/reset', () => data({ inserted: 250 })),
+    http.post(`*${DEV_PATHS.simulate}`, () => data({ actions: 4 })),
+    http.post(`*${DEV_PATHS.reset}`, () => data({ inserted: 250 })),
   )
   seen = record()
 })
@@ -111,8 +113,8 @@ describe('DemoTools', () => {
     await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(3))
     await user.selectOptions(select, 'u2')
     await user.click(within(card).getByRole('button', { name: 'Act as' }))
-    await waitFor(() => expect(dev('/api/data/dev/act-as')).toHaveLength(1))
-    expect(dev('/api/data/dev/act-as')[0]!.body).toEqual({ userId: 'u2' })
+    await waitFor(() => expect(dev(DEV_PATHS.actAs)).toHaveLength(1))
+    expect(dev(DEV_PATHS.actAs)[0]!.body).toEqual({ userId: 'u2' })
     expect(await screen.findByText(`Now acting as ${isolate('Omar')}.`)).toBeInTheDocument()
     expect((await layer.session.current())?.user.id).toBe('u2')
   })
@@ -123,7 +125,7 @@ describe('DemoTools', () => {
     const card = await panel()
     await user.click(within(card).getByRole('button', { name: 'Simulate activity' }))
     expect(await screen.findByText('4 actions simulated.')).toBeInTheDocument()
-    expect(dev('/api/data/dev/simulate').map((s) => s.body)).toEqual([{ targetUserId: 'me' }])
+    expect(dev(DEV_PATHS.simulate).map((s) => s.body)).toEqual([{ targetUserId: 'me' }])
   })
 
   it('Reset demo data asks first; Cancel sends nothing, Reset sends one request', async () => {
@@ -134,13 +136,13 @@ describe('DemoTools', () => {
     let dialog = await screen.findByRole('dialog', { name: 'Reset demo data?' })
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(dev('/api/data/dev/reset')).toEqual([])
+    expect(dev(DEV_PATHS.reset)).toEqual([])
 
     await user.click(within(card).getByRole('button', { name: 'Reset demo data' }))
     dialog = await screen.findByRole('dialog', { name: 'Reset demo data?' })
     await user.click(within(dialog).getByRole('button', { name: 'Reset' }))
     expect(await screen.findByText('Demo data reset.')).toBeInTheDocument()
-    expect(dev('/api/data/dev/reset')).toHaveLength(1)
+    expect(dev(DEV_PATHS.reset)).toHaveLength(1)
   })
 
   it('has its copy in Hebrew too', async () => {

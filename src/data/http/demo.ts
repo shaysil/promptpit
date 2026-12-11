@@ -7,7 +7,8 @@ import type { HttpContext } from './context'
 import { keys } from './keys'
 import * as wire from './wire'
 
-const DEV_PATHS = {
+/** The dev routes. Exported for tests; a production build drops this with createDemo. */
+export const DEV_PATHS = {
   actAs: '/api/data/dev/act-as',
   simulate: '/api/data/dev/simulate',
   reset: '/api/data/dev/reset',
