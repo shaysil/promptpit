@@ -64,6 +64,8 @@ const ROUTES: Row[] = [
   { method: 'PATCH', path: DATA_ROUTES.alertPrefs(), pattern: '/prefs/alerts', body: { like: false } },
   // M6.2: a proxy route mounted in the data router (no outbound request is mocked, so one would fail the test).
   { method: 'GET', path: '/api/data/embed-check?url=https%3A%2F%2Fsite.test%2F', pattern: '/embed-check' },
+  // M6.3: the GitHub repo route (no GitHub response is mocked either).
+  { method: 'GET', path: '/api/data/github/repo?owner=mdn&repo=dom-examples', pattern: '/github/repo' },
 ]
 
 describe('M2.8 and M2.9 routes', () => {

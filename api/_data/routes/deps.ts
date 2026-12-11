@@ -12,4 +12,6 @@ export interface RouteDeps {
   now?: () => Date
   /** The server configuration; `serverEnv()` when absent. The dev routes and `GET /me` read `devTools` from it. */
   env?: () => ServerEnv
+  /** `GITHUB_TOKEN` for the GitHub routes (PLAN M6.3); production reads it from `serverEnv()`. */
+  githubToken?: () => string | undefined
 }

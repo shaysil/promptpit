@@ -1,6 +1,7 @@
 // Posts on the server (PLAN M2.8, SPEC §6.3, §6.4, §6.12). Each function takes the acting person from the route's
 // `requireMember`, never from input, and checks permission with the shared rules. Server-only; takes an injected Db.
 import { and, desc, eq, gt, inArray, isNotNull, lte, max, or, sql, type SQL, getTableColumns } from 'drizzle-orm'
+import type { RepoInfo } from '../../../shared/api.ts'
 import type { FeedPageWire, PostCounts, PostWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import {
@@ -27,7 +28,7 @@ const MODELS_MAX = 50
 /** The comments a feed card shows (SPEC §6.4.3). */
 const LATEST_PER_POST = 2
 
-/** How far ahead of the server clock a client's `fetchedAt` may be. */
+/** How far ahead of the server clock a stored `fetchedAt` may be and still count as a real, later refresh. */
 const CLOCK_SKEW_MS = 5 * 60_000
 
 const actorOf = (me: SessionUser) => ({ id: me.userId, role: me.role })
@@ -269,25 +270,56 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
 
     /**
      * Any signed-in person may refresh the GitHub facts of a post's repo (the feed does it when a card is stale), only
-     * when `repo` names the same owner and name. Applies the `snapshot` only: `liveUrl` and `liveUrlSource` in the body
-     * are ignored (M6.3 resolves them on the server) and `edited_at` never moves. A snapshot fetched before the stored
-     * one, or dated in the future (it would block every later refresh), is ignored.
+     * when `repo` names the same owner and name. The facts come from GitHub through `lookup` (PLAN M6.3), never from the
+     * body: the body's `snapshot`, `liveUrl` and `liveUrlSource` are ignored. The live site is GitHub's (Pages, then the
+     * homepage, SPEC §6.5.2); when GitHub gives none, an `author` URL stays and any other is dropped. `edited_at` never
+     * moves, and a stored snapshot fetched later than this one is kept (unless it is more than 5 minutes ahead of the
+     * server clock, which only a client could have written). GitHub is called outside the transaction, and
+     * not at all when the post or its repo does not match.
      */
-    async refreshRepo(_me: SessionUser, id: string, repo: RepoRef): Promise<void> {
+    async refreshRepo(_me: SessionUser, id: string, repo: RepoRef, lookup: (owner: string, name: string) => Promise<RepoInfo>): Promise<void> {
       const parsed = repoRefSchema.safeParse(repo)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid repo')
       const incoming = parsed.data
-      await db.transaction(async (tx) => {
-        const row = await lockedRow(tx, id)
-        const current = (row.body as { repo?: RepoRef }).repo
+      const repoOf = (body: unknown): RepoRef => {
+        const current = (body as { repo?: RepoRef }).repo
         if (!current || current.owner.toLowerCase() !== incoming.owner.toLowerCase() || current.name.toLowerCase() !== incoming.name.toLowerCase()) {
           throw new DataError('invalid', 'That is not this post’s repo')
         }
-        if (!incoming.snapshot) return
-        const fetched = Date.parse(incoming.snapshot.fetchedAt)
-        if (fetched > now().getTime() + CLOCK_SKEW_MS) return
-        if (current.snapshot && fetched < Date.parse(current.snapshot.fetchedAt)) return
-        const body = { ...row.body, repo: { ...current, snapshot: incoming.snapshot } }
+        return current
+      }
+
+      const [found] = await db.select({ body: posts.body }).from(posts).where(eq(posts.id, id))
+      if (!found) throw new DataError('not_found', 'Post not found')
+      const stored = repoOf(found.body)
+      const info = await lookup(stored.owner, stored.name)
+      const fetchedAt = now().toISOString()
+      const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
+      const snapshot: NonNullable<RepoRef['snapshot']> = {
+        ...(info.description ? { description: cut(info.description, LIMITS.repoDescription) } : {}),
+        ...(info.language ? { language: cut(info.language, LIMITS.repoLanguage) } : {}),
+        stars: info.stars,
+        pushedAt: info.pushedAt,
+        defaultBranch: info.defaultBranch,
+        fetchedAt,
+      }
+
+      await db.transaction(async (tx) => {
+        const row = await lockedRow(tx, id)
+        const current = repoOf(row.body)
+        // A later snapshot (a concurrent refresh) stays, unless it is dated beyond the clock skew: a client-made future
+        // date would otherwise block every refresh.
+        const storedAt = current.snapshot ? Date.parse(current.snapshot.fetchedAt) : NaN
+        if (storedAt > Date.parse(fetchedAt) && storedAt <= now().getTime() + CLOCK_SKEW_MS) return
+        const { liveUrl: _url, liveUrlSource: _source, snapshot: _old, ...rest } = current
+        const live = info.live
+          ? { liveUrl: info.live.url, liveUrlSource: info.live.source }
+          : current.liveUrlSource === 'author' && current.liveUrl
+            ? { liveUrl: current.liveUrl, liveUrlSource: 'author' as const }
+            : {}
+        const next = repoRefSchema.safeParse({ ...rest, ...live, snapshot })
+        if (!next.success) throw new DataError('server', 'GitHub sent facts that do not fit')
+        const body = { ...row.body, repo: next.data }
         await tx.update(posts).set({ body: body as PostBodyJson }).where(eq(posts.id, id))
       })
     },

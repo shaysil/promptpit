@@ -1,0 +1,10 @@
+{
+  "sha": "3f2a9c0d1e5b7a8c9d0e1f2a3b4c5d6e7f8a9b0c",
+  "url": "https://api.github.com/repos/maya/prompt-gallery/git/trees/3f2a9c0d1e5b7a8c9d0e1f2a3b4c5d6e7f8a9b0c",
+  "tree": [
+    { "path": "README.md", "mode": "100644", "type": "blob", "sha": "a1", "size": 120, "url": "https://api.github.com/repos/maya/prompt-gallery/git/blobs/a1" },
+    { "path": "src", "mode": "040000", "type": "tree", "sha": "b2", "url": "https://api.github.com/repos/maya/prompt-gallery/git/trees/b2" },
+    { "path": "src/index.ts", "mode": "100644", "type": "blob", "sha": "c3", "size": 512, "url": "https://api.github.com/repos/maya/prompt-gallery/git/blobs/c3" }
+  ],
+  "truncated": false
+}
