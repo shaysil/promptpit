@@ -16,6 +16,8 @@ export interface HttpSession extends SessionRepo {
   expire(): void
   /** Changes whenever the signed-in person does. */
   epoch(): number
+  /** The session cookie was replaced (Act as, SPEC §6.11): nothing cached survives, and the new person is read. */
+  switched(): Promise<SessionInfo>
   replaceUser(user: User): void
 }
 
@@ -83,6 +85,11 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
 
   const enter = async (path: string, body: unknown): Promise<SessionInfo> => {
     await auth('POST', path, wire.authResult, body)
+    return switched()
+  }
+
+  /** The cookie now belongs to someone (perhaps someone else): drop what is cached, then read who it is. */
+  const switched = async (): Promise<SessionInfo> => {
     epoch += 1
     inflight = undefined
     value = undefined
@@ -150,6 +157,7 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     },
     expire: () => reset(null),
     epoch: () => epoch,
+    switched,
     replaceUser(user) {
       if (value?.user.id === user.id) publish({ ...value, user })
     },

@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { useSession } from '@/data'
 import { AdminAccounts } from './AdminAccounts'
 import { ConnectedSignIns } from './ConnectedSignIns'
+import { DemoTools } from './DemoTools'
 import { AccountSection } from './sections/AccountSection'
 import { AlertsSection } from './sections/AlertsSection'
 import { InstallSection } from './sections/InstallSection'
@@ -14,8 +15,8 @@ import { useSectionAnchor } from './useSectionAnchor'
 
 /**
  * Settings (SPEC §6.11, NETWORK §2): one centred column of white cards, 560 px at most, each section an anchor:
- * `#profile #language #theme #alerts #install #account #accounts`. The demo tools (`#demo`) come with the local
- * development routes of M2.12.
+ * `#profile #language #theme #alerts #install #account #accounts #demo`. The demo tools show only in local development
+ * (DemoTools decides).
  */
 export function SettingsPage() {
   const { t } = useTranslation()
@@ -40,6 +41,7 @@ export function SettingsPage() {
       <ConnectedSignIns />
       {/* By role, not by what the list says: for a member it stays loading and asks nothing. */}
       {me?.role === 'admin' ? <AdminAccounts key={me.id} myId={me.id} /> : null}
+      <DemoTools />
     </div>
   )
 }

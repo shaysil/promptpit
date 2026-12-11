@@ -119,6 +119,21 @@
       "newPassword": "New password",
       "wrongPassword": "That password doesn't match.",
       "passwordChanged": "Password changed. Other devices are signed out."
+    },
+    "demo": {
+      "title": "Demo tools",
+      "hint": "Local development only. These change the local database.",
+      "person": "Person",
+      "actAs": "Act as",
+      "actingAs": "Now acting as {{name}}.",
+      "simulate": "Simulate activity",
+      "simulated_one": "{{count}} action simulated.",
+      "simulated_other": "{{count}} actions simulated.",
+      "reset": "Reset demo data",
+      "resetTitle": "Reset demo data?",
+      "resetBody": "The seeded people and their posts, comments and likes are removed and inserted again. Local accounts and their own posts stay.",
+      "resetConfirm": "Reset",
+      "resetDone": "Demo data reset."
     }
   },
   "alerts": {

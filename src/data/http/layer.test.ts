@@ -740,6 +740,38 @@ describe('device and demo', () => {
     expect(seen).toEqual([])
   })
 
+  it('enabled demo tools post to the dev routes; Act as then reads the new person and drops the old cache', async () => {
+    const demo = createHttpDataLayer({ queryClient, demoEnabled: true })
+    expect(demo.demo.enabled).toBe(true)
+    let who = INFO
+    server.use(
+      http.get('*/api/data/me', () => data(who as never)),
+      http.post('*/api/data/dev/act-as', () => {
+        who = { ...INFO, user: OTHER }
+        return empty()
+      }),
+      http.post('*/api/data/dev/simulate', () => data({ actions: 4 })),
+      http.post('*/api/data/dev/reset', () => data({ inserted: 120 })),
+    )
+    expect((await demo.session.current())?.user.id).toBe('me')
+    queryClient.setQueryData(keys.users, [ME])
+    const changed = vi.fn()
+    demo.session.subscribe(changed)
+
+    await demo.demo.actAs('u2')
+    expect((await demo.session.current())?.user.id).toBe('u2')
+    expect(queryClient.getQueryData(keys.users)).toBeUndefined()
+    expect(changed).toHaveBeenCalled()
+
+    expect(await demo.demo.simulateActivity('u2')).toBe(4)
+    await demo.demo.reset()
+    expect(sent().map((s) => [s.method, s.path, s.body])).toEqual([
+      ['POST', '/api/data/dev/act-as', { userId: 'u2' }],
+      ['POST', '/api/data/dev/simulate', { targetUserId: 'u2' }],
+      ['POST', '/api/data/dev/reset', {}],
+    ])
+  })
+
   it('storageEstimate is null where there is no estimate', async () => {
     expect(await layer.device.storageEstimate()).toBeNull()
   })

@@ -1,7 +1,7 @@
 // Response schemas for the data routes (shapes: shared/data-api.ts). Loose objects: unknown keys pass through, a
 // missing or mistyped field fails the response.
 import { z } from 'zod'
-import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, SessionInfo, UnreadCount } from '@shared/data-api.ts'
+import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, ResetResult, SessionInfo, SimulateResult, UnreadCount } from '@shared/data-api.ts'
 import { SOCIAL_PROVIDERS } from '@shared/domain/social.ts'
 import type { AlertPrefs, Comment, FriendRequest, FriendState, Post, User } from '@shared/domain/types.ts'
 
@@ -25,7 +25,7 @@ export const user: z.ZodType<User> = z.looseObject({
 })
 export const users = z.array(user)
 
-export const sessionInfo: z.ZodType<SessionInfo> = z.looseObject({ user, email: str, onboarded: z.boolean() })
+export const sessionInfo: z.ZodType<SessionInfo> = z.looseObject({ user, email: str, onboarded: z.boolean(), devTools: z.boolean().optional() })
 
 /** Sign-up and sign-in successes, and `get-session` (which is `null` when signed out): Better Auth's trimmed JSON. */
 export const authResult = z.looseObject({ user: z.looseObject({ id: str }) })
@@ -152,3 +152,7 @@ export const accounts: z.ZodType<AccountSummary[]> = z.array(
     blocked: z.boolean(),
   }),
 )
+
+/** The demo tools (M2.12). */
+export const simulateResult: z.ZodType<SimulateResult> = z.looseObject({ actions: z.number() })
+export const resetResult: z.ZodType<ResetResult> = z.looseObject({ inserted: z.number() })

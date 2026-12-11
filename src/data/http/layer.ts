@@ -6,7 +6,7 @@ import { createAdmin } from './admin'
 import { request, type Method } from './client'
 import { createComments } from './comments'
 import { createContext } from './context'
-import { createDemo } from './demo'
+import { createDemo, createDisabledDemo } from './demo'
 import { createDevice } from './device'
 import { createDrafts } from './drafts'
 import { createFriends } from './friends'
@@ -20,6 +20,7 @@ import { createUsers } from './users'
 export function createHttpDataLayer(opts: {
   queryClient: QueryClient
   fetch?: typeof fetch
+  /** Dev builds only; defaults to on there. A production build never has the demo tools (SPEC §6.11). */
   demoEnabled?: boolean
 }): DataLayer {
   const { queryClient } = opts
@@ -49,7 +50,8 @@ export function createHttpDataLayer(opts: {
     drafts: createDrafts(),
     prefs: createPrefs(ctx),
     admin: createAdmin(ctx),
-    demo: createDemo(opts.demoEnabled ?? import.meta.env.DEV),
+    // A static `import.meta.env.DEV`, so a production build drops createDemo and the dev paths with it.
+    demo: import.meta.env.DEV ? createDemo(ctx, opts.demoEnabled ?? true) : createDisabledDemo(),
     device: createDevice(),
   }
 }
