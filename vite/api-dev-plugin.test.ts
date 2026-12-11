@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { server as msw } from '../api/_test/setup.ts'
 import { apiDevPlugin, hostAllowed, loadServerEnv, resolveApiFile } from './api-dev-plugin.ts'
 
-const ENV_KEYS = ['PP_TEST_FROM_FILE', 'PP_TEST_ALREADY_SET', 'VERCEL'] as const
+const ENV_KEYS = ['PP_TEST_FROM_FILE', 'PP_TEST_ALREADY_SET', 'VERCEL', 'RENDER'] as const
 
 let root: string
 let vite: ViteDevServer
@@ -27,9 +27,10 @@ beforeAll(async () => {
   for (const key of ENV_KEYS) saved[key] = process.env[key]
   process.env.PP_TEST_ALREADY_SET = 'from-process'
   delete process.env.VERCEL
+  delete process.env.RENDER
 
   root = mkdtempSync(path.join(tmpdir(), 'pp-api-dev-'))
-  write('.env', 'PP_TEST_FROM_FILE=from-file\nPP_TEST_ALREADY_SET=from-file\nVERCEL=1\n')
+  write('.env', 'PP_TEST_FROM_FILE=from-file\nPP_TEST_ALREADY_SET=from-file\nVERCEL=1\nRENDER=true\n')
   write(
     'api/echo.ts',
     `export async function POST(request: Request) {
@@ -40,7 +41,7 @@ beforeAll(async () => {
        return new Response(JSON.stringify({ got: body, origin: request.headers.get('origin') }), { status: 201, headers })
      }
      export function GET() {
-       return new Response(JSON.stringify({ file: process.env.PP_TEST_FROM_FILE, set: process.env.PP_TEST_ALREADY_SET, vercel: process.env.VERCEL ?? null }))
+       return new Response(JSON.stringify({ file: process.env.PP_TEST_FROM_FILE, set: process.env.PP_TEST_ALREADY_SET, vercel: process.env.VERCEL ?? null, render: process.env.RENDER ?? null }))
      }`,
   )
   write(
@@ -142,9 +143,12 @@ describe('apiDevPlugin', () => {
     expect(body.set).toBe('from-process')
   })
 
-  it('never copies VERCEL from an env file', async () => {
+  it('never copies VERCEL or RENDER from an env file', async () => {
     expect(process.env.VERCEL).toBeUndefined()
-    expect(((await (await fetch(`${base}/api/echo`)).json()) as { vercel: string | null }).vercel).toBeNull()
+    expect(process.env.RENDER).toBeUndefined()
+    const body = (await (await fetch(`${base}/api/echo`)).json()) as { vercel: string | null; render: string | null }
+    expect(body.vercel).toBeNull()
+    expect(body.render).toBeNull()
   })
 
   it('leaves non-API URLs to the next middleware', async () => {

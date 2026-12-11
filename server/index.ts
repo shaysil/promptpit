@@ -7,6 +7,7 @@ import * as data from '../api/data/index.ts'
 import { ConfigError, serverEnv } from '../api/_lib/env.ts'
 import { logFailure } from './adapter.ts'
 import { createApp } from './app.ts'
+import { shutdown } from './shutdown.ts'
 
 const distDir = path.resolve(import.meta.dirname, '..', 'dist')
 
@@ -38,4 +39,9 @@ const server = createServer((req, res) => {
     res.destroy()
   })
 })
+// Render's proxy keeps idle connections open longer than Node's 5 s default; a shorter timeout here makes the proxy
+// reuse a connection that Node just closed and answer 502. headersTimeout must be larger than keepAliveTimeout.
+server.keepAliveTimeout = 120_000
+server.headersTimeout = 121_000
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => shutdown(server))
 server.listen(port, '0.0.0.0', () => console.log(`[server] listening on port ${port}`))

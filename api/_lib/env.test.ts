@@ -35,7 +35,7 @@ describe('isLocalDbUrl', () => {
   })
 })
 
-describe('serverEnv off Vercel', () => {
+describe('serverEnv when not deployed', () => {
   it('defaults to the local container with local-only conveniences', () => {
     const env = serverEnv({})
     expect(env.databaseUrl).toBe(LOCAL_DB_URL)
@@ -88,7 +88,7 @@ describe('serverEnv off Vercel', () => {
     ])
   })
 
-  it('rejects a malformed BETTER_AUTH_URL even off Vercel', () => {
+  it('rejects a malformed BETTER_AUTH_URL even when not deployed', () => {
     expect(() => serverEnv({ BETTER_AUTH_URL: 'localhost:5173' })).toThrow('absolute http(s) URL')
     expect(() => serverEnv({ BETTER_AUTH_URL: 'ftp://x.test' })).toThrow('absolute http(s) URL')
   })
@@ -141,12 +141,12 @@ describe('the committed secrets', () => {
     }
   })
 
-  it.each(secrets)('allows %s off Vercel with a local database', (_, secret) => {
+  it.each(secrets)('allows %s when not deployed, with a local database', (_, secret) => {
     expect(serverEnv({ BETTER_AUTH_SECRET: secret }).authSecret).toBe(secret)
   })
 })
 
-describe('serverEnv on Vercel (deployed)', () => {
+describe('serverEnv when deployed (VERCEL=1)', () => {
   it('requires DATABASE_URL', () => {
     expect(() => serverEnv({ VERCEL: '1' })).toThrow('DATABASE_URL is not set')
   })
