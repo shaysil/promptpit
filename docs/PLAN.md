@@ -1775,7 +1775,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Tests:**
     - The LRU evicts the oldest entry past `max` and expires entries after `ttlMs` (fake timers).
     - `getJson` maps a `{ error: { code: 'rate_limited' } }` 429 to `ApiClientError` code `rate_limited`, and a fetch TypeError to `network`.
-- [ ] **M6.2 Safe fetch, frame policy, /api/embed-check** (§8.5, §6.5.5)
+- [x] **M6.2 Safe fetch, frame policy, /api/embed-check** (§8.5, §6.5.5)
   - **Files:** `api/_lib/{safe-fetch,frame-policy}.ts`, `api/embed-check.ts`, tests.
   - **Produces:**
     ```ts
