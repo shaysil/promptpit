@@ -43,8 +43,9 @@ function ProjectsCard({ repos }: { repos: RepoRef[] }) {
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {repos.map((repo) => (
           <li key={`${repo.owner}/${repo.name}`} className="flex min-w-0 flex-col">
-            {/* The live-app and code viewers come with M6; until then both open in a new tab, as the post card does. */}
+            {/* Live (M6.5): GitHub's answer, no refresh here (no one post owns the card). The viewers come with M6.6/M6.7. */}
             <RepoCard
+              mode="live"
               repo={repo}
               compact
               className="flex-1"

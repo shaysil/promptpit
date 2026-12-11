@@ -30,7 +30,7 @@ let scrolled: Element[]
 
 const handlers = () => [
   ...sessionHandlers(),
-  ...githubHandlers(),
+  ...githubHandlers({ 'o/app': 'https://app.example' }),
   http.get(`*${PATHS.userByHandle}`, ({ params }) => {
     const found = people.find((p) => p.handle === params.handle)
     return found ? data(found as never) : failure(404, 'not_found')
@@ -282,7 +282,8 @@ describe('Posts tab', () => {
     const card = projectsCard()!
     const grid = within(card).getByRole('list')
     expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-2')
-    expect(within(card).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['o/app', 'o/lib'])
+    // Live cards (M6.5): a repo stored bare shows a skeleton until GitHub answers.
+    await waitFor(() => expect(within(card).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['o/app', 'o/lib']))
     for (const band of card.querySelectorAll('[data-slot="repo-band"]')) expect(band).toHaveClass('h-24')
     // Post cards keep the 112 px band (once GitHub has answered: the live card loads a repo stored bare).
     await waitFor(() => expect(cards()[1]!.querySelector('[data-slot="repo-band"]')).toHaveClass('h-28'))
@@ -294,8 +295,9 @@ describe('Posts tab', () => {
     projects = [project('new', 'app', 'https://app.example'), project('old', 'app')]
     open()
     await loadedPosts()
-    expect(within(projectsCard()!).getAllByRole('group')).toHaveLength(1)
-    expect(within(projectsCard()!).getByRole('button', { name: en.repo.openLive })).toBeInTheDocument()
+    expect(await within(projectsCard()!).findAllByRole('group')).toHaveLength(1)
+    // The live site is GitHub's answer for o/app.
+    expect(await within(projectsCard()!).findByRole('button', { name: en.repo.openLive })).toBeInTheDocument()
   })
 
   it('has no Projects card for a person with no projects', async () => {

@@ -52,10 +52,10 @@ export const sessionHandlers = () => [
 ]
 
 /**
- * The GitHub repo route (M6.5) for any repo the screens' tests post: GitHub's answer has no description and no live site,
- * and the cards' background refresh is answered 204. (src/mocks/handlers.ts serves the seed fixtures.)
+ * The GitHub repo route (M6.5) for any repo the screens' tests post: GitHub's answer has no description, and a live
+ * site only for the `owner/name` keys of `live`; the cards' background refresh is answered 204. (src/mocks/handlers.ts serves the seed fixtures.)
  */
-export const githubHandlers = () => [
+export const githubHandlers = (live: Record<string, string> = {}) => [
   http.get(`*${new URL(DATA_ROUTES.githubRepo('o', 'r'), 'http://localhost').pathname}`, ({ request }) => {
     const query = new URL(request.url).searchParams
     const owner = query.get('owner') ?? ''
@@ -72,7 +72,7 @@ export const githubHandlers = () => [
       defaultBranch: 'main',
       homepage: null,
       hasPages: false,
-      live: null,
+      live: live[`${owner}/${name}`] ? { url: live[`${owner}/${name}`], source: 'homepage' } : null,
     })
   }),
   http.put('*/api/data/posts/:id/repo', () => empty()),
