@@ -1,6 +1,6 @@
 // The post page (SPEC §6.4.3, CLEAN-PASS §5) over the seeded database. The post this spec writes is the admin's and is
 // deleted again, so the home spec's Friends tab is not touched.
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import en from '../../src/i18n/en.json' with { type: 'json' }
 import he from '../../src/i18n/he.json' with { type: 'json' }
 import { expect, test } from './fixtures.ts'
@@ -121,20 +121,37 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       }
 
       const like = card(page).locator('button[aria-pressed]')
-      // A tap while the last one is still being sent is not counted (one request at a time): wait for the answer.
-      const toggle = () =>
-        Promise.all([
-          page.waitForResponse((r) => r.url().endsWith(`/posts/${postId}/like`) && r.request().method() !== 'GET'),
-          like.click(),
-        ])
+      const isLike = (r: Request) => r.url().endsWith(`/posts/${postId}/like`) && r.method() !== 'GET'
+      let inFlight = 0
+      page.on('request', (r) => void (isLike(r) && inFlight++))
+      page.on('requestfinished', (r) => void (isLike(r) && inFlight--))
+      page.on('requestfailed', (r) => void (isLike(r) && inFlight--))
+      // The taps do not wait for the server (the last tap wins); then the server must agree, also after a reload.
+      const settled = async (liked: boolean, reload = true) => {
+        await expect(like).toHaveAttribute('aria-pressed', String(liked))
+        await expect.poll(() => inFlight).toBe(0)
+        if (!reload) return
+        await page.reload()
+        await expect(like).toHaveAttribute('aria-pressed', String(liked))
+      }
       await expect(like).toHaveAttribute('aria-pressed', /^(true|false)$/)
       // A run that stopped half way left the like in place: start from no like.
-      if ((await like.getAttribute('aria-pressed')) === 'true') await toggle()
-      await expect(like).toHaveAttribute('aria-pressed', 'false')
-      await toggle()
+      if ((await like.getAttribute('aria-pressed')) === 'true') {
+        await like.click()
+        await settled(false, false)
+      }
+      await like.click()
       await expect(like).toHaveAttribute('aria-pressed', 'true')
-      await toggle()
+      await like.click()
       await expect(like).toHaveAttribute('aria-pressed', 'false')
+      await settled(false, false)
+      await like.click()
+      await expect(like).toHaveAttribute('aria-pressed', 'true')
+      await like.click()
+      await like.click()
+      await settled(true)
+      await like.click()
+      await settled(false)
     })
 
     test('a missing post says so', async ({ page }) => {

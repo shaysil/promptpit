@@ -346,7 +346,7 @@ describe('action bar', () => {
     expect(like.querySelector('svg')).toHaveClass('fill-current')
   })
 
-  it('calls the like handler on each tap (the double-tap guard lives in useToggleLike)', () => {
+  it('calls the like handler on each tap (the data layer coalesces them)', () => {
     const onToggleLike = vi.fn()
     view(TEXT, { onToggleLike })
     fireEvent.click(screen.getByRole('button', { name: 'Like' }))
