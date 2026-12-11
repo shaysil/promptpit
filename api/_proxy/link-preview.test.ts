@@ -75,15 +75,60 @@ describe('GET /api/data/link-preview', () => {
     expect(LinkPreviewSchema.safeParse(data).success).toBe(true)
   })
 
-  it('makes relative URLs absolute against the final URL after a redirect', async () => {
+  it('keeps the pasted address through a redirecting shortener; relative URLs resolve against the final page', async () => {
     msw.use(
       http.get('https://short.test/x', () => HttpResponse.redirect('https://cdn.test/articles/one', 301)),
       http.get('https://cdn.test/articles/one', () => new HttpResponse(OG_PAGE.replace('/img/cover.png', 'cover.png'), { headers: HTML })),
     )
     const data = await dataOf(await setup().preview('https://short.test/x'))
-    expect(data.url).toBe('https://cdn.test/articles/one')
+    expect(data.url).toBe('https://short.test/x')
     expect(data.image).toBe('https://cdn.test/articles/cover.png')
     expect(data.favicon).toBe('https://cdn.test/favicon.ico')
+  })
+
+  it('keeps the pasted address for a redirect to a page that is not HTML', async () => {
+    msw.use(
+      http.get('https://short.test/doc', () => HttpResponse.redirect('https://files.test/doc.pdf', 302)),
+      http.get('https://files.test/doc.pdf', () => new HttpResponse('%PDF', { headers: { 'Content-Type': 'application/pdf' } })),
+    )
+    expect(await dataOf(await setup().preview('https://short.test/doc'))).toEqual({ url: 'https://short.test/doc', fetchedAt: expect.any(String) })
+  })
+
+  it('ignores the fragment for caching and the fetch, and answers each request with its own fragment', async () => {
+    const upstream = vi.fn()
+    msw.use(
+      http.get('https://frag.test/post', () => {
+        upstream()
+        return new HttpResponse(OG_PAGE, { headers: HTML })
+      }),
+    )
+    const { preview } = setup()
+    expect((await dataOf(await preview('https://frag.test/post#a'))).url).toBe('https://frag.test/post#a')
+    expect((await dataOf(await preview('https://frag.test/post#b'))).url).toBe('https://frag.test/post#b')
+    expect((await dataOf(await preview('https://frag.test/post'))).url).toBe('https://frag.test/post')
+    expect(upstream).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers 400 invalid_input, without a request, when the normalized address is over 2048 characters', async () => {
+    const log = countRequests()
+    // 700 "é" are 707 characters as typed, but 4,200 once percent-encoded.
+    const response = await setup().preview(`https://site.test/${'é'.repeat(700)}`)
+    log.stop()
+    expect(response.status).toBe(400)
+    expect((await errorOf(response)).code).toBe('invalid_input')
+    expect(log.urls).toEqual([])
+  })
+
+  it('answers 502 upstream_error, not cached, when a redirect lands on an address over 2048 characters', async () => {
+    const long = `https://site.test/${'a'.repeat(2100)}`
+    msw.use(
+      http.get('https://longhop.test/', () => HttpResponse.redirect(long, 302)),
+      http.get(long, () => new HttpResponse(OG_PAGE, { headers: HTML })),
+    )
+    const response = await setup().preview('https://longhop.test/')
+    expect(response.status).toBe(502)
+    expect((await errorOf(response)).code).toBe('upstream_error')
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
   })
 
   it('reads only the <head>: tags after </head> are not seen', async () => {
@@ -115,7 +160,8 @@ describe('GET /api/data/link-preview', () => {
       http.get('https://site.test/post', () => new HttpResponse(OG_PAGE, { headers: HTML })),
     )
     const data = await dataOf(await setup().preview('https://jump.test/'))
-    expect(data.url).toBe('https://site.test/post')
+    expect(data.url).toBe('https://jump.test/')
+    expect(data.image).toBe('https://site.test/img/cover.png')
     expect(JSON.stringify(data)).not.toContain('secret')
   })
 
@@ -138,13 +184,14 @@ describe('GET /api/data/link-preview', () => {
     expect((await errorOf(response)).code).toBe('blocked_url')
   })
 
-  it('answers 502 upstream_error, not cached, for a network failure or an error status', async () => {
+  it('answers 502 upstream_error, not cached, for a network failure or an error status (also a text/plain one)', async () => {
     msw.use(
       http.get('https://down.test/', () => HttpResponse.error()),
       http.get('https://missing.test/', () => new HttpResponse('<title>Not found</title>', { status: 404, headers: HTML })),
+      http.get('https://plain404.test/', () => new HttpResponse('Not found', { status: 404, headers: { 'Content-Type': 'text/plain' } })),
     )
     const { preview } = setup()
-    for (const url of ['https://down.test/', 'https://missing.test/']) {
+    for (const url of ['https://down.test/', 'https://missing.test/', 'https://plain404.test/']) {
       const response = await preview(url)
       expect(response.status).toBe(502)
       expect((await errorOf(response)).code).toBe('upstream_error')

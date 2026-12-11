@@ -135,4 +135,39 @@ describe('extractPreview', () => {
       expect(preview).toEqual({ url: 'https://site.test/', favicon: 'https://site.test/favicon.ico', fetchedAt: expect.any(String) })
     }
   })
+
+  it('reports the given url, while relative URLs resolve against the final one', async () => {
+    const preview = await extractPreview(page('<meta property="og:image" content="cover.png">'), 'https://cdn.test/a/b', 'https://short.test/x')
+    expect(preview.url).toBe('https://short.test/x')
+    expect(preview.image).toBe('https://cdn.test/a/cover.png')
+    expect(preview.favicon).toBe('https://cdn.test/favicon.ico')
+  })
+
+  it('finds the icon from rel=icon or "shortcut icon", and falls back to apple-touch-icon', async () => {
+    const icon = page('<link rel="apple-touch-icon" href="/apple.png"><link rel="ICON" href="/icon.svg">')
+    expect((await extractPreview(icon, 'https://site.test/')).favicon).toBe('https://site.test/icon.svg')
+    const shortcut = page('<link rel="shortcut icon" href="/s.ico">')
+    expect((await extractPreview(shortcut, 'https://site.test/')).favicon).toBe('https://site.test/s.ico')
+    const apple = page('<link rel="apple-touch-icon" href="/apple.png"><link rel="stylesheet" href="/x.css">')
+    expect((await extractPreview(apple, 'https://site.test/')).favicon).toBe('https://site.test/apple.png')
+  })
+
+  it('reads og:image:secure_url and the first og:image of several', async () => {
+    const two = page('<meta property="og:image" content="/one.png"><meta property="og:image" content="/two.png">')
+    expect((await extractPreview(two, 'https://site.test/')).image).toBe('https://site.test/one.png')
+    const secure = page('<meta property="og:image:secure_url" content="https://cdn.test/s.png">')
+    expect((await extractPreview(secure, 'https://site.test/')).image).toBe('https://cdn.test/s.png')
+  })
+
+  it('stays fast on hostile text: 1 MB of "<" in the title and description', async () => {
+    const lots = '<'.repeat(1_000_000)
+    const started = performance.now()
+    const preview = await extractPreview(
+      `<html><head><meta property="og:description" content="${lots}"><meta name="twitter:title" content="${'<a'.repeat(500_000)}"><title>${lots}</title></head></html>`,
+      'https://site.test/',
+    )
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(preview.description).toBeUndefined()
+    expect(preview.title).toBe('a'.repeat(300))
+  })
 })
