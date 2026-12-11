@@ -52,7 +52,7 @@ export function usesGitHubFixtures(deps: RouteDeps): boolean {
   if (deps.githubFixtures) return deps.githubFixtures()
   // Tests that inject a token (or none) configure GitHub themselves and never read the environment.
   if (deps.githubToken) return false
-  return serverEnv().githubFixtures
+  return (deps.env ? deps.env() : serverEnv()).githubFixtures
 }
 
 /** The GitHub client of a route set: the fixtures, or api.github.com with `GITHUB_TOKEN`. */

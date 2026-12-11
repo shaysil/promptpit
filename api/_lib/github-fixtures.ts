@@ -1,9 +1,12 @@
 // GitHub from the recorded fixtures (PLAN M6.5, SPEC §8.7): with `PP_GITHUB_FIXTURES=1` (local e2e only; a deployed
 // server refuses it, env.ts) the GitHub routes and the repo refresh read api/_test/fixtures/github/seed/ instead of
-// api.github.com, and the Pages check answers from the same files, so e2e never reaches the network.
+// api.github.com, and the Pages check answers from the same files. The embed check and the link preview answer from them
+// too (fixtureEmbedCheck, fixtureLinkPreview), so e2e never reaches the network.
 // Repos: every seed fixture; `fixture/empty` (no commits: empty tree, no README); `fixture/rate-limited` (429);
 // `fixture/missing` and any other repo (404). A file is a short text for any blob of the recorded tree.
 import { readdirSync, readFileSync } from 'node:fs'
+import type { EmbedCheck, LinkPreviewResponse } from '../../shared/api.ts'
+import { SEED_REPOS } from '../_db/seed/repos.ts'
 import { GitHubError, type GitHubClient, type GitHubRepoJson, type GitHubTreeJson } from './github.ts'
 import { defaultPagesUrl } from './live-url.ts'
 
@@ -99,4 +102,25 @@ export async function confirmFixtureLiveUrl(url: string): Promise<string | null>
     if (repo.has_pages && defaultPagesUrl(repo.owner.login, repo.name) === url) return url
   }
   return null
+}
+
+/**
+ * The embed check (§6.5.5) from the fixtures: a seed repo's live site answers the verdict its seed notes recorded
+ * (`frame-blocked` -> X-Frame-Options, else embeddable), as src/mocks/fixtures/github/ has it; any other site is
+ * unreachable. Nothing is fetched.
+ */
+export function fixtureEmbedCheck(target: string): EmbedCheck {
+  for (const seed of SEED_REPOS) {
+    if (!seed.ref.liveUrl) continue
+    const finalUrl = new URL(seed.ref.liveUrl).href
+    if (finalUrl !== target) continue
+    return seed.expect === 'frame-blocked' ? { embeddable: false, reason: 'x-frame-options', finalUrl } : { embeddable: true, finalUrl }
+  }
+  return { embeddable: false, reason: 'unreachable' }
+}
+
+/** The link preview (§6.6) from the address alone, so a link card has a title with nothing fetched. */
+export function fixtureLinkPreview(url: string, now: Date = new Date()): LinkPreviewResponse {
+  const { hostname } = new URL(url)
+  return { url, title: hostname, siteName: hostname, fetchedAt: now.toISOString() }
 }

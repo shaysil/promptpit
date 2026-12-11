@@ -1,16 +1,19 @@
 // GET /api/data/embed-check?url (SPEC §6.5.5, §8.5): may the live-app viewer frame this site? Mounted in the data
 // router (PLAN M6, 2026-12-11), session required. The site is fetched with safeFetch (redirects followed and
-// re-validated) and judged by its enforced headers against our own origin. Server-only.
+// re-validated) and judged by its enforced headers against our own origin. Server-only. With `PP_GITHUB_FIXTURES=1`
+// (local e2e, M6.5) nothing is fetched: a seed repo's live site answers its recorded verdict, any other is unreachable.
 import { z } from 'zod'
 import type { EmbedCheck } from '../../shared/api.ts'
 import { httpUrl } from '../../shared/domain/schemas.ts'
 import { requireSession } from '../_auth/session.ts'
 import { createLru } from '../_lib/cache.ts'
+import { fixtureEmbedCheck } from '../_lib/github-fixtures.ts'
 import { checkFramePolicy } from '../_lib/frame-policy.ts'
 import { apiError, json, parseQuery } from '../_lib/http.ts'
 import { BlockedUrlError, safeFetch } from '../_lib/safe-fetch.ts'
 import type { Route } from '../_data/router.ts'
 import type { RouteDeps } from '../_data/routes/deps.ts'
+import { usesGitHubFixtures } from './github-repo.ts'
 
 const MAX_AGE = 3600
 const querySchema = z.object({ url: httpUrl.refine((value) => value.length <= 2048, { message: 'invalid_url' }) })
@@ -62,7 +65,7 @@ export function embedCheckRoutes(deps: RouteDeps): Route[] {
         const { url: raw } = parseQuery(request, querySchema)
         const target = new URL(raw).href
         try {
-          const result = await lookup(target, url.origin)
+          const result = usesGitHubFixtures(deps) ? fixtureEmbedCheck(target) : await lookup(target, url.origin)
           return result.reason === 'unreachable' ? json(result, { noStore: true }) : json(result, { maxAge: MAX_AGE })
         } catch (error) {
           if (error instanceof BlockedUrlError) return apiError('blocked_url', 'This address is not allowed', 400)

@@ -86,6 +86,8 @@ describe('src/mocks/fixtures/github', () => {
         const readme = ReadmeSchema.parse(await get('github/readme', query))
         const recorded = JSON.parse(readFileSync(new URL(`${seed.owner}_${seed.name}.json`, FIXTURES), 'utf8')) as Record<string, unknown>
         expect({ repo, tree, readme }).toEqual({ repo: recorded.repo, tree: recorded.tree, readme: recorded.readme })
+        // The embed check of its live site gives the recorded verdict too (fixtureEmbedCheck, no fetch).
+        if (repo.live) expect(await get('embed-check', { url: repo.live.url })).toEqual(recorded.embed)
       } finally {
         msw.events.removeListener('request:start', listener)
       }
