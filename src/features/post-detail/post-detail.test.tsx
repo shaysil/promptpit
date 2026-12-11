@@ -236,20 +236,37 @@ describe('post card', () => {
     expect(router.state.location.search).toBe('?view=likers&post=p1')
   })
 
-  it('sends one request on a double tap on Like', async () => {
-    server.use(http.put(`*${PATHS.postLike}`, async () => {
+  it('a double tap on Like ends unliked: the last tap wins, with one request in flight at most (§6.7)', async () => {
+    // The server's own state, and how many like/unlike requests it is serving at once.
+    let liked = false
+    let inFlight = 0
+    let most = 0
+    const serve = (next: boolean) => async () => {
+      most = Math.max(most, (inFlight += 1))
       await delay(50)
-      return data({ liked: true, likeCount: 1 })
-    }))
+      inFlight -= 1
+      liked = next
+      return data({ liked, likeCount: liked ? 1 : 0 })
+    }
+    server.use(http.put(`*${PATHS.postLike}`, serve(true)), http.delete(`*${PATHS.postLike}`, serve(false)))
     open()
     await card()
     const like = screen.getByRole('button', { name: en.postCard.like })
+    // When the taps have settled the page reads the post again: that read is the signal that nothing more goes out.
+    const postReads = () => seen.filter((r) => r.method === 'GET' && r.path === PATHS.post.replace(':id', 'p1')).length
+    const before = postReads()
     act(() => {
       fireEvent.click(like)
       fireEvent.click(like)
     })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Like' })).toHaveAttribute('aria-pressed', 'true'))
-    expect(sent('PUT')).toHaveLength(1)
+    await waitFor(() => expect(postReads()).toBeGreaterThan(before), { timeout: 5000 })
+    expect(inFlight).toBe(0)
+    expect(liked).toBe(false)
+    expect(most).toBeLessThanOrEqual(1)
+    // Either the second tap came before anything went out (no request), or the like went out and the unlike after it.
+    const writes = seen.filter((r) => r.method !== 'GET' && r.path.endsWith('/like')).map((r) => r.method)
+    expect([[], ['PUT', 'DELETE']]).toContainEqual(writes)
+    expect(screen.getByRole('button', { name: en.postCard.like })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it.each([
