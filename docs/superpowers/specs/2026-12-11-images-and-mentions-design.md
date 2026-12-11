@@ -4,6 +4,8 @@ Date: 2026-12-11. Status: draft, waiting for the owner's approval. This is Spec 
 
 It amends SPEC §3.2 (non-goals), §6.1, §6.4, §6.9, §6.10, §6.11, §8.3, §8.4, §8.5 and §13.1, all of which still say "no uploads" and "no @mentions". Once this is approved, those sections are rewritten to match and a §13.1 entry records the decision (2026-12-11). **Order (owner decision 2026-12-11): the Render deploy (`2026-12-11-render-deploy-design.md`) ships first.** This spec assumes it: one long-lived Node server on the same origin, the Neon free plan, security headers set in one place by that server, and in-memory caches, rate limits and sweep markers allowed.
 
+**Revised 2026-12-11 (owner decision): image files are stored in an Amazon S3 bucket, not in Neon**, "to show more dev skills". Neon keeps only the image records. The owner chose: signed-URL redirects for reading, MinIO in Docker for local development and tests, an S3 lifecycle rule for abandoned uploads, Lambda thumbnails, and the **current limits** (1600 px, GIF ≤ 2 MB, avatar 256 px, 40 MB per person).
+
 ## Why
 The cohort wants to show what they made, not only describe it. That means screenshots of a model's output, screenshots of the app they built, everyday photos, and their own face as an avatar. Students also want to pull a classmate into a conversation by name. Both were left out of Phase 1 on purpose (§13.1 #4, §3.2). The owner has now brought them in.
 
@@ -11,28 +13,36 @@ The cohort wants to show what they made, not only describe it. That means screen
 - Any post can carry **1 to 4 images**: a new **Image** post type, plus optional images on Prompt posts (output screenshots) and Link posts (app screenshots).
 - **Avatar upload**, with the fallback order: uploaded photo, then GitHub avatar, then initials.
 - **@mentions** in post captions and comments, each creating a `mention` alert. Chat mentions are specified in Spec 2, using the same token and rules.
-- Everything fits Neon's free plan (1 GB storage and 5 GB data transfer a month per project), with room left for the rest of the data.
+- Image files live in a **private S3 bucket**. The browser uploads straight to S3 and reads through short-lived signed URLs. Neon holds only metadata, so its free plan (1 GB storage, 5 GB transfer a month) stays for the rest of the data.
+- The AWS work is real and visible: presigned POST policies, a lifecycle rule driven by object tags, an S3-triggered Lambda, least-privilege IAM, and an S3-compatible container for local development.
 - Routing stays in the SPA's single router (§6.1). Every new screen state is reachable by Back and by a direct link where it has a URL.
 
 ## Non-goals
 - Uploaded videos, file attachments other than images, image editing (filters, drawing), cropping anything other than avatars.
-- A separate file store (Supabase, R2, Blob). The owner chose Neon only.
-- Server-side image re-encoding (it would need `sharp`, whose install scripts are blocked by `ignore-scripts=true`).
+- CloudFront or any CDN, public buckets, custom domains for the bucket.
+- Infrastructure as code. The owner sets up the bucket, the IAM users, the lifecycle rule and the Lambda by hand, following a checklist in the plan. (Not chosen; possible later.)
+- Image re-encoding on **our** server. The app's own server never decodes images. Only the thumbnail Lambda does, with its own separately vetted dependencies.
 - Mentions inside prompt or output text (code-like text where `@` means other things), in bios, or of people outside the cohort.
 - Grouping mention alerts.
 - Push notifications (still Phase 2).
 
 ## Anti-goals (a failure even if it "works")
 - A photo published with its GPS location or other EXIF data.
-- An image URL that works for someone who isn't signed in, or that a shared CDN could cache.
-- The database filling up so that Neon blocks **all** writes. Likes, comments and sign-in would all stop.
+- An image that can be found without a session. The bucket is never public. A signed URL is handed out only after the session and access checks, and it stops working after at most 7 days. Someone holding a copied signed URL can still open that one image until then, which the owner accepted with the signed-URL design.
+- An AWS bill that grows unnoticed. There is a per-person quota, a total cap, and an AWS Budget alarm (owner step).
+- An upload that bypasses our checks: a file bigger than allowed, of another type, or not an image at all, staying in the bucket and being shown.
 - Serving uploaded bytes in a way that lets an "image" run script (stored XSS through SVG or HTML disguised as an image).
 - A mention that silently points to the wrong person after someone changes their handle.
-- The images using up the 5 GB monthly transfer, because each image is downloaded again on every feed refresh.
+- Images downloaded again on every feed refresh, because each request gets a new signed URL and the browser cache never hits.
 
 ## Constraints
-- Neon free plan: **1 GB storage** per project (writes fail above it) and **5 GB/month** public data transfer (compute is suspended when it runs out). Every image view that reaches the server is read from Neon.
-- No new npm package with install scripts. Image work happens in the browser with platform APIs (`createImageBitmap`, `OffscreenCanvas`/`<canvas>`, `canvas.toBlob('image/webp')`).
+- **AWS:** one private S3 bucket in the region nearest Render (default `eu-central-1`, Frankfurt), Block Public Access on, default SSE-S3 encryption, versioning off. A new AWS account gets the 2025 Free plan ($100 in credits, up to $200; the plan ends after 6 months or when the credits run out, and then the account must move to the Paid plan to keep the bucket). The expected cost at this scale is well under $1 a month.
+- **New dependencies for the app** (vetted with the `dependency-check` skill, added to `scripts/deps-policy.json`): `@aws-sdk/client-s3` and `@aws-sdk/s3-presigned-post`, plus `@aws-sdk/s3-request-presigner`. They are server-only: never imported from `src/`, which `src/architecture.test.ts` enforces.
+- **The Lambda** lives in `lambda/thumbnails/` with its **own** `package.json` and lockfile (it uses `sharp`, Linux x64 or arm64 prebuilt binaries), outside the app's dependency tree. `npm run deps:check` covers its lockfile too. Its install scripts never run on the dev machine: the zip is built for Lambda in a pinned build step that the plan defines.
+- Image work in the **browser** stays as before, with platform APIs (`createImageBitmap`, `OffscreenCanvas`/`<canvas>`, `canvas.toBlob('image/webp')`).
+- **Secrets** (server-only, never `VITE_`, never in `src/`, listed in `.env.example` without values): `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `S3_ENDPOINT` (local MinIO only; unset in production).
+- **Tests never touch AWS.** Under Vitest the S3 client refuses any endpoint that isn't local, as the database guard refuses a remote `DATABASE_URL` (`api/_test/guard.ts`).
+- **Machine limits:** MinIO adds one container capped at 256 MB. `npm run db:up` starts both.
 - The data-layer boundary (§8.3): uploads go through `src/data/` (a new `MediaRepo`), never through `fetch` in components.
 - The i18n, RTL, tokens, accessibility (§10.1) and route rules in CLAUDE.md all apply.
 - Under the Neon pooler, the app avoids session-level SQL features (CLAUDE.md).
@@ -41,8 +51,11 @@ The cohort wants to show what they made, not only describe it. That means screen
 | | Approach | Trade-off | Decision |
 |---|---|---|---|
 | A | **Supabase Storage**: direct browser uploads with signed upload URLs, private bucket | Plenty of space, CDN, no load on our server; a second provider and keys | Proposed first; **replaced by the owner** (Neon only) |
-| **B** | **Images in Neon** (`bytea` table), uploaded through our Render server, served by `/api/data/media/:id` behind the session check | One provider, same privacy and backup as the rest of the data, trivial cascades; uses the 1 GB and the 5 GB transfer, so it needs tight limits and long browser caching | **Chosen by the owner**, "with tighter limits" |
-| C | Neon for data + a free file bucket (Cloudflare R2, 10 GB) | Scales much further; adds a provider, keys and signed-URL plumbing | Not chosen; the upgrade path if B's quotas bite |
+| B | **Images in Neon** (`bytea` table), uploaded through our Render server, served by `/api/data/media/:id` behind the session check | One provider, trivial cascades; uses Neon's 1 GB and 5 GB transfer, so it needs tight limits | Chosen first; **replaced by the owner** the same day by D |
+| C | Neon for data + Cloudflare R2 | Scales further; a provider that shows fewer AWS skills | Not chosen |
+| **D** | **Neon for metadata + a private S3 bucket**: presigned POST uploads straight from the browser, a check by our server after the upload, reads by a session-checked redirect to a signed GET URL, a lifecycle rule for abandoned uploads, and an S3-triggered Lambda for thumbnails | Scales, keeps image traffic off Render and Neon, shows AWS skills; adds AWS setup, secrets, three SDK packages, MinIO locally and a second deploy target (the Lambda) | **Chosen by the owner** (2026-12-11) |
+
+How images are read (owner decision): a **signed URL redirect**, not a proxy through our server and not CloudFront with signed cookies.
 
 Mentions storage (spec author's call):
 | | Approach | Decision |
@@ -95,19 +108,21 @@ Mentions storage (spec author's call):
 
 **Editing (amends §6.4.4):** authors can add, remove, reorder and re-describe images. An Image post must keep at least one. Removed images are deleted on save. The post shows "edited".
 
-**Deleting:** deleting a post deletes its images in the same transaction (they're rows). The admin's delete does the same.
+**Deleting:** deleting a post deletes its `media` rows in the same transaction. After the commit, the server deletes the S3 objects (`media/<id>` and `thumbs/<id>.webp`). A failed S3 delete is logged by name and left for `npm run media:orphans` (see Storage). The admin's delete does the same.
 
 ### 2. Avatars (amends §6.9, §6.11)
 - Settings → Profile gets **Change photo** and, when a photo is set, **Remove photo**.
 - Change photo opens the picker, then a **square crop** step: the image fills a circle preview with drag-to-move and a zoom slider (keyboard: arrow keys move, +/- zoom). The output is **256 × 256 WebP**, processed on the device like post images.
 - Order: uploaded photo, then GitHub avatar (`github.com/<username>.png`), then initials on the person's tint. Remove photo falls back to the next one.
-- Changing the photo replaces the old media row (deleted in the same request). The avatar URL changes with the media id, so caches never show a stale face.
+- Changing the photo replaces the old media row (deleted in the same request, the S3 objects after the commit). The avatar URL changes with the media id, so caches never show a stale face.
 
-### 3. Storage, quotas and sweeping
-- **Per person quota: 40 MB** of stored media (posts and avatar). Above it, uploads are refused with "You've used your 40 MB of images. Delete some older image posts to add new ones." Settings → Profile shows "Images: 12.4 MB of 40 MB".
-- **Whole database guard:** before accepting an upload, the server checks `pg_database_size()` (cached for 60 s). Above **850 MB** it refuses every upload with "Image uploads are paused: the shared storage is full. Tell the course admin." Text features keep working, which is the point of the guard. The admin sees the database size in Settings → Accounts.
-- **Unattached uploads** (uploaded but never posted, or dropped from a draft) are deleted after **24 h**. Render's free plan has no scheduler, so the sweep runs opportunistically: on every upload, the server deletes that person's unattached media older than 24 h. Once a day at most, on any upload, it also sweeps everyone's.
-- Seed images count toward no quota and are removed by `db:unseed` (`is_seed`).
+### 3. Storage in S3, quotas and cleanup
+- **Bucket layout:** `media/<mediaId>` (the uploaded WebP or GIF) and `thumbs/<mediaId>.webp` (made by the Lambda). Seed objects use the same layout. The object's `Content-Type` is fixed at upload by the POST policy. Its `Cache-Control` is `private, max-age=31536000, immutable`, so a media id never changes content.
+- **Per person quota: 40 MB** of stored media (posts and avatar; thumbnails don't count), summed from `media.bytes`. Above it, uploads are refused with "You've used your 40 MB of images. Delete some older image posts to add new ones." Settings → Profile shows "Images: 12.4 MB of 40 MB".
+- **Total cap** (spec author's call, a cost guard): when the sum of `media.bytes` passes **5 GB**, uploads are refused with "Image uploads are paused: the shared storage is full. Tell the course admin." Text features keep working. The admin sees the total in Settings → Accounts.
+- **Abandoned uploads, by the lifecycle rule** (owner decision): every upload is created with the object tag `state=unattached`. Attaching it to a post or making it an avatar sets `state=attached` (on the original and, if it exists, the thumbnail). A bucket **lifecycle rule** expires objects tagged `state=unattached` after **1 day**. Our server runs no sweep of S3. It only deletes `media` rows that stayed unattached for more than 24 h, opportunistically on each upload (the rows' objects are already gone or about to go).
+- **Order on attach** (spec author's call): the server tags the objects `attached` **before** it commits the post. If the commit then fails, the object is kept but has no row. That rare orphan, and objects whose delete failed, are found by `npm run media:orphans` (the owner's script: lists `media/` and `thumbs/` keys with no row, and deletes them with `--delete`). This order means a failure can leave an orphan but can never lose a posted image.
+- Seed images count toward no quota and are removed by `db:unseed` (`is_seed`), which also deletes their objects.
 
 ### 4. @mentions
 - **Where:** post captions and comments. Chat uses the same token and picker (Spec 2). Not in prompt, output or bio.
@@ -158,34 +173,50 @@ Notification.type  += 'mention'      // + commentId?: ID
 AlertPrefs         += mention: boolean
 ```
 Tables:
-- `media`: the columns above, plus `data bytea NOT NULL` and `is_seed`, with an index on `(owner_id, attached_at)` for the quota and the sweep. The bytes live **only** here, so list queries never select `data`.
+- `media`: the columns above, plus `status 'pending'|'ready'`, `thumb 'unknown'|'ready'|'none'` with `thumb_checked_at`, and `is_seed`. Index on `(owner_id, attached_at)` for the quota and the cleanup. **No bytes in Neon.**
 - `post_images (post_id, media_id, position, alt)` with `ON DELETE CASCADE` from posts, and media deleted in the same transaction.
 - `mentions (source_type 'post'|'comment', source_id, user_id)`: lets edits work out what was added or removed, and lets the cascade find alerts.
 - Migration through `npm run db:generate` as usual.
 
-### Routes (amends §8.5)
-| Route | What it does |
-|---|---|
-| `POST /api/data/media?kind=post\|avatar` | Raw body (`Content-Type: image/webp` or `image/gif`), ≤ 1.5 MB WebP / 2 MB GIF (checked by `Content-Length` and while streaming). It checks the **magic bytes** and that the type matches, reads the dimensions from the header (≤ 1600 px for post images, exactly 256×256 for avatars), then applies the quota and the database guard. Returns `{ data: Media }` without the bytes. Origin check and rate limit (30 uploads / 10 min per person) |
-| `GET /api/data/media/:id` | Session required. Bytes with the stored `Content-Type`, `Cache-Control: private, max-age=31536000, immutable`, `ETag: "<sha256>"` (304 on match), `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Content-Security-Policy: default-src 'none'; sandbox`. Unattached media is served only to its owner |
-| `DELETE /api/data/media/:id` | The owner, while unattached (discard, removed thumbnail) |
-| Post create/edit | Accept `images` (ids owned by the author, unattached or already on this post). Server sets `attachedAt` |
-| Profile update | `avatarMediaId` (owned, kind avatar) or `null` |
+### Upload, check and read (amends §8.5)
+1. **`POST /api/data/media/uploads`** `{ kind: 'post'|'avatar', mime: 'image/webp'|'image/gif', bytes, width, height }`. The server checks the declared limits (WebP ≤ 1.5 MB and ≤ 1600 px for post images; GIF ≤ 2 MB; avatar exactly 256×256 WebP), the quota and the total cap. It inserts a `media` row (`status='pending'`) and returns `{ data: { mediaId, upload: { url, fields } } }`: a **presigned POST** for key `media/<mediaId>`, valid for 10 minutes, with policy conditions `content-length-range` [1, the limit], `Content-Type` equal to `mime`, `Cache-Control` as in §3, and `tagging` = `<Tagging><TagSet><Tag><Key>state</Key><Value>unattached</Value></Tag></TagSet></Tagging>`. Origin check, rate limit 30 a 10 min per person.
+2. **The browser** sends the file with a multipart POST (XHR, for upload progress) straight to the bucket URL. The bucket's CORS allows `POST` from the app's origins only.
+3. **`POST /api/data/media/:id/complete`**: the server runs `HeadObject` (the size and `Content-Type` must match the row) and a ranged `GetObject` (`bytes=0-63`). Then it checks the **magic bytes** and reads the real dimensions from the header with `shared/rules/media.ts`. On a match, it sets `status='ready'` and `bytes` to the real size. On any mismatch, it deletes the object and the row and returns `invalid_input`. Only `ready` media can be attached.
+4. **`GET /api/data/media/:id`** (and `?v=thumb`): session required. Access: attached post media for every member; avatars for every member; unattached or pending media only for its owner. Otherwise `not_found`. It answers **302** to a **signed GET URL** of the S3 object, with `Cache-Control: private, max-age=3600`.
+   - **Stable signatures** (spec author's call, so that the browser cache works): the URL is signed with a signing date fixed at **00:00 UTC of the current day** and an expiry of **7 days** (the SigV4 maximum). The same image therefore gets the same URL all day and stays valid for at least 6 days. Signing is pure computation (no AWS call).
+   - **Thumbnails:** `?v=thumb` redirects to `thumbs/<id>.webp` when `thumb='ready'`. While it is `'unknown'` and the media is more than 10 s old, the server runs `HeadObject` on the thumbnail at most once a minute per id. Found → `'ready'`. Still missing 5 minutes after upload → `'none'`. Until then, and for `'none'`, it redirects to the original. The feed grid uses `?v=thumb`, and the image viewer uses the original.
+5. **`DELETE /api/data/media/:id`**: by the owner while unattached (discard, a removed thumbnail in the composer). It deletes the row, then the objects.
+- **Post create and edit** accept `images` (`ready` ids owned by the author, unattached or already on this post). **Profile update** takes `avatarMediaId` (owned, `kind='avatar'`, `ready`) or `null`. Attaching sets `attachedAt` and the tags (see §3).
+- **CSP** (`server/headers.ts`, RD.3): `connect-src` gains the bucket origin (`https://<bucket>.s3.<region>.amazonaws.com`, or the local `S3_ENDPOINT`), read from the server env. `img-src` already allows `https:`. Locally `img-src` also needs `http://localhost:9000` (dev only).
+- **Why stored XSS stays out:** S3 serves only `image/webp` or `image/gif` (fixed by the policy, and checked after the upload). It serves them from the AWS origin, not ours, so even a hostile file can't reach the app's cookies or DOM.
+- **IAM** (owner setup, least privilege): the **app user** may `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`, `s3:PutObjectTagging` on `arn:aws:s3:::<bucket>/media/*` and `/thumbs/*`, and `s3:ListBucket` on the bucket (for the orphans script, prefix `media/` and `thumbs/` only). The **Lambda role** may `s3:GetObject` and `s3:GetObjectTagging` on `media/*`, and `s3:PutObject` and `s3:PutObjectTagging` on `thumbs/*`, plus basic CloudWatch logs.
 
-- `<img src>` points to `/api/data/media/:id` directly. It is same-origin, so the session cookie is sent and no blob URLs are needed. The app shell CSP keeps `img-src 'self' https: data: blob:`.
-- **Why the 5 GB transfer is safe:** ids never change content (`immutable`), so each browser downloads an image once. 30 people each viewing about 400 new images a month at about 250 KB comes to about 3 GB. This is a rough estimate. The admin size display and the §3 guard are the safety net, and Approach C is the way out.
+### Thumbnail Lambda (owner decision)
+- **Trigger:** S3 `ObjectCreated:*` on prefix `media/`. Runtime Node.js (current LTS on Lambda), 512 MB, 15 s timeout, in the bucket's region.
+- **Work:** read the object and its `state` tag. Make a **480 px wide WebP** thumbnail (never upscaled; an animated GIF gives a still first frame), quality about 0.8. Write `thumbs/<mediaId>.webp` with the same `Cache-Control` and **the same `state` tag**. Objects already under `thumbs/` never trigger it, so it can't loop. It is idempotent on retries.
+- **Code:** `lambda/thumbnails/` (`index.mjs`, `package.json`, `package-lock.json`, a test with fixture images run in the `server` Vitest project against the pure `makeThumbnail(buffer, mime)` function). The build script (`npm run lambda:build`) creates `lambda/thumbnails/dist/thumbnails.zip` with `npm ci --os=linux --cpu=<arch>` in a temporary folder, then the owner uploads it (`aws lambda update-function-code`). The sharp version is pinned and vetted.
+- **Locally there is no Lambda:** MinIO has no trigger, so `thumb` becomes `'none'` and the feed uses the originals. A dev-only toggle (`S3_LOCAL_THUMBS=1`) may run `makeThumbnail` in-process on `complete`, if the builder can do it without adding `sharp` to the app's dependencies. Otherwise it is skipped (builder's call, noted in the plan).
+
+### Local S3 (MinIO, owner decision)
+- `docker-compose.yml` gets a service `s3` (MinIO, **image pinned by version and digest**, `mem_limit: 256m`, port 9000, console 9001 bound to `127.0.0.1` only), and an init step that creates the `promptpit-dev` bucket with the same CORS rule. MinIO has no tag-based lifecycle sweep in this setup that tests can rely on. The **lifecycle rule** is tested as configuration: a test asserts the rule's JSON in `infra/s3/lifecycle.json`, which the owner applies with `aws s3api put-bucket-lifecycle-configuration`.
+- `db:up` and `db:check` cover both containers. `db:check` fails with "start Docker: docker compose up -d db s3" when either is down.
+- The `db` Vitest project creates a bucket per run (`pp-test-<runId>`) and empties and deletes it in teardown, like the test databases.
+- **Builder check first:** MinIO changed how it distributes its community edition in 2025. Before writing the compose file, confirm that a maintained, pinnable image exists. If it doesn't, use another S3-compatible server that supports presigned POST and object tagging (for example SeaweedFS or Garage), and record the choice in the plan.
 
 ### Client (amends §8.3)
-- New **`MediaRepo`** in `src/data/`: `process(file, kind)` (the device pipeline, in a Web Worker where `OffscreenCanvas` exists, falling back to the main thread), `upload(blob, kind, onProgress)` (XHR for upload progress), `remove(id)` and `urlFor(id)`.
+- New **`MediaRepo`** in `src/data/`: `process(file, kind)` (the device pipeline, in a Web Worker where `OffscreenCanvas` exists, falling back to the main thread), `upload(blob, kind, onProgress)` (requests the presigned POST, sends the file to S3 with XHR for progress, then calls `complete`), `remove(id)` and `urlFor(id, variant?: 'thumb')` (returns `/api/data/media/:id[?v=thumb]`; the browser follows the redirect).
+- `api/_lib/s3.ts` (server-only): the S3 client from env (`forcePathStyle` with `S3_ENDPOINT`), `presignUpload`, `signedGetUrl(key, now)` (the daily stable signature), `headObject`, `readHead(key, 64)`, `setStateTag(keys, state)` and `deleteObjects(keys)`. Route tests inject a client bound to the test bucket.
 - Pure rules in `shared/rules/`: `mentions.ts` (parse and serialize tokens, trigger detection, diffing for edits, display text), `media.ts` (limits, magic-byte sniffing and header dimension parsing shared with the server), the grid layout choice, and alt fallback text.
 - The server applies mention and alert rules in the same transaction as the post or comment write (§8.3).
 
 ### Seed (amends §8.4 seed)
-About 6 seeded posts with images: 2 output screenshots on prompt posts, 2 app screenshots on project posts, 1 photo post with 3 images, and 1 animated GIF. Plus 3 seeded people with uploaded avatars. The files are small WebP/GIF images made for the repo (no third-party photos, no real faces) in `api/_db/seed/media/`, inserted as `media` rows with `is_seed`. A few seeded captions and comments mention other seeded people and the local demo student.
+About 6 seeded posts with images: 2 output screenshots on prompt posts, 2 app screenshots on project posts, 1 photo post with 3 images, and 1 animated GIF. Plus 3 seeded people with uploaded avatars. The files are small WebP/GIF images made for the repo (no third-party photos, no real faces) in `api/_db/seed/media/`, uploaded to the bucket by `db:seed` (MinIO locally, S3 with `--remote`) and inserted as `media` rows with `is_seed`, tagged `attached`. The seed also uploads their thumbnails, made at seed time from committed thumbnail files, so production doesn't wait for the Lambda. A few seeded captions and comments mention other seeded people and the local demo student.
 
 ## Testing (§10.3)
 - **Unit (`shared/rules`):** token parse and serialize round trips, trigger rules (`a@b` vs `@b`), edit diffs, limits, magic-byte sniffing (WebP, GIF, PNG pretending to be WebP, SVG, HTML), header dimension parsing, alt fallback, grid choice.
-- **Route (`*.db.test.ts`):** upload validation (type mismatch, too large, too many pixels, wrong avatar size), quota and database guard (stub the size), owner-only access to unattached media, 401 without a session, ETag/304, attach and cascade on post delete, sweep, mention alerts on create and edit and delete, the preference off, no self-alert.
+- **Route (`*.db.test.ts`, against MinIO):** the presigned POST policy (an upload larger than allowed, or with another `Content-Type`, is refused **by the storage server**); `complete` refuses a PNG renamed to WebP, an SVG, HTML and a wrong avatar size, and deletes the object; the quota and the total cap; owner-only access to unattached media; 401 without a session; the redirect URL is identical for two calls on the same UTC day and differs on the next; tags change to `attached` on attach; delete removes the objects; mention alerts on create, edit and delete; the preference off; no self-alert.
+- **Unit:** `signedGetUrl` stability with a fixed clock; the lifecycle JSON (prefix, tag filter `state=unattached`, 1 day); the guard that refuses a non-local `S3_ENDPOINT` or a missing endpoint under Vitest; the thumbnail state machine (`unknown` → `ready` / `none`).
+- **Lambda:** `makeThumbnail` on WebP, a large PNG-sourced WebP, an animated GIF (first frame) and a tiny image (no upscale); the handler copies the tag and ignores `thumbs/` keys (with the S3 calls faked).
 - **Component:** composer image states (processing, uploading, failed with retry, too large, GIF too large, quota), the grid for 1–4, the viewer (keyboard, Back closes, focus return, reduced motion), the picker's combobox behaviour, chips, the avatar crop.
 - **E2E (phone and desktop, en and he):** post an image post with alt text, see it in the feed, open the viewer, Back closes it. Mention someone in a comment, switch to them with Act as, the alert opens the comment. Change and remove an avatar.
 - The device pipeline is tested with real small fixtures in jsdom where possible, and in Playwright for `createImageBitmap`/WebP encoding.
@@ -193,5 +224,7 @@ About 6 seeded posts with images: 2 output screenshots on prompt posts, 2 app sc
 ## Left to the builder
 - The exact WebP quality steps, the worker setup, how to stream the size check, the picker ranking beyond "friends first".
 - The visual details within the design system (thumbnail size, viewer chrome), using the `promptpit-design` skill and tokens.
-- Whether the daily global sweep records its last run in a table or in memory.
+- How `media:orphans` pages through keys, and its dry-run output.
+- The thumbnail check's in-memory throttle.
+- Whether a local thumbnail path is possible without adding `sharp` to the app (see Thumbnail Lambda).
 - Migration naming and splitting.
