@@ -66,10 +66,9 @@ describe('service worker (§6.13)', () => {
     expect(pwaOptions.registerType).toBe('prompt')
   })
 
-  it('precaches the shell, fonts and theme-boot.js, never MSW’s worker', () => {
+  it('precaches the shell, fonts and theme-boot.js', () => {
     const workbox = pwaOptions.workbox!
     expect(workbox.globPatterns).toEqual([expect.stringMatching(/html.*js.*css.*woff2/)])
-    expect(workbox.globIgnores).toContain('**/mockServiceWorker.js')
   })
 
   it('never answers a navigation to /api/ with the app shell (the sign-in callbacks)', () => {

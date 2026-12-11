@@ -34,8 +34,8 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   workbox: {
     // The shell: the HTML, the code and styles, the fonts, the icons and theme-boot.js (public/ is in dist/ too).
     globPatterns: ['**/*.{html,js,css,woff2,svg,png,ico}'],
-    // MSW's worker is for e2e mode only; the icon source is not a shipped icon.
-    globIgnores: ['**/mockServiceWorker.js', '**/pwa-icon.svg'],
+    // The icon source is not a shipped icon.
+    globIgnores: ['**/pwa-icon.svg'],
     navigateFallback: '/index.html',
     navigateFallbackDenylist: [/^\/api\//],
     cleanupOutdatedCaches: true,
