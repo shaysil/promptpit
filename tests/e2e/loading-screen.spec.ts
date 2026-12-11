@@ -7,6 +7,14 @@ import { expect, test } from './fixtures.ts'
 
 const WALK = 'svg[data-expression="walk"]'
 
+/**
+ * The e2e server is Vite in dev mode: the browser fetches the app's ~210 modules one by one, 4 to 7 s on the test
+ * machine before React's first render. MASCOT.md §5 counts the 400 ms from the loading screen, not from the request,
+ * so each test first waits for the loading screen (the "Loading" status, empty for its first 400 ms) to start, and only
+ * then gives Pit 3 s.
+ */
+const APP_START = { timeout: 15_000 }
+
 for (const [lang, t] of [['en', en], ['he', he]] as const) {
   test.describe(`app-start loading screen (${lang})`, () => {
     test.use({ lang })
@@ -21,7 +29,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
 
       await page.goto('/alerts', { waitUntil: 'commit' })
       const status = page.getByRole('status', { name: t.auth.loading })
-      await expect(status).toBeVisible()
+      await expect(status).toBeVisible(APP_START)
       await expect(page.locator(WALK)).toBeVisible({ timeout: 3000 })
       await expect(status.getByText(t.auth.loading, { exact: true })).toBeVisible()
       // Pit is never mirrored; the wordmark row sits at the inline start: the left edge in English, the right in Hebrew.
@@ -54,6 +62,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         await route.continue()
       })
       await page.goto('/onboarding', { waitUntil: 'commit' })
+      await expect(page.getByRole('status', { name: t.auth.loading })).toBeVisible(APP_START)
       await expect(page.locator(WALK)).toBeVisible({ timeout: 3000 })
       // No card around it and a single wordmark.
       await expect(page.locator('main')).toHaveCount(0)
@@ -68,6 +77,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.route('**/api/auth/get-session', () => new Promise(() => {}))
       await page.goto('/alerts', { waitUntil: 'commit' })
+      await expect(page.getByRole('status', { name: t.auth.loading })).toBeVisible(APP_START)
       const foot = page.locator(`${WALK} .pit-walk-foot`).first()
       await expect(foot).toBeVisible({ timeout: 3000 })
       await expect(foot).toHaveCSS('animation-name', 'none')
@@ -84,6 +94,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
           await route.continue()
         })
         await page.goto('/people', { waitUntil: 'commit' })
+        await expect(page.getByRole('status', { name: t.auth.loading })).toBeVisible(APP_START)
         await expect(page.locator(WALK)).toBeVisible({ timeout: 3000 })
         release()
         await expect(page).toHaveURL(/\/welcome/)
