@@ -19,8 +19,9 @@ import {
   type Seen,
 } from './test-server'
 import type { DataLayer } from '../repos'
+import type { Post } from '../types'
 import { request } from './client'
-import { keys } from './keys'
+import { keys, patchPost } from './keys'
 import { createHttpDataLayer } from './layer'
 import type { HttpSession } from './session'
 
@@ -349,6 +350,32 @@ describe('the repo refresh (M6.5 fix round, I4)', () => {
     expect(starsOf(queryClient.getQueryData(keys.post('p1')))).toBe(99)
     expect(queryClient.getQueryState(keys.feed('everyone', 'all'))?.isInvalidated).toBe(false)
     expect(seen.filter((r) => r.method === 'GET')).toEqual([])
+  })
+
+  // The PUT may be on its way while the viewer likes, comments or edits: its older counts and text must not win.
+  it('patches only the repo: a like made while the refresh is in flight keeps its count', async () => {
+    let answer!: () => void
+    const sent = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.put('*/api/data/posts/p1/repo', async () => {
+        await sent
+        return data({ ...stored('p1', 99), likeCount: 0, commentCount: 0, caption: 'old' } as never)
+      }),
+    )
+    const mine = { ...stored('p1', 1), likeCount: 0, commentCount: 0, caption: 'old' } as never
+    queryClient.setQueryData(keys.feed('everyone', 'all'), { pages: [page([mine])], pageParams: [undefined] })
+    queryClient.setQueryData(keys.userProjects('u2'), [mine])
+    queryClient.setQueryData(keys.post('p1'), mine)
+    const refresh = layer.posts.refreshRepoRef('p1', repo)
+    // An optimistic like, a comment and a caption edit land while the PUT is on its way.
+    patchPost(queryClient, 'p1', (p) => ({ ...p, likeCount: 1, commentCount: 1, caption: 'new' }))
+    queryClient.setQueriesData<Post[]>({ queryKey: keys.userProjectsAll }, (items) => items?.map((p) => ({ ...p, likeCount: 1, commentCount: 1, caption: 'new' })))
+    answer()
+    await refresh
+    const feed = queryClient.getQueryData<{ pages: { items: Post[] }[] }>(keys.feed('everyone', 'all'))!
+    for (const copy of [feed.pages[0]!.items[0], queryClient.getQueryData<Post[]>(keys.userProjects('u2'))![0], queryClient.getQueryData<Post>(keys.post('p1'))]) {
+      expect(copy).toMatchObject({ likeCount: 1, commentCount: 1, caption: 'new', repo: { snapshot: { stars: 99 } } })
+    }
   })
 
   it('sends one request per post in a session, however many cards ask', async () => {

@@ -98,15 +98,17 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       if (refreshed.has(postId)) return
       refreshed.add(postId)
       const post = await ctx.call('PUT', DATA_ROUTES.postRepo(postId), wire.post, repo)
-      // Only this post changes, in place: no feed is read again. Live this week follows a live URL that changed.
+      // Only this post's repo changes, in place: no feed is read again. The rest of the answer may be older than the
+      // cache (a like, comment or edit made while the PUT was on its way), so it is not copied. Live this week
+      // follows a live URL that changed.
+      const fresh = repoOf(post)
       let liveChanged = false
-      const replace = (old: Post) => {
-        if (old.id !== postId) return old
-        liveChanged ||= repoOf(old)?.liveUrl !== repoOf(post)?.liveUrl
-        return post
+      const replace = (old: Post): Post => {
+        if (old.id !== postId || !fresh || (old.type !== 'link' && old.type !== 'prompt')) return old
+        liveChanged ||= old.repo?.liveUrl !== fresh.liveUrl
+        return { ...old, repo: fresh }
       }
       patchPost(queryClient, postId, replace)
-      queryClient.setQueryData<Post>(keys.post(postId), post)
       queryClient.setQueriesData<Post[]>({ queryKey: keys.userProjectsAll }, (items) => items?.map(replace))
       if (liveChanged) ctx.invalidate(keys.live)
     },
