@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { RuntimeCaching } from 'workbox-build'
 import { describe, expect, it } from 'vitest'
-import { GITHUB_CACHE_SECONDS, manifest, pwaOptions } from './pwa-options.ts'
+import { manifest, pwaOptions } from './pwa-options.ts'
 
 const root = (file: string) => fileURLToPath(new URL(`../${file}`, import.meta.url))
 
@@ -90,11 +90,9 @@ describe('service worker (§6.13)', () => {
     expect(ruleFor('/api/auth/callback/github', 'navigate')).toBeUndefined()
   })
 
-  it('keeps GitHub answers for 10 minutes, stale-while-revalidate', () => {
-    const rule = ruleFor('/api/github/repo?owner=a&name=b')
-    expect(rule?.handler).toBe('StaleWhileRevalidate')
-    expect(GITHUB_CACHE_SECONDS).toBe(600)
-    expect(rule?.options?.expiration?.maxAgeSeconds).toBe(600)
+  it('caches no GitHub answer either: the proxy routes are /api/data/github/*, NetworkOnly (the server’s private max-age lets the browser cache)', () => {
+    expect(ruleFor('/api/data/github/repo?owner=a&repo=b')?.handler).toBe('NetworkOnly')
+    expect(pwaOptions.workbox!.runtimeCaching!.map((r) => r.options?.cacheName).filter(Boolean)).toEqual([])
   })
 
   it('leaves everything else alone', () => {

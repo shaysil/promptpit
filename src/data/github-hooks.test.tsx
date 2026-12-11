@@ -73,6 +73,13 @@ describe('useRepoInfo', () => {
     expect(paths('/api/data/github/repo')).toHaveLength(1)
   })
 
+  it('does not retry a conflict (409)', async () => {
+    server.use(http.get('*/api/data/github/repo', () => failure(409, 'conflict')))
+    const { result } = render(() => useRepoInfo('mdn', 'dom-examples'))
+    await waitFor(() => expect(result.current.error?.code).toBe('conflict'))
+    expect(paths('/api/data/github/repo')).toHaveLength(1)
+  })
+
   it('retries an upstream error once', async () => {
     server.use(http.get('*/api/data/github/repo', () => failure(502, 'upstream_error')))
     const { result } = render(() => useRepoInfo('mdn', 'dom-examples'))

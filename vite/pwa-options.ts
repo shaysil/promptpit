@@ -24,8 +24,6 @@ export const manifest: Partial<ManifestOptions> = {
   ],
 }
 
-/** GitHub proxy answers stay this long (stale-while-revalidate), matching the client's 10-minute staleTime. */
-export const GITHUB_CACHE_SECONDS = 10 * 60
 
 export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'prompt',
@@ -49,15 +47,6 @@ export const pwaOptions: Partial<VitePWAOptions> = {
           request.mode !== 'navigate' &&
           (url.pathname.startsWith('/api/data/') || url.pathname.startsWith('/api/auth/')),
         handler: 'NetworkOnly',
-      },
-      {
-        urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/github/'),
-        handler: 'StaleWhileRevalidate',
-        options: {
-          cacheName: 'github-api',
-          expiration: { maxAgeSeconds: GITHUB_CACHE_SECONDS, maxEntries: 200 },
-          cacheableResponse: { statuses: [200] },
-        },
       },
     ],
   },

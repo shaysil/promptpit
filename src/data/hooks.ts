@@ -460,7 +460,7 @@ const MINUTE = 60_000
  * network failure, an upstream error or a reply that does not fit is tried again.
  */
 const proxyRetry = (failures: number, error: ApiClientError) =>
-  failures < 1 && !['rate_limited', 'not_found', 'invalid_input', 'forbidden', 'unauthenticated', 'blocked_url'].includes(error.code)
+  failures < 1 && !['rate_limited', 'not_found', 'conflict', 'invalid_input', 'forbidden', 'unauthenticated', 'blocked_url'].includes(error.code)
 
 const PROXY = { retry: proxyRetry, refetchOnWindowFocus: false } as const
 
