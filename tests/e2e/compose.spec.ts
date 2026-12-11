@@ -96,7 +96,15 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await form.getByRole('textbox', { name: t.composer.prompt.label }).fill('Refactor this function.\nKeep the tests green.')
       await form.getByRole('combobox', { name: t.composer.prompt.model }).fill('Claude Sonnet 5.5')
       await form.getByRole('textbox', { name: t.composer.prompt.output }).fill('## Result\n\nDone.')
-      await form.getByRole('textbox', { name: t.composer.repo.label }).fill('https://github.com/e2e-owner/e2e-repo/tree/main')
+      // Detection (SPEC §6.4.2) answers from the mocks' fixtures: a Pages repo shows its live card and no author field...
+      const repoField = form.getByRole('textbox', { name: t.composer.repo.label })
+      await repoField.fill('https://github.com/mdn/dom-examples')
+      const detected = form.locator('[data-slot="repo-detected"]')
+      await expect(detected.getByRole('button', { name: t.repo.openLive })).toBeVisible()
+      await expect(form.getByText(t.composer.repo.noLive)).toHaveCount(0)
+      // ...a repo with no live site offers it.
+      await repoField.fill('https://github.com/octocat/Hello-World/tree/master')
+      await expect(detected.getByRole('group', { name: 'octocat/Hello-World' })).toBeVisible()
       await expect(form.getByText(t.composer.repo.noLive)).toBeVisible()
       await form.getByRole('button', { name: t.composer.post, exact: true }).click()
       await expect(page.getByText(t.composer.posted, { exact: true })).toBeVisible()
@@ -106,7 +114,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(card.locator('[data-slot="prompt-block"]')).toContainText('Refactor this function.')
       await expect(card.locator('[data-slot="prompt-block"]')).toContainText('Claude Sonnet 5.5')
       await expect(card.locator('[data-slot="output-block"]').getByRole('heading', { name: 'Result' })).toBeVisible()
-      await expect(card.locator('[data-slot="repo-attachment"]')).toContainText('e2e-owner/e2e-repo')
+      await expect(card.locator('[data-slot="repo-attachment"]')).toContainText('octocat/Hello-World')
+      await expect(card.locator('[data-slot="repo-attachment"]')).toContainText('My first repository on GitHub!')
     })
 
     test('keeps a draft across closing the composer, and Discard removes it', async ({ page }, testInfo) => {
@@ -154,4 +163,18 @@ test.describe('where the composer lives', () => {
     await page.keyboard.press('Escape')
     await expect(button).toBeFocused()
   })
+})
+
+// SPEC §8.7: the browser mocks answer only the proxy routes; app data still comes from the local e2e server.
+test('with the mock worker running, the GitHub route is mocked and GET /api/data/feed reaches the server', async ({ page }) => {
+  await page.goto('/')
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? '')).toContain('/mockServiceWorker.js')
+  const result = await page.evaluate(async () => {
+    const feed = await fetch('/api/data/feed')
+    const repo = await fetch('/api/data/github/repo?owner=fixture&repo=rate-limited')
+    return { feed: feed.status, items: ((await feed.json()) as { data: { items: unknown[] } }).data.items.length, repo: repo.status }
+  })
+  // Only the mocks know fixture/rate-limited; the seeded feed only the server.
+  expect(result).toMatchObject({ feed: 200, repo: 429 })
+  expect(result.items).toBeGreaterThan(0)
 })
