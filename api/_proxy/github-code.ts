@@ -11,13 +11,12 @@ import { z } from 'zod'
 import type { Readme, RepoFile, RepoTree } from '../../shared/api.ts'
 import { requireSession } from '../_auth/session.ts'
 import { createCachedLoader } from '../_lib/cache.ts'
-import { serverEnv } from '../_lib/env.ts'
-import { createGitHubClient, GitHubError, type GitHubClient, type GitHubTreeJson } from '../_lib/github.ts'
+import { GitHubError, type GitHubClient, type GitHubTreeJson } from '../_lib/github.ts'
 import { apiError, json, parseQuery } from '../_lib/http.ts'
 import { processReadmeHtml } from '../_lib/readme-html.ts'
 import type { Route } from '../_data/router.ts'
 import type { RouteDeps } from '../_data/routes/deps.ts'
-import { githubErrorResponse, githubRepoQuerySchema } from './github-repo.ts'
+import { githubClientFor, githubErrorResponse, githubRepoQuerySchema } from './github-repo.ts'
 
 const TREE_MAX_AGE = 3600
 const FILE_MAX_AGE = 3600
@@ -96,7 +95,7 @@ const clients = new WeakMap<RouteDeps, GitHubClient>()
 function githubFor(deps: RouteDeps): GitHubClient {
   let client = clients.get(deps)
   if (!client) {
-    client = createGitHubClient({ token: deps.githubToken ? deps.githubToken() : serverEnv().githubToken })
+    client = githubClientFor(deps)
     clients.set(deps, client)
   }
   return client

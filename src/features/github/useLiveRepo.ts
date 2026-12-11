@@ -8,8 +8,6 @@ import { useData, useRepoInfo } from '@/data'
 /** A stored snapshot older than this is refreshed when the repo is viewed (the server's GitHub cache time). */
 export const REFRESH_AFTER_MS = 10 * 60_000
 
-const MOCKED = import.meta.env.VITE_MOCK_API === '1'
-
 export type RepoPreviewStatus = 'loading' | 'error' | 'rate-limited'
 
 /** True when the stored snapshot is missing (no `fetchedAt`) or was fetched `REFRESH_AFTER_MS` or more before `now`. */
@@ -53,9 +51,7 @@ export function useLiveRepo(repo: RepoRef, postId?: string): { repo: RepoRef; st
   const fetchedAt = repo.snapshot?.fetchedAt
 
   useEffect(() => {
-    // With the browser mocks (e2e, SPEC §8.7) GitHub's answer is a fixture, and the refresh would make the local server
-    // call the real GitHub: e2e stays offline and keeps its seeded snapshots.
-    if (MOCKED || !postId || !info.data || refreshed.current === postId) return
+    if (!postId || !info.data || refreshed.current === postId) return
     if (!isStale(fetchedAt, Date.now())) return
     refreshed.current = postId
     // In the background: a failure leaves the stored snapshot, and the card shows GitHub's answer either way.

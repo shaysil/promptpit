@@ -19,7 +19,7 @@ const FIXTURES = new URL('../../src/mocks/fixtures/github/', import.meta.url)
 const SEEDS = SEED_REPOS.map((r) => `${r.owner}/${r.name}`)
 const UPDATE = process.env.UPDATE_MOCK_FIXTURES === '1'
 
-function router() {
+function router(opts: { fixtures?: boolean } = {}) {
   const getSession = vi.fn(async () => ({ user: { id: 'u1', email: 'a@x.io', role: 'user', banned: false, emailVerified: true } }))
   const deps: RouteDeps = {
     db: () => {
@@ -27,6 +27,7 @@ function router() {
     },
     auth: () => ({ api: { getSession } }) as unknown as Auth,
     githubToken: () => undefined,
+    ...(opts.fixtures ? { githubFixtures: () => true } : {}),
   }
   const route = createRouter(createDataRoutes(deps))
   return async (path: string, query: Record<string, string>) => {
@@ -69,6 +70,27 @@ describe('src/mocks/fixtures/github', () => {
       const embed = embedFor(seed, repo)
       if (embed) EmbedCheckSchema.parse(embed)
       compareOrWrite(`${seed.owner}_${seed.name}.json`, { repo, tree, readme, embed })
+    },
+  )
+
+  it.each(SEED_REPOS.map((seed) => [`${seed.owner}/${seed.name}`, seed] as const))(
+    '%s: with PP_GITHUB_FIXTURES the routes give the same answers with no network at all',
+    async (_name, seed) => {
+      const urls: string[] = []
+      const listener = ({ request }: { request: Request }) => urls.push(request.url)
+      msw.events.on('request:start', listener)
+      try {
+        const get = router({ fixtures: true })
+        const query = { owner: seed.owner, repo: seed.name }
+        const repo = RepoInfoSchema.parse(await get('github/repo', query))
+        const tree = RepoTreeSchema.parse(await get('github/tree', { ...query, ref: repo.defaultBranch }))
+        const readme = ReadmeSchema.parse(await get('github/readme', query))
+        const recorded = JSON.parse(readFileSync(new URL(`${seed.owner}_${seed.name}.json`, FIXTURES), 'utf8')) as Record<string, unknown>
+        expect({ repo, tree, readme }).toEqual({ repo: recorded.repo, tree: recorded.tree, readme: recorded.readme })
+      } finally {
+        msw.events.removeListener('request:start', listener)
+      }
+      expect(urls).toEqual([])
     },
   )
 

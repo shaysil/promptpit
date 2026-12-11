@@ -165,16 +165,25 @@ test.describe('where the composer lives', () => {
   })
 })
 
-// SPEC §8.7: the browser mocks answer only the proxy routes; app data still comes from the local e2e server.
-test('with the mock worker running, the GitHub route is mocked and GET /api/data/feed reaches the server', async ({ page }) => {
+// SPEC §8.7, PLAN M6.5: the e2e server answers GitHub from the recorded fixtures (PP_GITHUB_FIXTURES), with no network.
+test('the GitHub routes answer from the server fixtures, and the repo refresh runs end to end', async ({ page }) => {
   await page.goto('/')
-  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? '')).toContain('/mockServiceWorker.js')
   const result = await page.evaluate(async () => {
-    const feed = await fetch('/api/data/feed')
-    const repo = await fetch('/api/data/github/repo?owner=fixture&repo=rate-limited')
-    return { feed: feed.status, items: ((await feed.json()) as { data: { items: unknown[] } }).data.items.length, repo: repo.status }
+    const status = async (path: string) => (await fetch(path)).status
+    const pages = (await (await fetch('/api/data/github/repo?owner=mdn&repo=dom-examples')).json()) as { data: { live: unknown } }
+    return {
+      worker: navigator.serviceWorker?.controller?.scriptURL ?? null,
+      pages: pages.data.live,
+      rateLimited: await status('/api/data/github/repo?owner=fixture&repo=rate-limited'),
+      missing: await status('/api/data/github/repo?owner=fixture&repo=missing'),
+      emptyTree: ((await (await fetch('/api/data/github/tree?owner=fixture&repo=empty&ref=main')).json()) as { data: { entries: unknown[] } }).data.entries,
+    }
   })
-  // Only the mocks know fixture/rate-limited; the seeded feed only the server.
-  expect(result).toMatchObject({ feed: 200, repo: 429 })
-  expect(result.items).toBeGreaterThan(0)
+  expect(result).toEqual({
+    worker: null,
+    pages: { url: 'https://mdn.github.io/dom-examples/', source: 'pages' },
+    rateLimited: 429,
+    missing: 404,
+    emptyTree: [],
+  })
 })

@@ -1,6 +1,6 @@
-// Browser mocks of the proxy routes for dev and e2e (PLAN M6.5, SPEC §8.7): GitHub, the embed check and the link
-// preview answer from fixtures, so nothing reaches GitHub or another site. Only those routes are here: every other data
-// and auth request has no handler and goes on to the real local server.
+// msw handlers of the proxy routes for the web (jsdom) tests (PLAN M6.5): GitHub, the embed check and the link preview
+// answer from fixtures. Only those routes are here: every other data and auth request has no handler. (e2e needs no
+// browser mocks: its server answers GitHub from the same recorded fixtures, `PP_GITHUB_FIXTURES`, api/_lib/github-fixtures.ts.)
 // Fixtures: one per seed repo (written from the real routes by api/_proxy/mock-fixtures.test.ts), `fixture/empty`
 // (no README, empty tree); `fixture/rate-limited` answers 429 and `fixture/missing` (and any unknown repo) 404.
 import { HttpResponse } from 'msw'

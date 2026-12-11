@@ -14,4 +14,6 @@ export interface RouteDeps {
   env?: () => ServerEnv
   /** `GITHUB_TOKEN` for the GitHub routes (PLAN M6.3); production reads it from `serverEnv()`. */
   githubToken?: () => string | undefined
+  /** Answer GitHub from the recorded fixtures (`PP_GITHUB_FIXTURES`, M6.5); production reads it from `serverEnv()`. */
+  githubFixtures?: () => boolean
 }
