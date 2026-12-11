@@ -29,6 +29,8 @@
     "vitest.config.ts",
     "drizzle.config.ts",
     "playwright.config.ts",
+    "playwright.pwa.config.ts",
+    "pwa-assets.config.ts",
     "api",
     "scripts",
     "server",

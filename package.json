@@ -15,7 +15,7 @@
     "start": "node server/index.ts",
     "preview": "vite preview",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "verify": "npm run check && npm run deps:check && npm run e2e && npm run build && npm run check:secrets",
+    "verify": "npm run check && npm run deps:check && npm run e2e && npm run e2e:pwa && npm run build && npm run check:secrets",
     "deps:check": "node scripts/check-deps.mjs",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose stop db",
@@ -25,7 +25,10 @@
     "db:seed": "node scripts/db-seed.mjs",
     "db:unseed": "node scripts/db-unseed.mjs",
     "db:reset": "node scripts/db-reset.mjs",
-    "aws:setup": "node scripts/aws-setup.mjs"
+    "aws:setup": "node scripts/aws-setup.mjs",
+    "pwa:assets": "pwa-assets-generator",
+    "preview:e2e": "vite build && node server/index.ts",
+    "e2e:pwa": "playwright test -c playwright.pwa.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -56,6 +59,7 @@
     "ulidx": "^2.4.1",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.2.0",
+    "workbox-window": "^7.4.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -69,6 +73,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.0",
     "drizzle-kit": "^0.31.11",
     "jsdom": "^29.1.1",
@@ -77,6 +82,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   },
   "engines": {
@@ -85,6 +91,9 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "~0.25.12"
+    },
+    "workbox-build": {
+      "glob": "^15.0.3"
     }
   }
 }

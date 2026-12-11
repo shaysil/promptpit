@@ -78,6 +78,11 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "19.3.0"
     },
+    "@vite-pwa/assets-generator": {
+      "repo": "github.com/vite-pwa/assets-generator",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "2.0.0"
+    },
     "@vitejs/plugin-react": {
       "repo": "github.com/vitejs/vite-plugin-react",
       "reviewedAt": "2026-11-29",
@@ -238,10 +243,20 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "8.4.0"
     },
+    "vite-plugin-pwa": {
+      "repo": "github.com/vite-pwa/vite-plugin-pwa",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "2.0.0"
+    },
     "vitest": {
       "repo": "github.com/vitest-dev/vitest",
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "5.1.2"
+    },
+    "workbox-window": {
+      "repo": "github.com/googlechrome/workbox",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "7.4.1"
     },
     "zod": {
       "repo": "github.com/colinhacks/zod",
