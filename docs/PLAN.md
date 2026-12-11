@@ -1449,7 +1449,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - A response that fails its schema → `DataError('server')`.
     - `403 { reason: 'bad_invite' }` on sign-up → `DataError` code `forbidden`, reason `bad_invite`.
     - Drafts round-trip `save` → `get` → `clear`; `setItem` throwing `QuotaExceededError` → `quota`.
-    - Architecture: nothing imports `dexie`/`dexie-react-hooks` or mentions `indexedDB`; outside `src/data/`, no file contains `/api/data`, `/api/auth` or a `fetch(` call (except `src/lib/api-client.ts` from M6.1 and `src/mocks/`); no file in `src/` mentions `process.env`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `INVITE_CODE` or `ADMIN_EMAILS`.
+    - Architecture: nothing imports `dexie`/`dexie-react-hooks` or mentions `indexedDB`; outside `src/data/`, no file contains `/api/data`, `/api/auth` or a `fetch(` call (except `src/data/api-client.ts` from M6.1 and `src/mocks/`); no file in `src/` mentions `process.env`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `INVITE_CODE` or `ADMIN_EMAILS`.
 
 - [x] **M2.11 Auth screens, route guard, sign out, e2e harness** (§6.1, §6.2, §9; Review focus 3)
   - **Added 2026-12-08 (CP.2 review; orchestrator call, owner may override):** the own profile (`/u/me`, even while it is a placeholder) gets a **Settings** button; the shell has no other path to `/settings`, where sign out and the language switch live.
@@ -1747,12 +1747,13 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Tests:** shows requests and suggestions; accepting removes the person from the list.
 
 ## M6: GitHub routes, repo card, code viewer, live viewer
+**Changed 2026-12-11 (Render, orchestrator ruling):** the proxy handlers live in `api/_proxy/` and mount in the **data router**, so the public paths are `/api/data/github/{repo,tree,file,readme}`, `/api/data/embed-check` and `/api/data/link-preview` (no new entry files; the data router's session check applies). Caching is `json(x, { maxAge })` (`Cache-Control: private, max-age`) plus the in-memory LRU, never CDN `s-maxage`. The client helper is `src/data/api-client.ts`. Two parallel misses must not both call upstream: cache the in-flight promise. Map GitHub's empty `homepage` (`""`) to `null`.
 **Owner checkpoint (before M6):** ask the owner to save `GITHUB_TOKEN=` in `.env.local` themselves (§8.6), and to add it to the Vercel project for Production. Build against MSW fixtures until they confirm.
 **Done when:** §6.5 and the §8.5 GitHub routes are complete, with real repos (token) and MSW fixtures; the embed check and fallbacks work; every proxy route refuses a request without a session.
 **Changed 2026-12-04:** `api/_lib/http.ts`, `shared/http.ts` (`ApiErrorCode`) and the dev bridge were built in M2.6; every proxy route here is wrapped in `withSession` from M2.7 (§8.5, §13.2).
 
-- [ ] **M6.1 Proxy-route schemas, cache and the client fetch helper** (§8.5)
-  - **Files:** `shared/api.ts`, `api/_lib/cache.ts`, `src/lib/api-client.ts`, tests (`api/_lib/cache.test.ts`, `src/lib/api-client.test.ts`).
+- [x] **M6.1 Proxy-route schemas, cache and the client fetch helper** (§8.5)
+  - **Files:** `shared/api.ts`, `api/_lib/cache.ts`, `src/data/api-client.ts`, tests (`api/_lib/cache.test.ts`, `src/lib/api-client.test.ts`).
   - **Produces:**
     ```ts
     // shared/api.ts (zod + inferred types)
@@ -1766,7 +1767,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     // ApiErrorCode now comes from shared/http.ts (M2.6)
     // api/_lib/cache.ts
     export function createLru<V>(max: number, ttlMs: number): { get(k: string): V | undefined; set(k: string, v: V): void }
-    // src/lib/api-client.ts (proxy routes only; app data goes through src/data)
+    // src/data/api-client.ts (proxy routes only; app data goes through src/data)
     export class ApiClientError extends Error { code: ApiErrorCode | 'network' }
     export function getJson<T>(path: string, schema: z.ZodType<T>): Promise<T>   // same-origin credentials; 401 → ApiClientError('unauthenticated')
     ```

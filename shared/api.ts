@@ -1,5 +1,5 @@
 // Response schemas of the proxy routes (SPEC §8.5): GitHub, embed check and link preview. Shared by api/ (which builds the
-// bodies) and src/lib/api-client.ts (which validates them). `ApiErrorCode` and the error envelope live in ./http.ts.
+// bodies) and src/data/api-client.ts (which validates them). `ApiErrorCode` and the error envelope live in ./http.ts.
 // Relative imports with extensions: api/ is type-checked with nodenext.
 import { z } from 'zod'
 import { httpUrl, httpsUrl, linkPreviewSchema } from './domain/schemas.ts'
