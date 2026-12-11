@@ -1802,7 +1802,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
       - A Report-Only CSP is ignored.
       - No headers → `true`.
     - `/api/embed-check` without a session → 401 `unauthenticated` and no outbound request; with one, `Cache-Control: private, max-age=3600`.
-- [ ] **M6.3 GitHub client and /api/github/repo** (§6.5.2, §8.5, §8.6; Review focus 4)
+- [x] **M6.3 GitHub client and /api/github/repo** (§6.5.2, §8.5, §8.6; Review focus 4)
   - **Files:** `api/_lib/{github,live-url}.ts`, `api/github/repo.ts`, `api/_test/fixtures/github/*.json`, tests.
   - **Produces:**
     ```ts
