@@ -488,5 +488,9 @@
   "video": {
     "title": "{{provider}} video",
     "play": "Play {{title}}"
+  },
+  "pwa": {
+    "updateReady": "A new version is ready",
+    "reload": "Reload"
   }
 }

@@ -10,12 +10,15 @@ import { pwaOptions } from './vite/pwa-options.ts'
 export default defineConfig({
   // The API bridge is for the dev server only. Vitest loads this config too and must not read env files.
   // The PWA plugin builds the manifest and service worker (vite/pwa-options.ts); under serve it only stubs its
-  // `virtual:pwa-register/*` modules, so dev, e2e mode and Vitest run without a service worker.
-  plugins: [react(), tailwindcss(), VitePWA(pwaOptions), ...(process.env.VITEST ? [] : [apiDevPlugin()])],
+  // `virtual:pwa-register/*` modules, so dev and e2e mode run without a service worker. Vitest gets a stub module instead.
+  plugins: [react(), tailwindcss(), ...(process.env.VITEST ? [] : [VitePWA(pwaOptions), apiDevPlugin()])],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@shared': fileURLToPath(new URL('./shared', import.meta.url)),
+      ...(process.env.VITEST
+        ? { 'virtual:pwa-register/react': fileURLToPath(new URL('./src/test/pwa-register-stub.ts', import.meta.url)) }
+        : {}),
     },
   },
 })

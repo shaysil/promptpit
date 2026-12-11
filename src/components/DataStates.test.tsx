@@ -1,9 +1,11 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
+import { act } from 'react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { initI18n } from '@/i18n'
+import { i18n, initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
+import he from '@/i18n/he.json'
 import { EmptyState, ErrorState, OfflineState } from './DataStates'
 
 beforeAll(async () => {
@@ -77,5 +79,18 @@ describe('DataStates', () => {
     const { container } = render(<EmptyState title="Plain" />)
     expect(pit(container)).toHaveLength(0)
     expect(screen.getByText('Plain')).toBeInTheDocument()
+  })
+
+  it('says "You\'re offline" in Hebrew too (SPEC §6.13)', async () => {
+    await act(() => i18n.changeLanguage('he'))
+    try {
+      const { container } = render(<OfflineState mascot="offline" onRetry={() => {}} />)
+      expect(pit(container)[0]).toHaveAttribute('data-expression', 'offline')
+      expect(screen.getByRole('status')).toHaveTextContent(he.states.offline)
+      expect(screen.getByText(he.states.offlineHint)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: he.states.retry })).toBeInTheDocument()
+    } finally {
+      await act(() => i18n.changeLanguage('en'))
+    }
   })
 })

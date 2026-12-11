@@ -504,5 +504,9 @@
   "video": {
     "title": "סרטון {{provider}}",
     "play": "ניגון: {{title}}"
+  },
+  "pwa": {
+    "updateReady": "גרסה חדשה מוכנה",
+    "reload": "טעינה מחדש"
   }
 }
