@@ -168,10 +168,20 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "8.5.3"
     },
+    "rehype-parse": {
+      "repo": "github.com/rehypejs/rehype.git",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "9.0.1"
+    },
     "rehype-sanitize": {
       "repo": "github.com/rehypejs/rehype-sanitize",
       "reviewedAt": "2026-12-08",
       "reviewedVersion": "6.0.0"
+    },
+    "rehype-stringify": {
+      "repo": "github.com/rehypejs/rehype.git",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "10.0.1"
     },
     "remark-gfm": {
       "repo": "github.com/remarkjs/remark-gfm",
@@ -212,6 +222,16 @@
       "repo": "github.com/perry-mitchell/ulidx",
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "2.4.1"
+    },
+    "unified": {
+      "repo": "github.com/unifiedjs/unified",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "11.0.5"
+    },
+    "unist-util-visit": {
+      "repo": "github.com/syntax-tree/unist-util-visit",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "5.2.0"
     },
     "vite": {
       "repo": "github.com/vitejs/vite",

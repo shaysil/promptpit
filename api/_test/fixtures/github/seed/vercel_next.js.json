@@ -1,0 +1,116 @@
+{
+  "repo": {
+    "id": 70107786,
+    "name": "next.js",
+    "full_name": "vercel/next.js",
+    "owner": {
+      "login": "vercel",
+      "type": "Organization"
+    },
+    "private": false,
+    "html_url": "https://github.com/vercel/next.js",
+    "description": "The React Framework",
+    "fork": false,
+    "homepage": "https://nextjs.org",
+    "language": "JavaScript",
+    "stargazers_count": 144019,
+    "pushed_at": "2026-12-07T15:13:06Z",
+    "created_at": "2016-10-05T23:32:51Z",
+    "default_branch": "canary",
+    "has_pages": false,
+    "is_template": false,
+    "archived": false
+  },
+  "tree": {
+    "sha": "3191584193d9637b298d6f3b3078e5b1bd7bec3a",
+    "truncated": true,
+    "tree": [
+      {
+        "path": ".agents",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "62216ab3cfe4509bc674def269015ea4f8b53ee1"
+      },
+      {
+        "path": ".alexignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86975e21c82ab6d30e6a613296e7e567399d6dc9",
+        "size": 107
+      },
+      {
+        "path": ".alexrc",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9d9739c3c84aa8aee3a648012e154c62a81994ca",
+        "size": 449
+      },
+      {
+        "path": ".cargo",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "d5186ea600cb823e94f0dcd8398ef40837832436"
+      },
+      {
+        "path": ".claude",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "db7303d7253e65d1b1ca5eb38dc6c91e72b18b1a"
+      },
+      {
+        "path": ".claude-plugin",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "e059835f5474aaaf88fe11afd122252e82611db2"
+      },
+      {
+        "path": ".codex",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "771862f1c54df4a0cb7bf058ef9ddd4ed53e72c9"
+      },
+      {
+        "path": ".conductor",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "240fbefdca2a5ac6b13513781090a14b9de0643a"
+      },
+      {
+        "path": ".config",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "f1359c20fc9f05026967605d390170bd9c409b8c"
+      },
+      {
+        "path": ".cursor",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "8728e844b8b17ba4388792bb6848d6c25c52febc"
+      },
+      {
+        "path": ".cursorindexingignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f6433ad67a88292e9096f3c44e895027dc5c6bc9",
+        "size": 461
+      },
+      {
+        "path": ".devcontainer",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "18847a2120cf8f79511d6a31347da14fb5163512"
+      },
+      {
+        "path": "readme.md",
+        "mode": "120000",
+        "type": "blob",
+        "sha": "29e4f3032d3dd24eb12f0381e288e4dc033e0845",
+        "size": 23
+      }
+    ]
+  },
+  "readme": {
+    "path": "readme.md",
+    "html": "<div id=\"readme\" class=\"md\" data-path=\"readme.md\"><article class=\"markdown-body entry-content container-lg\" itemprop=\"text\"><div class=\"markdown-heading\" dir=\"auto\"><h1 class=\"heading-element\" dir=\"auto\">Next.js</h1><a id=\"user-content-nextjs\" class=\"anchor\" aria-label=\"Permalink: Next.js\" href=\"#nextjs\"><svg class=\"octicon octicon-link\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M0 0h16v16H0z\"></path></svg></a></div>\n<p dir=\"auto\">Contributions to Next.js are welcome and highly appreciated. However, before you jump right into it, we would like you to review our <a href=\"/contributing.md\">Contribution Guidelines</a> to make sure you have a smooth experience contributing to Next.js.</p>\n</article></div>"
+  }
+}

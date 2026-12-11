@@ -35,3 +35,27 @@ export function createLru<V>(max: number, ttlMs: number): Lru<V> {
     },
   }
 }
+
+/**
+ * An LRU (`max`, `ttlMs`) in front of `load`: a hit answers from memory, and parallel misses of one key share a single
+ * load (two misses never both call upstream). A failed load is not kept.
+ */
+export function createCachedLoader<V>(max: number, ttlMs: number): (key: string, load: () => Promise<V>) => Promise<V> {
+  const cache = createLru<V>(max, ttlMs)
+  const inFlight = new Map<string, Promise<V>>()
+  return (key, load) => {
+    const cached = cache.get(key)
+    if (cached !== undefined) return Promise.resolve(cached)
+    let pending = inFlight.get(key)
+    if (!pending) {
+      pending = load()
+        .then((value) => {
+          cache.set(key, value)
+          return value
+        })
+        .finally(() => inFlight.delete(key))
+      inFlight.set(key, pending)
+    }
+    return pending
+  }
+}

@@ -185,6 +185,35 @@ describe('createGitHubClient', () => {
     expect(await client.getReadmeHtml('dana', 'cli-notes')).toBeNull()
   })
 
+  it("maps GitHub's 409 for an empty repository to empty_repo", async () => {
+    msw.use(
+      http.get(`${GITHUB_API}/repos/o/empty/git/trees/:ref`, () =>
+        HttpResponse.json({ message: 'Git Repository is empty.' }, { status: 409 }),
+      ),
+    )
+    expect(await codeOf(createGitHubClient().getTree('o', 'empty', 'main'))).toBe('empty_repo')
+  })
+
+  it('getRawFile with maxBytes stops reading past the cap and reports the full size', async () => {
+    const body = new Uint8Array(5000).fill(97)
+    msw.use(
+      http.get(`${GITHUB_API}/repos/o/r/contents/big.txt`, () => new HttpResponse(body, { headers: { 'Content-Length': '5000' } })),
+      http.get(`${GITHUB_API}/repos/o/r/contents/chunked.txt`, () => new HttpResponse(new Blob([body]).stream())),
+      http.get(`${GITHUB_API}/repos/o/r/contents/small.txt`, () => new HttpResponse('abc')),
+    )
+    const client = createGitHubClient()
+    const big = await client.getRawFile('o', 'r', 'main', 'big.txt', { maxBytes: 1000 })
+    expect(big.size).toBe(5000)
+    expect(big.complete).toBe(false)
+    expect(big.bytes.byteLength).toBeLessThanOrEqual(5000)
+    const chunked = await client.getRawFile('o', 'r', 'main', 'chunked.txt', { maxBytes: 1000 })
+    expect(chunked.complete).toBe(false)
+    expect(chunked.size).toBeGreaterThan(1000)
+    const small = await client.getRawFile('o', 'r', 'main', 'small.txt', { maxBytes: 1000 })
+    expect(small).toMatchObject({ size: 3, complete: true })
+    expect(new TextDecoder().decode(small.bytes)).toBe('abc')
+  })
+
   it('stops a request that hangs, as upstream_error', async () => {
     msw.use(http.get(`${GITHUB_API}/repos/o/slow`, () => new Promise<Response>(() => {})))
     expect(await codeOf(createGitHubClient({ timeoutMs: 50 }).getRepo('o', 'slow'))).toBe('upstream_error')
