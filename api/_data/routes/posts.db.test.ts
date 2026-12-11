@@ -694,12 +694,25 @@ describe('PUT /posts/:id/repo (PLAN M6.3: the server fetches the snapshot and re
     expect(repo.liveUrlSource).toBeUndefined()
   })
 
-  it('does not overwrite a stored snapshot fetched later than this one', async () => {
+  it('keeps a stored snapshot fetched later than this one (a concurrent refresh), within the clock-skew window', async () => {
     msw.use(repoHandler(github()))
-    const later = { ...clientSnapshot, stars: 7, fetchedAt: '2099-01-01T00:00:00Z' }
+    const later = { ...clientSnapshot, stars: 7, fetchedAt: new Date(Date.now() + 2 * 60_000).toISOString() }
     const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, snapshot: later } })
     expect(await put(b, post.id)).toBe(204)
     expect((await read(post.id)).repo.snapshot!.stars).toBe(7)
+  })
+
+  it('replaces a stored snapshot dated more than 5 minutes ahead, which would otherwise block every refresh', async () => {
+    msw.use(repoHandler(github()))
+    for (const fetchedAt of ['2099-01-01T00:00:00Z', new Date(Date.now() + 10 * 60_000).toISOString()]) {
+      const future = { ...clientSnapshot, stars: 7, fetchedAt }
+      const post = await insertPost(a.id, 5, { type: 'prompt', prompt: 'p', repo: { ...REPO, liveUrl: 'https://fake.example/', liveUrlSource: 'pages', snapshot: future } })
+      expect(await put(b, post.id)).toBe(204)
+      const repo = (await read(post.id)).repo
+      expect(repo.snapshot!.stars).toBe(99)
+      expect(Date.parse(repo.snapshot!.fetchedAt)).toBeLessThanOrEqual(Date.now())
+      expect(repo.liveUrl).toBeUndefined()
+    }
   })
 
   it('answers GitHub\'s failures (404 not_found, 429 rate_limited, 502 upstream_error) and changes nothing', async () => {

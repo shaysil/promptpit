@@ -28,6 +28,9 @@ const MODELS_MAX = 50
 /** The comments a feed card shows (SPEC §6.4.3). */
 const LATEST_PER_POST = 2
 
+/** How far ahead of the server clock a stored `fetchedAt` may be and still count as a real, later refresh. */
+const CLOCK_SKEW_MS = 5 * 60_000
+
 const actorOf = (me: SessionUser) => ({ id: me.userId, role: me.role })
 
 /** The viewer's cursor, decoded. A cursor that is not exactly what `encodeCursor` makes is `invalid` (400), never a 500. */
@@ -270,7 +273,8 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
      * when `repo` names the same owner and name. The facts come from GitHub through `lookup` (PLAN M6.3), never from the
      * body: the body's `snapshot`, `liveUrl` and `liveUrlSource` are ignored. The live site is GitHub's (Pages, then the
      * homepage, SPEC §6.5.2); when GitHub gives none, an `author` URL stays and any other is dropped. `edited_at` never
-     * moves, and a stored snapshot fetched later than this one is kept. GitHub is called outside the transaction, and
+     * moves, and a stored snapshot fetched later than this one is kept (unless it is more than 5 minutes ahead of the
+     * server clock, which only a client could have written). GitHub is called outside the transaction, and
      * not at all when the post or its repo does not match.
      */
     async refreshRepo(_me: SessionUser, id: string, repo: RepoRef, lookup: (owner: string, name: string) => Promise<RepoInfo>): Promise<void> {
@@ -303,7 +307,10 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
       await db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         const current = repoOf(row.body)
-        if (current.snapshot && Date.parse(current.snapshot.fetchedAt) > Date.parse(fetchedAt)) return
+        // A later snapshot (a concurrent refresh) stays, unless it is dated beyond the clock skew: a client-made future
+        // date would otherwise block every refresh.
+        const storedAt = current.snapshot ? Date.parse(current.snapshot.fetchedAt) : NaN
+        if (storedAt > Date.parse(fetchedAt) && storedAt <= now().getTime() + CLOCK_SKEW_MS) return
         const { liveUrl: _url, liveUrlSource: _source, snapshot: _old, ...rest } = current
         const live = info.live
           ? { liveUrl: info.live.url, liveUrlSource: info.live.source }

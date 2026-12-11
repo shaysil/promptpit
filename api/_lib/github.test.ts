@@ -63,6 +63,40 @@ describe('createGitHubClient', () => {
     expect(seen).toEqual([null, '"v1"'])
   })
 
+  it('keeps ETag bodies up to a total byte cap, evicting the oldest, and never a body over the cap', async () => {
+    const seen: Record<string, (string | null)[]> = {}
+    const bodies: Record<string, string> = { a: 'x'.repeat(40), b: 'y'.repeat(40), c: 'z'.repeat(40), big: 'w'.repeat(200) }
+    msw.use(
+      http.get(`${GITHUB_API}/repos/o/:name/readme`, ({ request, params }) => {
+        const name = String(params.name)
+        ;(seen[name] ??= []).push(request.headers.get('if-none-match'))
+        if (request.headers.get('if-none-match') === `"${name}"`) return new HttpResponse(null, { status: 304, headers: { ETag: `"${name}"` } })
+        return new HttpResponse(bodies[name], { headers: { ETag: `"${name}"` } })
+      }),
+    )
+    // 100 bytes hold two 40-byte bodies; the third evicts the oldest.
+    const client = createGitHubClient({ token: 'tok_123', etagCacheMaxBytes: 100 })
+    for (const name of ['a', 'b', 'c', 'big']) await client.getReadmeHtml('o', name)
+    for (const name of ['a', 'c', 'big']) await client.getReadmeHtml('o', name)
+    expect(seen.a).toEqual([null, null])
+    expect(seen.c).toEqual([null, '"c"'])
+    expect(seen.big).toEqual([null, null])
+  })
+
+  it('never keeps raw file bodies for If-None-Match', async () => {
+    const seen: (string | null)[] = []
+    msw.use(
+      http.get(`${GITHUB_API}/repos/o/r/contents/f.txt`, ({ request }) => {
+        seen.push(request.headers.get('if-none-match'))
+        return new HttpResponse('hello', { headers: { ETag: '"f"' } })
+      }),
+    )
+    const client = createGitHubClient({ token: 'tok_123' })
+    await client.getRawFile('o', 'r', 'main', 'f.txt')
+    await client.getRawFile('o', 'r', 'main', 'f.txt')
+    expect(seen).toEqual([null, null])
+  })
+
   it('without a token, never sends If-None-Match', async () => {
     const seen: (string | null)[] = []
     msw.use(

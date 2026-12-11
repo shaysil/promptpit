@@ -1,20 +1,21 @@
 // The GitHub REST client (SPEC §8.5, §8.6): the one place the server calls api.github.com. Server-only.
 // - `GITHUB_TOKEN` (passed in as `token`) goes only into the Authorization header: never into a message, log or URL.
 // - With a token, the last ETag of each URL is kept and sent as If-None-Match; a 304 reuses the kept body (and costs no
-//   quota). Without a token nothing is kept.
+//   quota). Without a token nothing is kept. The kept bodies are capped by total bytes (16 MiB by default, oldest out,
+//   24 h each), and raw file bodies are never kept.
 // - 404 is `not_found`; 429, or 403 with `x-ratelimit-remaining: 0` or `retry-after`, is `rate_limited`; anything else
 //   that fails (status, network, timeout, an unexpected body) is `upstream_error`.
 // The schemas cover only the fields PromptPit reads; GitHub's other fields are dropped.
 import { z } from 'zod'
-import { createLru } from './cache.ts'
 
 const API = 'https://api.github.com'
 const USER_AGENT = 'PromptPit'
 const ACCEPT_JSON = 'application/vnd.github+json'
 const ACCEPT_HTML = 'application/vnd.github.html+json'
 const ACCEPT_RAW = 'application/vnd.github.raw+json'
-/** Bodies larger than this are not kept for If-None-Match. */
-const ETAG_BODY_MAX = 1_000_000
+/** Total bytes of bodies kept for If-None-Match, by default. */
+const ETAG_CACHE_MAX_BYTES = 16 * 1024 * 1024
+const ETAG_TTL_MS = 24 * 3_600_000
 
 export const GitHubRepoJsonSchema = z.object({
   name: z.string(),
@@ -67,6 +68,8 @@ export interface GitHubClientOptions {
   token?: string | undefined
   /** Per request, in ms (default 10,000). */
   timeoutMs?: number
+  /** Total bytes of bodies kept for If-None-Match (default 16 MiB). */
+  etagCacheMaxBytes?: number
 }
 
 export interface GitHubClient {
@@ -80,6 +83,45 @@ const seg = (value: string) => encodeURIComponent(value)
 /** A path inside the repo, each segment encoded and the slashes kept. */
 const repoPath = (path: string) => path.split('/').map(seg).join('/')
 
+interface EtagEntry {
+  etag: string
+  bytes: Uint8Array
+  expiresAt: number
+}
+
+/** ETag bodies by key, at most `maxBytes` in all: the oldest go first, and a body over the cap is never kept. */
+function createEtagCache(maxBytes: number) {
+  // A Map iterates in insertion order, so the first key is the oldest.
+  const entries = new Map<string, EtagEntry>()
+  let total = 0
+  const remove = (key: string) => {
+    const entry = entries.get(key)
+    if (!entry) return
+    entries.delete(key)
+    total -= entry.bytes.byteLength
+  }
+  return {
+    get(key: string): EtagEntry | undefined {
+      const entry = entries.get(key)
+      if (entry && Date.now() >= entry.expiresAt) {
+        remove(key)
+        return undefined
+      }
+      return entry
+    },
+    set(key: string, etag: string, bytes: Uint8Array): void {
+      remove(key)
+      if (bytes.byteLength > maxBytes) return
+      entries.set(key, { etag, bytes, expiresAt: Date.now() + ETAG_TTL_MS })
+      total += bytes.byteLength
+      for (const oldest of entries.keys()) {
+        if (total <= maxBytes) break
+        remove(oldest)
+      }
+    },
+  }
+}
+
 function isRateLimited(response: Response): boolean {
   if (response.status === 429) return true
   return response.status === 403 && (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'))
@@ -88,15 +130,15 @@ function isRateLimited(response: Response): boolean {
 export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient {
   const token = opts.token || undefined
   const timeoutMs = opts.timeoutMs ?? 10_000
-  const etags = createLru<{ etag: string; bytes: Uint8Array }>(500, 24 * 3_600_000)
+  const etags = createEtagCache(opts.etagCacheMaxBytes ?? ETAG_CACHE_MAX_BYTES)
 
-  /** The body of a successful GET, or a GitHubError. */
-  async function get(path: string, accept: string): Promise<Uint8Array> {
+  /** The body of a successful GET, or a GitHubError. `keep: false` neither sends nor keeps an ETag. */
+  async function get(path: string, accept: string, keep = true): Promise<Uint8Array> {
     const url = `${API}${path}`
     const headers = new Headers({ Accept: accept, 'User-Agent': USER_AGENT })
     if (token) headers.set('Authorization', `Bearer ${token}`)
     const key = `${accept} ${url}`
-    const kept = token ? etags.get(key) : undefined
+    const kept = token && keep ? etags.get(key) : undefined
     if (kept) headers.set('If-None-Match', kept.etag)
 
     const controller = new AbortController()
@@ -125,7 +167,7 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
         throw new GitHubError('upstream_error', { cause: error })
       }
       const etag = response.headers.get('etag')
-      if (token && etag && bytes.byteLength <= ETAG_BODY_MAX) etags.set(key, { etag, bytes })
+      if (token && keep && etag) etags.set(key, etag, bytes)
       return bytes
     } finally {
       clearTimeout(timer)
@@ -156,7 +198,8 @@ export function createGitHubClient(opts: GitHubClientOptions = {}): GitHubClient
     },
 
     async getRawFile(owner, repo, ref, path) {
-      const bytes = await get(`/repos/${seg(owner)}/${seg(repo)}/contents/${repoPath(path)}?ref=${seg(ref)}`, ACCEPT_RAW)
+      // Raw files can be large: their bodies are never kept.
+      const bytes = await get(`/repos/${seg(owner)}/${seg(repo)}/contents/${repoPath(path)}?ref=${seg(ref)}`, ACCEPT_RAW, false)
       return { bytes, size: bytes.byteLength }
     },
 

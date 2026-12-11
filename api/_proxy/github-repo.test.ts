@@ -116,6 +116,39 @@ describe('GET /api/data/github/repo', () => {
     expect((await dataOf(await setup().repo('maya', 'prompt-gallery'))).live).toBeNull()
   })
 
+  it('a renamed or transferred repo (301 to /repositories/:id) answers with the new owner and name, and their Pages URL', async () => {
+    const moved = {
+      ...githubFixture('repo-pages'),
+      name: 'prompt-board',
+      full_name: 'maya-labs/prompt-board',
+      owner: { login: 'maya-labs' },
+      html_url: 'https://github.com/maya-labs/prompt-board',
+    }
+    const pages: string[] = []
+    msw.use(
+      http.get(`${GITHUB_API}/repos/maya/prompt-gallery`, () =>
+        HttpResponse.json(
+          { message: 'Moved Permanently', url: `${GITHUB_API}/repositories/101` },
+          { status: 301, headers: { Location: `${GITHUB_API}/repositories/101` } },
+        ),
+      ),
+      http.get(`${GITHUB_API}/repositories/101`, () => HttpResponse.json(moved)),
+      http.get('https://maya-labs.github.io/prompt-board/', ({ request }) => {
+        pages.push(request.url)
+        return new HttpResponse('<html></html>', { headers: { 'Content-Type': 'text/html' } })
+      }),
+    )
+    const info = await dataOf(await setup().repo('maya', 'prompt-gallery'))
+    expect(info).toMatchObject({
+      owner: 'maya-labs',
+      name: 'prompt-board',
+      fullName: 'maya-labs/prompt-board',
+      url: 'https://github.com/maya-labs/prompt-board',
+      live: { url: 'https://maya-labs.github.io/prompt-board/', source: 'pages' },
+    })
+    expect(pages).toEqual(['https://maya-labs.github.io/prompt-board/'])
+  })
+
   it('GitHub 403 with x-ratelimit-remaining: 0 is 429 rate_limited, not cached', async () => {
     msw.use(
       http.get(`${GITHUB_API}/repos/maya/prompt-gallery`, () =>
