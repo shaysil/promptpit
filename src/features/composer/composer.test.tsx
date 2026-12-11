@@ -59,6 +59,11 @@ const postButton = () => screen.getByRole('button', { name: en.composer.post })
 const caption = () => screen.getByRole('textbox', { name: /your post|caption/i })
 const creates = () => seen.filter((r) => r.method === 'POST' && r.path === PATHS.posts)
 const pick = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+/** Puts a whole address in a field at once, as a paste does: typing a long URL key by key is slow under jsdom. */
+const pasteInto = async (field: HTMLElement, text: string) => {
+  await userEvent.click(field)
+  await userEvent.paste(text)
+}
 async function ready() {
   // The person is known once the session answers; Post can only be enabled after that.
   await screen.findByRole('group', { name: en.composer.type.label })
@@ -198,8 +203,8 @@ describe('sending', () => {
   it('sends a Link post to GitHub as a repo with the live site the author gave', async () => {
     mount('link')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/a/b/tree/main')
-    await userEvent.type(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 }), 'https://b.example')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/a/b/tree/main')
+    await pasteInto(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 }), 'https://b.example')
     await waitFor(() => expect(postButton()).toBeEnabled())
     await userEvent.click(postButton())
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
@@ -344,7 +349,7 @@ describe('prompt posts', () => {
     const model = screen.getByRole('combobox', { name: en.composer.prompt.model })
     await userEvent.type(model, 'Custom X')
     await userEvent.type(screen.getByRole('textbox', { name: en.composer.prompt.output }), '# Done')
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/a/b/tree/main')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/a/b/tree/main')
     await waitFor(() => expect(postButton()).toBeEnabled())
     await userEvent.click(postButton())
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
@@ -376,7 +381,7 @@ describe('prompt posts', () => {
   it('shows the repository tile after the pause, with the optional live site field', async () => {
     mount('prompt')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/a/b')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/a/b')
     expect(screen.queryByText(en.composer.repo.noLive)).toBeNull()
     expect(await screen.findByText(en.composer.repo.noLive, {}, { timeout: 2000 })).toBeInTheDocument()
     expect(screen.getByText('a/b')).toHaveAttribute('dir', 'ltr')
@@ -387,21 +392,21 @@ describe('prompt posts', () => {
   it('detects a repo with a Pages site: the live card shows it and the author live-site field stays hidden', async () => {
     mount('prompt')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/mdn/dom-examples')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/mdn/dom-examples')
     const card = await screen.findByRole('group', { name: 'mdn/dom-examples' }, { timeout: 2000 })
     expect(await within(card).findByText(/Code examples that accompany/)).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: en.repo.openLive })).toBeInTheDocument()
     expect(screen.queryByText(en.composer.repo.noLive)).toBeNull()
-  }, 15_000)
+  })
 
   it('drops an author live site typed for a repo without one once the address names a repo with a Pages site (I1)', async () => {
     mount('link')
     await ready()
     const url = screen.getByRole('textbox', { name: en.composer.link.label })
-    await userEvent.type(url, 'https://github.com/octocat/Hello-World')
-    await userEvent.type(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 }), 'https://mine.example')
+    await pasteInto(url, 'https://github.com/octocat/Hello-World')
+    await pasteInto(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 }), 'https://mine.example')
     await userEvent.clear(url)
-    await userEvent.type(url, 'https://github.com/mdn/dom-examples')
+    await pasteInto(url, 'https://github.com/mdn/dom-examples')
     const card = await screen.findByRole('group', { name: 'mdn/dom-examples' }, { timeout: 2000 })
     await within(card).findByRole('button', { name: en.repo.openLive })
     await waitFor(() => expect(screen.queryByRole('textbox', { name: en.composer.repo.noLive })).toBeNull())
@@ -413,42 +418,42 @@ describe('prompt posts', () => {
       url: 'https://github.com/mdn/dom-examples',
       repo: { owner: 'mdn', name: 'dom-examples', url: 'https://github.com/mdn/dom-examples' },
     })
-  }, 15_000)
+  })
 
   it('offline, detection cannot run: the card says so and the author live-site field is offered (I3)', async () => {
     mount('link')
     await ready()
     onlineManager.setOnline(false)
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/mdn/dom-examples')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/mdn/dom-examples')
     expect(await screen.findByRole('textbox', { name: en.composer.repo.noLive }, { timeout: 2000 })).toBeInTheDocument()
     expect(screen.getByText(en.states.offline)).toBeInTheDocument()
-  }, 15_000)
+  })
 
   it('detects a repo with no live site: the card offers View code and the author live-site field appears', async () => {
     mount('link')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/octocat/Hello-World')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/octocat/Hello-World')
     const card = await screen.findByRole('group', { name: 'octocat/Hello-World' }, { timeout: 2000 })
     expect(await within(card).findByText('My first repository on GitHub!')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: en.repo.openLive })).toBeNull()
     expect(screen.getByRole('textbox', { name: en.composer.repo.noLive })).toBeInTheDocument()
-  }, 15_000)
+  })
 
   it('shows a skeleton while GitHub is asked, and a rate-limited repo still offers the author field', async () => {
     mount('prompt')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/fixture/rate-limited')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/fixture/rate-limited')
     expect(await screen.findByText(en.repo.loading, {}, { timeout: 2000 })).toBeInTheDocument()
     expect(await screen.findByText(en.repo.rateLimited)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.repo.openOnGitHub })).toHaveAttribute('href', 'https://github.com/fixture/rate-limited')
     expect(screen.getByRole('textbox', { name: en.composer.repo.noLive })).toBeInTheDocument()
-  }, 15_000)
+  })
 
   // The compose dialog is `--surface` in the dark theme, the same as the box.
   it('gives the detected repository box an edge in the dark theme', async () => {
     mount('prompt')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/a/b')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/a/b')
     const name = await screen.findByText('a/b', {}, { timeout: 2000 })
     expect(name.closest('[data-slot="repo-detected"]')).toHaveClass('bg-surface', 'dark:border', 'dark:border-line-strong')
   })
@@ -486,7 +491,7 @@ describe('prompt posts', () => {
     mount('prompt')
     await ready()
     await userEvent.type(promptBox(), 'p')
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/maya')
+    await pasteInto(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/maya')
     expect(await screen.findByText(en.composer.error.repo)).toBeInTheDocument()
     expect(postButton()).toBeDisabled()
   })
