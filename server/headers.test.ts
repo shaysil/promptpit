@@ -20,7 +20,7 @@ describe('securityHeaders', () => {
   it('is exactly the SEC.3 set', () => {
     expect(securityHeaders()).toEqual({
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; font-src 'self'; connect-src 'self'; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; font-src 'self'; connect-src 'self'; frame-src https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
@@ -32,6 +32,18 @@ describe('securityHeaders', () => {
     const first = securityHeaders()
     first['X-Frame-Options'] = 'ALLOWALL'
     expect(securityHeaders()['X-Frame-Options']).toBe('DENY')
+  })
+})
+
+describe('securityHeaders options', () => {
+  it('adds extra connect-src origins (an S3 bucket, wss:) only when asked, and leaves the default alone', () => {
+    const extended = securityHeaders({ connectSrc: ['https://b.s3.eu-west-1.amazonaws.com', 'wss:'] })
+    expect(parseCsp(extended['Content-Security-Policy'] ?? '')['connect-src']).toEqual([
+      "'self'",
+      'https://b.s3.eu-west-1.amazonaws.com',
+      'wss:',
+    ])
+    expect(parseCsp(securityHeaders()['Content-Security-Policy'] ?? '')['connect-src']).toEqual(["'self'"])
   })
 })
 
@@ -61,6 +73,11 @@ describe('Content-Security-Policy', () => {
 
   it('sends requests to its own origin only, so OAuth is a top-level navigation and nothing else leaves', () => {
     expect(csp['connect-src']).toEqual(["'self'"])
+  })
+
+  it('loads workers and the manifest from itself only', () => {
+    expect(csp['worker-src']).toEqual(["'self'"])
+    expect(csp['manifest-src']).toEqual(["'self'"])
   })
 
   it('loads fonts and styles from itself (the fonts are self-hosted)', () => {
