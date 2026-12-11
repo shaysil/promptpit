@@ -16,6 +16,10 @@ dist-ssr/
 .idea/
 .DS_Store
 
-# Claude Code agent worktrees
+# Claude Code agent worktrees and personal settings
 .claude/worktrees/
+.claude/settings.local.json
+
+# Vercel CLI link and pulled env files (can hold real keys)
+.vercel/
 .playwright-mcp/
