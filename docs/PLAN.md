@@ -1691,7 +1691,8 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - LikersLine for 1, 2 and 24 likers in `en` and `he`; Hebrew with 4 likers uses the `_two` form.
     - FriendButton renders each of the 5 states with the right actions (fake layer).
     - e2e (en + he): like and unlike update the count; the likers dialog opens from the line and closes with Back.
-- [ ] **M4.2 Comments and post detail** (§6.4.3, §6.12)
+- [x] **M4.2 Comments and post detail** (§6.4.3, §6.12)
+  - **Note 2026-12-11:** the "2 latest comments" and "View all N comments" feed items in this task are superseded by SPEC §6.4.3 and NETWORK §4 ("No comments inside feed cards"); e2e lives in `tests/e2e/post.spec.ts` (2026-12-08 re-plan). Built in 73fd191.
   - **Re-planned 2026-12-08 (clean pass; overrides anything below that conflicts):** the post page is CLEAN-PASS §5: Back link, one card up to 720 px, whole prompt, every comment. e2e `post.spec.ts` in en and he.
   - **Files:** `src/features/engagement/{CommentList,CommentItem,CommentComposer}.tsx`, `src/features/post-detail/PostDetailPage.tsx`, tests. Extend `engagement.spec.ts`.
   - **Behavior:**
