@@ -8,6 +8,7 @@ import { createHttpDataLayer, DataProvider, type DataLayer } from '@/data'
 import { INFO, OTHER, PATHS, data, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
+import { handlers as proxyMocks } from '@/mocks/handlers'
 import { Composer } from './Composer'
 import { DRAFT_SAVE_MS } from './useComposer'
 
@@ -29,6 +30,8 @@ beforeEach(() => {
   seen = record()
   server.use(
     ...sessionHandlers(),
+    // The GitHub route answers from the browser mocks' fixtures; an unknown repo such as a/b is 404.
+    ...proxyMocks,
     http.get(`*${PATHS.models}`, () => data([])),
     http.post(`*${PATHS.posts}`, async ({ request }) => data(post('new', (await request.json()) as never), 201)),
   )
@@ -379,6 +382,36 @@ describe('prompt posts', () => {
     expect(screen.getByText('a/b')).toHaveAttribute('dir', 'ltr')
     await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.noLive }), 'nope')
     expect(await screen.findByText(en.composer.error.liveUrl)).toBeInTheDocument()
+  })
+
+  it('detects a repo with a Pages site: the live card shows it and the author live-site field stays hidden', async () => {
+    mount('prompt')
+    await ready()
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/mdn/dom-examples')
+    const card = await screen.findByRole('group', { name: 'mdn/dom-examples' }, { timeout: 2000 })
+    expect(await within(card).findByText(/Code examples that accompany/)).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: en.repo.openLive })).toBeInTheDocument()
+    expect(screen.queryByText(en.composer.repo.noLive)).toBeNull()
+  })
+
+  it('detects a repo with no live site: the card offers View code and the author live-site field appears', async () => {
+    mount('link')
+    await ready()
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/octocat/Hello-World')
+    const card = await screen.findByRole('group', { name: 'octocat/Hello-World' }, { timeout: 2000 })
+    expect(await within(card).findByText('My first repository on GitHub!')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: en.repo.openLive })).toBeNull()
+    expect(screen.getByRole('textbox', { name: en.composer.repo.noLive })).toBeInTheDocument()
+  })
+
+  it('shows a skeleton while GitHub is asked, and a rate-limited repo still offers the author field', async () => {
+    mount('prompt')
+    await ready()
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.repo.label }), 'https://github.com/fixture/rate-limited')
+    expect(await screen.findByText(en.repo.loading, {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(await screen.findByText(en.repo.rateLimited)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: en.repo.openOnGitHub })).toHaveAttribute('href', 'https://github.com/fixture/rate-limited')
+    expect(screen.getByRole('textbox', { name: en.composer.repo.noLive })).toBeInTheDocument()
   })
 
   // The compose dialog is `--surface` in the dark theme, the same as the box.
