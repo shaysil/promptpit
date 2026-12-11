@@ -4,6 +4,7 @@ import type { SessionInfo } from '../../shared/data-api.ts'
 import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, user } from '../_db/schema.ts'
 import { seed } from '../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../test/db.ts'
+import { fakeProvider, socialFlow, TEST_OAUTH } from '../test/oauth.ts'
 import { cookieOf, createTestApp, type TestApp } from '../test/request.ts'
 import { RATE_LIMIT_RULES } from './auth.ts'
 import * as lockout from './lockout.ts'
@@ -220,26 +221,63 @@ describe('welcome package', () => {
 })
 
 describe('roles', () => {
-  it('Owner@X.io signs up as admin; without that email in ADMIN_EMAILS the next sign-in is a member', async () => {
+  const roleOf = async (cookie: string) => (await body<{ data: SessionInfo }>(await app.dataFetch('/api/data/me', { cookie }))).data.user.role
+  const storedRole = async (email: string) => (await db().select().from(user).where(eq(user.email, email)))[0]!.role
+  const setVerified = (email: string, emailVerified: boolean) => db().update(user).set({ emailVerified }).where(eq(user.email, email))
+
+  it('an email sign-up with an ADMIN_EMAILS address is a plain member: the address is not proven (SEC.1)', async () => {
     const res = await app.signUp({ email: 'Owner@X.io', name: 'Owner Person' })
     expect(res.status).toBe(200)
-    const first = (await body<{ data: SessionInfo }>(await app.dataFetch('/api/data/me', { cookie: cookieOf(res) }))).data
-    expect(first.user.role).toBe('admin')
-    const [stored] = await db().select().from(user).where(eq(user.email, 'owner@x.io'))
-    expect(stored!.role).toBe('admin') // a single role, never a list
+    expect(await roleOf(cookieOf(res))).toBe('member')
+    expect(await storedRole('owner@x.io')).toBe('user')
+    // signing in again does not promote it either
+    const again = await app.signIn('owner@x.io', 'longenough')
+    expect(await roleOf(cookieOf(again))).toBe('member')
+    expect(await storedRole('owner@x.io')).toBe('user')
+  })
 
-    const demoted = createTestApp(db(), { env: { adminEmails: [] } })
-    const signedIn = await demoted.signIn('owner@x.io', 'longenough')
-    expect(signedIn.status).toBe(200)
-    const second = (await body<{ data: SessionInfo }>(await demoted.dataFetch('/api/data/me', { cookie: cookieOf(signedIn) }))).data
-    expect(second.user.role).toBe('member')
-    const [after] = await db().select().from(user).where(eq(user.email, 'owner@x.io'))
-    expect(after!.role).toBe('user')
-
-    // and back: the list promotes at the next sign-in
+  it('a verified ADMIN_EMAILS address is promoted at the next sign-in, and demoted when the list or the proof goes', async () => {
+    await app.signUp({ email: 'owner@x.io', name: 'Owner Person' })
+    await setVerified('owner@x.io', true)
     const promoted = await app.signIn('owner@x.io', 'longenough')
-    const third = (await body<{ data: SessionInfo }>(await app.dataFetch('/api/data/me', { cookie: cookieOf(promoted) }))).data
-    expect(third.user.role).toBe('admin')
+    expect(await roleOf(cookieOf(promoted))).toBe('admin')
+    expect(await storedRole('owner@x.io')).toBe('admin') // a single role, never a list
+
+    // off the list: demoted
+    const offList = createTestApp(db(), { env: { adminEmails: [] } })
+    expect(await roleOf(cookieOf(await offList.signIn('owner@x.io', 'longenough')))).toBe('member')
+    expect(await storedRole('owner@x.io')).toBe('user')
+
+    // back on the list: promoted again
+    expect(await roleOf(cookieOf(await app.signIn('owner@x.io', 'longenough')))).toBe('admin')
+
+    // the email stops being verified (an admin password reset does this): demoted at the next sign-in
+    await setVerified('owner@x.io', false)
+    expect(await roleOf(cookieOf(await app.signIn('owner@x.io', 'longenough')))).toBe('member')
+    expect(await storedRole('owner@x.io')).toBe('user')
+  })
+
+  it('an owner who signed up with email becomes admin by connecting Google with the same address and signing in with it', async () => {
+    const social = createTestApp(db(), { env: { oauth: TEST_OAUTH } })
+    const res = await social.signUp({ email: 'owner@x.io', name: 'Owner Person' })
+    const cookie = cookieOf(res)
+    fakeProvider('google', { id: '77', email: 'owner@x.io' })
+    const connected = await socialFlow(social, 'google', { path: '/link-social', cookie })
+    expect(connected.callback!.headers.get('location')).toBe('/after')
+    // connecting alone proves nothing the library trusts
+    expect((await db().select().from(user))[0]).toMatchObject({ emailVerified: false, role: 'user' })
+
+    const signedIn = (await socialFlow(social, 'google')).callback!
+    expect(signedIn.headers.get('location')).toBe('/after')
+    expect((await db().select().from(user))[0]).toMatchObject({ emailVerified: true, role: 'admin' })
+    expect(await roleOf(cookieOf(signedIn))).toBe('admin')
+  })
+
+  it('a provider sign-up with a verified ADMIN_EMAILS address is an admin at once', async () => {
+    const social = createTestApp(db(), { env: { oauth: TEST_OAUTH } })
+    fakeProvider('github', { id: '1', email: 'Owner@X.io', name: 'Owner Person' })
+    const { callback } = await socialFlow(social, 'github', { requestSignUp: true, inviteCode: 'Cohort-7' })
+    expect(await roleOf(cookieOf(callback!))).toBe('admin')
   })
 })
 
@@ -561,7 +599,7 @@ describe('URL shapes and the endpoint allow-list', () => {
 describe('session helpers', () => {
   it('getSessionUser, requireSession and requireAdmin', async () => {
     const maya = cookieOf(await app.signUp())
-    const owner = cookieOf(await app.signUp({ email: 'owner@x.io', name: 'Owner Person' }))
+    const owner = cookieOf(await app.signUpVerified({ email: 'owner@x.io', name: 'Owner Person' }))
     const as = (cookie?: string) => new Request('http://localhost:5173/api/data/x', { headers: cookie ? { cookie } : {} })
     expect(await getSessionUser(as(), app.auth)).toBeNull()
     expect(await getSessionUser(as(maya), app.auth)).toMatchObject({ email: 'maya@x.io', role: 'member' })

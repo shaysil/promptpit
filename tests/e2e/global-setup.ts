@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { expect, request, type FullConfig } from '@playwright/test'
+import pg from 'pg'
 import { ACCOUNTS, E2E_ENV, PASSWORD, authFile } from './env.ts'
 import { verifyServerDatabase } from './verify-server.ts'
 
@@ -27,10 +28,28 @@ export default async function globalSetup(config: FullConfig) {
       data: { name: account.name, email: account.email, password: PASSWORD, inviteCode: E2E_ENV.INVITE_CODE },
     })
     expect(signUp.status(), `sign up ${account.email}`).toBe(200)
+    // An ADMIN_EMAILS address is admin only once verified (SEC.1). A real owner proves it with GitHub or Google; here the
+    // test database is told directly (test-only setup, no bypass in the app), then the sign-in promotes the account.
+    if (E2E_ENV.ADMIN_EMAILS!.split(',').map((email) => email.trim()).includes(account.email)) {
+      await markEmailVerified(account.email)
+      const signIn = await api.post('/api/auth/sign-in/email', { data: { email: account.email, password: PASSWORD } })
+      expect(signIn.status(), `sign in ${account.email}`).toBe(200)
+    }
     const onboarding = await api.post('/api/data/me/onboarding', { data: { handle: account.handle } })
     expect(onboarding.status(), `onboard ${account.email}`).toBe(200)
     expect((await onboarding.json()).data.user.role).toBe(key)
     await api.storageState({ path: authFile(key as keyof typeof ACCOUNTS) })
     await api.dispose()
+  }
+}
+
+async function markEmailVerified(email: string): Promise<void> {
+  const db = new pg.Client({ connectionString: E2E_ENV.DATABASE_URL })
+  await db.connect()
+  try {
+    const updated = await db.query('UPDATE "user" SET email_verified = true WHERE email = $1', [email])
+    expect(updated.rowCount, `verify ${email}`).toBe(1)
+  } finally {
+    await db.end()
   }
 }

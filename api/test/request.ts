@@ -1,6 +1,8 @@
 // Request helpers for route and auth tests (PLAN M2.7): real Better Auth on an injected test database, real session
 // cookies, requests that go through the same handlers the functions export. Nothing here reads DATABASE_URL.
+import { eq } from 'drizzle-orm'
 import type { Db } from '../_db/client.ts'
+import { session, user } from '../_db/schema.ts'
 import { createAuth, trustedOriginsFor, type Auth } from '../_auth/auth.ts'
 import { createAuthHandler } from '../_auth/handler.ts'
 import { serverEnv, type ServerEnv } from '../_lib/env.ts'
@@ -46,6 +48,11 @@ export interface TestApp {
   /** POST /api/auth/sign-up/email; `inviteCode` defaults to a valid one. */
   signUp(input?: SignUp, call?: Call): Promise<Response>
   signIn(email: string, password: string, call?: Call): Promise<Response>
+  /**
+   * Signs up, then marks the email verified straight in the test database (what a GitHub or Google sign-in with that
+   * address would have proven; SEC.1) and signs in (its session replaces the sign-up's), so an ADMIN_EMAILS address gets the admin role. Returns the sign-in.
+   */
+  signUpVerified(input?: SignUp, call?: Call): Promise<Response>
 }
 
 /** The cookies a response sets, as one `Cookie` request header value. */
@@ -99,6 +106,15 @@ export function createTestApp(db: Db, opts: { env?: Partial<ServerEnv>; now?: ()
         },
       }),
     signIn: (email, password, call = {}) => app.authFetch('/api/auth/sign-in/email', { ...call, body: { email, password } }),
+    signUpVerified: async (input = {}, call = {}) => {
+      const signedUp = await app.signUp(input, call)
+      if (signedUp.status !== 200) return signedUp
+      const email = input.email ?? 'maya@x.io'
+      const [row] = await db.update(user).set({ emailVerified: true }).where(eq(user.email, email.toLowerCase())).returning({ id: user.id })
+      // The sign-up's own session goes, so the account ends up with one session, as after a plain sign-up.
+      if (row) await db.delete(session).where(eq(session.userId, row.id))
+      return app.signIn(email, input.password ?? 'longenough', call)
+    },
   }
   return app
 }

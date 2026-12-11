@@ -601,7 +601,8 @@ const WORK = { id: '3003', email: 'maya.work@y.io', name: 'Someone Else' }
 
 /** An email + password account, signed in. */
 async function member(name = 'Maya Rosen', email = 'maya@x.io') {
-  const res = await app.signUp({ name, email })
+  // The ADMIN_EMAILS address has to be verified to be an admin (SEC.1).
+  const res = email === 'owner@x.io' ? await app.signUpVerified({ name, email }) : await app.signUp({ name, email })
   const { user: created } = (await res.json()) as { user: { id: string } }
   return { id: created.id, cookie: cookieOf(res) }
 }

@@ -92,7 +92,10 @@ function customRules() {
 
 function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
   const { db, env, now } = opts
-  const roleFor = (email: string): 'admin' | 'user' => (isAdminEmail(email, env.adminEmails) ? 'admin' : 'user')
+  // An ADMIN_EMAILS address is only a claim until a provider (GitHub, Google) has verified it: an email + password
+  // sign-up proves nothing, so anyone holding the invite code could otherwise register the owner's address (SEC.1).
+  const roleFor = (email: string, emailVerified: boolean | null | undefined): 'admin' | 'user' =>
+    emailVerified === true && isAdminEmail(email, env.adminEmails) ? 'admin' : 'user'
   /** Throws unless `given` is the invite code and the caller's address has wrong codes to spare (lockout.ts). */
   const requireInviteCode = async (given: unknown, headers: Headers | undefined): Promise<void> => {
     const verdict = await checkInviteCode(db, trustedIp(headers ?? new Headers()), () => inviteCodeMatches(given, env.inviteCode))
@@ -182,7 +185,7 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
           // above), or a provider callback whose server-side state proves a still-current invite code, with a verified
           // email. No profile pictures, so `image` is always null (a provider's photo is dropped), never ''.
           before: async (created, ctx) => {
-            const data = { ...created, image: null, role: roleFor(created.email) }
+            const data = { ...created, image: null, role: roleFor(created.email, created.emailVerified) }
             if (ctx?.path === '/sign-up/email') return { data }
             if (ctx?.path !== '/callback/:id') throw APIError.from('FORBIDDEN', { message: 'Not allowed', code: 'SIGN_UP_NOT_ALLOWED' })
             const proof = (await getOAuthState())?.serverContext?.inviteProof
@@ -210,14 +213,16 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
       },
       session: {
         create: {
-          // Sign-in: the ADMIN_EMAILS list decides the role (promotes and demotes) and a missing profile is repaired.
+          // Sign-in: the ADMIN_EMAILS list and a verified email decide the role (promotes and demotes: an account whose
+          // email stopped being verified, by an admin's password reset, is a member again at its next sign-in), and a
+          // missing profile is repaired. By then a provider sign-in has already marked a matching email verified.
           // Sign-up is skipped: the new user row is not committed yet (its transaction is still open), and a second
           // pooled connection here could deadlock a busy pool.
           before: async (created, ctx) => {
             if (ctx?.path === '/sign-up/email') return
-            const [row] = await db.select({ id: user.id, name: user.name, email: user.email, role: user.role }).from(user).where(eq(user.id, created.userId))
+            const [row] = await db.select({ id: user.id, name: user.name, email: user.email, emailVerified: user.emailVerified, role: user.role }).from(user).where(eq(user.id, created.userId))
             if (!row) return
-            const wanted = roleFor(row.email)
+            const wanted = roleFor(row.email, row.emailVerified)
             if (row.role !== wanted) await db.update(user).set({ role: wanted }).where(eq(user.id, row.id))
             try {
               await ensureProfile(db, row, now())

@@ -17,7 +17,9 @@ export async function signUpCast(app: TestApp, names: string[], adminIndex = 0):
   const people: Person[] = []
   for (const [i, name] of names.entries()) {
     const email = i === adminIndex ? 'owner@x.io' : `${name.toLowerCase().replaceAll(' ', '.')}@x.io`
-    const res = await app.signUp({ name, email }, { ip: `10.0.0.${i + 1}` })
+    const call = { ip: `10.0.0.${i + 1}` }
+    // The admin's address has to be verified (SEC.1), as it would be after a GitHub or Google sign-in.
+    const res = i === adminIndex ? await app.signUpVerified({ name, email }, call) : await app.signUp({ name, email }, call)
     if (res.status !== 200) throw new Error(`sign-up of ${name} failed: ${res.status}`)
     const { user } = (await res.json()) as { user: { id: string } }
     people.push({ id: user.id, name, email, cookie: cookieOf(res) })

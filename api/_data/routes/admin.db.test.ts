@@ -28,7 +28,7 @@ const NOW = new Date('2026-12-07T12:00:00.000Z')
 
 describe('admin routes', () => {
   async function people() {
-    const ownerRes = await app.signUp({ name: 'Owner Person', email: 'owner@x.io' })
+    const ownerRes = await app.signUpVerified({ name: 'Owner Person', email: 'owner@x.io' })
     const mayaRes = await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io' })
     const maya = (await body<{ user: { id: string } }>(mayaRes)).user
     return { owner: cookieOf(ownerRes), maya: cookieOf(mayaRes), mayaId: maya.id }
@@ -129,7 +129,8 @@ const JOIN = { requestSignUp: true, inviteCode: 'Cohort-7' } as const
 const OMAR = { id: '5005', email: 'omar@x.io', name: 'Omar Haddad' }
 
 async function passwordAccount(name: string, email: string) {
-  const res = await app.signUp({ name, email })
+  // The ADMIN_EMAILS address has to be verified to be an admin (SEC.1); everyone else signs up as usual.
+  const res = email === 'owner@x.io' ? await app.signUpVerified({ name, email }) : await app.signUp({ name, email })
   const { user: created } = await body<{ user: { id: string } }>(res)
   return { id: created.id, cookie: cookieOf(res) }
 }
