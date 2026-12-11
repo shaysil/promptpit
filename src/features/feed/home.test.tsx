@@ -376,10 +376,13 @@ describe('the new-member card (MASCOT.md §4)', () => {
     open()
     await screen.findByRole('region', { name: en.feed.start.title })
     expect(within(card()!).getAllByRole('button')).toHaveLength(1) // no dismiss, only Share a prompt
+    const storedKeys = () => Object.keys(window.localStorage).sort()
+    const before = storedKeys()
     counts = { prompts: 1, projects: 0, posts: 1 }
     await act(() => queryClient.invalidateQueries({ queryKey: ['postCounts'] }))
     await waitFor(() => expect(card()).toBeNull())
-    expect(window.localStorage.length).toBe(0)
+    // The page itself keeps device entries (the language in 'pp.ui'); the card adds none, so no flag, draft or data.
+    expect(storedKeys()).toEqual(before)
   })
 
   it('opens the composer with the prompt type chosen', async () => {
