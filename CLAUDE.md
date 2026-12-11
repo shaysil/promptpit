@@ -17,6 +17,7 @@ Visual reference: `docs/design/NETWORK.md` with mockups `docs/design/network.htm
 | `npm run db:check` | fails with "start Docker: docker compose up -d db" when the container is down |
 | `npm run db:generate` | drizzle-kit: write the next `drizzle/NNNN_*.sql` (+ `meta/`) from `api/_db/schema.ts` |
 | `npm run db:migrate` | apply `drizzle/*.sql` to the local database (`--remote` is for the owner only) |
+| `npm run aws:setup -- --dev --bucket promptpit-<suffix> --email <address>` | dry run of the AWS S3 setup (buckets, IAM user, zero-spend budget); add `--apply` to run it, `--verify` to check it; without `--dev` it sets up production (`--origin` needed). Owner only; secrets go to `.env.local` and are never printed |
 | `npm run check` | db:check + typecheck + lint + test. Fast, never modifies files. Run constantly. |
 | `npm run e2e` | Playwright, Chromium, `phone` 390×844 and `desktop` 1280×800 projects |
 | `npm run build` | production build |
