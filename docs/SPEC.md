@@ -51,7 +51,9 @@ Joining is gated by **one cohort invite code** shared by the admin (rotatable). 
 7. Near-zero cost: free tiers only.
 
 ### 3.2 Non-goals (Phase 1)
-magic-link sign-in, passkeys or username sign-in, sign-in providers other than GitHub and Google, disconnecting a provider, setting a password on a GitHub or Google account, importing a provider's photo, sign-in on preview deployments, email of any kind (verification, password reset), media uploads of any kind (images, videos, avatars), OS push notifications, realtime sockets, a separate clean production database, deleting accounts, data export, private repos, chat or messaging, groups, stories, reactions other than like, comment replies, likes on comments, hashtags, @mentions, post search, sharing links to posts, reporting or flagging, analytics, app-store builds.
+magic-link sign-in, passkeys or username sign-in, sign-in providers other than GitHub and Google, disconnecting a provider, setting a password on a GitHub or Google account, importing a provider's photo, sign-in on preview deployments, email of any kind (verification, password reset), uploaded videos and files other than images, OS push notifications, a separate clean production database, deleting accounts, data export, private repos, groups (other than group chats), stories, reactions other than like, comment replies, likes on comments, hashtags (other than market tags), post search (other than market search), sharing links to posts, reporting or flagging, analytics, app-store builds.
+
+*Amended 2026-12-11 (§13.1): images, avatar uploads, @mentions, realtime sockets, chat and the code market are no longer non-goals. They are specified in `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, `2026-12-11-realtime-and-chat-design.md` and `2026-12-11-code-market-design.md`, and are built after the Render deploy (`2026-12-11-render-deploy-design.md`).*
 
 ### 3.3 Anti-goals (would make this a failure even if it works)
 - **Looks like a generic AI-generated app**: purple/blue gradients, glassmorphism, default shadcn zinc theme, Inter everywhere, rows of identical soft-shadow cards, ALL-CAPS eyebrow labels, "→" in button text. A solid violet accent is the owner-chosen brand colour (2026-12-07), but never as a gradient; soft shadows only on cards, the tab bar and dialogs (§7.3), never stacked or coloured.
@@ -181,7 +183,7 @@ Every post has an optional **caption** (plain text, max 5,000 characters, URLs a
 | Link | one URL | none | http/https only. A GitHub repo URL shows the repo card (§6.5) instead of a link card (§6.6). YouTube/Vimeo URLs become embedded players. |
 | Prompt | prompt text | model, output, a GitHub repo link | prompt up to 20,000 characters, output up to 20,000 (Markdown), model up to 60 |
 
-**No uploads in Phase 1 (owner decision, §13.1):** there are no image posts, no output screenshots and no uploaded videos. Nothing a person picks from their device is stored.
+**No uploads in Phase 1 (owner decision, §13.1):** there are no image posts, no output screenshots and no uploaded videos. Nothing a person picks from their device is stored. *(Superseded 2026-12-11: Image and Code post types, 1–4 images on Image, Prompt, Link and Code posts, and avatar upload, stored in Neon. See the images-and-mentions and code-market specs. Until those milestones land, the current behaviour stays.)*
 
 **Model field:** a combobox with suggestions that stores free text. Suggestions come from one editable list in code (seeded with Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 5.5 and Claude Fable 5.2), plus models already used in posts. Anything can be typed.
 
@@ -535,7 +537,7 @@ scripts/                  cross-platform Node scripts (hooks, checks, database)
   - `AdminRepo`: account list, password reset, block and unblock (admin only)
   - `DemoRepo`: **local development only** (§6.11)
   - `DeviceRepo`: storage estimate
-  - There is no `MediaRepo`: nothing is uploaded (§6.4.1).
+  - There is no `MediaRepo`: nothing is uploaded (§6.4.1). *(Amended 2026-12-11: `MediaRepo`, `ChatRepo`, `PresenceRepo`, `MarketRepo` and a realtime client in `src/data/` arrive with the three 2026-12-11 specs.)*
 - All methods return Promises, plus hooks for reading data. The Phase 1 implementation calls our `api/data/*` and `api/auth/*` routes over HTTP; TanStack Query caches the results, polls while the tab is visible and updates likes optimistically. A single provider chooses the implementation, so a later backend change touches **only** `src/data/` and the provider.
 - **Domain rules run on the server, never only in the browser:**
   - notification creation and grouping (§6.10)
@@ -753,13 +755,13 @@ The shared database, email + password accounts, the invite code and server-side 
 - **Email:** an email service for verification and self-service password reset (replacing the admin reset).
 - **Admin:** an invite-code screen (rotation without editing environment variables), deleting accounts with session invalidation and cascades, other moderation tools. (Blocking a member is in Phase 1 since 2026-12-10.)
 - **A clean production database**, separate from the seeded one, with the seed removed (`db:unseed`) or never inserted.
-- **Media:** cloud storage (e.g. Vercel Blob) with direct client uploads (function bodies are limited to 4.5 MB) for image posts, output screenshots, uploaded videos and avatars. Server-side image processing optional.
+- **Media:** *(images and avatars moved forward 2026-12-11, stored in Neon, images-and-mentions spec; uploaded videos stay here)* cloud storage (e.g. Vercel Blob) with direct client uploads (function bodies are limited to 4.5 MB) for image posts, output screenshots, uploaded videos and avatars. Server-side image processing optional.
 - **Push:**
   - Web Push with VAPID keys, a subscriptions table, and per-type preferences from §6.11.
   - On iOS 16.4+ push works only for installed apps.
   - Declarative Web Push payloads (iOS 18.4+) improve reliability.
   - The permission is requested from a user tap, never on load.
-- **Realtime:** WebSockets if polling ever isn't enough.
+- **Realtime:** WebSockets if polling ever isn't enough. *(Moved forward 2026-12-11: WebSockets on the Render server, realtime-and-chat spec.)*
 - **Data migration:** real accounts and their content carry over; seed rows are removable by their `is_seed` flag.
 
 ## 13. Decisions log
@@ -780,7 +782,7 @@ The shared database, email + password accounts, the invite code and server-side 
   1. **A real shared database in Phase 1.** This overrides "mock data only, no database" above.
   2. **Neon Postgres**, with sign-in handled by a library running inside our own `api/` functions. Not Supabase.
   3. **Sign-in is email + password, for now.** Google, GitHub or email links may come later. *(GitHub and Google added 2026-12-10, see below.)*
-  4. **No stored images or videos.** No uploads of any kind.
+  4. **No stored images or videos.** No uploads of any kind. *(Images superseded 2026-12-11, see below.)*
   5. **One environment for now:** a single database seeded with dummy people and posts; real users add their own content alongside it. A separate clean production database may come later.
   6. **Docker runs the database only** for local development and tests: one Postgres container (`docker compose`), matching Neon's Postgres major version. Node, Vite and Playwright stay on the host. Production stays Vercel + Neon.
   7. **New users get a welcome package:** at sign-up, a few seeded people become their friends and one sends them a pending friend request. These rows are marked as seed content. Seeded people never act on their own after that.
@@ -804,6 +806,15 @@ The shared database, email + password accounts, the invite code and server-side 
 - **2026-12-11: Pit walks on the sign-in pages** (owner decision). `/welcome` and `/welcome/create` show the `walk` expression at all three sizes (150, 200, 500 px) in place of the still `wave-card` with its badges; it stands still with reduced motion. §7.3 and §7.6 amended; SIGN-IN.md §5 and MASCOT.md §1 follow. Nothing else changes: inside the app Pit still walks only on the app-start loading screen.
 - **2026-12-11: pre-publish security fixes** (owner decision, after a security review; PLAN section SEC). (1) **Admin needs a verified email:** `ADMIN_EMAILS` no longer grants the admin role to an unproven address. Anyone holding the invite code could sign up by email with a listed address that had no account yet and become admin. Now only an account whose email is verified (it came from GitHub or Google, or a sign-in with a connected provider of the same address marked it verified) is promoted, at creation and at every sign-in; the same check demotes an admin whose email stopped being verified (an admin's password reset), at that person's next sign-in. §6.2, §6.12 and §8.6 amended. The owner creates the account by email first (before sharing the invite code), connects Google or GitHub with the same address in Settings, and signs in with it once. (2) **Test code stays out of the deployment:** Vercel makes a function of every code file under `api/` whose path has no `_`-prefixed folder or file name, so the test harness moved from `api/test/` to `api/_test/` and the entry tests out of the function folders; a test fails when a test file or more than 12 functions (the Hobby limit) would deploy. (3) **Security headers:** `vercel.json` sends the CSP and hardening headers described in §8.5. Sign-in with GitHub or Google is a top-level navigation, which the CSP does not govern.
 - **2026-12-10: Pit in the app** (`docs/design/MASCOT.md`, mockups `docs/design/pit-in-app.html`, files `docs/design/mascot/`; owner decision). Pit, the sign-in mascot, now also stands where a screen would otherwise be empty or where something went wrong (empty lists, no alerts, offline, load error, not found), on a new-member card on home and, walking, on the app-start loading screen; skeletons stay for loading inside the app. Six still expressions (`wave-card`, `wave`, `rest`, `offline`, `error`, `lost`) and one animated one (`walk`). Strings added: `feed.start.title`, `feed.start.body`, `feed.start.action`, `alerts.emptyHint`, `feed.empty.noFriendsHint`, `states.offlineHint`. **The loading screen is the one exception to §7.3 ("motion only in response to the user")**: ambient motion approved for that screen only, after 400 ms, and still with reduced motion. Colour tokens, the Ring P logo, icons, fonts, the network layout, the post card, every existing string and every behaviour are unchanged. §6.3, §6.8, §6.9, §6.10, §6.13, §7.3, §7.4 and §7.6 amended; the build is plan tasks MP.1 to MP.5.
+- **2026-12-11: hosting on Render, then images, mentions, realtime, chat and a code market** (owner decisions; designs in `docs/superpowers/specs/`: `2026-12-11-render-deploy-design.md`, `2026-12-11-images-and-mentions-design.md`, `2026-12-11-realtime-and-chat-design.md`, `2026-12-11-code-market-design.md`). Built in that order. The owner decided:
+  1. **Render + Neon** replace Vercel (one Node web service serving the SPA and `/api`, same origin; Neon free).
+  2. **Images and avatars in Neon** (no separate file store; Supabase was considered and dropped): 1–4 images per post, shrunk to WebP 1600 px on the device, animated GIF up to 2 MB, avatar 256 px, 40 MB per person, served by `/api/data/media/:id` behind the session check, uploads paused above 850 MB of database size. Alt text optional. Files deleted with their post.
+  3. **@mentions** in captions, comments and chat, stored as user-id tokens and shown with the current handle; a `mention` alert with its own preference.
+  4. **WebSockets on Render** for chat, alerts and badge, the "N new posts" pill and like/comment counts; polling stays as the fallback.
+  5. **Chat:** 1-to-1 between friends (read-only after unfriending) and group chats of up to 20; text, mentions, images, code blocks and shared posts; read receipts, typing, presence (friends only, with an off switch), edit within 15 min and delete; a Messages nav item with a floating dock on desktop; queued sends while offline; history kept, no search yet. **The admin has no access to chats they are not in.**
+  6. **Code market:** free only; a listing is a Prompt, Code (new type) or project post marked for the market with title, category, tags and usage notes; saves, ratings with reviews (not by the author, average shown from 3 ratings) and a distinct-member used count; categories, tags, search and sorts; a Market nav item and a "Popular in the market" side card.
+
+  §3.2, §6.4.1, §8.3 and §12 carry pointers now; the other sections (§6.1, §6.3, §6.4, §6.9, §6.10, §6.11, §8.4, §8.5, §8.8) are rewritten by each milestone as it lands.
 
 ### 13.2 Decided by the spec author (owner may override)
 - Email sign-in will be a **magic link** (no passwords). *(Superseded 2026-12-04: email + password, §13.1.)*
