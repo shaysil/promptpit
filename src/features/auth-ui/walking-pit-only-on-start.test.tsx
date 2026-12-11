@@ -12,7 +12,8 @@ import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
 import { RequireSession } from './RequireSession'
 
-// MASCOT.md §5: Pit walks only on the app-start loading screen. A MutationObserver watches the whole document from before
+// MASCOT.md §5: inside the app Pit walks only on the app-start loading screen (it also walks on the sign-in pages, owner
+// decision 2026-12-11, checked in auth.test.tsx). A MutationObserver watches the whole document from before
 // the first render, so a walking Pit that shows for a single frame still counts.
 
 const WALK = 'svg[data-expression="walk"]'
@@ -114,7 +115,7 @@ describe('Pit walks only while the app starts', () => {
     expect(document.querySelector(WALK)).toBeNull()
   })
 
-  it('a signed-out visitor sees Pit walk while waiting, then the sign-in page without it', async () => {
+  it('a signed-out visitor sees Pit walk while waiting, then the sign-in page, where Pit keeps walking', async () => {
     auth.set(null)
     const release = heldSession()
     server.use(http.get(`*${PATHS.me}`, () => HttpResponse.json({ error: { code: 'unauthenticated', message: '' } }, { status: 401 })))
@@ -124,7 +125,8 @@ describe('Pit walks only while the app starts', () => {
     server.use(http.get(`*${PATHS.session}`, () => HttpResponse.json(null)))
     release()
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome to PromptPit' })).toBeInTheDocument()
-    expect(document.querySelector(WALK)).toBeNull()
+    expect(screen.queryByText('Loading', { selector: 'p' })).toBeNull()
+    expect(document.querySelector(WALK)).not.toBeNull()
   })
 
   // App start is also the first page's code loading: the loading screen covers it, and the session is read meanwhile
@@ -229,12 +231,9 @@ describe('Pit walks only while the app starts', () => {
     ['Alerts', '/alerts', true],
     ['Settings', '/settings', true],
     ['onboarding', '/onboarding', false],
-    ['the sign-in page', '/welcome', null],
-    ['the create-account page', '/welcome/create', null],
   ] as const)('%s (%s)', (_name, path, onboarded) => {
     it('renders no walking Pit', async () => {
-      if (onboarded === null) auth.set(null)
-      else if (!onboarded) auth.set({ ...INFO, onboarded: false })
+      if (!onboarded) auth.set({ ...INFO, onboarded: false })
       open(path)
       await pageHeading()
       // The start-up screen may have shown on a slow machine; what counts is the page itself.
@@ -246,16 +245,17 @@ describe('Pit walks only while the app starts', () => {
   })
 })
 
-// A static guard: the walking expression is named in the loading screen, the mascot and the dev gallery, and nowhere else.
+// A static guard: the walking expression is named in the loading screen, the sign-in layout, the mascot and the dev
+// gallery, and nowhere else.
 describe('where the walking Pit is named', () => {
   const sources = import.meta.glob<string>('/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true })
 
-  it('only the loading screen asks for it', () => {
+  it('only the loading screen and the sign-in layout ask for it', () => {
     const uses = Object.entries(sources)
       .filter(([file]) => !/\.test\.tsx?$/.test(file) && !file.startsWith('/src/app/dev/') && file !== '/src/design/Mascot.tsx')
       .filter(([, text]) => /expression=(?:"walk"|\{\s*'walk'\s*\})|['"]walk['"]/.test(text))
       .map(([file]) => file)
-    expect(uses).toEqual(['/src/features/auth-ui/LoadingScreen.tsx'])
+    expect(uses.sort()).toEqual(['/src/app/layouts/SignInLayout.tsx', '/src/features/auth-ui/LoadingScreen.tsx'])
   })
 
   it('only RequireSession renders the loading screen', () => {

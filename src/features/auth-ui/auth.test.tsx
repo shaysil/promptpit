@@ -1206,13 +1206,14 @@ describe('the sign-in page and card', () => {
     await screen.findByRole('heading', { level: 1 })
     expect(document.documentElement.dir).toBe('rtl')
     const pits = [...document.querySelectorAll('svg[data-expression]')]
-    // 150 px on phones, 200 px from 640 px, 500 px with the badges from 1024 px.
+    // 150 px on phones, 200 px from 640 px, 500 px from 1024 px; Pit walks on the sign-in pages (owner decision 2026-12-11).
     expect(pits.map((pit) => pit.getAttribute('width')).sort()).toEqual(['150', '200', '500'])
+    expect(pits.map((pit) => pit.getAttribute('data-expression'))).toEqual(['walk', 'walk', 'walk'])
     for (const pit of pits) {
       expect(pit).toHaveAttribute('aria-hidden', 'true')
       expect(pit).toHaveAttribute('direction', 'ltr')
       expect(screen.getByRole('main')).not.toContainElement(pit as HTMLElement)
-      expect(pit.querySelector('[data-pit="extras"]') !== null).toBe(pit.getAttribute('width') === '500')
+      expect(pit.querySelector('[data-pit="extras"]')).toBeNull()
       // Nothing on the way up flips it.
       for (let el: Element | null = pit; el && el !== document.body; el = el.parentElement) {
         expect(el.getAttribute('class') ?? '').not.toMatch(/rtl:|scale-x/)

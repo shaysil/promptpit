@@ -76,7 +76,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     test.describe('signed out', () => {
       test.use({ account: 'none' })
 
-      test('the loading screen, then the sign-in page without Pit', async ({ page }) => {
+      test('the loading screen, then the sign-in page, where Pit keeps walking', async ({ page }) => {
         let release!: () => void
         const held = new Promise<void>((resolve) => (release = resolve))
         await page.route('**/api/auth/get-session', async (route) => {
@@ -88,7 +88,9 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         release()
         await expect(page).toHaveURL(/\/welcome/)
         await expect(page.getByRole('heading', { level: 1, name: t.auth.welcome.title })).toBeVisible()
-        await expect(page.locator(WALK)).toHaveCount(0)
+        await expect(page.getByRole('status', { name: t.auth.loading })).toHaveCount(0)
+        // Pit walks on the sign-in pages too (owner decision 2026-12-11): the one shown at this width.
+        await expect(page.locator(WALK).filter({ visible: true })).toHaveCount(1)
       })
     })
   })

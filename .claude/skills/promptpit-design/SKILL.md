@@ -89,7 +89,7 @@ Inputs are 16 px (no iOS zoom). Avatars under 28 px show no initials. Never use 
 
 - Rules: docs/design/SIGN-IN.md; mockups: docs/design/sign-in.html.
 - /welcome and /welcome/create only: --brand-soft page, frosted card (--bg at 72% with a 24 px blur),
-  display title 36/800 (30 under 640 px; the only size outside the scale), Pit on the other side with confetti.
+  display title 36/800 (30 under 640 px; the only size outside the scale), Pit walking on the other side with confetti.
 - Provider buttons sit below the submit, side by side: logo + brand name, accessible name "Continue with ...".
 - Pit (src/design/Mascot.tsx, source docs/design/mascot/pit-themed.svg): token colours, never mirrored,
   decorative (aria-hidden) on these pages, no extras under 200 px.
@@ -101,8 +101,8 @@ Inputs are 16 px (no iOS zoom). Avatars under 28 px show no initials. Never use 
   home. Never in the feed, post cards, dialogs, toasts or forms; never twice on a screen; skeletons while
   pages and lists load.
 - <Mascot expression="wave-card|wave|rest|offline|error|lost|walk" size={...} />, aria-hidden, never mirrored.
-- Pit moves only on the app-start loading screen (MASCOT.md section 5): it walks after 400 ms, stands still with
-  reduced motion, and appears nowhere else.
+- Pit walks on the app-start loading screen (MASCOT.md section 5, after 400 ms) and on the sign-in pages (owner
+  decision 2026-12-11, `walk` at 150/200/500 px), stands still with reduced motion, and moves nowhere else.
 - Empty and problem states use DataStates with the mascot prop: Pit, title 18/600, one muted line, at most
   one action (next step primary, Retry secondary).
 

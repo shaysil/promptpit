@@ -7,7 +7,8 @@ import { MAIN_ID, SkipLink } from './SkipLink'
 /**
  * Layout of /welcome and /welcome/create (SPEC §6.2, §7.6; docs/design/SIGN-IN.md §2): a `--brand-soft` page with the
  * language toggle in its top inline-end corner, the frosted card (<main>) and Pit.
- * - From 1024 px two sides: the card (480 px, never narrower) at the inline-start, Pit (500 px, with its badges) and
+ * Pit walks in place here (the `walk` expression, owner decision 2026-12-11; still under reduced motion).
+ * - From 1024 px two sides: the card (480 px, never narrower) at the inline-start, Pit (500 px) and
  *   confetti at the inline-end, and three shapes behind the card. Under ~1200 px the art side shrinks and Pit with it.
  * - 640 to 1023 px one centred column: Pit (200 px) standing on the card's top edge, 30 px over it.
  * - Under 640 px Pit (150 px) over the card's top edge, the card full width with 16 px margins, a few confetti pieces.
@@ -32,8 +33,8 @@ export function SignInLayout() {
           aria-hidden="true"
           className="pointer-events-none relative z-10 -mt-9 -mb-7.5 flex justify-center sm:mt-0 lg:hidden"
         >
-          <Mascot size={150} className="sm:hidden" />
-          <Mascot size={200} className="hidden sm:block" />
+          <Mascot expression="walk" size={150} className="sm:hidden" />
+          <Mascot expression="walk" size={200} className="hidden sm:block" />
         </div>
         <main
           id={MAIN_ID}
@@ -45,7 +46,7 @@ export function SignInLayout() {
         <div className="relative hidden min-h-[600px] min-w-0 flex-[1_1_460px] items-center justify-center lg:flex">
           <DesktopConfetti className="inset-0" />
           <div data-slot="sign-in-decor" aria-hidden="true" className="pointer-events-none relative flex w-full justify-center">
-            <Mascot size={500} extras className="h-auto max-w-full" />
+            <Mascot expression="walk" size={500} className="h-auto max-w-full" />
           </div>
         </div>
       </div>
