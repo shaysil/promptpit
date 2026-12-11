@@ -40,6 +40,7 @@ const READ_ONLY = new Set([
   'iam get-user',
   'iam list-access-keys',
   'budgets describe-budget',
+  'configure get',
 ])
 
 /** An account with nothing set up, on the Free plan. */
@@ -236,6 +237,18 @@ describe('builders', () => {
     expect(JSON.stringify(rules)).not.toMatch(/Noncurrent|Transition/)
   })
 
+  it('keeps the multipart rule free of tags and the unattached rule free of a multipart action', () => {
+    for (const role of ['prod', 'dev', 'test']) {
+      for (const rule of lifecycleConfig(role).Rules) {
+        if (rule.AbortIncompleteMultipartUpload) {
+          expect(rule.Filter.Tag).toBeUndefined()
+          expect(rule.Filter.And?.Tags).toBeUndefined()
+        }
+        if (rule.ID === 'expire-unattached') expect(rule.AbortIncompleteMultipartUpload).toBeUndefined()
+      }
+    }
+  })
+
   it('builds CORS per bucket: production origin only, dev localhost, test none', () => {
     expect(corsConfig('prod', 'https://app.example.com')).toEqual({
       CORSRules: [{ AllowedOrigins: ['https://app.example.com'], AllowedMethods: ['POST'], AllowedHeaders: ['*'], MaxAgeSeconds: 3000 }],
@@ -368,6 +381,23 @@ describe('free check', () => {
     stdout.length = 0
     expect(await runSetup(dev({ '--free-tier-ends': '2026-12-25' }), deps(handlers))).toBe(0)
     expect(stdout.join('\n')).toMatch(/warning.*14 days/i)
+  })
+
+  it('adds the Billing console hint when no S3 offer is listed', async () => {
+    const handlers = { ...paid(), 'freetier get-free-tier-usage': () => usage('Always Free') }
+    expect(await runSetup(dev({ '--free-tier-ends': '2027-03-01' }), deps(handlers))).toBe(1)
+    expect(stderr.join('\n')).toContain(
+      'The Free Tier API lists an offer only after it has usage. Check S3 in the Billing console under Free Tier.',
+    )
+  })
+
+  it('stops with the update hint when the CLI does not know the freetier command, and does not try the legacy path', async () => {
+    const invalid = { code: 252, stdout: '', stderr: "aws: error: argument command: Invalid choice, valid choices are:\n\nacm | ..." }
+    const handlers = { ...emptyAccount(), 'freetier get-account-plan-state': () => invalid, 'freetier get-free-tier-usage': () => usage('12 Months Free') }
+    expect(await runSetup(dev({ '--free-tier-ends': '2027-03-01' }), deps(handlers))).toBe(1)
+    expect(stderr.join('\n')).toContain('Update the AWS CLI v2 (this command needs a newer version).')
+    expect(stderr.join('\n')).not.toContain('no free S3')
+    expect(keys()).not.toContain('freetier get-free-tier-usage')
   })
 
   it('treats a refused free tier call like a legacy account', async () => {
@@ -527,10 +557,20 @@ describe('apply', () => {
     const budget = calls.find((c) => c.key === 'budgets create-budget')!
     expect(budget.args).toEqual(expect.arrayContaining(['--account-id', ACCOUNT]))
     const docs = Object.values(budget.docs) as { BudgetName?: string; BudgetLimit?: unknown; Notification?: unknown }[]
-    expect(docs[0]).toMatchObject({ BudgetName: 'promptpit-zero-spend', BudgetType: 'COST', TimeUnit: 'MONTHLY', BudgetLimit: { Amount: '0.01', Unit: 'USD' } })
-    expect(JSON.stringify(docs[1])).toContain('me@example.com')
-    expect(JSON.stringify(docs[1])).toContain('GREATER_THAN')
-    expect(JSON.stringify(docs[1])).toContain('ACTUAL')
+    expect(docs[0]).toMatchObject({
+      BudgetName: 'promptpit-zero-spend',
+      BudgetType: 'COST',
+      TimeUnit: 'MONTHLY',
+      BudgetLimit: { Amount: '0.01', Unit: 'USD' },
+      // Credits and refunds are not netted off, so use paid from credits still alerts (free tier only).
+      CostTypes: { IncludeCredit: false, IncludeRefund: false },
+    })
+    expect(docs[1]).toEqual([
+      {
+        Notification: { NotificationType: 'ACTUAL', ComparisonOperator: 'GREATER_THAN', Threshold: 100, ThresholdType: 'PERCENTAGE' },
+        Subscribers: [{ SubscriptionType: 'EMAIL', Address: 'me@example.com' }],
+      },
+    ])
   })
 
   it('deletes its temporary documents', async () => {
@@ -579,10 +619,25 @@ describe('apply', () => {
     expect(keys()).not.toContain('iam create-user')
   })
 
+  it('maps an Invalid choice error to the update hint', async () => {
+    const handlers = { ...emptyAccount(), 's3api put-bucket-encryption': () => ({ code: 252, stdout: '', stderr: 'usage: aws\naws: error: argument operation: Invalid choice' }) }
+    expect(await runSetup(applyDev(), deps(handlers))).toBe(1)
+    expect(stderr.join('\n')).toContain('Update the AWS CLI v2 (this command needs a newer version).')
+  })
+
+  it('prints the first non-empty stderr line when the error has no AWS code', async () => {
+    const handlers = { ...emptyAccount(), 's3api put-bucket-encryption': () => ({ code: 255, stdout: '', stderr: '\n\nCould not connect to the endpoint URL\nsecond line' }) }
+    expect(await runSetup(applyDev(), deps(handlers))).toBe(1)
+    const text = stderr.join('\n')
+    expect(text).toContain('put-bucket-encryption')
+    expect(text).toContain('Could not connect to the endpoint URL')
+    expect(text).not.toContain('second line')
+  })
+
   it('never turns on versioning or any other service', async () => {
     await runSetup(applyDev(), deps(emptyAccount()))
     const services = new Set(calls.map((c) => c.args[0]))
-    expect([...services].sort()).toEqual(['budgets', 'freetier', 'iam', 's3api', 'sts'])
+    expect([...services].sort()).toEqual(['budgets', 'configure', 'freetier', 'iam', 's3api', 'sts'])
     expect(keys()).not.toContain('s3api put-bucket-versioning')
   })
 
@@ -598,6 +653,112 @@ describe('apply', () => {
     expect(docsOf('s3api put-bucket-cors')).toEqual([corsConfig('prod', 'https://app.example.com')])
     expect(docsOf('iam put-user-policy')[0]).toEqual(userPolicy(bucketPlan(options)))
     expect(calls.find((c) => c.key === 'iam create-user')?.args).toEqual(expect.arrayContaining(['promptpit-app']))
+  })
+})
+
+describe('existing state', () => {
+  it('stops when a bucket is in another region', async () => {
+    const handlers = { ...emptyAccount(), 's3api head-bucket': () => ({ BucketRegion: 'us-west-2' }) }
+    expect(await runSetup(dev(), deps(handlers))).toBe(1)
+    expect(stderr.join('\n')).toContain('Bucket promptpit-abc-dev is in us-west-2, not eu-central-1. Pass --region us-west-2.')
+  })
+
+  it('goes on when head-bucket reports the same region', async () => {
+    const handlers = { ...fullAccount(), 's3api head-bucket': () => ({ BucketRegion: 'eu-central-1' }) }
+    expect(await runSetup(dev(), deps(handlers))).toBe(0)
+  })
+
+  it('says which env key it replaces when that key is not a key of the user, in a dry run and on apply', async () => {
+    writeFileSync(join(dir, '.env.local'), 'AWS_ACCESS_KEY_ID=AKIAOTHERIDENT9XYZ\nAWS_SECRET_ACCESS_KEY=old\n')
+    const expected = 'Replacing AWS_ACCESS_KEY_ID ****9XYZ, which is not a key of promptpit-dev.'
+    expect(await runSetup(dev(), deps(emptyAccount()))).toBe(0)
+    expect(stdout.join('\n')).toContain(expected)
+    stdout.length = 0
+    expect(await runSetup(applyDev(), deps(emptyAccount()))).toBe(0)
+    expect(stdout.join('\n')).toContain(expected)
+    expect(stdout.join('\n')).not.toContain('AKIAOTHERIDENT9XYZ')
+  })
+
+  it('does not say it when the env key is kept', async () => {
+    expect(await runSetup(dev(), deps(fullAccount()))).toBe(0)
+    expect(stdout.join('\n')).not.toContain('Replacing')
+  })
+
+  it('warns, but goes on, when the caller is the root user', async () => {
+    const handlers = { ...emptyAccount(), 'sts get-caller-identity': () => ({ Account: ACCOUNT, Arn: `arn:aws:iam::${ACCOUNT}:root` }) }
+    expect(await runSetup(dev(), deps(handlers))).toBe(0)
+    expect(stdout.join('\n')).toMatch(/Warning: .*root.*IAM admin user/)
+  })
+
+  it('does not warn for an IAM user', async () => {
+    await runSetup(dev(), deps(emptyAccount()))
+    expect(stdout.join('\n')).not.toMatch(/root/i)
+  })
+})
+
+describe('AWS CLI history', () => {
+  const history = (value: string | Result): Record<string, Handler> => ({
+    ...emptyAccount(),
+    'configure get': () => (typeof value === 'string' ? { code: 0, stdout: `${value}\n`, stderr: '' } : value),
+  })
+
+  it('stops --apply before any write when history is enabled and a key would be created', async () => {
+    expect(await runSetup(applyDev(['--profile', 'owner']), deps(history('enabled')))).toBe(1)
+    expect(stderr.join('\n')).toContain(
+      'AWS CLI history is on, so the new secret would be saved to ~/.aws/cli/history. Run aws configure set cli_history disabled, then run again.',
+    )
+    expect(keys().filter((k) => !READ_ONLY.has(k))).toEqual([])
+    const call = calls.find((c) => c.key === 'configure get')!
+    expect(call.args.slice(0, 3)).toEqual(['configure', 'get', 'cli_history'])
+    expect(call.args).toEqual(expect.arrayContaining(['--profile', 'owner']))
+  })
+
+  it('only warns in a dry run', async () => {
+    expect(await runSetup(dev(), deps(history('enabled')))).toBe(0)
+    expect(stdout.join('\n')).toMatch(/Warning: AWS CLI history is on/)
+  })
+
+  it('goes on when history is disabled or unset', async () => {
+    expect(await runSetup(applyDev(), deps(history('disabled')))).toBe(0)
+    expect(await runSetup(applyDev(), deps(history({ code: 1, stdout: '', stderr: '' })))).toBe(0)
+    expect(stdout.join('\n')).not.toMatch(/history is on/)
+  })
+
+  it('is not checked when the existing key is kept', async () => {
+    const handlers = { ...fullAccount(), 'configure get': () => ({ code: 0, stdout: 'enabled\n', stderr: '' }) }
+    expect(await runSetup(applyDev(), deps(handlers))).toBe(0)
+    expect(keys()).not.toContain('configure get')
+  })
+})
+
+describe('env file write', () => {
+  it('replaces the file through a temp file in the same folder and leaves nothing behind', () => {
+    const real = createNodeFs({ cwd: dir, tmpDir: tempDocs })
+    writeFileSync(join(dir, '.env.local'), 'OLD=1\n')
+    real.writeEnv('.env.local', 'A=1\n')
+    expect(readFileSync(join(dir, '.env.local'), 'utf8')).toBe('A=1\n')
+    expect(readdirSync(dir).sort()).toEqual(['.env.local', 'tmp'])
+  })
+
+  it('cleans up and rethrows when the write fails', () => {
+    const real = createNodeFs({ cwd: dir, tmpDir: tempDocs })
+    mkdirSync(join(dir, '.env.local')) // a folder where the file should go: rename fails
+    expect(() => real.writeEnv('.env.local', 'A=1\n')).toThrow()
+    expect(readdirSync(dir).filter((n) => n.includes('.tmp-'))).toEqual([])
+  })
+
+  it('stops with the key to delete when the env file cannot be written after the key was created', async () => {
+    const d = deps(emptyAccount())
+    d.fs.writeEnv = () => {
+      throw Object.assign(new Error(`EACCES: permission denied, open '${SECRET}'`), { code: 'EACCES' })
+    }
+    expect(await runSetup(applyDev(), d)).toBe(1)
+    const text = stderr.join('\n')
+    expect(text).toContain('EACCES')
+    expect(text).toContain(`Delete access key ****${KEY_ID.slice(-4)} of promptpit-dev in the IAM console, then run again.`)
+    expect(text).not.toContain(SECRET)
+    expect(text).not.toContain(KEY_ID)
+    expect(keys()).not.toContain('budgets create-budget')
   })
 })
 
@@ -628,12 +789,14 @@ describe('access key and secrets', () => {
     expect(readFileSync(join(dir, '.env.local'), 'utf8')).toContain(SECRET)
   })
 
-  it('redacts the secret even if the CLI echoes it in an error', async () => {
+  it('redacts the secret when the CLI echoes it in an error line that is printed', async () => {
     const handlers = {
       ...emptyAccount(),
-      'budgets create-budget': () => ({ code: 254, stdout: '', stderr: `An error occurred (Boom) when calling X: ${SECRET}` }),
+      'budgets create-budget': () => ({ code: 255, stdout: '', stderr: `\nBoom, the request had ${SECRET} in it\n` }),
     }
     expect(await runSetup(applyDev(), deps(handlers))).toBe(1)
+    const text = stderr.join('\n')
+    expect(text).toContain('Boom, the request had [redacted] in it')
     expect(everything()).not.toContain(SECRET)
   })
 
@@ -761,6 +924,49 @@ describe('verify', () => {
     expect(fails.some((l) => /access key/i.test(l))).toBe(true)
     expect(fails.some((l) => /budget/i.test(l))).toBe(true)
     expect(fails.some((l) => /S3_BUCKET/.test(l))).toBe(true)
+  })
+
+  it('runs the free check first and stops on a PAID account without --free-tier-ends', async () => {
+    const handlers = { ...verified(), 'freetier get-account-plan-state': () => ({ accountPlanType: 'PAID', accountPlanStatus: 'ACTIVE' }) }
+    expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
+    expect(keys().slice(0, 2)).toEqual(['sts get-caller-identity', 'freetier get-account-plan-state'])
+    expect(keys()).not.toContain('s3api get-public-access-block')
+    expect(stderr.join('\n')).toContain('This account has no free S3.')
+  })
+
+  it('expects no CORS on the -test bucket and fails when it has one', async () => {
+    expect(await runSetup(verifyOptions(), deps(verified()))).toBe(0)
+    expect(stdout).toContain('ok promptpit-abc-test: no CORS')
+    stdout.length = 0
+    const handlers = { ...verified(), 's3api get-bucket-cors': () => corsConfig('dev') }
+    expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
+    expect(stdout).toContain('FAIL promptpit-abc-test: no CORS')
+  })
+
+  it('verifies a production setup: the origin CORS, the app policy and .env.production.local', async () => {
+    const options = parseArgs(['--bucket', 'promptpit-abc', '--email', 'me@example.com', '--origin', 'https://app.example.com', '--verify'])
+    const plan = bucketPlan(options)
+    writeFileSync(
+      join(dir, '.env.production.local'),
+      `AWS_REGION=eu-central-1\nS3_BUCKET=promptpit-abc\nAWS_ACCESS_KEY_ID=${KEY_ID}\nAWS_SECRET_ACCESS_KEY=${SECRET}\n`,
+    )
+    const handlers: Record<string, Handler> = {
+      ...verified(),
+      's3api get-bucket-lifecycle-configuration': () => lifecycleFor('prod'),
+      's3api get-bucket-cors': () => corsConfig('prod', 'https://app.example.com'),
+      'iam get-user-policy': () => ({ PolicyDocument: userPolicy(plan) }),
+      'iam list-access-keys': () => ({ AccessKeyMetadata: [{ AccessKeyId: KEY_ID, Status: 'Active' }] }),
+    }
+    expect(await runSetup(options, deps(handlers))).toBe(0)
+    expect(stdout).toContain('ok promptpit-abc: CORS')
+    expect(stdout.some((l) => l.includes('.env.production.local'))).toBe(true)
+    expect(stdout.some((l) => l.startsWith('FAIL'))).toBe(false)
+    const buckets = new Set(calls.filter((c) => c.key === 's3api get-bucket-cors').map((c) => c.args[c.args.indexOf('--bucket') + 1]))
+    expect([...buckets]).toEqual(['promptpit-abc'])
+    stdout.length = 0
+    const wrongOrigin = { ...handlers, 's3api get-bucket-cors': () => corsConfig('prod', 'https://evil.example.com') }
+    expect(await runSetup(options, deps(wrongOrigin))).toBe(1)
+    expect(stdout).toContain('FAIL promptpit-abc: CORS')
   })
 
   it('prints FAIL when public access is not fully blocked', async () => {

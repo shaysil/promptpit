@@ -6,7 +6,7 @@
 // CloudWatch. The Lambda is not set up here (images milestone).
 // Secrets: the secret access key goes only to the env file. It is never printed, logged or put in an error message.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -171,8 +171,17 @@ export function createNodeFs({ cwd, tmpDir = tmpdir() }) {
         throw error
       }
     },
+    /** Writes a temp file next to the target, then renames it over the target, so a failure never leaves half a file. */
     writeEnv(name, text) {
-      writeFileSync(join(cwd, name), text, { mode: 0o600 })
+      const target = join(cwd, name)
+      const temp = `${target}.tmp-${process.pid}`
+      try {
+        writeFileSync(temp, text, { mode: 0o600 })
+        renameSync(temp, target)
+      } catch (error) {
+        rmSync(temp, { force: true })
+        throw error
+      }
     },
     writeTemp(name, content) {
       mkdirSync(tmpDir, { recursive: true })
@@ -295,10 +304,12 @@ const budgetDocs = (email) => ({
     BudgetType: 'COST',
     TimeUnit: 'MONTHLY',
     BudgetLimit: { Amount: '0.01', Unit: 'USD' },
+    // Credits and refunds are not netted off: use paid from credits still alerts (owner rule: free tier only).
+    CostTypes: { IncludeCredit: false, IncludeRefund: false },
   },
   notifications: [
     {
-      Notification: { NotificationType: 'ACTUAL', ComparisonOperator: 'GREATER_THAN', Threshold: 0, ThresholdType: 'ABSOLUTE_VALUE' },
+      Notification: { NotificationType: 'ACTUAL', ComparisonOperator: 'GREATER_THAN', Threshold: 100, ThresholdType: 'PERCENTAGE' },
       Subscribers: [{ SubscriptionType: 'EMAIL', Address: email }],
     },
   ],
@@ -316,9 +327,16 @@ function describeArgs(args, profile) {
   return `aws ${shown.join(' ')}`
 }
 
+const INVALID_CHOICE = 'InvalidChoice'
+const UPDATE_CLI = 'Update the AWS CLI v2 (this command needs a newer version).'
+
 function errorCodeOf(stderr) {
-  return /An error occurred \(([^)]+)\)/.exec(stderr)?.[1] ?? null
+  const code = /An error occurred \(([^)]+)\)/.exec(stderr)?.[1]
+  if (code) return code
+  return /Invalid choice/i.test(stderr) ? INVALID_CHOICE : null
 }
+
+const firstLine = (text) => text.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '') ?? ''
 
 function makeContext(options, deps) {
   const secrets = []
@@ -329,7 +347,11 @@ function makeContext(options, deps) {
     secrets,
     out: (line = '') => deps.stdout(redact(line)),
     err: (line = '') => deps.stderr(redact(line)),
-    /** Runs one aws command. Returns `{ ok, code, data }`; `code` is the AWS error code when it fails. */
+    redact,
+    /**
+     * Runs one aws command. Returns `{ ok, code, data, detail, text }`. `code` is the AWS error code when it fails
+     * ('InvalidChoice' for an old CLI, 'Unknown' otherwise); `detail` is then the first stderr line, redacted.
+     */
     async run(args) {
       const temp = []
       try {
@@ -353,8 +375,9 @@ function makeContext(options, deps) {
         return {
           ok: result.code === 0,
           code: result.code === 0 ? null : (errorCodeOf(result.stderr) ?? 'Unknown'),
+          detail: result.code === 0 ? '' : redact(firstLine(result.stderr)),
+          text: result.code === 0 ? result.stdout.trim() : '',
           data,
-          parsed: data !== null,
         }
       } finally {
         for (const path of temp) deps.fs.removeTemp(path)
@@ -367,8 +390,16 @@ function makeContext(options, deps) {
 const s3 = (options, op, ...rest) => ['s3api', op, ...rest, '--region', options.region]
 const global = (service, op, ...rest) => [service, op, ...rest, '--region', GLOBAL_REGION]
 
-function stepFailed(step, code) {
-  return new SetupError(`Step "${step}" failed: ${code ?? 'Unknown'}`)
+/** What to show for a failed call: the AWS code, or the first stderr line when there is no code. */
+function describeError(result) {
+  if (result.code === INVALID_CHOICE) return UPDATE_CLI
+  if (result.code === 'Unknown' && result.detail) return result.detail
+  return result.code ?? 'Unknown'
+}
+
+function stepFailed(step, result) {
+  if (result.code === INVALID_CHOICE) return new SetupError(UPDATE_CLI)
+  return new SetupError(`Step "${step}" failed: ${describeError(result)}`)
 }
 
 // --- the free check ----------------------------------------------------------------------------------------------
@@ -388,15 +419,16 @@ function money(value) {
 async function freeCheck(ctx) {
   const { options, deps } = ctx
   const state = await ctx.run(global('freetier', 'get-account-plan-state'))
+  if (state.code === INVALID_CHOICE) throw new SetupError(UPDATE_CLI)
   if (state.ok && state.data?.accountPlanType === 'FREE' && state.data?.accountPlanStatus === 'ACTIVE') {
     const credits = state.data.accountPlanRemainingCredits
     const ends = String(state.data.accountPlanExpirationDate ?? 'unknown').slice(0, 10)
     ctx.out(`Free check: Free plan is active. Credits left: ${credits === undefined ? 'unknown' : money(credits)}. Plan ends: ${ends}.`)
     return { legacyEnds: null }
   }
-  const stop = (reason) => {
+  const stop = (reason, hint = '') => {
     ctx.err(`Free check: ${reason}`)
-    return new SetupError(NO_FREE_S3)
+    return new SetupError(hint ? `${NO_FREE_S3} ${hint}` : NO_FREE_S3)
   }
   const ends = options.freeTierEnds
   if (ends === undefined) throw stop('the account is not on an active Free plan, and --free-tier-ends is not given.')
@@ -404,11 +436,17 @@ async function freeCheck(ctx) {
   const endMs = Date.parse(`${ends}T00:00:00Z`)
   if (!(endMs > today)) throw stop(`--free-tier-ends ${ends} is not in the future.`)
   const usage = await ctx.run(global('freetier', 'get-free-tier-usage'))
+  if (usage.code === INVALID_CHOICE) throw new SetupError(UPDATE_CLI)
   const offers = usage.ok && Array.isArray(usage.data?.freeTierUsages) ? usage.data.freeTierUsages : []
   const s3Offer = offers.some(
     (item) => /\b(s3|simple storage)\b/i.test(String(item.service ?? '')) && item.freeTierType === '12 Months Free',
   )
-  if (!s3Offer) throw stop('the Free Tier API lists no Amazon S3 offer of type 12 Months Free.')
+  if (!s3Offer) {
+    throw stop(
+      'the Free Tier API lists no Amazon S3 offer of type 12 Months Free.',
+      'The Free Tier API lists an offer only after it has usage. Check S3 in the Billing console under Free Tier.',
+    )
+  }
   const days = Math.round((endMs - today) / DAY_MS)
   ctx.out(`Free check: legacy account with the 12 months S3 offer. Offer ends: ${ends} (${days} days).`)
   if (days < 30) {
@@ -424,18 +462,23 @@ async function gatherState(ctx, plan, account, envText) {
   const buckets = {}
   for (const { name } of plan.buckets) {
     const head = await ctx.run(s3(options, 'head-bucket', '--bucket', name))
-    if (head.ok) buckets[name] = 'exists'
-    else if (head.code === '404' || head.code === 'NoSuchBucket' || head.code === 'NotFound') buckets[name] = 'new'
+    if (head.ok) {
+      const found = head.data?.BucketRegion
+      if (found && found !== options.region) throw new SetupError(`Bucket ${name} is in ${found}, not ${options.region}. Pass --region ${found}.`)
+      buckets[name] = 'exists'
+    } else if (head.code === '301') {
+      throw new SetupError(`Bucket ${name} is in another region than ${options.region}. Pass --region <its region>.`)
+    } else if (head.code === '404' || head.code === 'NoSuchBucket' || head.code === 'NotFound') buckets[name] = 'new'
     else if (head.code === '403' || head.code === 'AccessDenied') throw new SetupError('That bucket name is taken. Choose another suffix.')
-    else throw stepFailed(`head-bucket ${name}`, head.code)
+    else throw stepFailed(`head-bucket ${name}`, head)
   }
   const user = await ctx.run(global('iam', 'get-user', '--user-name', plan.user))
-  if (!user.ok && user.code !== 'NoSuchEntity') throw stepFailed('get-user', user.code)
+  if (!user.ok && user.code !== 'NoSuchEntity') throw stepFailed('get-user', user)
   const userExists = user.ok
   let keys = []
   if (userExists) {
     const listed = await ctx.run(global('iam', 'list-access-keys', '--user-name', plan.user))
-    if (!listed.ok) throw stepFailed('list-access-keys', listed.code)
+    if (!listed.ok) throw stepFailed('list-access-keys', listed)
     keys = listed.data?.AccessKeyMetadata ?? []
   }
   const envKeyId = readEnvValue(envText, 'AWS_ACCESS_KEY_ID')
@@ -445,8 +488,9 @@ async function gatherState(ctx, plan, account, envText) {
     throw new SetupError(`${plan.user} has 2 access keys. Delete the unused one in the IAM console, then run again.`)
   }
   const budget = await ctx.run(global('budgets', 'describe-budget', '--account-id', account, '--budget-name', BUDGET_NAME))
-  if (!budget.ok && budget.code !== 'NotFoundException') throw stepFailed('describe-budget', budget.code)
-  return { buckets, userExists, keep, keyId: keep ? envKeyId : null, budgetExists: budget.ok }
+  if (!budget.ok && budget.code !== 'NotFoundException') throw stepFailed('describe-budget', budget)
+  const foreignKeyId = !keep && envKeyId !== undefined && !keys.some((k) => k.AccessKeyId === envKeyId) ? envKeyId : null
+  return { buckets, userExists, keep, keyId: keep ? envKeyId : null, foreignKeyId, budgetExists: budget.ok }
 }
 
 // --- the write steps ---------------------------------------------------------------------------------------------
@@ -533,8 +577,17 @@ function buildActions(ctx, plan, state, legacyEnds) {
         updates.AWS_SECRET_ACCESS_KEY = created.secret
       }
       if (legacyEnds) updates.AWS_FREE_TIER_ENDS = legacyEnds
-      const before = ctx.deps.fs.readEnv(plan.envFile) ?? ''
-      ctx.deps.fs.writeEnv(plan.envFile, mergeEnv(before, updates))
+      try {
+        const before = ctx.deps.fs.readEnv(plan.envFile) ?? ''
+        ctx.deps.fs.writeEnv(plan.envFile, mergeEnv(before, updates))
+      } catch (error) {
+        const reason = `Could not write ${plan.envFile} (${error?.code ?? 'Unknown'}).`
+        // The key exists in AWS but its secret was never saved: the owner must delete it, or the 2-key limit blocks the next run.
+        if (created.keyId) {
+          throw new SetupError(`${reason} Delete access key ****${created.keyId.slice(-4)} of ${plan.user} in the IAM console, then run again.`)
+        }
+        throw new SetupError(reason)
+      }
     },
   })
   if (!state.budgetExists) {
@@ -560,7 +613,7 @@ async function performAction(ctx, action) {
   }
   if (action.taken && result.code === action.taken) throw new SetupError('That bucket name is taken. Choose another suffix.')
   if (action.tolerate?.[result.code]) return
-  throw stepFailed(action.step, result.code)
+  throw stepFailed(action.step, result)
 }
 
 // --- dry run and apply -------------------------------------------------------------------------------------------
@@ -575,7 +628,19 @@ async function planAndRun(ctx, plan, legacyEnds) {
   ctx.out(`IAM user ${plan.user}: ${state.userExists ? 'exists, will update its policy' : 'new'}`)
   ctx.out(`Access key: ${state.keep ? `keep ****${state.keyId.slice(-4)} (from ${plan.envFile})` : 'a new key will be created and written to the env file'}`)
   ctx.out(`Budget ${BUDGET_NAME}: ${state.budgetExists ? 'exists' : 'new'}`)
+  if (state.foreignKeyId) {
+    ctx.out(`Replacing AWS_ACCESS_KEY_ID ****${state.foreignKeyId.slice(-4)}, which is not a key of ${plan.user}.`)
+  }
   ctx.out('Lambda: not set up yet (images milestone)')
+  if (!state.keep) {
+    // The CLI saves each command's output, secret included, in ~/.aws/cli/history when cli_history is enabled.
+    const history = await ctx.run(['configure', 'get', 'cli_history'])
+    if (history.ok && history.text === 'enabled') {
+      const message = 'AWS CLI history is on, so the new secret would be saved to ~/.aws/cli/history. Run aws configure set cli_history disabled, then run again.'
+      if (apply) throw new SetupError(message)
+      ctx.out(`Warning: ${message}`)
+    }
+  }
   const actions = buildActions(ctx, plan, state, legacyEnds)
   if (!apply) {
     ctx.out('')
@@ -635,7 +700,7 @@ async function verify(ctx, plan) {
   }
   const read = async (what, args) => {
     const r = await ctx.run(args)
-    if (!r.ok) report(false, `${what} (${r.code})`)
+    if (!r.ok) report(false, `${what} (${describeError(r)})`)
     return r
   }
   for (const { name, role } of plan.buckets) {
@@ -692,6 +757,9 @@ export async function runSetup(options, deps) {
     if (!identity.ok || !identity.data?.Account) throw new SetupError('Run aws configure (or pass --profile).')
     ctx.account = identity.data.Account
     ctx.out(`Signed in as ${identity.data.Arn ?? 'an AWS user'}`)
+    if (String(identity.data.Arn ?? '').endsWith(':root')) {
+      ctx.out('Warning: you are signed in as the account root user. Use an IAM admin user instead.')
+    }
     const { legacyEnds } = await freeCheck(ctx)
     const plan = bucketPlan(options)
     if (options.mode === 'verify') await verify(ctx, plan)
