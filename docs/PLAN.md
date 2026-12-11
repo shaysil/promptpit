@@ -395,6 +395,82 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
 - [x] **SEC.2 Test files must not deploy as functions** (§8.5): Vercel makes a function of every non-`_` code file under `api/`; `api/test/` (13 files) and `api/auth/index.test.ts`, `api/data/index.test.ts` would have shipped (17 > the Hobby limit of 12). `api/test/` is now `api/_test/`, the two entry tests are `api/_auth/entry.test.ts` and `api/_data/entry.test.ts`, and `api/_lib/entries.test.ts` (server project) fails on a deployable test or harness file or more than 12 entries.
 - [x] **SEC.3 Security headers** (§8.5): `vercel.json` `headers` for every route: CSP (`default-src 'self'`, `script-src 'self'`, `style-src 'self' 'unsafe-inline'` because libraries inject `<style>` elements, `img-src 'self' https: data: blob:`, `media-src`, `font-src 'self'`, `connect-src 'self'`, `frame-src https:`, `object-src 'none'`, `base-uri`, `form-action 'self'`, `frame-ancestors 'none'`), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`. Test: `scripts/vercel-config.test.ts`. Checked against the built app in Chromium with the header served: no violation except zod's caught `new Function` probe (harmless; zod falls back).
 
+## RD: Render deploy (owner decision 2026-12-11)
+**Design:** `docs/superpowers/specs/2026-12-11-render-deploy-design.md` (approved 2026-12-11). It **replaces** the Vercel parts of M9.5, M10.1 and M10.2. RD runs **before** M10 and before the three 2026-12-11 feature specs (images and mentions, realtime and chat, code market), which assume one long-lived Node server.
+**Goal:** one free Render web service serves the SPA and `/api/data/*`, `/api/auth/*` from one origin against Neon free. Local dev, tests and e2e are unchanged.
+**Global constraints (RD):**
+- No new dependency. Node built-ins only (`node:http`, `node:fs`, `node:path`, `node:stream`).
+- `server/` is type-checked with `tsconfig.node.json` (`module: nodenext`, explicit `.ts` import extensions, `erasableSyntaxOnly`) and runs with Node's built-in type stripping. `engines.node` becomes `"24.x"` (local is 24.14).
+- Render build: `npm ci --include=dev && npx vite build` (no `tsc -b` on the 512 MB instance; `npm run verify` runs locally before every deploy). Start: `npm start` = `node server/index.ts`.
+- The request origin comes from `BETTER_AUTH_URL`, never from `Host`. Errors are logged by error name only (the `logFailure` rule).
+- `api/data/index.ts` and `api/auth/index.ts` stay the only two entries.
+**Review focus (RD):**
+1. Encoded traversal in static paths (`/%2e%2e/package.json`, `/..%5c..%5cserver/index.ts`, `/assets/%00`): 404, never a file outside `dist/`. Test in RD.3.
+2. A missing hashed asset (`/assets/old-abc.js` after a deploy) returns **404**, not `index.html`, so a stale tab fails loudly instead of running HTML as JavaScript. A deep link (`/u/maya`, `/p/01H...`) returns `index.html`. Test in RD.3.
+3. Forged `Host`, `X-Real-IP` and `X-Vercel-Forwarded-For` headers don't change the request origin or the rate-limit IP. Tests in RD.1 and RD.3, and a live check in RD.5.
+4. A client that aborts during a POST body, or sends a body to a GET, doesn't crash the process (an unhandled `error` on the request stream would stop the whole site). Test in RD.3.
+5. `RENDER=true` in a local env file doesn't switch off the remote-database refusal or turn on production mode. Test in RD.2.
+
+- [ ] **RD.1 Shared Node ↔ Web adapter** (§8.7; design step 1)
+  - **Files:** create `server/adapter.ts` and `server/adapter.test.ts`. Modify `vite/api-dev-plugin.ts` to import from it (delete its local `toRequest`, `writeResponse`, `sendJson`, `logFailure`), `tsconfig.node.json` (`include` += `"server"`), and `vitest.config.ts` (the `server` project's `include` += `'server/**/*.test.ts'`).
+  - **Produces (binding):**
+    - `toRequest(req: IncomingMessage, origin: string): Request`. The URL is `new URL(req.url ?? '/', origin)`. The body streams for methods other than GET and HEAD (`duplex: 'half'`). The dev bridge passes `` `http://${req.headers.host ?? 'localhost'}` `` (unchanged behaviour). The production server passes `serverEnv().authUrl`.
+    - `writeResponse(res: ServerResponse, response: Response, headOnly: boolean): Promise<void>`. Multiple `Set-Cookie` values are kept.
+    - `sendJson(res, status, code, message, extra?)` and `logFailure(what, error)`, moved unchanged.
+    - `API_METHODS`, re-exported by the plugin for its existing tests.
+  - **Tests (`server/adapter.test.ts`):** `toRequest` with `Host: evil.test` and origin `https://pp.onrender.com` gives `url.origin === 'https://pp.onrender.com'`. A POST body arrives as text. Repeated headers are appended. `writeResponse` keeps two `Set-Cookie` values and sends no body for HEAD. `logFailure` prints the name and never the message of a non-`ConfigError`. The existing `vite/api-dev-plugin.test.ts` stays green, unchanged.
+  - **Check:** `npm run check`. Commit `feat(RD.1): shared node adapter for the dev bridge and the server (§8.7)`.
+
+- [ ] **RD.2 "Deployed" means Vercel or Render** (§8.6; design step 2)
+  - **Files:** `api/_lib/env.ts` (+ `env.test.ts`), `vite/api-dev-plugin.ts` (`loadServerEnv`), `api/_test/guard.ts` (+ its test), every reader of `onVercel` (`grep -rn onVercel api vite scripts`).
+  - **Produces (binding):** `ServerEnv.deployed: boolean` replaces `onVercel` (`VERCEL === '1' || RENDER === 'true'`). Messages say "deployed" (`'BETTER_AUTH_URL must be https when deployed'`). `loadServerEnv` skips `RENDER` as it skips `VERCEL`. The guard deletes `env.RENDER`.
+  - **Tests:** `serverEnv({ RENDER: 'true', DATABASE_URL: <neon-like url>, ... })` is deployed: no dev defaults, `devTools === false`, https required, the secret required. `RENDER: 'false'` or `'1'` is **not** deployed. `loadServerEnv` with `RENDER=true` in a temp `.env` leaves `target.RENDER` undefined. The guard removes `RENDER`. Every existing `VERCEL` test stays.
+  - **Check:** `npm run check`. Commit `feat(RD.2): treat RENDER=true as deployed (§8.6)`.
+
+- [ ] **RD.3 Production server** (§8.5, §8.8; design steps 1 and 8)
+  - **Files:** create `server/app.ts` (`createApp`), `server/static.ts`, `server/headers.ts`, `server/client-ip.ts`, `server/index.ts` (entry), and `server/*.test.ts`. Create `api/_data/routes/health.ts` (+ `health.test.ts`) and register it first in `createDataRoutes`. In `package.json`: `"start": "node server/index.ts"`, `"engines": { "node": "24.x" }`.
+  - **Produces (binding):**
+    - `createApp(opts: { distDir: string; origin: () => string; data: Handlers; auth: Handlers }): (req: IncomingMessage, res: ServerResponse) => Promise<void>`, where `type Handlers = Partial<Record<'GET'|'HEAD'|'POST'|'PUT'|'PATCH'|'DELETE', (r: Request) => Promise<Response>>>`. `server/index.ts` passes the two entry modules (static imports), `origin: () => serverEnv().authUrl`, `distDir: <repo>/dist`, and listens on `Number(process.env.PORT ?? 3000)` at `0.0.0.0`.
+    - Routing: `/api/data` and `/api/data/*` go to `data`, and `/api/auth/*` to `auth`, with the original URL (no `__path`). HEAD falls back to GET without a body. A missing method gives 405 with `Allow`. Any other `/api*` gives a JSON 404 `not_found`. A thrown handler gives 500 `server_error` plus `logFailure`.
+    - `clientIp(req): string` in `client-ip.ts`: the rightmost `X-Forwarded-For` entry, else `req.socket.remoteAddress`, else `'unknown'`. Before the handler, `createApp` deletes the client's `x-real-ip` and `x-vercel-forwarded-for` and sets `x-real-ip` to `clientIp(req)` (`IP_HEADERS` in `api/_auth/auth.ts` is unchanged).
+    - `serveStatic(distDir, pathname, method, res): Promise<boolean>`: decode once, reject `\0` and any resolved path outside `distDir` (404), and serve the file when it exists. `/assets/*` that doesn't exist gives 404 (JSON-free plain 404). Any other path with no file gives `dist/index.html`. MIME table for html, js, css, svg, png, ico, webmanifest, json, woff2, txt and webp (the builder may add more). `Cache-Control`: `/assets/*` `public, max-age=31536000, immutable`; `index.html`, `sw.js`, `registerSW.js` and `manifest.webmanifest` `no-cache`; others `public, max-age=3600`. HEAD sends headers only.
+    - `securityHeaders(): Record<string,string>` in `headers.ts`: exactly the SEC.3 set from `vercel.json` (CSP value copied verbatim, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`), applied to **every** response (static, API, errors). M9.5 later edits this function, not `vercel.json`.
+    - Health: `GET /api/data/health` gives 200 `{ data: { ok: true } }` and `Cache-Control: no-store`, with **no session and no database access** (so Render's health check never wakes Neon).
+    - Request-stream errors (`req.on('error')`, client abort) are caught, and the process stays up. `server/index.ts` also logs and keeps running on `unhandledRejection` (name only).
+  - **Tests (`server/app.test.ts` with a temp `dist/` holding `index.html`, `assets/app-abc.js`, `sw.js`; fake handlers):**
+    - `/` and `/u/maya` give `index.html`, `text/html`, `no-cache`. `/assets/app-abc.js` gives JS with `immutable`. `/assets/missing.js` gives 404. `/%2e%2e/package.json`, `/..%5cpackage.json` and `/a%00b` give 404.
+    - `/api/data/posts?x=1` reaches `data.GET` with `url.href === 'https://pp.test/api/data/posts?x=1'` even with `Host: evil.test`. `/api/nope` gives a JSON 404. `DELETE` on auth gives 405 with `Allow`. A throwing handler gives 500 `server_error` and the log line holds no error message. HEAD on `/api/data/health` gives no body.
+    - Every response (including the 404 and 500) carries the five security headers.
+    - A client `X-Real-IP: 1.2.3.4` with `X-Forwarded-For: 9.9.9.9, 5.6.7.8` gives the handler `x-real-ip: 5.6.7.8`. A forged `x-vercel-forwarded-for` is removed.
+    - An aborted POST (destroy the request mid-body) gives no crash, and the next request is still served.
+    - `health.test.ts`: 200 without a cookie, and the route's deps are never called.
+  - **Check:** `npm run check`. Then a local production smoke run against the Docker database: `npm run build`, then `npm start` with `PORT=4173` and `BETTER_AUTH_URL=http://localhost:4173`, **without** `RENDER` (a deployed run requires https, which localhost lacks). Open `/welcome`, sign up with `local-invite`, see the feed, and refresh on `/people`. Then run `RENDER=true npm start` with no other variables and confirm that it exits at the first API request with the `ConfigError` naming `DATABASE_URL`. Record it in the report. Commit `feat(RD.3): production Node server for Render (§8.5, §8.8)`.
+
+- [ ] **RD.4 Render blueprint, Vercel removal, docs** (§8.8; design steps 3, 4, 6, 7)
+  - **Files:** create `render.yaml`. Delete `vercel.json` and `scripts/vercel-config.test.ts` (its assertions now live in `server/headers`/`app` tests). Update `api/_lib/entries.test.ts` (keep the two-entry rule and explain that it now guards the server's static imports; remove the "Hobby 12" wording but keep the limit as a sanity cap). Also `api/data/index.ts` and `api/auth/index.ts` comments, `api/_data/router.ts` comments (the `__path` shape stays supported and is tested, but is no longer used in production), `.env.example`, `README.md`, `.gitignore` (`.env.production.local` stays ignored), `CLAUDE.md` (the api/ line, Secrets, Commands `npm start`), SPEC §8.2, §8.6, §8.8, §11 and §13, and this PLAN: M9.5's Files line (`server/headers.ts` instead of `vercel.json`) and M10's owner checkpoint (Render + Neon steps below).
+  - **`render.yaml` (binding):** one `web` service, `runtime: node`, `plan: free`, `branch: phase-1` (the owner may change it), `buildCommand: npm ci --include=dev && npx vite build`, `startCommand: npm start`, `healthCheckPath: /api/data/health`, `autoDeploy: true`, and `envVars` for `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `INVITE_CODE`, `ADMIN_EMAILS`, `GITHUB_TOKEN`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, each `sync: false`. No values in git. Region: the same as the Neon project (the owner picks; `frankfurt` default).
+  - **Test:** `scripts/render-config.test.ts` parses `render.yaml` with a minimal line reader (no YAML dependency; the file stays flat) and asserts the start command, build command, health path, `plan: free`, and that every variable is `sync: false` with no `value:`.
+  - **README:** the production URL (filled in at RD.5), the invite code from the admin, "the first visit after a quiet period can take up to a minute (free hosting wakes up)", installing on phones, and local development as before.
+  - **Check:** `npm run verify` green. `grep -ri vercel` over `src/`, `server/`, `api/` (excluding the `__path` compatibility comment and `x-vercel-forwarded-for` stripping) finds nothing. Commit `feat(RD.4): Render blueprint, remove vercel.json, docs (§8.8)`.
+
+- [ ] **RD.5 Owner checkpoint, first Render deploy, smoke test** (replaces M10.2; runs after RD.4 and the owner's go)
+  - **Owner steps** (secrets never pass through chat):
+    1. At neon.tech, create a free project in the chosen region. Copy the **pooled** and **direct** connection strings.
+    2. Rename any production `.env` to `.env.production.local`. Put `DATABASE_URL_UNPOOLED` (direct) and the other variables there for `db:* --remote`.
+    3. Run `! npm run db:migrate -- --remote`, then `! npm run db:seed -- --remote` (each prints only the host).
+    4. At render.com, create a **Blueprint** from the repo (`render.yaml`). Enter each variable in the dashboard: `DATABASE_URL` = pooled, `BETTER_AUTH_URL` = `https://<service>.onrender.com`, a fresh `BETTER_AUTH_SECRET`, `INVITE_CODE`, `ADMIN_EMAILS`, and the GitHub and Google values if used.
+    5. OAuth callbacks on the live origin: `https://<service>.onrender.com/api/auth/callback/github` (the live GitHub OAuth app) and `.../callback/google` (added to the Google client).
+  - **Smoke (orchestrator, after the deploy is green):**
+    - `curl -s -o /dev/null -w "%{http_code}" <url>/api/data/feed` gives `401`.
+    - `<url>/api/data/dev/reset` gives `404`.
+    - `<url>/api/data/health` gives `200`.
+    - Response headers include the CSP.
+    - `<url>/u/anyone` returns HTML.
+    - A forged `X-Real-IP` doesn't change the sign-in rate-limit bucket (wrong sign-ins sent with a different forged value each time still reach the sign-in limit of `api/_auth/auth.ts`).
+    - Then the ui-verifier signs up with the invite code (the owner's throwaway email), runs onboarding, sees the feed, composes, signs out and back in, and switches to Hebrew.
+    - The owner opens the URL on a second device and sees the post.
+  - Record the results, the cold-start time after sleep and the URL in Notes. M10.3 stays as written, with "`vercel deploy --prod`" replaced by "push to the deploy branch (Render auto-deploys)".
+
 ## M2: Shared database, sign-in, data layer, seed, demo tools
 **Rewritten 2026-12-04** for the shared-database design (§13.1; design §7). M2.1 and M2.2 were built for the per-device version and stay as written; M2.4 and M2.10 adapt their output.
 **Done when:** a local Postgres runs in Docker with versioned migrations and an idempotent seed (`is_seed` rows, removable with `db:unseed`); create account (invite code, welcome package), sign in, sign out and onboarding work end to end; change password and admin password reset work through the data layer (their Settings UI is M8.2); every §8.3 repository runs over HTTP against session-checked server routes, with tests for every domain rule and every Review focus case owned here; Dexie is gone; no test or local run can touch the shared database; demo tools work in local development only.
@@ -1580,6 +1656,7 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
     - On the phone, the nav items and post actions measure at least 44×44 px.
     - `npm run size` passes.
 - [ ] **M9.5 Security headers and secret check** (§8.5, §10.4)
+  - **Changed 2026-12-11 (RD):** the headers live in `server/headers.ts` (`securityHeaders()`), not `vercel.json`; SEC.3 values moved there in RD.3.
   - **Files:** `vercel.json` (adds headers to the M10.1 file), `scripts/check-secrets.mjs` (added to `verify` after `build`), test.
   - **Produces:**
     - Rewrite (already there from M10.1): `{ "source": "/((?!api/).*)", "destination": "/index.html" }`.
@@ -1593,6 +1670,7 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
   - **Tests:** `check-secrets` fails on temp dirs containing `github_pat_abc`, `postgres://u:p@h/db` or `/api/data/dev/act-as`, and passes on a clean one.
 
 ## M10: Deploy
+**Superseded in part 2026-12-11 by RD (Render + Neon):** the Vercel steps below (checkpoint 1–5, M10.1 `vercel.json`, M10.2 `vercel deploy`) are replaced by RD.4 and RD.5. The README contents and the GitHub/Google owner setup of M10.1 still apply, on the Render origin.
 **Ordering (changed 2026-12-04, §11):** M10.1 and M10.2 run **right after M3** (before M4), because a shared app is only useful online. After each later milestone the orchestrator redeploys with the owner's go. M10.3 runs last, after M9.
 **Owner checkpoint (before M10.2):** list the steps and deploy only after the owner says go. Secrets never pass through chat; the owner sets every variable themselves.
   1. `! npm i -g vercel`, then `! vercel login`, then link the project (`! vercel link`).
