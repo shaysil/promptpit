@@ -64,9 +64,8 @@ describe('src/mocks/fixtures/github', () => {
       const repo = RepoInfoSchema.parse(await get('github/repo', query))
       const tree = RepoTreeSchema.parse(await get('github/tree', { ...query, ref: repo.defaultBranch }))
       const readme = ReadmeSchema.parse(await get('github/readme', query))
-      // The Pages seeds and the no-site seed find what the seed recorded. (vitejs/vite's homepage is `http://vite.dev`,
-      // and the route counts only https sites, so it finds none, unlike the seed's stored `https://vite.dev`.)
-      if (seed.expect === 'pages' || seed.expect === 'none') expect(repo.live?.url ?? null).toBe(seed.ref.liveUrl ?? null)
+      // Every seed finds the live site the seed recorded (vitejs/vite's `http://vite.dev` homepage is upgraded to https).
+      expect(repo.live?.url ?? null).toBe(seed.ref.liveUrl ?? null)
       const embed = embedFor(seed, repo)
       if (embed) EmbedCheckSchema.parse(embed)
       compareOrWrite(`${seed.owner}_${seed.name}.json`, { repo, tree, readme, embed })

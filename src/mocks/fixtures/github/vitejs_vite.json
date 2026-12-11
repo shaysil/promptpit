@@ -11,7 +11,10 @@
     "defaultBranch": "main",
     "homepage": "http://vite.dev",
     "hasPages": false,
-    "live": null
+    "live": {
+      "url": "https://vite.dev",
+      "source": "homepage"
+    }
   },
   "tree": {
     "ref": "main",
@@ -82,5 +85,8 @@
     "html": "<div id=\"user-content-readme\"><p align=\"center\" dir=\"auto\"><a href=\"https://vite.dev\"><img alt=\"vite logo\" src=\"https://camo.githubusercontent.com/31dbcdf7522b87875aafcf7d060ba8e4e66a55d8e9f0aad8dc30143e609d0243/68747470733a2f2f766974652e6465762f766974652d6461726b2e737667\" height=\"60\"></a></p>\n<table>\n<tbody><tr>\n<td><a href=\"https://github.com/vitejs/vite/blob/HEAD/packages/vite\">vite</a></td>\n</tr></tbody></table>\n<p dir=\"auto\">See <a href=\"https://github.com/vitejs/vite/blob/HEAD/CONTRIBUTING.md\">Contributing Guide</a>.</p>\n<p dir=\"auto\"><a href=\"https://github.com/vitejs/vite/blob/HEAD/LICENSE\">MIT</a>.</p>\n</div>",
     "path": "README.md"
   },
-  "embed": null
+  "embed": {
+    "embeddable": true,
+    "finalUrl": "https://vite.dev/"
+  }
 }
