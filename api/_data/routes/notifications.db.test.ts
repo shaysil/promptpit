@@ -4,9 +4,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES, type NotificationWire, type UnreadCount } from '../../../shared/data-api.ts'
 import type { AlertPrefs, Comment, FriendRequest, Post } from '../../../shared/domain/types.ts'
 import { alertPrefs, notifications } from '../../_db/schema.ts'
-import { clearContent, client, signUpCast, type Person } from '../../test/cast.ts'
-import { createTestDb } from '../../test/db.ts'
-import { createTestApp, type TestApp } from '../../test/request.ts'
+import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
+import { createTestDb } from '../../_test/db.ts'
+import { createTestApp, type TestApp } from '../../_test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle

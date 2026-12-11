@@ -5,10 +5,10 @@ import type { Comment, NewPostInput, Post } from '../../../shared/domain/types.t
 import { encodeCursor, matchesFilter } from '../../../shared/rules/feed.ts'
 import { postRow, toPost } from '../../_db/mappers.ts'
 import { alertPrefs, comments, likes, notifications, posts } from '../../_db/schema.ts'
-import { clearContent, client, signUpCast, type Person } from '../../test/cast.ts'
-import { createTestDb } from '../../test/db.ts'
-import { befriend } from '../../test/factories.ts'
-import { createTestApp, type TestApp } from '../../test/request.ts'
+import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
+import { createTestDb } from '../../_test/db.ts'
+import { befriend } from '../../_test/factories.ts'
+import { createTestApp, type TestApp } from '../../_test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle

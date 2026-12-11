@@ -1,8 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { alertPrefs, notifications } from '../../_db/schema.ts'
-import { createTestDb, resetTestDb } from '../../test/db.ts'
-import { befriend, makePost, makeUser } from '../../test/factories.ts'
+import { createTestDb, resetTestDb } from '../../_test/db.ts'
+import { befriend, makePost, makeUser } from '../../_test/factories.ts'
 import { notify, notifyFriendsOfPost, RATE, retract } from './events.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>

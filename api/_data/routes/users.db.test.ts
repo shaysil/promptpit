@@ -4,10 +4,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES } from '../../../shared/data-api.ts'
 import type { User } from '../../../shared/domain/types.ts'
 import { profiles } from '../../_db/schema.ts'
-import { clearContent, client, signUpCast, type Person } from '../../test/cast.ts'
-import { createTestDb } from '../../test/db.ts'
-import { befriend } from '../../test/factories.ts'
-import { createTestApp, type TestApp } from '../../test/request.ts'
+import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
+import { createTestDb } from '../../_test/db.ts'
+import { befriend } from '../../_test/factories.ts'
+import { createTestApp, type TestApp } from '../../_test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle

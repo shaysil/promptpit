@@ -2,8 +2,8 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { alertPrefs, profiles, user } from '../../_db/schema.ts'
-import { createTestDb, resetTestDb } from '../../test/db.ts'
-import { makeUser } from '../../test/factories.ts'
+import { createTestDb, resetTestDb } from '../../_test/db.ts'
+import { makeUser } from '../../_test/factories.ts'
 import { ensureProfile, getSessionInfo, updateProfile, uniqueViolation } from './profile.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>

@@ -2,8 +2,8 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionInfo } from '../../../shared/data-api.ts'
 import { profiles, session } from '../../_db/schema.ts'
-import { createTestDb, resetTestDb } from '../../test/db.ts'
-import { cookieOf, createTestApp, type TestApp } from '../../test/request.ts'
+import { createTestDb, resetTestDb } from '../../_test/db.ts'
+import { cookieOf, createTestApp, type TestApp } from '../../_test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle

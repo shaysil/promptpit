@@ -5,7 +5,7 @@
 //
 // `/api/data/a/b` therefore runs api/data/index.ts with the original URL, which is the shape the router reads
 // (api/_data/router.ts). The export named after the request method handles the request (405 + Allow if missing).
-// Never served: anything under api/_*/ (helpers, db, tests' support code), api/test/, and *.test.ts files.
+// Never served: anything under api/_*/ (helpers, db, tests' support code), api/_test/, and *.test.ts files.
 import { existsSync, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
@@ -54,7 +54,7 @@ export function resolveApiFile(apiRoot: string, segments: string[]): string | un
 /**
  * Copies server variables from the env files into process.env, for keys not already set.
  * `VERCEL` is never copied: serverEnv() treats it as "deployed, a remote database is intended", so a `VERCEL=1` in
- * an env file would switch off its refusal of a non-local DATABASE_URL (api/test/guard.ts). Only the real process
+ * an env file would switch off its refusal of a non-local DATABASE_URL (api/_test/guard.ts). Only the real process
  * environment can say it is on Vercel.
  */
 export function loadServerEnv(mode: string, envDir: string, target: NodeJS.ProcessEnv = process.env): void {

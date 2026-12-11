@@ -3,9 +3,9 @@ import { eq } from 'drizzle-orm'
 import { SOCIAL_PROVIDERS } from '../../../shared/domain/social.ts'
 import { account, profiles, session, user, verification } from '../../_db/schema.ts'
 import { seed } from '../../_db/seed/index.ts'
-import { createTestDb, resetTestDb } from '../../test/db.ts'
-import { fakeProvider, socialFlow, TEST_OAUTH } from '../../test/oauth.ts'
-import { cookieOf, createTestApp, type TestApp } from '../../test/request.ts'
+import { createTestDb, resetTestDb } from '../../_test/db.ts'
+import { fakeProvider, socialFlow, TEST_OAUTH } from '../../_test/oauth.ts'
+import { cookieOf, createTestApp, type TestApp } from '../../_test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle

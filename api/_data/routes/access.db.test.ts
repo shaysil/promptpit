@@ -1,9 +1,9 @@
 // Every M2.8 and M2.9 route needs a session, and every changing one a same-origin request (PLAN M2.8 tests, Review focus 3 and 9).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DATA_ROUTES } from '../../../shared/data-api.ts'
-import { createTestDb } from '../../test/db.ts'
-import { signUpCast, type Person } from '../../test/cast.ts'
-import { createTestApp, type TestApp } from '../../test/request.ts'
+import { createTestDb } from '../../_test/db.ts'
+import { signUpCast, type Person } from '../../_test/cast.ts'
+import { createTestApp, type TestApp } from '../../_test/request.ts'
 import { createDataRoutes } from './index.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>

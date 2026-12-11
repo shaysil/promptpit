@@ -1,14 +1,14 @@
 // GitHub and Google sign-in behind the cohort invite code (PLAN MS.1, SPEC §6.2). Real Better Auth on a test database;
-// the providers are faked (api/test/oauth.ts).
+// the providers are faked (api/_test/oauth.ts).
 import { eq } from 'drizzle-orm'
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SOCIAL_PROVIDERS, type SocialProvider } from '../../shared/domain/social.ts'
 import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, session, user, verification } from '../_db/schema.ts'
 import { seed } from '../_db/seed/index.ts'
-import { createTestDb, resetTestDb } from '../test/db.ts'
-import { fakeProvider, fakeTokens, googleIdToken, socialFlow, TEST_OAUTH } from '../test/oauth.ts'
-import { cookieOf, createTestApp, TEST_ORIGIN, type TestApp } from '../test/request.ts'
+import { createTestDb, resetTestDb } from '../_test/db.ts'
+import { fakeProvider, fakeTokens, googleIdToken, socialFlow, TEST_OAUTH } from '../_test/oauth.ts'
+import { cookieOf, createTestApp, TEST_ORIGIN, type TestApp } from '../_test/request.ts'
 import { trustedIp } from './auth.ts'
 import { recordInviteFailure } from './lockout.ts'
 import { providerDisplayName } from './social.ts'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DELETE, GET, PATCH, POST, PUT } from './index.ts'
+import { DELETE, GET, PATCH, POST, PUT } from '../data/index.ts'
 
 describe('api/data/index.ts', () => {
   it('exports one handler per method, backed by the router', async () => {

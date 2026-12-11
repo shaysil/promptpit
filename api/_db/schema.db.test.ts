@@ -2,8 +2,8 @@
 // column by column is checked for every table in migrate.db.test.ts.)
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createTestDb, resetTestDb } from '../test/db.ts'
-import { befriend, makePost, makeUser } from '../test/factories.ts'
+import { createTestDb, resetTestDb } from '../_test/db.ts'
+import { befriend, makePost, makeUser } from '../_test/factories.ts'
 import { comments, friendRequests, friendships, likes, notifications, posts, profiles, user } from './schema.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>

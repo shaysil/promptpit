@@ -22,12 +22,12 @@ let shared: Db | undefined
 /**
  * One pool per process, from `serverEnv().databaseUrl` (refuses a remote URL off Vercel without the opt-in).
  * Throws under Vitest: with no `DATABASE_URL` it would fall back to the developer's `promptpit` database. Route code
- * takes an injected `Db`; tests pass the handle from `createTestDb()` (api/test/db.ts).
+ * takes an injected `Db`; tests pass the handle from `createTestDb()` (api/_test/db.ts).
  */
 export function getDb(): Db {
   if (process.env.VITEST) {
     throw new Error(
-      'getDb() is not available under Vitest: it would open the developer database. Inject a Db into the code under test and use the handle from createTestDb() (api/test/db.ts).',
+      'getDb() is not available under Vitest: it would open the developer database. Inject a Db into the code under test and use the handle from createTestDb() (api/_test/db.ts).',
     )
   }
   shared ??= createDb(serverEnv().databaseUrl).db

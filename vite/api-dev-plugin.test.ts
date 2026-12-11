@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createServer, type ViteDevServer } from 'vite'
 import { http as mswHttp, passthrough } from 'msw'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { server as msw } from '../api/test/setup.ts'
+import { server as msw } from '../api/_test/setup.ts'
 import { apiDevPlugin, hostAllowed, loadServerEnv, resolveApiFile } from './api-dev-plugin.ts'
 
 const ENV_KEYS = ['PP_TEST_FROM_FILE', 'PP_TEST_ALREADY_SET', 'VERCEL'] as const
@@ -49,6 +49,7 @@ beforeAll(async () => {
   )
   write('api/boom.ts', `export function GET() { throw new Error('select * from secret') }`)
   write('api/_lib/http.ts', `export const GET = () => new Response('leaked')`)
+  write('api/_test/setup.ts', `export const GET = () => new Response('leaked')`)
   write('api/test/setup.ts', `export const GET = () => new Response('leaked')`)
   write('api/echo.test.ts', `export const GET = () => new Response('leaked')`)
 
@@ -117,7 +118,7 @@ describe('apiDevPlugin', () => {
   })
 
   it('answers a JSON 404 for an unknown path and never serves helpers, test support or test files', async () => {
-    for (const url of ['/api/nope', '/api/data/../_lib/http', '/api/_lib/http', '/api/_lib/http.ts', '/api/test/setup', '/api/echo.test', '/api/%5Flib/http']) {
+    for (const url of ['/api/nope', '/api/data/../_lib/http', '/api/_lib/http', '/api/_lib/http.ts', '/api/_test/setup', '/api/test/setup', '/api/echo.test', '/api/%5Flib/http']) {
       const res = await fetch(`${base}${url}`)
       expect(res.status, url).toBe(404)
       expect(res.headers.get('content-type')).toContain('application/json')

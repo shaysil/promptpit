@@ -3,9 +3,9 @@
 import { like } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rateLimit, user } from '../_db/schema.ts'
-import { createTestDb, resetTestDb } from '../test/db.ts'
-import { TEST_OAUTH } from '../test/oauth.ts'
-import { createTestApp, type TestApp } from '../test/request.ts'
+import { createTestDb, resetTestDb } from '../_test/db.ts'
+import { TEST_OAUTH } from '../_test/oauth.ts'
+import { createTestApp, type TestApp } from '../_test/request.ts'
 import { inviteCodeMatches } from './invite.ts'
 import { INVITE_FAILURE_MAX, recordInviteFailure } from './lockout.ts'
 

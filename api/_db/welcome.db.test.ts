@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { pairOf } from '../../shared/rules/friends.ts'
-import { createTestDb, resetTestDb } from '../test/db.ts'
-import { makeUser } from '../test/factories.ts'
+import { createTestDb, resetTestDb } from '../_test/db.ts'
+import { makeUser } from '../_test/factories.ts'
 import { friendRequests, friendships, notifications, profiles } from './schema.ts'
 import { applyWelcomePackage, seed, unseed, WELCOME_PACKAGE } from './seed/index.ts'
 

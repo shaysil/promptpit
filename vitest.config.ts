@@ -33,7 +33,7 @@ export default mergeConfig(
             environment: 'node',
             include: ['api/**/*.test.ts', 'shared/**/*.test.ts', 'vite/**/*.test.ts', 'scripts/**/*.test.ts'],
             exclude: [...configDefaults.exclude, ...DB_TESTS],
-            setupFiles: ['./api/test/setup.ts'],
+            setupFiles: ['./api/_test/setup.ts'],
           },
         },
         {
@@ -42,11 +42,11 @@ export default mergeConfig(
             name: 'db',
             environment: 'node',
             include: DB_TESTS,
-            globalSetup: ['./api/test/global-db.ts'],
+            globalSetup: ['./api/_test/global-db.ts'],
             // Database tests clone a database per test; this machine is slow under memory pressure.
             testTimeout: 15_000,
             hookTimeout: 30_000,
-            setupFiles: ['./api/test/setup.ts', './api/test/db-setup.ts'],
+            setupFiles: ['./api/_test/setup.ts', './api/_test/db-setup.ts'],
           },
         },
       ],

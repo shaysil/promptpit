@@ -4,10 +4,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES, type IncomingRequest } from '../../../shared/data-api.ts'
 import type { FriendRequest, FriendState, Notification, User } from '../../../shared/domain/types.ts'
 import { alertPrefs, friendRequests, friendships, notifications } from '../../_db/schema.ts'
-import { clearContent, client, signInAgain, signUpCast, type Person } from '../../test/cast.ts'
-import { createTestDb } from '../../test/db.ts'
-import { befriend } from '../../test/factories.ts'
-import { createTestApp, type TestApp } from '../../test/request.ts'
+import { clearContent, client, signInAgain, signUpCast, type Person } from '../../_test/cast.ts'
+import { createTestDb } from '../../_test/db.ts'
+import { befriend } from '../../_test/factories.ts'
+import { createTestApp, type TestApp } from '../../_test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle

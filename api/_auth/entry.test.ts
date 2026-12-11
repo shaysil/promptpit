@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GET, POST } from './index.ts'
+import { GET, POST } from '../auth/index.ts'
 
 describe('api/auth/index.ts', () => {
   it('exports GET and POST and needs no database to refuse what is not an auth endpoint', async () => {

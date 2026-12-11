@@ -4,8 +4,8 @@ import path from 'node:path'
 import { is, sql } from 'drizzle-orm'
 import { getTableConfig, index, integer, PgTable, pgTable, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { createTestDb } from '../test/db.ts'
-import { comparable, describeDbTable, describeDrizzleTable } from '../test/schema-compare.ts'
+import { createTestDb } from '../_test/db.ts'
+import { comparable, describeDbTable, describeDrizzleTable } from '../_test/schema-compare.ts'
 import { migrateDb, readMigrations } from './migrate.ts'
 import * as schema from './schema.ts'
 
@@ -163,7 +163,7 @@ describe('migrateDb with a migrations directory', () => {
 })
 
 // The SQL files are what gets applied, so the typed Drizzle schema must describe the migrated database exactly:
-// columns, defaults, primary keys, unique constraints, foreign keys and indexes (see api/test/schema-compare.ts).
+// columns, defaults, primary keys, unique constraints, foreign keys and indexes (see api/_test/schema-compare.ts).
 // `api/_db/generate.test.ts` separately proves schema.ts and drizzle-kit's snapshot agree.
 describe('Drizzle schema matches the migrated database', () => {
   const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[]

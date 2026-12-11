@@ -3,8 +3,8 @@
 import { like } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rateLimit } from '../_db/schema.ts'
-import { createTestDb, resetTestDb } from '../test/db.ts'
-import { createTestApp, type TestApp } from '../test/request.ts'
+import { createTestDb, resetTestDb } from '../_test/db.ts'
+import { createTestApp, type TestApp } from '../_test/request.ts'
 import * as lockout from './lockout.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
