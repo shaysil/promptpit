@@ -62,6 +62,8 @@ const ROUTES: Row[] = [
   { method: 'POST', path: DATA_ROUTES.notificationsReadAll(), pattern: '/notifications/read-all' },
   { method: 'GET', path: DATA_ROUTES.alertPrefs(), pattern: '/prefs/alerts' },
   { method: 'PATCH', path: DATA_ROUTES.alertPrefs(), pattern: '/prefs/alerts', body: { like: false } },
+  // M6.2: a proxy route mounted in the data router (no outbound request is mocked, so one would fail the test).
+  { method: 'GET', path: '/api/data/embed-check?url=https%3A%2F%2Fsite.test%2F', pattern: '/embed-check' },
 ]
 
 describe('M2.8 and M2.9 routes', () => {

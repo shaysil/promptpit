@@ -1,5 +1,6 @@
 import { getAuth } from '../../_auth/auth.ts'
 import { getDb } from '../../_db/client.ts'
+import { embedCheckRoutes } from '../../_proxy/embed-check.ts'
 import type { Route } from '../router.ts'
 import { adminRoutes } from './admin.ts'
 import { commentsRoutes } from './comments.ts'
@@ -26,6 +27,8 @@ export function createDataRoutes(deps: RouteDeps): Route[] {
     ...postsRoutes(deps),
     ...commentsRoutes(deps),
     ...likesRoutes(deps),
+    // Proxy routes (PLAN M6): session-gated GETs that fetch outside sites.
+    ...embedCheckRoutes(deps),
   ]
 }
 
