@@ -75,6 +75,9 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     })
 
     test('adds, edits and deletes a comment, and likes and unlikes', async ({ page }, testInfo) => {
+      // Four full app loads (each fetches the dev server's modules again, 1.5 to 8 s on the test machine) and two
+      // settled like rounds: alone it took 25 to 27 s of the default 30 s, and timed out with the other specs running.
+      test.slow()
       // Each project and language comments on its own seeded post (two comments each), so parallel runs never count
       // each other's comment.
       const postId = COMMENT_POSTS[`${testInfo.project.name}-${lang}`]!
@@ -188,6 +191,10 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       })
 
       test('edits and then deletes their post from the feed, staying on it', async ({ page }, testInfo) => {
+        // Three full app loads (each fetches the dev server's modules again, 1.4 to 8.5 s on the test machine) and two
+        // dialog rounds: alone it took 20 to 29 s of the default 30 s, so under load it timed out while waiting for the
+        // caption's focus, which the app gives in under 2 s (FIX.SWEEP).
+        test.slow()
         await page.goto('/')
         const prompt = `Edit me ${lang} ${testInfo.project.name} ${Date.now()}`
         const id = await page.evaluate(async (text) => {
