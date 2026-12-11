@@ -66,7 +66,7 @@ export const SEED_REPOS: SeedRepo[] = [
     owner: 'vitejs',
     name: 'vite',
     expect: 'homepage',
-    note: '2026-12-07: API has_pages=false, homepage "http://vite.dev" (stored as https://vite.dev); https://vite.dev/ answers 200 with no X-Frame-Options and no CSP frame-ancestors.',
+    note: '2026-12-07: API has_pages=false, homepage "http://vite.dev" (the server takes an http homepage as its https address, so https://vite.dev); https://vite.dev/ answers 200 with no X-Frame-Options and no CSP frame-ancestors.',
     ref: {
       owner: 'vitejs',
       name: 'vite',

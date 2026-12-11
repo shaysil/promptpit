@@ -44,9 +44,31 @@ describe('resolveLiveUrl', () => {
     expect(confirm).not.toHaveBeenCalled()
   })
 
-  it('is null with neither, or with only an http homepage (the live viewer frames https only)', async () => {
+  it('is null with neither', async () => {
     expect(await resolveLiveUrl(base, async () => null)).toBeNull()
-    expect(await resolveLiveUrl({ ...base, homepage: 'http://x.example' }, async () => null)).toBeNull()
+  })
+
+  it('takes an http homepage as its https address (same host, path and query), without a confirming request', async () => {
+    const confirm = vi.fn(async () => null)
+    expect(await resolveLiveUrl({ ...base, homepage: 'http://vite.dev' }, confirm)).toEqual({ url: 'https://vite.dev', source: 'homepage' })
+    expect(await resolveLiveUrl({ ...base, homepage: 'HTTP://x.example/app/?tab=1#top' }, confirm)).toEqual({
+      url: 'https://x.example/app/?tab=1#top',
+      source: 'homepage',
+    })
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('drops credentials from an upgraded http homepage', async () => {
+    expect(await resolveLiveUrl({ ...base, homepage: 'http://me:secret@x.example/app' }, async () => null)).toEqual({
+      url: 'https://x.example/app',
+      source: 'homepage',
+    })
+  })
+
+  it('is null for a homepage that is not http(s)', async () => {
+    for (const homepage of ['javascript:alert(1)', 'ftp://x.example/', 'x.example', 'data:text/html,hi']) {
+      expect(await resolveLiveUrl({ ...base, homepage }, async () => null)).toBeNull()
+    }
   })
 })
 

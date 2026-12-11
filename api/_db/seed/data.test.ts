@@ -31,6 +31,12 @@ describe('SEED_REPOS', () => {
       if (kind === 'homepage' || kind === 'frame-blocked') expect(ref.liveUrlSource).toBe('homepage')
     }
   })
+
+  it('stores every homepage live URL as https, as the server resolves it (FIX.SWEEP, SPEC §6.5.2)', () => {
+    const homepages = SEED_REPOS.filter((r) => r.ref.liveUrlSource === 'homepage')
+    expect(homepages.length).toBeGreaterThanOrEqual(1)
+    for (const { ref } of homepages) expect(new URL(ref.liveUrl!).protocol).toBe('https:')
+  })
 })
 
 describe('the seed people', () => {
