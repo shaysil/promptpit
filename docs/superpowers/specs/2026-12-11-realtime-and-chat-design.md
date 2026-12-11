@@ -35,7 +35,7 @@ Polling every 30 s makes the app feel like a noticeboard, not a place where the 
 - The free instance **sleeps after about 15 min** without inbound traffic and takes up to about 1 min to wake. Every socket drops when it sleeps. The builder must check whether open WebSocket traffic keeps the instance awake. Either way, 744 h a month for one instance is within the 750 free hours.
 - Node has no built-in WebSocket *server*, so the **`ws`** package becomes a direct dependency. It must be vetted (`dependency-check` skill), added to `scripts/deps-policy.json`, and its optional native add-ons (`bufferutil`, `utf-8-validate`) stay uninstalled, because of `ignore-scripts=true`.
 - The data-layer boundary: the socket client lives in `src/data/` and only updates the TanStack Query cache. Components never touch the socket.
-- Storage: chat images go to the same S3 bucket as Spec 1 (`media/<id>`, `kind='message'`), with the same 40 MB per person quota, the 5 GB total cap and the lifecycle rule. Neon stores only message rows and media metadata.
+- Storage: chat images go to the same S3 bucket as Spec 1 (`media/<id>`, `kind='message'`), with the same 40 MB per person quota, the 4 GB total cap and 400-uploads-a-month cap (chat uploads count), and the lifecycle rule. Neon stores only message rows and media metadata.
 
 ## Approaches considered
 | | Approach | Trade-off | Decision |
