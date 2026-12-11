@@ -1,9 +1,9 @@
 // The demo tools' server side (PLAN M2.12, SPEC §6.11): act as, simulate activity, reset. Real Better Auth on a test
 // database; the routes and their 404 gate are in routes/dev.db.test.ts.
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { comments, likes, notifications, posts, session, user } from '../../_db/schema.ts'
-import { SEED_POSTS, SEED_USERS, seed, unseed } from '../../_db/seed/index.ts'
+import { comments, friendRequests, friendships, likes, notifications, posts, session, user } from '../../_db/schema.ts'
+import { applyWelcomePackage, SEED_POSTS, SEED_USERS, seed, unseed, WELCOME_PACKAGE } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { makePost, makeUser } from '../../_test/factories.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
@@ -107,6 +107,28 @@ describe('simulate', () => {
 })
 
 describe('reset', () => {
+  it('gives each local account its welcome package again: the seed friends and the pending request', async () => {
+    await seed(db(), NOW)
+    const local = await makeUser(db(), { displayName: 'Local Person' })
+    await applyWelcomePackage(db(), local.id, NOW)
+    const friendsOf = async () =>
+      (await db().select().from(friendships).where(or(eq(friendships.userA, local.id), eq(friendships.userB, local.id))))
+        .map((f) => (f.userA === local.id ? f.userB : f.userA))
+        .sort()
+    const pendingTo = async () =>
+      (await db().select().from(friendRequests).where(and(eq(friendRequests.toId, local.id), eq(friendRequests.status, 'pending')))).map((r) => r.fromId)
+    expect(await friendsOf()).toEqual([...WELCOME_PACKAGE.friends].sort())
+    await unseed(db())
+    expect(await friendsOf()).toEqual([])
+
+    await demo().reset()
+
+    expect(await friendsOf()).toEqual([...WELCOME_PACKAGE.friends].sort())
+    expect(await pendingTo()).toEqual([WELCOME_PACKAGE.requestFrom])
+    const alerts = await db().select().from(notifications).where(and(eq(notifications.recipientId, local.id), eq(notifications.type, 'friend_request')))
+    expect(alerts).toHaveLength(1)
+  })
+
   it('restores the seed posts after some were deleted; a local account and its post remain', async () => {
     await seed(db(), NOW)
     const local = await makeUser(db(), { displayName: 'Local Person' })

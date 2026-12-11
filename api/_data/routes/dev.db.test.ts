@@ -81,6 +81,20 @@ describe('dev routes when devTools is false', () => {
     }
     expect(await db().select().from(session).where(eq(session.userId, 'u-omar'))).toHaveLength(0)
     expect(await seedPostCount()).toBe(before)
+    // Any other method is the same 404 as an unknown path: no 405, no Allow header naming POST.
+    const unknown = await router(new Request(new URL('/api/data/dev/nothing-here', TEST_ORIGIN), { headers: { cookie: admin } }))
+    expect(unknown.status).toBe(404)
+    const unknownBody = await unknown.text()
+    for (const path of PATHS) {
+      for (const method of ['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE']) {
+        const res = await router(
+          new Request(new URL(path, TEST_ORIGIN), { method, headers: { cookie: admin, ...(method === 'GET' || method === 'HEAD' ? {} : { origin: TEST_ORIGIN }) } }),
+        )
+        expect(res.status, `${method} ${path}`).toBe(404)
+        expect(res.headers.get('allow'), `${method} ${path}`).toBeNull()
+        if (method !== 'HEAD') expect(await res.text()).toBe(unknownBody)
+      }
+    }
     // And /me says so, so the client hides the panel.
     const me = await router(new Request(new URL('/api/data/me', TEST_ORIGIN), { headers: { cookie: admin } }))
     expect(((await me.json()) as { data: { devTools?: boolean } }).data.devTools).toBe(false)
@@ -96,6 +110,13 @@ describe('dev routes when devTools is true (local server, local database)', () =
     const member = cookieOf(await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io' }))
     const res = await app.dataFetch('/api/data/dev/reset', { body: {}, cookie: member, origin: 'http://evil.example' })
     expect(res.status).toBe(403)
+  })
+
+  it('a method other than POST is 405 with Allow: POST', async () => {
+    const member = cookieOf(await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io' }))
+    const res = await app.dataFetch('/api/data/dev/reset', { method: 'GET', cookie: member })
+    expect(res.status).toBe(405)
+    expect(res.headers.get('allow')).toBe('POST')
   })
 
   it('/me reports devTools', async () => {

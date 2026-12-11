@@ -12,7 +12,7 @@ import type { Auth } from '../../_auth/auth.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { likes, posts, profiles, user } from '../../_db/schema.ts'
-import { seed, unseed } from '../../_db/seed/index.ts'
+import { applyWelcomePackage, seed, unseed } from '../../_db/seed/index.ts'
 import { createCommentsServer } from './comments.ts'
 import { createFriendsServer } from './friends.ts'
 import { createLikesServer } from './likes.ts'
@@ -143,10 +143,17 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
       return actions
     },
 
-    /** Removes and re-inserts the seed (unseed recounts the posts that stay). Local accounts and their posts stay. */
+    /**
+     * Removes and re-inserts the seed (unseed recounts the posts that stay). Local accounts and their posts stay, and
+     * each gets its welcome package again (seed friends and the pending request, which unseed took with the seed).
+     */
     async reset(): Promise<number> {
       await unseed(db)
-      return (await seed(db, now())).inserted
+      const at = now()
+      const { inserted } = await seed(db, at)
+      const locals = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, false)).orderBy(asc(profiles.userId))
+      for (const { id } of locals) await applyWelcomePackage(db, id, at)
+      return inserted
     },
   }
 }
