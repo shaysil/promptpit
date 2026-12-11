@@ -54,7 +54,10 @@ export const isHttpUrl = (value: string): boolean => {
 }
 
 // Trimmed first, so the stored value is the trimmed one.
-const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
+/** A valid http(s) address (see isHttpUrl), trimmed. */
+export const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
+/** A valid https address only (the live-site frame needs it, SPEC §6.5.2). */
+export const httpsUrl = httpUrl.refine((value) => new URL(value).protocol === 'https:', { message: 'invalid_url' })
 
 const GITHUB_HOSTS: readonly string[] = ['github.com', 'www.github.com']
 const isGithubUrl = (value: string): boolean => {
@@ -112,7 +115,8 @@ const repoRef = z
 /** A GitHub repo reference as the client sends it (`PUT /posts/:id/repo`); the url is rewritten to its canonical form. */
 export const repoRefSchema: z.ZodType<RepoRef> = repoRef
 
-const linkPreview = z.strictObject({
+/** The link preview as stored on a post and returned by `/api/link-preview` (SPEC §8.4, §8.5). */
+export const linkPreviewSchema = z.strictObject({
   url: httpUrl,
   title: z.string().optional(),
   description: z.string().optional(),
@@ -179,7 +183,7 @@ const linkPost = z.strictObject({
   type: z.literal('link'),
   caption,
   url: httpUrl,
-  preview: linkPreview.optional(),
+  preview: linkPreviewSchema.optional(),
   repo: repoRef.optional(),
 })
 
