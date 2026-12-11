@@ -53,7 +53,9 @@ export const sessionHandlers = () => [
 
 /**
  * The GitHub repo route (M6.5) for any repo the screens' tests post: GitHub's answer has no description, and a live
- * site only for the `owner/name` keys of `live`; the cards' background refresh is answered 204. (src/mocks/handlers.ts serves the seed fixtures.)
+ * site only for the `owner/name` keys of `live`. The cards' background refresh (`PUT /posts/:id/repo`) is answered as
+ * the server does, 200 `{ data: post }`: a link post whose repo has GitHub's facts as a fresh snapshot (the client
+ * takes only its `repo`). (src/mocks/handlers.ts serves the seed fixtures.)
  */
 export const githubHandlers = (live: Record<string, string> = {}) => [
   http.get(`*${new URL(DATA_ROUTES.githubRepo('o', 'r'), 'http://localhost').pathname}`, ({ request }) => {
@@ -75,7 +77,13 @@ export const githubHandlers = (live: Record<string, string> = {}) => [
       live: live[`${owner}/${name}`] ? { url: live[`${owner}/${name}`], source: 'homepage' } : null,
     })
   }),
-  http.put('*/api/data/posts/:id/repo', () => empty()),
+  http.put('*/api/data/posts/:id/repo', async ({ params, request }) => {
+    const { owner, name, url } = (await request.json()) as { owner: string; name: string; url: string }
+    const liveUrl = live[`${owner}/${name}`]
+    const snapshot = { stars: 0, pushedAt: '2026-01-01T00:00:00Z', defaultBranch: 'main', fetchedAt: new Date().toISOString() }
+    const repo = { owner, name, url, ...(liveUrl ? { liveUrl, liveUrlSource: 'homepage' as const } : {}), snapshot }
+    return data(post(String(params.id), { type: 'link', url, repo } as Partial<Post>) as unknown as JsonBodyType)
+  }),
 ]
 
 /** Records every request the server receives. Returns the live list. */
