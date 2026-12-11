@@ -509,6 +509,8 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
     - `us-east-1` creates the bucket without `LocationConstraint`.
   - **Check:** `npx vitest run --project server scripts/aws-setup.test.ts`, then `npm run typecheck` and `npm run lint` (Docker may be down in this worktree; say so if `npm run check` cannot run). Then a dry run against the owner's real account is the owner's step (the orchestrator does not hold AWS credentials). Commit `feat(AWS.1): npm run aws:setup for the S3 buckets, IAM user and zero-spend budget (design: aws:setup)`.
 
+**Test setup changed 2026-12-12 (M6.5):** browser MSW is removed (no `VITE_MOCK_API`, no `public/mockServiceWorker.js`, no `src/mocks/browser.ts`). `dev:e2e`/e2e and e2e-pwa use the local e2e database with the server in fixture mode (`PP_GITHUB_FIXTURES=1`: GitHub, Pages confirmation, embed-check and link-preview answered from `api/_test/fixtures/github/seed`, never the network; refused with ConfigError when deployed). `src/mocks/handlers.ts` stays for jsdom tests only. Older task text below that mentions `VITE_MOCK_API`, `mockServiceWorker.js` or browser MSW (M0 `.env.e2e`, M2.x e2e harness, M6.5 Files, M9.2 precache, RC.22) is superseded by this note. Only one e2e run at a time: every run resets the one e2e database.
+
 ## Order of work after RD (orchestrator, 2026-12-11; owner: "run the process without any questions", goal: the whole app fully functional locally, tested)
 1. FIX.E2E (pre-existing `loading-screen.spec.ts` and `social.spec.ts:102` failures), then the RD gate (`npm run verify` on an idle machine). RD.5 (first deploy) waits for the owner.
 2. The open Phase 1 milestones in their existing order: M4, M5, M6, M7, M8, M9 (tasks still `[ ]` below). MK needs M6.3 and M6.6; RC.18 uses M4.1's likers list.
@@ -1859,7 +1861,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - `<script>` and `onerror=` are stripped.
     - A missing README → `{ html: null }`.
     - Each route without a session → 401.
-- [ ] **M6.5 Client hooks, MSW fixtures, live repo card, composer detection** (§6.5.2, §6.5.3, §6.4.2; Review focus 4)
+- [x] **M6.5 Client hooks, MSW fixtures, live repo card, composer detection** (§6.5.2, §6.5.3, §6.4.2; Review focus 4)
   - **Files:** `src/features/github/api.ts`, `src/mocks/{handlers,browser}.ts`, `src/mocks/fixtures/github/*.json`, MSW start in `src/main.tsx` (when `import.meta.env.VITE_MOCK_API === '1'`), `public/mockServiceWorker.js` (`npx msw init public`), live mode in `RepoCard.tsx`, detection in `RepoField.tsx`, tests.
   - **Produces:**
     ```ts

@@ -665,6 +665,7 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 - `.env*` files are git-ignored except `.env.example` (lists every variable, no values) and `.env.e2e` (non-secret test values for the local e2e database).
 
 ### 8.7 Local development
+*Amended 2026-12-12 (M6.5):* e2e runs against the local e2e database with the server in fixture mode (`PP_GITHUB_FIXTURES=1`, refused when deployed), which answers GitHub, the Pages confirmation, the embed check and link previews from recorded fixtures; browser MSW is no longer used. Only one e2e run at a time.
 - **Database:** `docker compose up -d db` starts one local Postgres (same major version as Neon, capped memory, named volume). `npm run db:migrate` and `npm run db:seed` target it by default.
 - `npm run dev` runs everything: Vite plus `api/` routes (proxy, data and auth) through a small dev-only Vite plugin that loads the `api/` handlers (`server.ssrLoadModule`), supports every HTTP method and catch-all routes, and adapts them to Node. It uses the local database unless the owner opts in to the shared one.
 - Because handlers are Web-standard `Request → Response`, tests call them directly. Route and repository tests run against the local container in a separate test database created per test file, so they never see development data. Pure-rule tests need no database. `npm run check` fails with a clear "start Docker: docker compose up -d db" message when the database isn't running.

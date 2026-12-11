@@ -18,7 +18,7 @@ Write all chat replies to the user in ASD-STE100 Simplified Technical English. T
 |---|---|
 | `npm run dev` | Vite dev server on :5173 (plus the `api/` bridge, `vite/api-dev-plugin.ts`, §8.7) |
 | `npm start` | production server (`node server/index.ts`, built-in type stripping): serves `dist/` and the two `api/` entries from one origin on `PORT` (default 3000). Run `npm run build` first. Render runs this. |
-| `npm run dev:e2e` | Vite in `e2e` mode on :5174 (`.env.e2e`: `/api` mocked by MSW) |
+| `npm run dev:e2e` | Vite in `e2e` mode on :5174 (`.env.e2e`: the local `promptpit_e2e` database; GitHub, embed-check and link-preview answered from server fixtures, `PP_GITHUB_FIXTURES=1`, refused when deployed). One e2e run at a time: every run resets that one database |
 | `npm run typecheck` | `tsc -b` (TypeScript 7) |
 | `npm run lint` | oxlint (`.oxlintrc.json`) |
 | `npm run test` | Vitest, three projects: `web` (jsdom, `src/**`), `server` (node, no Docker: `api/**`, `shared/**`, `vite/**`, `scripts/**`) and `db` (needs the container: `api/**/*.db.test.ts`, `scripts/db-*.test.ts`). `npx vitest run --project server` runs without Docker |

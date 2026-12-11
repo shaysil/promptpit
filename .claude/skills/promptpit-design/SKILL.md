@@ -139,7 +139,7 @@ The dev gallery at `/dev/ui` shows each piece in light/dark and LTR/RTL; extend 
 2. Reuse an existing component; if one is almost right, extend it rather than copying it.
 3. Write the test first for behaviour (states: loading, empty, error, offline, plus the happy path); class and contrast tests for tokens.
 4. Build with tokens, the type roles and the three radii; logical CSS; i18n keys in both languages.
-5. Check it at 390, 640, 820, 1120 and 1280 px, light and dark, English and Hebrew (`npm run dev` on :5173, or `npm run dev:e2e` on :5174 with mocked data).
+5. Check it at 390, 640, 820, 1120 and 1280 px, light and dark, English and Hebrew (`npm run dev` on :5173, or `npm run dev:e2e` on :5174 with the e2e database and fixture GitHub data).
 6. Run `npm run check`, then the e2e specs for the area with `npx playwright test <spec> --workers=1` (the machine is short of memory).
 7. For a milestone, run `npm run verify`, then the `ui-verifier` agent (`.claude/agents/ui-verifier.md`) against the mockups; screenshots for the network layout go under `.verify/network/`.
 
