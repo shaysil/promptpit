@@ -7,13 +7,12 @@
 // (api/_data/router.ts). The export named after the request method handles the request (405 + Allow if missing).
 // Never served: anything under api/_*/ (helpers, db, tests' support code), api/_test/, and *.test.ts files.
 import { existsSync, statSync } from 'node:fs'
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import path from 'node:path'
-import { Readable } from 'node:stream'
 import { loadEnv, type Plugin, type ViteDevServer } from 'vite'
+import { API_METHODS, logFailure, sendJson, toRequest, writeResponse } from '../server/adapter.ts'
 
-export const API_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
+export { API_METHODS }
 
 // A servable name: letters, digits and dashes. No dots (so no `x.test.ts`), no leading underscore, no `..`.
 const SERVABLE = /^[A-Za-z0-9][A-Za-z0-9-]*$/
@@ -90,50 +89,6 @@ export function hostAllowed(hostHeader: string | undefined, allowedHosts: true |
   })
 }
 
-function sendJson(res: ServerResponse, status: number, code: string, message: string, extra: Record<string, string> = {}) {
-  res.statusCode = status
-  res.setHeader('Content-Type', 'application/json; charset=utf-8')
-  res.setHeader('Cache-Control', 'no-store')
-  for (const [name, value] of Object.entries(extra)) res.setHeader(name, value)
-  res.end(JSON.stringify({ error: { code, message } }))
-}
-
-function toRequest(req: IncomingMessage): Request {
-  const headers = new Headers()
-  for (const [name, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue
-    if (Array.isArray(value)) for (const item of value) headers.append(name, item)
-    else headers.set(name, value)
-  }
-  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
-  const method = req.method ?? 'GET'
-  const hasBody = method !== 'GET' && method !== 'HEAD'
-  return new Request(url, {
-    method,
-    headers,
-    ...(hasBody ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: 'half' } : {}),
-  } as RequestInit)
-}
-
-async function writeResponse(res: ServerResponse, response: Response, headOnly: boolean): Promise<void> {
-  res.statusCode = response.status
-  if (response.statusText) res.statusMessage = response.statusText
-  const cookies = response.headers.getSetCookie()
-  for (const [name, value] of response.headers) {
-    if (name.toLowerCase() === 'set-cookie') continue
-    res.setHeader(name, value)
-  }
-  if (cookies.length > 0) res.setHeader('Set-Cookie', cookies)
-  res.end(headOnly ? undefined : Buffer.from(await response.arrayBuffer()))
-}
-
-function logFailure(what: string, error: unknown): void {
-  const name = error instanceof Error ? error.name : typeof error
-  // ConfigError messages name a variable and never hold a value (api/_lib/env.ts); others may hold SQL, so only the name.
-  const detail = name === 'ConfigError' && error instanceof Error ? `: ${error.message}` : ''
-  console.error(`[api] ${what} failed (${name})${detail}`)
-}
-
 export function apiDevPlugin(options: { apiDir?: string } = {}): Plugin {
   let root = process.cwd()
   let mode = 'development'
@@ -173,7 +128,7 @@ export function apiDevPlugin(options: { apiDir?: string } = {}): Plugin {
             const allow: string[] = typeof mod.GET === 'function' ? ['GET', 'HEAD', ...exported.slice(1)] : [...exported]
             return sendJson(res, 405, 'not_found', 'Method not allowed', { Allow: allow.join(', ') })
           }
-          const response = (await handler(toRequest(req))) as Response
+          const response = (await handler(toRequest(req, `http://${req.headers.host ?? 'localhost'}`))) as Response
           await writeResponse(res, response, verb === 'HEAD')
         } catch (error) {
           if (error instanceof Error) server.ssrFixStacktrace(error)
