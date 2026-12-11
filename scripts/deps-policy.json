@@ -133,6 +133,11 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "3.0.8"
     },
+    "open-graph-scraper": {
+      "repo": "github.com/jshemas/opengraphscraper",
+      "reviewedAt": "2026-12-11",
+      "reviewedVersion": "6.13.0"
+    },
     "oxlint": {
       "repo": "github.com/oxc-project/oxc",
       "reviewedAt": "2026-11-29",

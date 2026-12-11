@@ -70,6 +70,8 @@ const ROUTES: Row[] = [
   { method: 'GET', path: '/api/data/github/tree?owner=mdn&repo=dom-examples&ref=main', pattern: '/github/tree' },
   { method: 'GET', path: '/api/data/github/file?owner=mdn&repo=dom-examples&ref=main&path=README.md', pattern: '/github/file' },
   { method: 'GET', path: '/api/data/github/readme?owner=mdn&repo=dom-examples', pattern: '/github/readme' },
+  // M7.1: the link preview (no site is mocked, so an outbound request would fail the test).
+  { method: 'GET', path: '/api/data/link-preview?url=https%3A%2F%2Fsite.test%2F', pattern: '/link-preview' },
 ]
 
 describe('M2.8 and M2.9 routes', () => {
