@@ -35,5 +35,4 @@ it("shows the signed-in person's initials and the unread alerts", async () => {
   expect(await screen.findByRole('link', { name: 'Alerts, 4 unread alerts' })).toBeInTheDocument()
   // ME is "Maya".
   await waitFor(() => expect(screen.getByRole('button', { name: 'Profile' })).toHaveTextContent('M'))
-  // The 4 s wait plus the 1 s findBy must not meet the 5 s default test timeout.
-}, 10_000)
+})

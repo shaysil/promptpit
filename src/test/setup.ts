@@ -1,7 +1,10 @@
 // jsdom setup for the `web` Vitest project (PLAN M0.2).
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+
+// findBy* and waitFor wait up to 3 s (default 1 s): a cold worker under load loads lazy modules slowly. Passing tests are not slower.
+configure({ asyncUtilTimeout: 3000 })
 
 afterEach(() => {
   cleanup()

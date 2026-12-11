@@ -22,6 +22,8 @@ export default mergeConfig(
             environment: 'jsdom',
             include: ['src/**/*.test.{ts,tsx}'],
             setupFiles: ['./src/test/setup.ts'],
+            // Slow machine under load (8 GB, two workers): a correct test must not fail on the clock. Assertions are unchanged.
+            testTimeout: 15_000,
             // Vitest blanks every .css import, even ?raw, unless it is listed here. src/architecture.test.ts reads stylesheets as text.
             css: { include: [/\.css\?raw$/] },
           },
