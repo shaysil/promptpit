@@ -1479,7 +1479,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - Forgot password? shows the admin-reset explanation.
     - e2e (phone + desktop × en + he): create an account with the invite code → onboarding → the feed placeholder; sign out → `/welcome`; sign in again → feed; a wrong password shows the message; a signed-out deep link returns after sign-in.
 
-- [ ] **M2.12 Dev-only demo tools** (§6.11; Review focus 9)
+- [x] **M2.12 Dev-only demo tools** (§6.11; Review focus 9)
   - **Files:** `api/_data/repos/demo.ts`, `api/_data/routes/dev.ts`, `src/data/http/demo.ts` (filled in), `src/features/settings/DemoTools.tsx` (a minimal panel on the `/settings` placeholder, rendered only when `useData().demo.enabled`), tests. e2e: `tests/e2e/demo.spec.ts`.
   - **Counters (M2.8 review):** deleting an account removes its likes and comments by FK cascade, which does not touch `posts.like_count` / `comment_count`. Account deletion (`reset`/unseed here, and any other) must recount both on the affected posts (`recountLikes` / `recountComments`, `api/_data/repos/locks.ts`) in the same transaction, with a test.
   - **Routes:** `POST /api/data/dev/act-as` `{ userId }` (sets the session cookie for that person), `POST /api/data/dev/simulate` `{ targetUserId? }` (default: the caller) → `{ actions: number }`, `POST /api/data/dev/reset` → `{ inserted: number }`. All answer **404 unless `serverEnv().devTools`**, checked before the session.
