@@ -527,7 +527,7 @@ describe('a body that is not JSON', () => {
 })
 
 describe('URL shapes and the endpoint allow-list', () => {
-  it('reaches the same Better Auth route directly and through the vercel.json rewrite shape', async () => {
+  it('reaches the same Better Auth route directly and through the rewritten `__path` shape', async () => {
     await app.signUp()
     const direct = await app.signIn('maya@x.io', 'longenough')
     const rewritten = await app.authFetch('/api/auth?__path=sign-in/email', { body: { email: 'maya@x.io', password: 'longenough' } })

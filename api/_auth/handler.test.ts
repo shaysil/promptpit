@@ -71,31 +71,6 @@ describe('normalizeAuthRequest', () => {
   })
 })
 
-describe('vercel.json', () => {
-  it('rewrites /api/auth/:path* to the shared function before the SPA fallback, and the function count stays within 12', async () => {
-    const { readFileSync, readdirSync, statSync } = await import('node:fs')
-    const config = JSON.parse(readFileSync('vercel.json', 'utf8')) as { rewrites: { source: string; destination: string }[] }
-    const sources = config.rewrites.map((r) => r.source)
-    const auth = config.rewrites.find((r) => r.source === '/api/auth/:path*')
-    expect(auth?.destination).toBe('/api/auth?__path=:path*')
-    expect(sources.indexOf('/api/auth/:path*')).toBeLessThan(sources.indexOf('/((?!api/).*)'))
-
-    // Vercel counts every file under api/ that is not a private folder (_*) or test support as one function.
-    const entries: string[] = []
-    const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        if (name.startsWith('_') || name === 'test') continue
-        const path = `${dir}/${name}`
-        if (statSync(path).isDirectory()) walk(path)
-        else if (/\.ts$/.test(name) && !/\.test\.ts$/.test(name)) entries.push(path)
-      }
-    }
-    walk('api')
-    expect(entries.sort()).toEqual(['api/auth/index.ts', 'api/data/index.ts'])
-    expect(entries.length).toBeLessThanOrEqual(12)
-  })
-})
-
 describe('the content type Better Auth is given', () => {
   it.each(['application/json; charset=utf-8', 'APPLICATION/JSON', `application/json;x=1, application/x-www-form-urlencoded`])(
     'is plain application/json for a body sent as "%s"',

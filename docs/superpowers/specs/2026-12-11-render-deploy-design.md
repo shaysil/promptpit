@@ -1,6 +1,17 @@
-# Deploy PromptPit on Render (with Neon) — design
+# Deploy PromptPit on Render, Neon and AWS S3 — design
 
-Date: 2026-12-11. Status: draft, awaiting owner approval. Replaces the Vercel deploy in SPEC §8.8 and PLAN M10 (and the `vercel.json` parts of M9.5).
+Date: 2026-12-11. Status: approved 2026-12-11 (PLAN RD). Replaces the Vercel deploy in SPEC §8.8 and PLAN M10 (and the `vercel.json` parts of M9.5).
+
+## Deploy stack (owner decision 2026-12-11)
+| Tool | Role | Plan | When it joins the deploy |
+|---|---|---|---|
+| **Render** | One web service: the SPA, `/api/data/*` and `/api/auth/*` from one origin (`https://<service>.onrender.com`) | Free web service | First deploy (RD) |
+| **Neon** | Postgres: all app data, and the image records once images exist | Free plan, created at neon.tech | First deploy (RD) |
+| **AWS S3** | Private bucket for image files (posts and avatars), plus the thumbnail Lambda and the IAM users it needs | AWS Free plan only (owner rule: stay in the free tier) | With the images milestone (`2026-12-11-images-and-mentions-design.md`), after RD |
+
+Nothing else is used to host or deploy: no Vercel, no Render Postgres, no CDN, no infrastructure as code. Locally, Docker runs Postgres. Images use separate AWS dev and test buckets (owner decision 2026-12-11).
+
+**S3 on Render, once the images milestone ships:** the Render service gets four more server-only variables, `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (`sync: false` in `render.yaml`, values only in the dashboard; `S3_ENDPOINT` stays unset in production). The bucket's CORS allows `POST` from the Render origin, and the CSP's `connect-src` (`server/headers.ts`) adds the bucket origin. Keep the bucket in the same region as Render and Neon (default Frankfurt, `eu-central-1`). The bucket, IAM, lifecycle rule and Lambda setup are in the images-and-mentions design. RD itself does not add these variables, because the app does not read them yet.
 
 ## Why
 The course requires the project to be hosted on **Render**. Everything else stays the same: the classmates get one production URL plus the invite code, and they share one Postgres database. The app was built for Vercel (static SPA + `api/` functions, `vercel.json` rewrites), so the hosting layer has to change. The app itself stays the same.
@@ -8,7 +19,7 @@ The course requires the project to be hosted on **Render**. Everything else stay
 ## Goals
 - One production URL on Render that serves the SPA and `/api/*` from the **same origin** (sign-in cookies and `BETTER_AUTH_URL` work unchanged).
 - Database: **Neon free tier**, created directly at neon.tech (no Vercel integration). Pooled URL for the app, direct URL for the owner's `db:migrate` / `db:seed -- --remote`.
-- Free plans only (Render free web service, Neon free).
+- Free plans only (Render free web service, Neon free, and later the AWS Free plan for S3).
 - The production safety checks that today key on `VERCEL=1` (secrets required, https origin, no dev tools, no remote-database refusal) apply on Render.
 - Local development, tests and e2e are unchanged (`npm run dev` still uses the Vite bridge).
 

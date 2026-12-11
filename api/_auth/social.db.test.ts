@@ -290,7 +290,7 @@ describe.each(SOCIAL_PROVIDERS)('%s', (provider: SocialProvider) => {
     expect(await userCount()).toBe(0)
   })
 
-  it('works behind the Vercel rewrite shape', async () => {
+  it('works behind the rewritten `__path` shape', async () => {
     fakeProvider(provider, MAYA)
     const { start } = await socialFlowStartOnly(provider)
     const { url } = (await start.json()) as { url: string }

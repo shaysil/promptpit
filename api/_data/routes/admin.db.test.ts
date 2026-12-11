@@ -400,7 +400,7 @@ describe('a session that survived a block (a sign-in racing it)', () => {
     ['link-social', '/api/auth/link-social', { body: { provider: 'github', callbackURL: '/after' } }],
     ['list-accounts', '/api/auth/list-accounts', {}],
     ['change-password', '/api/auth/change-password', NEW_PASSWORD],
-    // the shape `vercel.json`'s rewrite delivers
+    // the shape a path-rewriting platform delivers
     ['change-password through the rewrite', '/api/auth?__path=change-password', NEW_PASSWORD],
   ])('is refused by %s, and is deleted', async (_label, url, call) => {
     const maya = await survivor()

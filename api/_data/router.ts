@@ -1,5 +1,4 @@
-// The small router behind `api/data/index.ts` (PLAN M2.6, SPEC §8.5). One Vercel function serves every data route,
-// so the Hobby plan's 12-function limit is not a concern. Server-only.
+// The small router behind `api/data/index.ts` (PLAN M2.6, SPEC §8.5). One entry serves every data route. Server-only.
 import { apiError, handle, InvalidInputError, REWRITE_PARAM, sameOrigin } from '../_lib/http.ts'
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -20,10 +19,11 @@ export const DATA_PREFIX = '/api/data'
 
 /**
  * Where the route path comes from, for a function mounted at `prefix` (`/api/data`, `/api/auth`). Two shapes reach it:
- * - direct: `/api/data/posts/abc` (the dev bridge, or a platform that keeps the original URL). The pathname wins, and a
+ * - direct: `/api/data/posts/abc` (the production server and the dev bridge). The pathname wins, and a
  *   client-supplied `__path` is ignored.
- * - rewritten: `vercel.json` sends `/api/data/:path*` to `/api/data?__path=:path*`; the pathname is then exactly
- *   `/api/data` and the route path is in `__path`.
+ * - rewritten: a platform rewrite sends `/api/data/:path*` to `/api/data?__path=:path*`; the pathname is then exactly
+ *   `/api/data` and the route path is in `__path`. Still supported and tested, but nothing in production sends it
+ *   (the shape of a path-rewriting platform, before the Render server).
  * Returns undefined when the URL is not under `prefix`. `url` is the input without `__path`.
  */
 export function resolvePrefixedPath(input: URL, prefix: string): { path: string; url: URL } | undefined {
@@ -34,7 +34,7 @@ export function resolvePrefixedPath(input: URL, prefix: string): { path: string;
   let path: string
   if (url.pathname === prefix && rewritten.length > 0) {
     // searchParams already decoded the value once; encode each segment again so match() decodes it exactly once, as in
-    // the direct shape. Several values: the first is the rewrite's (M10.2 verifies what Vercel sends).
+    // the direct shape. Several values: the first is the rewrite's.
     path = '/' + rewritten[0]!.split('/').map(encodeURIComponent).join('/')
   } else if (url.pathname === prefix) {
     path = '/'

@@ -5,10 +5,19 @@ A private, bilingual (English/Hebrew), Facebook-style PWA where AI-dev course st
 Spec: `docs/SPEC.md` (cite §). Plan and task state: `docs/PLAN.md`. Build orchestration: `PROMPT.md`.
 Visual reference: `docs/design/NETWORK.md` with mockups `docs/design/network.html` (owner decision 2026-12-09, the network layout; it wins where SPEC differs), on top of `CLEAN-PASS.md` and `COMMUNITY-LOOK.md` for what it does not change; SPEC §7. Use the `promptpit-design` skill (`.claude/skills/promptpit-design/`) for any UI work: it summarizes this design and how to build and check a screen.
 
+## Answers to the user
+Write all chat replies to the user in ASD-STE100 Simplified Technical English. This rule is not for code, commit messages, file contents, UI copy or docs.
+- Use approved STE words, one word for one meaning. Keep code, commands, paths and technical names unchanged.
+- 20 words maximum in an instruction sentence, 25 in a description sentence. One instruction or one topic in each sentence.
+- Instructions are imperatives. Use the active voice and simple tenses (present, past, future). No "-ing" verb forms, idioms or contractions.
+- One topic in each paragraph, 6 sentences maximum. Use vertical lists for complex text.
+- Warnings: give the command first, then the risk.
+
 ## Commands
 | Command | What it does |
 |---|---|
 | `npm run dev` | Vite dev server on :5173 (plus the `api/` bridge, `vite/api-dev-plugin.ts`, §8.7) |
+| `npm start` | production server (`node server/index.ts`, built-in type stripping): serves `dist/` and the two `api/` entries from one origin on `PORT` (default 3000). Run `npm run build` first. Render runs this. |
 | `npm run dev:e2e` | Vite in `e2e` mode on :5174 (`.env.e2e`: `/api` mocked by MSW) |
 | `npm run typecheck` | `tsc -b` (TypeScript 7) |
 | `npm run lint` | oxlint (`.oxlintrc.json`) |
@@ -37,7 +46,8 @@ A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec
 
 ## Where things live
 ```
-api/            Vercel functions (Request → Response; entry files `api/data/index.ts`, later `api/auth/`, `api/github/*`: keep them at 12 or fewer, Hobby limit); api/_lib/ helpers (env.ts, http.ts); api/_data/ data router and routes; api/_db/ Drizzle client, schema, migrate; api/_test/ msw/node setup and test-database harness
+server/         production Node server for Render (`node:http`, no framework): static files, routing to the `api/` entries, security headers (`server/headers.ts`); `render.yaml` is the Render Blueprint
+api/            handlers (Request → Response); the only entries are `api/data/index.ts` and `api/auth/index.ts` (`api/_lib/entries.test.ts` guards it); api/_lib/ helpers (env.ts, http.ts); api/_data/ data router and routes; api/_db/ Drizzle client, schema, migrate; api/_test/ msw/node setup and test-database harness
 drizzle/        drizzle-kit migrations `NNNN_name.sql` + `meta/` (applied by `migrateDb` in filename order, tracked in `_migrations`)
 .gitattributes  `drizzle/** text eol=lf` (migration hashes also ignore CRLF)
 docker-compose.yml  local Postgres 18 (service `db`, 512 MB cap)
@@ -74,9 +84,9 @@ The full file map is in `docs/PLAN.md`.
 
 ## Local database (Docker)
 - One container, `db` (postgres:18-alpine, same major as Neon), memory capped at 512 MB, run with `fsync=off`, `synchronous_commit=off` and `full_page_writes=off` (local throwaway data; after a crash recover with `docker compose down -v`, `npm run db:up`, `npm run db:migrate` and re-seed). `npm run db:up` before database work or `npm run check`; `npm run db:down` and quit Docker Desktop when not developing.
-- Tests never touch the shared database. Any test that needs Postgres is named `*.db.test.ts` (it joins the `db` project; `scripts/db-*.test.ts` too). The `db` project's globalSetup (`api/_test/global-db.ts`) gives the run an id, sweeps old unused `pp_test_*` leftovers of crashed runs (no FORCE, skips databases in use) and migrates `pp_test_tpl_<id>`; `createTestDb()` clones it into `pp_test_<id>_*` per call (`{ migrated: false }` clones an empty `template0`) and `drop()` removes it. Teardown drops only this run's databases, so concurrent runs are safe. Both refuse a non-local admin URL, and the test process refuses a non-local `DATABASE_URL` whatever the opt-ins say (`VERCEL` and `PP_ALLOW_REMOTE_DB` are removed from its env, `api/_test/guard.ts`; the `server` project runs the same guard). `getDb()` throws under Vitest: server code takes an injected `Db`, and tests pass the handle from `createTestDb()`.
+- Tests never touch the shared database. Any test that needs Postgres is named `*.db.test.ts` (it joins the `db` project; `scripts/db-*.test.ts` too). The `db` project's globalSetup (`api/_test/global-db.ts`) gives the run an id, sweeps old unused `pp_test_*` leftovers of crashed runs (no FORCE, skips databases in use) and migrates `pp_test_tpl_<id>`; `createTestDb()` clones it into `pp_test_<id>_*` per call (`{ migrated: false }` clones an empty `template0`) and `drop()` removes it. Teardown drops only this run's databases, so concurrent runs are safe. Both refuse a non-local admin URL, and the test process refuses a non-local `DATABASE_URL` whatever the opt-ins say (`VERCEL`, `RENDER` and `PP_ALLOW_REMOTE_DB` are removed from its env, `api/_test/guard.ts`; the `server` project runs the same guard). `getDb()` throws under Vitest: server code takes an injected `Db`, and tests pass the handle from `createTestDb()`.
 - Migrations: edit `api/_db/schema.ts`, run `npm run db:generate` (add `--name short_snake_name`), review the SQL, then `npm run db:migrate`. Never edit an applied migration or hand-edit `drizzle/meta/`; `migrateDb` (not drizzle-kit) applies the `drizzle/*.sql` files by name and refuses an edited one. `api/_db/generate.test.ts` fails `check` when the schema has no matching migration. **Runner limits** (header of `api/_db/migrate.ts`): one transaction per run, so no `BEGIN`/`COMMIT` in a file (use `SET LOCAL`); `CREATE INDEX CONCURRENTLY`, `VACUUM` and `ALTER TYPE ... ADD VALUE` plus a use of the value are not supported yet; a `*.sql` that is not `NNNN_snake_case.sql`, an applied migration with no file, and a new file sorting before an applied one are errors. drizzle-kit is dev-only and only ever sees the local database; its esbuild install scripts stay off (owner-approved 2026-12-04, `.npmrc` `ignore-scripts=true`).
 - Local `npm run dev` refuses a non-local `DATABASE_URL` unless `PP_ALLOW_REMOTE_DB=1`. Only the owner runs `db:*` with `--remote`. Under Neon's pooler (PgBouncer, transaction mode) avoid `SET`, `LISTEN`/`NOTIFY`, SQL-level `PREPARE` and session advisory locks in app code.
 
 ## Secrets
-`GITHUB_TOKEN` and the other server-only variables (`.env.example` lists them) live only in `.env.local` / Vercel (owner-managed, git-ignored). Never ask for it in chat, never print it, never read `.env*` files other than `.env.example` and `.env.e2e`. Code in `src/` reads no `process.env` and names no server secret (`src/architecture.test.ts`).
+`GITHUB_TOKEN` and the other server-only variables (`.env.example` lists them) live only in `.env.local` (local) and the Render dashboard (production), owner-managed; the owner's production values for `db:* --remote` are in `.env.production.local`, never in `.env`. All git-ignored. Never ask for it in chat, never print it, never read `.env*` files other than `.env.example` and `.env.e2e`. Code in `src/` reads no `process.env` and names no server secret (`src/architecture.test.ts`).

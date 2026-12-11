@@ -167,7 +167,7 @@ describe('createRouter', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
-  describe('rewritten shape (vercel.json: /api/data/:path* -> /api/data?__path=:path*)', () => {
+  describe('rewritten shape (/api/data/:path* -> /api/data?__path=:path*, no longer sent in production)', () => {
     it('routes by __path and hides it from ctx.url', async () => {
       const { router, seen } = setup()
       const res = await router(get('/api/data?__path=posts%2Fabc%2Fcomments&limit=5'))

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .env*
+# (.env.production.local, the owner's production values for `db:* --remote`, is ignored by the line above)
 !.env.example
 !.env.e2e
 .verify/
@@ -20,6 +21,4 @@ dist-ssr/
 .claude/worktrees/
 .claude/settings.local.json
 
-# Vercel CLI link and pulled env files (can hold real keys)
-.vercel/
 .playwright-mcp/

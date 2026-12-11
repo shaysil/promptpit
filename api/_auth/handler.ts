@@ -1,4 +1,4 @@
-// The HTTP face of Better Auth (PLAN M2.7, SPEC §8.5): URL normalisation for the Vercel rewrite, an allow-list of the
+// The HTTP face of Better Auth (PLAN M2.7, SPEC §8.5): URL normalisation for the rewritten shape, an allow-list of the
 // endpoints the app uses, the origin check, and Better Auth's error bodies turned into the project's `{ error }` envelope.
 // Server-only.
 import { eq } from 'drizzle-orm'
@@ -50,7 +50,7 @@ const isJson = (headers: Headers): boolean => /^application\/json[ \t]*(;|$)/i.t
 
 /**
  * The request Better Auth should see, or a response to send instead. Two URL shapes reach the function (the same two as
- * the data router): the original `/api/auth/sign-in/email`, or, behind `vercel.json`'s rewrite, `/api/auth?__path=sign-in/email`.
+ * the data router): the original `/api/auth/sign-in/email`, or, behind a platform rewrite (not used in production), `/api/auth?__path=sign-in/email`.
  * Better Auth matches routes on the pathname against its basePath, so the second shape is turned back into the first
  * (other query parameters kept, `__path` dropped). The path is rebuilt from the allow-list entry, never from the input.
  */

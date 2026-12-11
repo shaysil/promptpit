@@ -69,19 +69,19 @@ magic-link sign-in, passkeys or username sign-in, sign-in providers other than G
 
 ## 4. Constraints
 
-- **Hosting:** Vercel (free tier is fine for a course project). Static SPA plus Node functions in `api/`. **Database:** Neon Postgres (free tier, created through Vercel): 1 GB storage, 100 CU-hours a month, scales to zero after 5 minutes idle, so the first request after a pause is slower.
-- **Cost:** near zero. Free tiers only (Vercel Hobby, Neon free). One free GitHub token (§8.6).
+- **Hosting:** Render (free web service; the course requires it, owner decision 2026-12-11). One Node process serves the built SPA and the `api/` handlers from one origin; it sleeps after about 15 minutes without traffic, so the first request after a pause can take up to a minute. **Database:** Neon Postgres (free tier, created at neon.tech): 1 GB storage, 100 CU-hours a month, scales to zero after 5 minutes idle, so the first request after a pause is slower.
+- **Cost:** near zero. Free tiers only (Render free, Neon free, and later the AWS Free plan for image storage). One free GitHub token (§8.6).
 - **Dev machine:** Windows 11, about 8 GB RAM, often low on free memory. Scripts must be cross-platform (Node scripts, not bash). Keep concurrent heavy processes low (one dev server, one browser for verification at a time).
 - **Local database:** Docker runs **only the database** for local development and tests: one Postgres container (`docker compose`), on Neon's Postgres major version, with capped memory and a named volume. Node, Vite and Playwright stay on the host. Docker Desktop's VM costs 1.5–2.5 GB, so stop Docker when not developing. Local development and tests never touch the shared database.
-- **Runtime:** Node 22.22 or newer locally and on Vercel (several current packages dropped Node 20).
+- **Runtime:** Node 24.x locally and on Render (`engines.node`; the production server runs TypeScript with Node's built-in type stripping).
 - **Not a git repo yet.** Initialize one in the first milestone.
 
 ## 5. Approaches considered
 
 | | Approach | Trade-off | Decision |
 |---|---|---|---|
-| A | Next.js (App Router) on Vercel | One framework for screens and server routes; heavier; SSR not needed for a private logged-in app | Not chosen |
-| **B** | **Vite + React SPA, with Vercel functions in `api/` in the same repo** | Lightest, fastest dev loop, most mature PWA tooling (vite-plugin-pwa). Server routes live in the same repo and deploy together. Needs a small dev bridge to run `api/` locally (§8.7) | **Chosen by the owner** |
+| A | Next.js (App Router) | One framework for screens and server routes; heavier; SSR not needed for a private logged-in app | Not chosen |
+| **B** | **Vite + React SPA, with Web-standard handlers in `api/` in the same repo** | Lightest, fastest dev loop, most mature PWA tooling (vite-plugin-pwa). Server routes live in the same repo and deploy together; a small Node server (`server/`) serves them and the built app in production (§8.8). Needs a small dev bridge to run `api/` locally (§8.7) | **Chosen by the owner** |
 | C | Hosted backend (e.g. Supabase) from day one | Conflicts with the owner's "no database in Phase 1" rule | Dropped |
 
 Visual directions considered: A. Pit Board (chosen first, built in M1), B. Lab Notebook, C. Riso Zine, all in `docs/design/visual-directions.html`. On 2026-12-07 the owner replaced Pit Board with **Show and Tell** (`docs/design/show-and-tell.html`, §7).
@@ -476,8 +476,8 @@ Versions were checked on 2026-11-28 (database and auth rows on 2026-12-04). **Ve
 | Components | shadcn CLI 4 (`npx shadcn@latest init -t vite`, consider the RTL option) | Uses the `cn` package. Remove `baseUrl` from the tsconfig snippets in its docs. |
 | Routing | React Router 8, data mode | Import from `react-router` / `react-router/dom`. **Do not install `react-router-dom`.** |
 | Async/server state | TanStack Query 5 | Caches all `/api/*` data, polls for live updates, optimistic likes. Used inside `src/data/` for app data. |
-| Database | Neon Postgres (free tier, through the Vercel integration); locally `postgres` in Docker, same major version | One shared database in Phase 1 (§13.1) |
-| Query layer | Drizzle ORM 0.45 + drizzle-kit 0.31, over `pg` (node-postgres) | Versioned migrations in `drizzle/`. drizzle-kit on TypeScript 7 is proven in the first database task; the fallback is plain SQL migrations. If `pg` doesn't suit Vercel functions, use Neon's serverless driver for non-local URLs. |
+| Database | Neon Postgres (free tier, created at neon.tech); locally `postgres` in Docker, same major version | One shared database in Phase 1 (§13.1) |
+| Query layer | Drizzle ORM 0.45 + drizzle-kit 0.31, over `pg` (node-postgres) | Versioned migrations in `drizzle/`. drizzle-kit on TypeScript 7 is proven in the first database task; the fallback is plain SQL migrations. `pg` runs in the long-lived Render process; Neon's pooled URL (PgBouncer, transaction mode) is the app's `DATABASE_URL`. |
 | Auth | Better Auth 1.7: email + password, GitHub and Google, `admin()` plugin (including ban), database rate-limit storage | Mounted in our own `api/auth/`, Drizzle adapter, same database |
 | Device storage | `localStorage` only (UI prefs, composer drafts) | Only inside `src/data/` |
 | Validation | zod 4 | Forms, API inputs and outputs, seed data |
@@ -486,7 +486,7 @@ Versions were checked on 2026-11-28 (database and auth rows on 2026-12-04). **Ve
 | Code highlighting | Shiki 4, fine-grained (`shiki/core`, JS regex engine), lazy-loaded | Code viewer only |
 | Icons | lucide-react 1, simple-icons 16 | |
 | PWA | vite-plugin-pwa 2 (Workbox 7) + `@vite-pwa/assets-generator` | |
-| Server routes | Vercel Node functions in `api/`, Web-standard `Request → Response` handlers | `export function GET(request: Request)`, plus `POST`/`PUT`/`PATCH`/`DELETE` on data and auth routes |
+| Server routes | Web-standard `Request → Response` handlers in `api/`, served in production by one small Node server (`server/`, `node:http`, no framework) on Render | `export function GET(request: Request)`, plus `POST`/`PUT`/`PATCH`/`DELETE` on data and auth routes |
 | Local tooling | Docker Desktop with `docker compose` (database only) | Node, Vite and Playwright run on the host |
 | Link previews | open-graph-scraper 6 (has SSRF guards) + our own limits (§8.5) | |
 | Tests | Vitest 5 + Testing Library + jsdom; Playwright 1.6x; MSW 3 for `/api/*` mocks; a local test database for route and repository tests | |
@@ -494,7 +494,8 @@ Versions were checked on 2026-11-28 (database and auth rows on 2026-12-04). **Ve
 
 ### 8.2 Folder structure (proposal; the builder may adjust)
 ```
-api/                      Vercel functions (Request → Response)
+server/                   production Node server for Render (§8.8): static files, routing to the two api/ entries, security headers
+api/                      handlers (Request → Response); api/auth/index.ts and api/data/index.ts are the only entries
   auth/[...all].ts        Better Auth handler (§6.2)
   data/[...path].ts       one function for all data routes, with a small router (§8.5)
   github/repo.ts          metadata + live-site resolution (§6.5.2)
@@ -509,6 +510,7 @@ api/                      Vercel functions (Request → Response)
   _data/                  server repositories (domain rules) and data route handlers
 shared/                   zod schemas, domain types and pure domain rules (rules/) used by api/ and src/
 drizzle/                  versioned SQL migrations
+render.yaml               Render Blueprint (one free web service, variables `sync: false`)
 docker-compose.yml        local Postgres only
 src/
   app/                    router, providers, layouts (phone / tablet / desktop)
@@ -641,37 +643,41 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
 - At most 3 redirects, each re-validated. 5 s timeout. Read at most about 1 MB (stop after `</head>` for previews). Require `text/html` for previews.
 - Never forward cookies.
 
-**Our own response headers** (`vercel.json`, every route; tested in `scripts/vercel-config.test.ts`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` and a CSP with `default-src 'self'`, `script-src 'self'` (no inline script, no eval), `style-src 'self' 'unsafe-inline'` (the UI libraries add `<style>` elements), `font-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, and the following. The CSP for the app shell allows `frame-src https:`, `img-src https: data: blob:`, `media-src https: blob:`, YouTube/Vimeo, and `connect-src 'self'`. Never set `Referrer-Policy: no-referrer` globally, because YouTube embeds break.
+**Our own response headers** (`server/headers.ts`, on every response of the production server; tested in `server/headers.test.ts`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` and a CSP with `default-src 'self'`, `script-src 'self'` (no inline script, no eval), `style-src 'self' 'unsafe-inline'` (the UI libraries add `<style>` elements), `font-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, and the following. The CSP for the app shell allows `frame-src https:`, `img-src https: data: blob:`, `media-src https: blob:`, YouTube/Vimeo, and `connect-src 'self'`. Never set `Referrer-Policy: no-referrer` globally, because YouTube embeds break.
 
 ### 8.6 Configuration and secrets
 All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, never printed or logged. Secrets never pass through chat; the owner sets them.
 
 | Variable | What it is | Where |
 |---|---|---|
-| `DATABASE_URL` | Neon pooled connection string (the Vercel integration injects it) | Vercel **Production only**. Locally it defaults to the Docker database; pointing local development at the shared database is an explicit opt-in (`PP_ALLOW_REMOTE_DB=1`). |
-| `DATABASE_URL_UNPOOLED` | Neon direct connection, used for migrations and seeding | Injected by the integration; used only by `db:*` scripts run by the owner |
-| `BETTER_AUTH_SECRET` | Signs session cookies | Production; a fixed non-secret value is used for local and e2e databases only |
-| `BETTER_AUTH_URL` | The app's public origin | Production |
-| `INVITE_CODE` | The cohort invite code (§6.2). Rotate by changing it. When unset, sign-up is closed. | Production and `.env.local` |
-| `ADMIN_EMAILS` | Comma-separated admin emails (§6.12). An address becomes admin only once GitHub or Google has verified it (§6.2) | Production and `.env.local` |
-| `GITHUB_TOKEN` | Fine-grained personal access token with **public repositories read-only** access (5,000 requests/hour). Optional locally, **required for the deployed app**. | `.env.local` and Production |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app for sign-in (§6.2), unrelated to `GITHUB_TOKEN`. One app per address, callback `<origin>/api/auth/callback/github`. Optional: without both there is no GitHub button. | `.env.local` and Production |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google OAuth client for sign-in, with `<origin>/api/auth/callback/google` registered for each address and the consent screen published. Optional in the same way. | `.env.local` and Production |
+| `DATABASE_URL` | Neon pooled connection string | The Render dashboard (`render.yaml` declares it with `sync: false`). Locally it defaults to the Docker database; pointing local development at the shared database is an explicit opt-in (`PP_ALLOW_REMOTE_DB=1`). |
+| `DATABASE_URL_UNPOOLED` | Neon direct connection, used for migrations and seeding | The owner's `.env.production.local` only (never on Render); used by the `db:* --remote` scripts the owner runs |
+| `BETTER_AUTH_SECRET` | Signs session cookies | Render; a fixed non-secret value is used for local and e2e databases only |
+| `BETTER_AUTH_URL` | The app's public origin (`https://<service>.onrender.com`). The server builds every request URL from it, never from the `Host` header. | Render |
+| `INVITE_CODE` | The cohort invite code (§6.2). Rotate by changing it. When unset, sign-up is closed. | Render and `.env.local` |
+| `ADMIN_EMAILS` | Comma-separated admin emails (§6.12). An address becomes admin only once GitHub or Google has verified it (§6.2) | Render and `.env.local` |
+| `GITHUB_TOKEN` | Fine-grained personal access token with **public repositories read-only** access (5,000 requests/hour). Optional locally, **required for the deployed app**. | `.env.local` and Render |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app for sign-in (§6.2), unrelated to `GITHUB_TOKEN`. One app per address, callback `<origin>/api/auth/callback/github`. Optional: without both there is no GitHub button. | `.env.local` and Render |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google OAuth client for sign-in, with `<origin>/api/auth/callback/google` registered for each address and the consent screen published. Optional in the same way. | `.env.local` and Render |
 
+- Render sets `RENDER=true` and `PORT`; the app treats `RENDER=true` (or `VERCEL=1`) in the real process environment as "deployed": secrets required, an https origin, no demo tools. Neither is ever read from an env file.
+- The owner's production values live in `.env.production.local` (git-ignored, read only by `db:* --remote`), never in `.env`: Vite and the dev bridge load `.env` in every mode.
 - `.env*` files are git-ignored except `.env.example` (lists every variable, no values) and `.env.e2e` (non-secret test values for the local e2e database).
 
 ### 8.7 Local development
 - **Database:** `docker compose up -d db` starts one local Postgres (same major version as Neon, capped memory, named volume). `npm run db:migrate` and `npm run db:seed` target it by default.
-- `npm run dev` runs everything: Vite plus `api/` routes (proxy, data and auth) through a small dev-only Vite plugin that loads the `api/` handlers (`server.ssrLoadModule`), supports every HTTP method and catch-all routes, and adapts them to Node. It uses the local database unless the owner opts in to the shared one. `npm run dev` must not need the Vercel CLI.
+- `npm run dev` runs everything: Vite plus `api/` routes (proxy, data and auth) through a small dev-only Vite plugin that loads the `api/` handlers (`server.ssrLoadModule`), supports every HTTP method and catch-all routes, and adapts them to Node. It uses the local database unless the owner opts in to the shared one.
 - Because handlers are Web-standard `Request → Response`, tests call them directly. Route and repository tests run against the local container in a separate test database created per test file, so they never see development data. Pure-rule tests need no database. `npm run check` fails with a clear "start Docker: docker compose up -d db" message when the database isn't running.
+- `npm run build && npm start` runs the production server locally (`server/index.ts`, default port 3000, `BETTER_AUTH_URL` set to its address) for a smoke test before a deploy.
 - e2e runs the app against its own local seeded database. MSW mocks only the proxy routes (GitHub, link preview, embed check) for determinism; data and auth routes are real.
 
-### 8.8 Deployment
-- A Vercel project with SPA fallback: rewrite `/((?!api/).*)` to `/index.html` (in `vercel.json`, or `vercel.ts` via `@vercel/config`; pick one).
-- Node 22.x runtime. The Neon database is created through the Vercel integration. **Database credentials and the auth secret are set for Production only**, so preview deployments can't reach the shared database and their data screens don't work. The owner sets every variable in §8.6 themselves.
-- The owner runs `npm run db:migrate` and `npm run db:seed` against Neon with the unpooled URL, explicitly, after each schema change. Builds never migrate.
-- **Share the production URL with the cohort**, with the invite code. Protected preview URLs require a Vercel login, so classmates can't open them.
-- The deploy happens right after the core loop works (after M3, §11), and again after later milestones.
+### 8.8 Deployment (Render and Neon, owner decision 2026-12-11)
+- **One Render web service** (`render.yaml` Blueprint: free plan, Node, branch `phase-1` unless the owner changes it, auto-deploy on push). Build: `npm ci --include=dev && npx vite build` (no type check on the 512 MB instance; `npm run verify` runs locally before every deploy). Start: `npm start` = `node server/index.ts`, which listens on Render's `PORT` and serves the built `dist/` and the two `api/` entries from **one origin**, so the sign-in cookies and `BETTER_AUTH_URL` work unchanged.
+- The server: `/api/data/*` and `/api/auth/*` go to the two entries with the original URL; any other `/api/*` is a JSON 404; a file that exists in `dist/` is served (no path escapes `dist/`); a missing file under `/assets/` is a 404, and any other path gets `index.html` (the SPA fallback). It sets the §8.5 response headers on every response, replaces the client-sent `X-Real-IP` with the address Render's proxy appended to `X-Forwarded-For` (so a client can't choose its sign-in rate-limit bucket), and shuts down gracefully on SIGTERM. The health check is `GET /api/data/health` (200, no session, no database).
+- **Neon free** is created by the owner at neon.tech, in the same region as the Render service (default Frankfurt). `DATABASE_URL` on Render is the **pooled** string; `DATABASE_URL_UNPOOLED` (direct) is only in the owner's `.env.production.local`, for `db:migrate -- --remote` and `db:seed -- --remote`, which the owner runs explicitly after each schema change. Builds never migrate.
+- The owner enters every §8.6 variable in the Render dashboard; none is in git. A deployed server refuses to start its first API request without the required ones (`ConfigError`, naming the variable only).
+- **Share the production URL with the cohort**, with the invite code. The free service sleeps when idle, so the first visit after a quiet period can take up to a minute (the README says so); Neon free also scales to zero.
+- The first deploy comes right after the core loop works (after M3, §11), and again after later milestones: pushing to the deploy branch redeploys. Image files will live in an AWS S3 bucket (AWS Free plan only) once the images milestone ships; the design is `docs/superpowers/specs/2026-12-11-render-deploy-design.md`.
 
 ---
 
@@ -738,9 +744,9 @@ Each milestone leaves the app runnable and demoable. Detailed tasks belong in th
 | M7 | Link previews and video embeds | §6.6 and the video parts of §6.4 complete. SSRF tests pass. |
 | M8 | Alerts and settings | §6.10 and §6.11 complete, including preferences and grouping. |
 | M9 | PWA, install UX, offline, polish | §6.13 complete. Accessibility and performance targets (§10) met. (The §6.2 screens moved to M2.) |
-| M10 | Deploy | **Runs right after M3** (decided 2026-12-04), then redeploys after later milestones. Vercel production deploy with Neon, the §8.6 variables set by the owner, migrations and seed run. Smoke-tested on a real Android phone and iPhone (installed) once M9 is in. Short README for classmates. |
+| M10 | Deploy | **Runs right after M3** (decided 2026-12-04), then redeploys after later milestones. Render production deploy (one web service) with Neon, the §8.6 variables set by the owner in the Render dashboard, migrations and seed run (PLAN RD). Smoke-tested on a real Android phone and iPhone (installed) once M9 is in. Short README for classmates. |
 
-- **Order of delivery:** M0, M1, M2, M3, **M10**, M4, M5, M6, M7, M8, M9, then the final M10 redeploy and device test. A shared app is only useful online, so the deploy comes as soon as the core loop works. Use the production URL, because protected preview URLs need a Vercel login (and have no database, §8.8).
+- **Order of delivery:** M0, M1, M2, M3, **M10**, M4, M5, M6, M7, M8, M9, then the final M10 redeploy and device test. A shared app is only useful online, so the deploy comes as soon as the core loop works. Use the production URL (`https://<service>.onrender.com`).
 - **If scope ever has to shrink**, cut in this order:
   1. Simulate activity (local development only anyway)
   2. Link-preview cards (plain links remain)
@@ -755,7 +761,7 @@ The shared database, email + password accounts, the invite code and server-side 
 - **Email:** an email service for verification and self-service password reset (replacing the admin reset).
 - **Admin:** an invite-code screen (rotation without editing environment variables), deleting accounts with session invalidation and cascades, other moderation tools. (Blocking a member is in Phase 1 since 2026-12-10.)
 - **A clean production database**, separate from the seeded one, with the seed removed (`db:unseed`) or never inserted.
-- **Media:** *(images and avatars moved forward 2026-12-11, stored in S3, images-and-mentions spec; uploaded videos stay here)* cloud storage (e.g. Vercel Blob) with direct client uploads (function bodies are limited to 4.5 MB) for image posts, output screenshots, uploaded videos and avatars. Server-side image processing optional.
+- **Media:** *(images and avatars moved forward 2026-12-11, stored in S3, images-and-mentions spec; uploaded videos stay here)* cloud storage (S3, as in the images design) with direct client uploads for image posts, output screenshots, uploaded videos and avatars. Server-side image processing optional.
 - **Push:**
   - Web Push with VAPID keys, a subscriptions table, and per-type preferences from §6.11.
   - On iOS 16.4+ push works only for installed apps.
@@ -772,7 +778,7 @@ The shared database, email + password accounts, the invite code and server-side 
 - **GitHub:** a code pop-up, plus a live app via GitHub Pages first, then the `homepage` field, then an author-entered URL.
 - **Friendship:** a Friends feed tab plus friend-post alerts. Posts are visible to the whole cohort.
 - **Phase 1:** mock data only, no database, no auth. Real GitHub previews. *(Superseded 2026-12-04, see below.)*
-- **Stack:** Vite + React SPA with `api/` functions on Vercel (approach B).
+- **Stack:** Vite + React SPA with `api/` handlers (approach B). *(Hosting superseded 2026-12-11: one Node server on Render, §8.8.)*
 - **Visual direction:** A. Pit Board. *(Superseded 2026-12-07: Show and Tell, see below.)*
 - **Languages:** English and Hebrew.
 - **Scope:** all proposals in §6 accepted ("add the things that you offered").
@@ -784,7 +790,7 @@ The shared database, email + password accounts, the invite code and server-side 
   3. **Sign-in is email + password, for now.** Google, GitHub or email links may come later. *(GitHub and Google added 2026-12-10, see below.)*
   4. **No stored images or videos.** No uploads of any kind. *(Images superseded 2026-12-11, see below.)*
   5. **One environment for now:** a single database seeded with dummy people and posts; real users add their own content alongside it. A separate clean production database may come later.
-  6. **Docker runs the database only** for local development and tests: one Postgres container (`docker compose`), matching Neon's Postgres major version. Node, Vite and Playwright stay on the host. Production stays Vercel + Neon.
+  6. **Docker runs the database only** for local development and tests: one Postgres container (`docker compose`), matching Neon's Postgres major version. Node, Vite and Playwright stay on the host. Production stays on a hosted service + Neon *(Vercel until 2026-12-11, then Render, §8.8)*.
   7. **New users get a welcome package:** at sign-up, a few seeded people become their friends and one sends them a pending friend request. These rows are marked as seed content. Seeded people never act on their own after that.
 - **2026-12-07: visual direction changed from Pit Board to Show and Tell** (`docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`). §7 was replaced, and §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10 and §6.13 were amended. Behaviour and routes are unchanged. The owner then settled SHOW-AND-TELL.md §9 the same day: keep **Live this week** on the feed and add **Live apps** on the profile (§6.9); prompt clamp 5 lines on phones, 8 on desktop; `--danger` #B3261E / dark #FF8A80, never filled; manifest colours #FFFFFF (dark theme-color #111318) and the vermilion bubble-tail "P" icon; dark `--unread` #2A1C18, dark `--success` #4CC38A, dark dialogs and sheets on `--surface`; light `--unread` #FEF4F0 (was #FDF1ED) so accent text on unread rows passes AA.
 
@@ -804,7 +810,7 @@ The shared database, email + password accounts, the invite code and server-side 
 - **2026-12-10: new sign-in pages and the mascot Pit** (`docs/design/SIGN-IN.md`, mockups `docs/design/sign-in.html`, mascot files `docs/design/mascot/`; owner decision, after the Figma "Login Page Design (Community)" file for layout only). `/welcome` and `/welcome/create` get a tinted page, a frosted card and a large character, Pit, with confetti; the provider buttons move below the submit, side by side (logo and brand name); a display title and a show/hide password button are added. Colours, the Ring P logo, fonts, every existing string and all behaviour of §6.2 are unchanged. §6.2 and §7 (new §7.6) amended.
   - **2026-12-10, settled while building:** the show/hide button keeps its changing name ("Show password" / "Hide password") and has no `aria-pressed` (WAI-ARIA APG: a toggle's label must not change with its state; Google and GitHub sign-in do the same). It sits at the right of the password input in both languages, because the input is left to right. A provider's message sits just above the "or" divider, next to the buttons; on Create account a message about the invite code stays on the code field, which a refused press scrolls into view. The 640 to 1023 px range has no confetti.
 - **2026-12-11: Pit walks on the sign-in pages** (owner decision). `/welcome` and `/welcome/create` show the `walk` expression at all three sizes (150, 200, 500 px) in place of the still `wave-card` with its badges; it stands still with reduced motion. §7.3 and §7.6 amended; SIGN-IN.md §5 and MASCOT.md §1 follow. Nothing else changes: inside the app Pit still walks only on the app-start loading screen.
-- **2026-12-11: pre-publish security fixes** (owner decision, after a security review; PLAN section SEC). (1) **Admin needs a verified email:** `ADMIN_EMAILS` no longer grants the admin role to an unproven address. Anyone holding the invite code could sign up by email with a listed address that had no account yet and become admin. Now only an account whose email is verified (it came from GitHub or Google, or a sign-in with a connected provider of the same address marked it verified) is promoted, at creation and at every sign-in; the same check demotes an admin whose email stopped being verified (an admin's password reset), at that person's next sign-in. §6.2, §6.12 and §8.6 amended. The owner creates the account by email first (before sharing the invite code), connects Google or GitHub with the same address in Settings, and signs in with it once. (2) **Test code stays out of the deployment:** Vercel makes a function of every code file under `api/` whose path has no `_`-prefixed folder or file name, so the test harness moved from `api/test/` to `api/_test/` and the entry tests out of the function folders; a test fails when a test file or more than 12 functions (the Hobby limit) would deploy. (3) **Security headers:** `vercel.json` sends the CSP and hardening headers described in §8.5. Sign-in with GitHub or Google is a top-level navigation, which the CSP does not govern.
+- **2026-12-11: pre-publish security fixes** (owner decision, after a security review; PLAN section SEC). (1) **Admin needs a verified email:** `ADMIN_EMAILS` no longer grants the admin role to an unproven address. Anyone holding the invite code could sign up by email with a listed address that had no account yet and become admin. Now only an account whose email is verified (it came from GitHub or Google, or a sign-in with a connected provider of the same address marked it verified) is promoted, at creation and at every sign-in; the same check demotes an admin whose email stopped being verified (an admin's password reset), at that person's next sign-in. §6.2, §6.12 and §8.6 amended. The owner creates the account by email first (before sharing the invite code), connects Google or GitHub with the same address in Settings, and signs in with it once. (2) **Test code stays out of the deployment:** Vercel made a function of every code file under `api/` whose path has no `_`-prefixed folder or file name, so the test harness moved from `api/test/` to `api/_test/` and the entry tests out of the function folders; a test fails when a test file or a third entry would be public. *(Since the move to Render, 2026-12-11, `server/index.ts` imports the two entries statically; the test stays as a guard.)* (3) **Security headers:** the server sends the CSP and hardening headers described in §8.5 (first `vercel.json`, then `server/headers.ts` since 2026-12-11). Sign-in with GitHub or Google is a top-level navigation, which the CSP does not govern.
 - **2026-12-10: Pit in the app** (`docs/design/MASCOT.md`, mockups `docs/design/pit-in-app.html`, files `docs/design/mascot/`; owner decision). Pit, the sign-in mascot, now also stands where a screen would otherwise be empty or where something went wrong (empty lists, no alerts, offline, load error, not found), on a new-member card on home and, walking, on the app-start loading screen; skeletons stay for loading inside the app. Six still expressions (`wave-card`, `wave`, `rest`, `offline`, `error`, `lost`) and one animated one (`walk`). Strings added: `feed.start.title`, `feed.start.body`, `feed.start.action`, `alerts.emptyHint`, `feed.empty.noFriendsHint`, `states.offlineHint`. **The loading screen is the one exception to §7.3 ("motion only in response to the user")**: ambient motion approved for that screen only, after 400 ms, and still with reduced motion. Colour tokens, the Ring P logo, icons, fonts, the network layout, the post card, every existing string and every behaviour are unchanged. §6.3, §6.8, §6.9, §6.10, §6.13, §7.3, §7.4 and §7.6 amended; the build is plan tasks MP.1 to MP.5.
 - **2026-12-11: hosting on Render, then images, mentions, realtime, chat and a code market** (owner decisions; designs in `docs/superpowers/specs/`: `2026-12-11-render-deploy-design.md`, `2026-12-11-images-and-mentions-design.md`, `2026-12-11-realtime-and-chat-design.md`, `2026-12-11-code-market-design.md`). Built in that order. The owner decided:
   1. **Render + Neon** replace Vercel (one Node web service serving the SPA and `/api`, same origin; Neon free).
@@ -836,11 +842,11 @@ The shared database, email + password accounts, the invite code and server-side 
   4. **The browser keeps only local conveniences:** UI prefs and composer drafts. Dexie is dropped.
   5. **Demo tools** (Act as, Simulate activity, Reset demo data) are **local development only**, never against the shared database. Storage used and install help stay in Settings.
   6. **Offline:** the app shell opens offline; data screens show a clear "You're offline" state instead of stale data. No offline writes.
-  7. **Deploy earlier:** the Vercel deploy moves to right after the core loop works (end of M3), with the owner's Vercel and Neon accounts.
+  7. **Deploy earlier:** the deploy moves to right after the core loop works (end of M3), with the owner's hosting and Neon accounts. *(Hosting: Render since 2026-12-11.)*
   8. **Admin:** the owner's own account becomes admin via `ADMIN_EMAILS`, checked at sign-up and sign-in. Seeded people never sign in (no passwords). *(Amended 2026-12-11: only once GitHub or Google has verified the email, see below.)*
   9. **Account removal is out for now.** If someone misbehaves, the admin deletes their posts and comments, resets their password and rotates the invite code. *(Amended 2026-12-10: the admin can also block them, §6.12.)*
   10. **The §8.5 proxy routes** (GitHub, link preview, embed check) **require a signed-in session**.
-  11. **Database credentials are set for Production only** on Vercel. Preview deployments can't reach the shared database; the deploy checkpoint says so.
+  11. **Database credentials are set in the hosting dashboard only**, never in git or in a local env file. *(Vercel Production-only scoping, until 2026-12-11; Render has no preview environments in this setup.)*
 
 ### 13.3 Left to the builder
 - Exact folder layout.

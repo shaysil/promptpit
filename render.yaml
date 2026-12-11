@@ -1,0 +1,38 @@
+# Render Blueprint (PLAN RD.4, SPEC §8.8): one free web service. It serves the built app and /api/data/*, /api/auth/*
+# from one origin (server/index.ts). Keep this file flat: scripts/render-config.test.ts reads it line by line.
+# No values here, ever. Every variable is `sync: false`, so Render asks for it in the dashboard.
+services:
+  - type: web
+    name: promptpit
+    runtime: node
+    plan: free
+    # Same region as the Neon project (the owner picks it).
+    region: frankfurt
+    # The branch Render deploys on every push. The owner may change it.
+    branch: phase-1
+    autoDeploy: true
+    # No `tsc -b` here (512 MB): `npm run verify` runs locally before every deploy. Node comes from package.json engines.
+    buildCommand: npm ci --include=dev && npx vite build
+    startCommand: npm start
+    healthCheckPath: /api/data/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: INVITE_CODE
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

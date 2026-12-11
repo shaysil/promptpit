@@ -398,6 +398,7 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
 ## RD: Render deploy (owner decision 2026-12-11)
 **Design:** `docs/superpowers/specs/2026-12-11-render-deploy-design.md` (approved 2026-12-11). It **replaces** the Vercel parts of M9.5, M10.1 and M10.2. RD runs **before** M10 and before the three 2026-12-11 feature specs (images and mentions, realtime and chat, code market), which assume one long-lived Node server.
 **Goal:** one free Render web service serves the SPA and `/api/data/*`, `/api/auth/*` from one origin against Neon free. Local dev, tests and e2e are unchanged.
+**Deploy stack (owner decision 2026-12-11):** **Render** (free web service: the app and the API), **Neon** (free Postgres: all data and image records) and **AWS S3** (private bucket for image files, with the thumbnail Lambda, AWS Free plan only). Render and Neon go live in RD. S3 joins with the images milestone: then the Render service gets `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (`sync: false`), the bucket CORS allows the Render origin, and the CSP `connect-src` adds the bucket origin. All three live in one region (default Frankfurt). Design: the "Deploy stack" section of the RD design.
 **Global constraints (RD):**
 - No new dependency. Node built-ins only (`node:http`, `node:fs`, `node:path`, `node:stream`).
 - `server/` is type-checked with `tsconfig.node.json` (`module: nodenext`, explicit `.ts` import extensions, `erasableSyntaxOnly`) and runs with Node's built-in type stripping. `engines.node` becomes `"24.x"` (local is 24.14).
@@ -1657,7 +1658,7 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
     - `npm run size` passes.
 - [ ] **M9.5 Security headers and secret check** (§8.5, §10.4)
   - **Changed 2026-12-11 (RD):** the headers live in `server/headers.ts` (`securityHeaders()`), not `vercel.json`; SEC.3 values moved there in RD.3.
-  - **Files:** `vercel.json` (adds headers to the M10.1 file), `scripts/check-secrets.mjs` (added to `verify` after `build`), test.
+  - **Files:** `server/headers.ts` (`securityHeaders()`, the CSP tuning; it exists since RD.3), `scripts/check-secrets.mjs` (added to `verify` after `build`), test.
   - **Produces:**
     - Rewrite (already there from M10.1): `{ "source": "/((?!api/).*)", "destination": "/index.html" }`.
     - Headers on `/(.*)`:
@@ -1673,12 +1674,13 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
 **Superseded in part 2026-12-11 by RD (Render + Neon):** the Vercel steps below (checkpoint 1–5, M10.1 `vercel.json`, M10.2 `vercel deploy`) are replaced by RD.4 and RD.5. The README contents and the GitHub/Google owner setup of M10.1 still apply, on the Render origin.
 **Ordering (changed 2026-12-04, §11):** M10.1 and M10.2 run **right after M3** (before M4), because a shared app is only useful online. After each later milestone the orchestrator redeploys with the owner's go. M10.3 runs last, after M9.
 **Owner checkpoint (before M10.2):** list the steps and deploy only after the owner says go. Secrets never pass through chat; the owner sets every variable themselves.
-  1. `! npm i -g vercel`, then `! vercel login`, then link the project (`! vercel link`).
-  2. In the Vercel dashboard, add **Neon** from the Marketplace (Storage) and connect it to the project **for Production only**. It injects `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED`.
-  3. Set for **Production only**: `BETTER_AUTH_SECRET` (e.g. from `openssl rand -base64 32`), `BETTER_AUTH_URL` (the production URL), `INVITE_CODE`, `ADMIN_EMAILS` (the owner's own email), and `GITHUB_TOKEN` once it exists (M6).
-  4. **Preview deployments have no database credentials**, so their data screens don't work; only the production URL is for classmates.
-  5. Run the first migration and seed against Neon from the owner's terminal: `! vercel env pull .env.production.local --environment=production`, then `! npm run db:migrate -- --remote` and `! npm run db:seed -- --remote` (each prints only the host). Re-run `db:migrate -- --remote` after any later schema change, before that deploy.
-**Done when:** the Vercel production deploy runs against Neon with the §8.6 variables; an account can be created with the invite code and its content is visible from a second device; after M9 it has been smoke-tested installed on a real Android phone and iPhone; the README for classmates exists.
+  1. At neon.tech, create a free project in the same region as the Render service (default Frankfurt). Copy the **pooled** and the **direct** connection strings.
+  2. Put the production values in `.env.production.local` (never in `.env`, which Vite and the dev bridge load in every mode): `DATABASE_URL_UNPOOLED` (direct) and the other variables. Rename any production `.env` to this name.
+  3. Run the first migration and seed against Neon from the owner's terminal: `! npm run db:migrate -- --remote`, then `! npm run db:seed -- --remote` (each prints only the host). Re-run `db:migrate -- --remote` after any later schema change, before that deploy.
+  4. At render.com, create a **Blueprint** from the repo (`render.yaml`: one free web service, branch `phase-1`). Enter each variable in the dashboard (values never go in git): `DATABASE_URL` = the **pooled** string, `BETTER_AUTH_URL` = `https://<service>.onrender.com` (exactly the live origin), a fresh `BETTER_AUTH_SECRET` (e.g. from `openssl rand -base64 32`), `INVITE_CODE`, `ADMIN_EMAILS` (the owner's own email), `GITHUB_TOKEN` once it exists (M6), and the GitHub and Google client values if used.
+  5. Register the OAuth callbacks on the live origin: `https://<service>.onrender.com/api/auth/callback/github` (the live GitHub OAuth app) and `.../callback/google` (added to the Google client).
+  6. The free service sleeps when idle: the first visit after a quiet period takes up to a minute. Render has no preview environments in this setup, so only the production URL is for classmates.
+**Done when:** the Render production deploy runs against Neon with the §8.6 variables; an account can be created with the invite code and its content is visible from a second device; after M9 it has been smoke-tested installed on a real Android phone and iPhone; the README for classmates exists.
 
 - [ ] **M10.1 Deployment config and README** (§8.8; runs after M3)
   - **Files:** `package.json` (`"engines": { "node": "22.x" }`), `vercel.json` (M2.6 created it with the `/api/data/:path*` rewrite and the SPA rewrite `{ "source": "/((?!api/).*)", "destination": "/index.html" }`; M9.5 adds headers), `.env.example` (every §8.6 variable, no values), `README.md`.

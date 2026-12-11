@@ -1,5 +1,5 @@
-// Dev bridge (PLAN M2.6, SPEC §8.7): serves the Vercel-style functions in api/ from the Vite dev server, so
-// `npm run dev` and `npm run dev:e2e` have a working /api without `vercel dev`.
+// Dev bridge (PLAN M2.6, SPEC §8.7): serves the handlers in api/ from the Vite dev server, so
+// `npm run dev` and `npm run dev:e2e` have a working /api. Production uses server/ instead (the same adapter).
 //
 //   /api/<path>  ->  api/<path>.ts, else api/<dir>/index.ts for the nearest ancestor <dir>, else a JSON 404.
 //
