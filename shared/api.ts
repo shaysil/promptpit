@@ -2,22 +2,22 @@
 // bodies) and src/lib/api-client.ts (which validates them). `ApiErrorCode` and the error envelope live in ./http.ts.
 // Relative imports with extensions: api/ is type-checked with nodenext.
 import { z } from 'zod'
-import { linkPreviewSchema } from './domain/schemas.ts'
+import { httpUrl, httpsUrl, linkPreviewSchema } from './domain/schemas.ts'
 
 /** `GET /api/github/repo`: metadata plus the resolved live site (SPEC §6.5.2). */
 export const RepoInfoSchema = z.strictObject({
   owner: z.string(),
   name: z.string(),
   fullName: z.string(),
-  url: z.string(),
+  url: httpUrl,
   description: z.string().nullable(),
   language: z.string().nullable(),
   stars: z.number().int().nonnegative(),
   pushedAt: z.string(),
   defaultBranch: z.string(),
-  homepage: z.string().nullable(),
+  homepage: httpUrl.nullable(),
   hasPages: z.boolean(),
-  live: z.strictObject({ url: z.string(), source: z.enum(['pages', 'homepage']) }).nullable(),
+  live: z.strictObject({ url: httpsUrl, source: z.enum(['pages', 'homepage']) }).nullable(),
 })
 export type RepoInfo = z.infer<typeof RepoInfoSchema>
 
@@ -42,7 +42,7 @@ export const RepoFileSchema = z.strictObject({
   size: z.number().int().nonnegative(),
   kind: z.enum(['text', 'image', 'binary', 'too_large']),
   content: z.string().optional(),
-  rawUrl: z.string(),
+  rawUrl: httpUrl,
 })
 export type RepoFile = z.infer<typeof RepoFileSchema>
 
@@ -57,7 +57,7 @@ export type Readme = z.infer<typeof ReadmeSchema>
 export const EmbedCheckSchema = z.strictObject({
   embeddable: z.boolean(),
   reason: z.enum(['x-frame-options', 'csp-frame-ancestors', 'unreachable']).optional(),
-  finalUrl: z.string().optional(),
+  finalUrl: httpUrl.optional(),
 })
 export type EmbedCheck = z.infer<typeof EmbedCheckSchema>
 

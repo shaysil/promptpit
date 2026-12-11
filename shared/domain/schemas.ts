@@ -54,7 +54,10 @@ export const isHttpUrl = (value: string): boolean => {
 }
 
 // Trimmed first, so the stored value is the trimmed one.
-const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
+/** A valid http(s) address (see isHttpUrl), trimmed. */
+export const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
+/** A valid https address only (the live-site frame needs it, SPEC §6.5.2). */
+export const httpsUrl = httpUrl.refine((value) => new URL(value).protocol === 'https:', { message: 'invalid_url' })
 
 const GITHUB_HOSTS: readonly string[] = ['github.com', 'www.github.com']
 const isGithubUrl = (value: string): boolean => {

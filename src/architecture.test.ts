@@ -65,14 +65,13 @@ const RULES: Rule[] = [
     pattern: /(?:\bfrom|\bimport|\brequire|\bmock|\bdoMock)\s*\(?\s*['"]cn(?:\/[^'"]*)?['"]/,
   },
   {
-    // §8.3: app data goes through src/data/. `src/lib/api-client.ts` (the proxy routes, M6.1) and `src/mocks/` are the
-    // two other places that may name the routes or call fetch. `refetch(` is not a fetch call.
+    // §8.3: app data goes through src/data/. `src/mocks/` is the
+    // one other place that may name the routes or call fetch. `refetch(` is not a fetch call.
     name: 'outside src/data/, no /api/data or /api/auth path and no fetch( call',
     applies: (file) =>
       file.startsWith('src/') &&
       !file.startsWith('src/data/') &&
       !file.startsWith('src/mocks/') &&
-      file !== 'src/lib/api-client.ts' &&
       file !== THIS_FILE,
     pattern: /\/api\/(?:data|auth)\b|\bfetch\(/,
   },
@@ -265,7 +264,6 @@ describe('architecture', () => {
           'src/features/c.tsx': `const u = '/api/auth/sign-in'`,
           'src/features/d.tsx': `state.refetch(); const u = '/api/health'`,
           'src/data/e.ts': `fetch('/api/data/me')`,
-          'src/lib/api-client.ts': `fetch(url)`,
           'src/mocks/f.ts': `'/api/data/me'`,
         }),
       ).toEqual(['src/features/a.tsx', 'src/features/b.tsx', 'src/features/c.tsx'])

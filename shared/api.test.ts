@@ -53,4 +53,19 @@ describe('proxy response schemas', () => {
     expect(parsed).toEqual(preview)
     expect(LinkPreviewSchema.safeParse({ ...preview, url: 'javascript:alert(1)' }).success).toBe(false)
   })
+
+  it('rejects javascript: and data: values in every URL field, and http: for the live site', () => {
+    const bad = ['javascript:alert(1)', 'data:text/html,x']
+    const file = { path: 'a', size: 1, kind: 'text' as const, rawUrl: 'https://raw.githubusercontent.com/o/r/main/a' }
+    for (const url of bad) {
+      expect(RepoInfoSchema.safeParse({ ...repo, url }).success, `url ${url}`).toBe(false)
+      expect(RepoInfoSchema.safeParse({ ...repo, homepage: url }).success, `homepage ${url}`).toBe(false)
+      expect(RepoInfoSchema.safeParse({ ...repo, live: { url, source: 'homepage' } }).success, `live.url ${url}`).toBe(false)
+      expect(RepoFileSchema.safeParse({ ...file, rawUrl: url }).success, `rawUrl ${url}`).toBe(false)
+      expect(EmbedCheckSchema.safeParse({ embeddable: true, finalUrl: url }).success, `finalUrl ${url}`).toBe(false)
+    }
+    expect(RepoInfoSchema.safeParse({ ...repo, live: { url: 'http://octocat.github.io/hello/', source: 'pages' } }).success).toBe(false)
+    expect(RepoInfoSchema.safeParse({ ...repo, homepage: 'http://example.dev/' }).success).toBe(true)
+    expect(RepoFileSchema.safeParse(file).success).toBe(true)
+  })
 })
