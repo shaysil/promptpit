@@ -313,6 +313,33 @@ describe('failing fields', () => {
     await heading('Set up your profile')
   })
 
+  it('asks onboarding only for the handle, bio and GitHub username, with the hints', async () => {
+    auth.set({ ...INFO, onboarded: false })
+    open('/onboarding')
+    await heading('Set up your profile')
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Website')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('GitHub username')).toHaveAccessibleDescription('Also sets your avatar.')
+    expect(screen.getByLabelText('Handle')).toHaveAccessibleDescription(
+      '3 to 30 lowercase letters, digits or hyphens.',
+    )
+    // The title is the ordinary one, not the display size of the sign-in pages.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('text-title')
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('display-title')
+  })
+
+  it('counts the bio and turns the count red past the limit', async () => {
+    auth.set({ ...INFO, onboarded: false })
+    open('/onboarding')
+    await heading('Set up your profile')
+    await userEvent.click(screen.getByLabelText('Short bio'))
+    await userEvent.paste('x'.repeat(160))
+    const count = await screen.findByText('160 of 160 characters')
+    expect(count).not.toHaveClass('text-danger')
+    await userEvent.paste('x')
+    expect(await screen.findByText('161 of 160 characters')).toHaveClass('text-danger')
+  })
+
   it('marks the failing onboarding field', async () => {
     auth.set({ ...INFO, onboarded: false })
     open('/onboarding')

@@ -15,7 +15,7 @@ export function OnboardingPage() {
   const { t, i18n } = useTranslation()
   const { session } = useData()
   const user = useCurrentUser()
-  // Undefined until typed, so the suggested handle shows as soon as the session is known.
+  // A field takes the suggested value until it is typed in (the handle shows as soon as the session is known).
   const [typed, setTyped] = useState<Partial<ProfileValues>>({})
   const values: ProfileValues = {
     displayName: '',
@@ -42,7 +42,7 @@ export function OnboardingPage() {
   return (
     <>
       <title>{`${t('auth.onboarding.title')} | ${t('app.name')}`}</title>
-      <SignInHeader title={t('auth.onboarding.title')} />
+      <SignInHeader title={t('auth.onboarding.title')} display={false} />
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <ProfileFields
           values={values}

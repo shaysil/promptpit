@@ -14,7 +14,7 @@ interface TypeSwitcherProps {
 
 /** The tinted square of each type, as on the home composer card's shortcuts (NETWORK §3): Prompt violet, Link sky, Video blush. */
 const MARKS: Record<PostType, { tint: string; icon: ReactNode }> = {
-  text: { tint: 'bg-surface text-ink', icon: <TypeIcon aria-hidden className="size-4" /> },
+  text: { tint: 'border border-line-strong bg-bg text-ink', icon: <TypeIcon aria-hidden className="size-4" /> },
   video: { tint: 'bg-tint-blush text-on-tint', icon: <VideoIcon aria-hidden className="size-4" /> },
   link: { tint: 'bg-tint-sky text-on-tint', icon: <LinkIcon aria-hidden className="size-4" /> },
   prompt: { tint: 'bg-brand-soft text-brand-text', icon: <TerminalIcon aria-hidden className="size-4" /> },
@@ -22,7 +22,7 @@ const MARKS: Record<PostType, { tint: string; icon: ReactNode }> = {
 
 /**
  * The type buttons (SPEC §6.4.2): a 28 px tinted icon square and the name, in a pill. The current one has an ink border
- * and the `--surface` fill, so it never competes with Post, the one violet button. Switching keeps the caption.
+ * with a 1 px inner ink ring and the `--surface` fill, so it never competes with Post, the one violet button. Switching keeps the caption.
  */
 export function TypeSwitcher({ value, onChange, types = POST_TYPES }: TypeSwitcherProps) {
   const { t } = useTranslation()
@@ -36,7 +36,7 @@ export function TypeSwitcher({ value, onChange, types = POST_TYPES }: TypeSwitch
           onClick={() => onChange(type)}
           className={cn(
             'flex h-11 items-center gap-2 rounded-pill border ps-2 pe-4 text-label text-ink transition-colors hover:bg-surface',
-            type === value ? 'border-ink bg-surface' : 'border-line-strong bg-bg font-medium',
+            type === value ? 'border-ink bg-surface ring-1 ring-inset ring-ink' : 'border-line-strong bg-bg font-medium',
           )}
         >
           <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-panel', MARKS[type].tint)}>

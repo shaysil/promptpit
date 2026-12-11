@@ -3,10 +3,12 @@ import { LogoMark } from '@/components/LogoMark'
 
 /**
  * The top of the sign-in card (docs/design/SIGN-IN.md §3, §4): the app icon, the display title and an optional tagline.
+ * `display={false}` (onboarding) keeps the icon but sets the title in the ordinary `text-title`: the display size is for
+ * /welcome and /welcome/create only.
  * The icon is the app's own (a violet rounded square with the white Ring P), so it names the app; Pit beside the card
  * stays decoration. Like the logo, it never mirrors.
  */
-export function SignInHeader({ title, tagline }: { title: string; tagline?: string }) {
+export function SignInHeader({ title, tagline, display = true }: { title: string; tagline?: string; display?: boolean }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col items-start gap-3 sm:gap-4">
@@ -18,7 +20,7 @@ export function SignInHeader({ title, tagline }: { title: string; tagline?: stri
       >
         <LogoMark className="size-[29px]" />
       </span>
-      <h1 className="display-title">{title}</h1>
+      <h1 className={display ? 'display-title' : 'text-title'}>{title}</h1>
       {tagline ? <p className="text-body text-muted-foreground">{tagline}</p> : null}
     </div>
   )
