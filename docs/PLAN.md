@@ -1981,7 +1981,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - With a fake layer holding 4 unread alerts (Dana's seed state), the badge shows 4, then 0 after Mark all as read.
     - The badge follows `useUnreadCount()`, which polls every 30 s while visible (M2.10); a polled increase shows without a reload.
     - e2e (en + he; Simulate activity is dev-only and works on the e2e dev server): the e2e member sees the welcome-package request alert → Simulate activity → the badge rises → open Alerts → an item's text is there → tapping it opens the post → the badge drops.
-- [ ] **M8.2 Settings page** (§6.11, §6.9)
+- [x] **M8.2 Settings page** (§6.11, §6.9)
   - **Already built (MS.5, 2026-12-10):** the admin accounts card (`src/features/settings/AdminAccounts.tsx` + `ResetPasswordDialog.tsx`: name and email, no handle; Reset only for password accounts; Block / Unblock) and **Connected sign-ins** (`ConnectedSignIns.tsx`). Move or reuse them; do not build a second accounts section, and keep their tests. This replaces the "Accounts (admin only)" behaviour below. **Change password** is hidden for an account with no password (`useConnectedProviders()` has no `'credential'`).
   - **Files:** `src/features/settings/SettingsPage.tsx`, `sections/{ProfileSection,LanguageSection,ThemeSection,AlertsSection,InstallSection,AccountSection,AdminAccountsSection}.tsx`, the completed `DemoTools.tsx` (replacing the M2.11 SignOutButton and the M2.12 minimal panel), tests. e2e: `tests/e2e/settings.spec.ts`.
   - **Behavior:**
@@ -2029,7 +2029,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
       - After the first load, going offline (`context.setOffline(true)`) and reloading still renders the shell and nav, the feed shows the offline state (no posts), and Post shows the offline toast.
       - No `/api/data/` or `/api/auth/` response is in Cache Storage.
     - Unit: Reload calls `updateServiceWorker(true)`; `OfflineState` renders in en and he.
-- [ ] **M9.3 Install UX** (§6.13)
+- [x] **M9.3 Install UX** (§6.13)
   - **Files:** `src/features/pwa/{platform.ts,useInstallPrompt.ts,InstallBanner.tsx,IosInstallSheet.tsx}`, the completed `InstallSection.tsx`, tests.
   - **Produces:**
     ```ts
