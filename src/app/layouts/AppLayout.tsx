@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { Outlet, useMatches } from 'react-router'
+import { InstallBanner } from '@/features/pwa/InstallBanner'
+import { IosInstallSheet } from '@/features/pwa/IosInstallSheet'
 import { cn } from '@/lib/utils'
 import { useBreakpoint, useThreeColumns } from '../useBreakpoint'
 import { BottomNav } from './BottomNav'
@@ -80,6 +82,8 @@ export function AppLayout() {
         main
       )}
       {phoneChrome ? <BottomNav /> : null}
+      <InstallBanner />
+      <IosInstallSheet />
     </div>
   )
 }

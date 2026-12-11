@@ -109,7 +109,7 @@
     },
     "install": {
       "title": "Install the app",
-      "hint": "Install steps for your device are coming soon.",
+      "hint": "Open PromptPit from your home screen like an app. On iPhone and iPad, push notifications will need the installed app.",
       "storage": "Storage used on this device: {{mb}}"
     },
     "account": {
@@ -491,6 +491,29 @@
   },
   "pwa": {
     "updateReady": "A new version is ready",
-    "reload": "Reload"
+    "reload": "Reload",
+    "install": {
+      "title": "Install PromptPit",
+      "bannerLabel": "Install the app",
+      "bannerBody": "Open it from your home screen, like an app.",
+      "button": "Install app",
+      "dismiss": "Dismiss",
+      "gotIt": "Got it",
+      "iosLead": "Tap Share, then Add to Home Screen.",
+      "installed": "PromptPit is installed on this device.",
+      "steps": {
+        "ios": {
+          "1": "Tap Share in the Safari toolbar.",
+          "2": "Choose Add to Home Screen, then tap Add."
+        },
+        "android": {
+          "1": "Open the browser menu.",
+          "2": "Tap Install app or Add to Home screen."
+        },
+        "desktop": {
+          "1": "Click the install icon in the address bar, or open the browser menu and choose Install PromptPit."
+        }
+      }
+    }
   }
 }
