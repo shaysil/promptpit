@@ -5,6 +5,7 @@ import { adminRoutes } from './admin.ts'
 import { commentsRoutes } from './comments.ts'
 import type { RouteDeps } from './deps.ts'
 import { friendsRoutes } from './friends.ts'
+import { healthRoutes } from './health.ts'
 import { likesRoutes } from './likes.ts'
 import { meRoutes } from './me.ts'
 import { notificationsRoutes } from './notifications.ts'
@@ -12,9 +13,10 @@ import { postsRoutes } from './posts.ts'
 import { prefsRoutes } from './prefs.ts'
 import { usersRoutes } from './users.ts'
 
-/** Every data route for `deps`. M2.12 appends its own. `usersRoutes` stays before `postsRoutes` (by-handle first). */
+/** Every data route for `deps`. The health check comes first (it needs no deps). M2.12 appends its own. `usersRoutes` stays before `postsRoutes` (by-handle first). */
 export function createDataRoutes(deps: RouteDeps): Route[] {
   return [
+    ...healthRoutes(),
     ...meRoutes(deps),
     ...adminRoutes(deps),
     ...usersRoutes(deps),

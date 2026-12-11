@@ -1,0 +1,389 @@
+// The production server (PLAN RD.3, design steps 1 and 8): routing, the static files and SPA fallback, path escapes,
+// 404/405/500, HEAD, the origin from BETTER_AUTH_URL, the client IP and the security headers, and a client that aborts.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, request as httpRequest, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createApp, type Handlers } from './app.ts'
+import { securityHeaders } from './headers.ts'
+
+const ORIGIN = 'https://pp.test'
+const INDEX = '<!doctype html><title>PromptPit</title>'
+const APP_JS = 'console.log("app")'
+
+let root: string
+let distDir: string
+let server: Server | undefined
+let port = 0
+
+beforeAll(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'pp-server-'))
+  distDir = path.join(root, 'dist')
+  mkdirSync(path.join(distDir, 'assets'), { recursive: true })
+  writeFileSync(path.join(distDir, 'index.html'), INDEX)
+  writeFileSync(path.join(distDir, 'assets', 'app-abc.js'), APP_JS)
+  writeFileSync(path.join(distDir, 'sw.js'), 'self.addEventListener("fetch", () => {})')
+  writeFileSync(path.join(distDir, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+  // Outside dist/: a path escape would reach these.
+  writeFileSync(path.join(root, 'package.json'), '{"secret":true}')
+})
+
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true })
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
+  server?.closeAllConnections()
+  server = undefined
+})
+
+async function start(handlers: { data?: Handlers; auth?: Handlers } = {}) {
+  const app = createApp({ distDir, origin: () => ORIGIN, data: handlers.data ?? {}, auth: handlers.auth ?? {} })
+  server = createServer((req, res) => void app(req, res))
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+  port = (server.address() as AddressInfo).port
+}
+
+type Raw = { status: number; headers: Record<string, string | string[] | undefined>; body: string }
+
+function send(pathname: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Raw> {
+  return new Promise<Raw>((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port, path: pathname, method: init.method ?? 'GET', headers: init.headers }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString() }))
+    })
+    req.on('error', reject)
+    req.end(init.body)
+  })
+}
+
+const ok = (body: unknown = { data: 'ok' }) => async () => Response.json(body)
+
+function expectSecurityHeaders(raw: Raw) {
+  for (const [name, value] of Object.entries(securityHeaders())) expect(raw.headers[name.toLowerCase()]).toBe(value)
+}
+
+describe('static files and the SPA fallback', () => {
+  it('serves index.html for / and for a deep link, as no-cache HTML', async () => {
+    await start()
+    for (const pathname of ['/', '/u/maya', '/p/01H0000000000000000000000?x=1', '/index.html']) {
+      const raw = await send(pathname)
+      expect(raw.status, pathname).toBe(200)
+      expect(raw.body).toBe(INDEX)
+      expect(raw.headers['content-type']).toBe('text/html; charset=utf-8')
+      expect(raw.headers['cache-control']).toBe('no-cache')
+    }
+  })
+
+  it('serves a hashed asset as immutable JavaScript', async () => {
+    await start()
+    const raw = await send('/assets/app-abc.js')
+    expect(raw.status).toBe(200)
+    expect(raw.body).toBe(APP_JS)
+    expect(raw.headers['content-type']).toBe('text/javascript; charset=utf-8')
+    expect(raw.headers['cache-control']).toBe('public, max-age=31536000, immutable')
+    expect(raw.headers['content-length']).toBe(String(Buffer.byteLength(APP_JS)))
+  })
+
+  it('serves the service worker as no-cache and other root files for an hour', async () => {
+    await start()
+    const sw = await send('/sw.js')
+    expect(sw.headers['cache-control']).toBe('no-cache')
+    const icon = await send('/favicon.svg')
+    expect(icon.headers['content-type']).toBe('image/svg+xml')
+    expect(icon.headers['cache-control']).toBe('public, max-age=3600')
+  })
+
+  it('answers 404, not index.html, for a missing hashed asset', async () => {
+    await start()
+    const raw = await send('/assets/missing.js')
+    expect(raw.status).toBe(404)
+    expect(raw.body).not.toContain('<!doctype')
+    expect(raw.headers['content-type']).toBe('text/plain; charset=utf-8')
+  })
+
+  it('never serves a file outside dist/ (encoded traversal, backslashes, NUL)', async () => {
+    await start()
+    for (const pathname of [
+      '/%2e%2e/package.json',
+      '/..%2fpackage.json',
+      '/..%5cpackage.json',
+      '/..%5c..%5cserver/index.ts',
+      '/assets/%2e%2e/%2e%2e/package.json',
+      '/a%00b',
+      '/assets/%00',
+      '/%E0%A4%A',
+    ]) {
+      const raw = await send(pathname)
+      expect(raw.status, pathname).toBe(404)
+      expect(raw.body, pathname).not.toContain('secret')
+    }
+  })
+
+  it('sends headers only for HEAD', async () => {
+    await start()
+    const raw = await send('/assets/app-abc.js', { method: 'HEAD' })
+    expect(raw.status).toBe(200)
+    expect(raw.body).toBe('')
+    expect(raw.headers['content-length']).toBe(String(Buffer.byteLength(APP_JS)))
+  })
+
+  it('answers 405 with Allow for a POST to a page', async () => {
+    await start()
+    const raw = await send('/u/maya', { method: 'POST', body: 'x' })
+    expect(raw.status).toBe(405)
+    expect(raw.headers.allow).toBe('GET, HEAD')
+  })
+
+  it('answers 400 for a request target that is not a path, and folds a leading // into /', async () => {
+    const seen: string[] = []
+    await start({ data: { GET: async (request) => (seen.push(request.url), Response.json({ data: 1 })) } })
+    expect((await send('*', { method: 'OPTIONS' })).status).toBe(400)
+    expect((await send('http://evil.test/api/data/posts')).status).toBe(400)
+    const page = await send('//evil.test/api/data/posts')
+    expect(page.status).toBe(200)
+    expect(page.body).toBe(INDEX) // the page /evil.test/api/data/posts, not a call to evil.test
+    expect((await send('//api/data/posts')).status).toBe(200)
+    expect(seen).toEqual(['https://pp.test/api/data/posts']) // the configured origin, never a host from the path
+  })
+})
+
+describe('API routing', () => {
+  it('sends /api/data/* to data with the configured origin and the original URL, whatever Host says', async () => {
+    const seen: Request[] = []
+    await start({ data: { GET: async (request) => (seen.push(request), Response.json({ data: [] })) } })
+    const raw = await send('/api/data/posts?x=1', { headers: { Host: 'evil.test' } })
+    expect(raw.status).toBe(200)
+    expect(seen[0]?.url).toBe('https://pp.test/api/data/posts?x=1')
+    expect(new URL(seen[0]!.url).href).toBe('https://pp.test/api/data/posts?x=1')
+  })
+
+  it('sends /api/data and /api/auth (no trailing slash) and /api/auth/* to their entries', async () => {
+    const hits: string[] = []
+    await start({
+      data: { GET: async (r) => (hits.push(`data ${new URL(r.url).pathname}`), Response.json({ data: 1 })) },
+      auth: { GET: async (r) => (hits.push(`auth ${new URL(r.url).pathname}`), Response.json({ data: 1 })) },
+    })
+    await send('/api/data')
+    await send('/api/auth')
+    await send('/api/auth/get-session')
+    expect(hits).toEqual(['data /api/data', 'auth /api/auth', 'auth /api/auth/get-session'])
+  })
+
+  it('answers a JSON 404 for any other /api path', async () => {
+    const data = vi.fn(ok())
+    await start({ data: { GET: data }, auth: { GET: data } })
+    for (const pathname of ['/api', '/api/', '/api/nope', '/api/database/x', '/api/authx']) {
+      const raw = await send(pathname)
+      expect(raw.status, pathname).toBe(404)
+      expect(JSON.parse(raw.body), pathname).toEqual({ error: { code: 'not_found', message: 'Not found' } })
+    }
+    expect(data).not.toHaveBeenCalled()
+  })
+
+  it('answers 405 with Allow for a method the entry does not export', async () => {
+    await start({ auth: { GET: ok(), POST: ok() } })
+    const raw = await send('/api/auth/sign-out', { method: 'DELETE' })
+    expect(raw.status).toBe(405)
+    expect(raw.headers.allow).toBe('GET, HEAD, POST')
+    expect(JSON.parse(raw.body).error.code).toBe('not_found')
+  })
+
+  it('falls back from HEAD to GET and sends no body', async () => {
+    const methods: string[] = []
+    await start({ data: { GET: async (r) => (methods.push(r.method), Response.json({ data: { ok: true } })) } })
+    const raw = await send('/api/data/health', { method: 'HEAD' })
+    expect(raw.status).toBe(200)
+    expect(raw.body).toBe('')
+    expect(methods).toEqual(['HEAD'])
+  })
+
+  it('answers 500 server_error for a throwing handler and logs the error name only', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await start({
+      data: {
+        GET: async () => {
+          throw new TypeError('select * from users where email = secret@x.test')
+        },
+      },
+    })
+    const raw = await send('/api/data/posts')
+    expect(raw.status).toBe(500)
+    expect(JSON.parse(raw.body)).toEqual({ error: { code: 'server_error', message: 'Something went wrong' } })
+    const logged = spy.mock.calls.map((call) => call.map(String).join(' ')).join('\n')
+    expect(logged).toContain('TypeError')
+    expect(logged).not.toContain('secret')
+    expect(logged).not.toContain('select')
+  })
+
+  it('answers 500 when the configured origin cannot be read', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const app = createApp({
+      distDir,
+      origin: () => {
+        throw new RangeError('bad config value')
+      },
+      data: { GET: ok() },
+      auth: {},
+    })
+    server = createServer((req, res) => void app(req, res))
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+    port = (server.address() as AddressInfo).port
+    const raw = await send('/api/data/posts')
+    expect(raw.status).toBe(500)
+    expect(String(spy.mock.calls[0]?.[0])).not.toContain('bad config value')
+  })
+})
+
+describe('security headers', () => {
+  it('are on every response: static, fallback, 404, 405, API, 500', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await start({
+      data: {
+        GET: ok(),
+        POST: async () => {
+          throw new Error('boom')
+        },
+      },
+    })
+    const responses = [
+      await send('/'),
+      await send('/u/maya'),
+      await send('/assets/app-abc.js'),
+      await send('/assets/missing.js'),
+      await send('/%2e%2e/package.json'),
+      await send('/u/maya', { method: 'PUT' }),
+      await send('/api/nope'),
+      await send('/api/auth/x', { method: 'DELETE' }),
+      await send('/api/data/posts'),
+      await send('/api/data/posts', { method: 'POST', body: '{}' }),
+    ]
+    expect(responses.map((raw) => raw.status)).toEqual([200, 200, 200, 404, 404, 405, 404, 405, 200, 500])
+    for (const raw of responses) expectSecurityHeaders(raw)
+  })
+
+  it('keep a handler from replacing them', async () => {
+    await start({ data: { GET: async () => new Response('{}', { headers: { 'X-Frame-Options': 'ALLOWALL', 'Content-Security-Policy': "default-src *" } }) } })
+    expectSecurityHeaders(await send('/api/data/x'))
+  })
+})
+
+describe('client IP', () => {
+  it('replaces a client X-Real-IP with the rightmost X-Forwarded-For entry and drops x-vercel-forwarded-for', async () => {
+    const seen: Request[] = []
+    await start({ data: { GET: async (r) => (seen.push(r), Response.json({ data: 1 })) } })
+    await send('/api/data/me', {
+      headers: { 'X-Real-IP': '1.2.3.4', 'X-Forwarded-For': '9.9.9.9, 5.6.7.8', 'X-Vercel-Forwarded-For': '6.6.6.6' },
+    })
+    expect(seen[0]?.headers.get('x-real-ip')).toBe('5.6.7.8')
+    expect(seen[0]?.headers.has('x-vercel-forwarded-for')).toBe(false)
+  })
+
+  it('uses the socket address without X-Forwarded-For, even when the client sends X-Real-IP', async () => {
+    const seen: Request[] = []
+    await start({ data: { GET: async (r) => (seen.push(r), Response.json({ data: 1 })) } })
+    await send('/api/data/me', { headers: { 'X-Real-IP': '1.2.3.4', 'X-Vercel-Forwarded-For': '6.6.6.6' } })
+    expect(seen[0]?.headers.get('x-real-ip')).toMatch(/^(::ffff:)?127\.0\.0\.1$/)
+    expect(seen[0]?.headers.has('x-vercel-forwarded-for')).toBe(false)
+  })
+})
+
+describe('a client that goes away', () => {
+  it('survives an aborted POST body and serves the next request', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let reached!: () => void
+    const handlerReached = new Promise<void>((resolve) => (reached = resolve))
+    let settled!: (outcome: string) => void
+    const handlerSettled = new Promise<string>((resolve) => (settled = resolve))
+    await start({
+      data: {
+        GET: ok({ data: 'still up' }),
+        // The read rejects when the client aborts; the rejection is left to reach createApp.
+        POST: async (request) => {
+          reached()
+          const body = request.text()
+          body.then(
+            () => settled('read'),
+            () => settled('rejected'),
+          )
+          await body
+          return Response.json({ data: 1 })
+        },
+      },
+    })
+    const req = httpRequest({ host: '127.0.0.1', port, path: '/api/data/posts', method: 'POST', headers: { 'Content-Length': '1000' } })
+    req.on('error', () => {})
+    req.write('{"caption":"half')
+    await handlerReached
+    req.destroy()
+    expect(await handlerSettled).toBe('rejected')
+    const next = await send('/api/data/posts')
+    expect(next.status).toBe(200)
+    expect(JSON.parse(next.body)).toEqual({ data: 'still up' })
+  })
+
+  it('survives an aborted body on a GET and serves the next request', async () => {
+    let closed!: () => void
+    const serverSawClose = new Promise<void>((resolve) => (closed = resolve))
+    await start({
+      data: {
+        GET: async (request) => {
+          if (new URL(request.url).pathname.endsWith('/slow')) {
+            await serverSawClose
+          }
+          return Response.json({ data: 'still up' })
+        },
+      },
+    })
+    server!.on('request', (req) => req.on('close', () => closed()))
+    const req = httpRequest({ host: '127.0.0.1', port, path: '/api/data/slow', method: 'GET', headers: { 'Content-Length': '1000' } })
+    req.on('error', () => {})
+    req.write('partial')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    req.destroy()
+    await serverSawClose
+    const next = await send('/api/data/ok')
+    expect(next.status).toBe(200)
+  })
+
+  it('survives a socket destroyed while the response is written, and serves the next request', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let reached!: () => void
+    const handlerReached = new Promise<void>((resolve) => (reached = resolve))
+    let gone!: () => void
+    const clientGone = new Promise<void>((resolve) => (gone = resolve))
+    let written!: () => void
+    const responseWritten = new Promise<void>((resolve) => (written = resolve))
+    await start({
+      data: {
+        GET: async (request) => {
+          if (!new URL(request.url).pathname.endsWith('/big')) return Response.json({ data: 'still up' })
+          reached()
+          await clientGone
+          const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+              controller.enqueue(new Uint8Array(64 * 1024))
+              controller.close()
+              setTimeout(written, 50)
+            },
+          })
+          return new Response(body, { headers: { 'Content-Type': 'application/octet-stream' } })
+        },
+      },
+    })
+    server!.on('request', (req) => req.socket.on('close', () => gone()))
+    const req = httpRequest({ host: '127.0.0.1', port, path: '/api/data/big', method: 'GET' })
+    req.on('error', () => {})
+    req.end()
+    await handlerReached
+    req.destroy()
+    await responseWritten
+    const next = await send('/api/data/ok')
+    expect(next.status).toBe(200)
+  })
+})
