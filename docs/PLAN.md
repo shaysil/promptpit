@@ -1918,7 +1918,8 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 ## M7: Link previews and video embeds
 **Done when:** §6.6 and the video parts of §6.4 are complete, and the SSRF tests pass.
 
-- [ ] **M7.1 /api/link-preview** (§6.6, §8.5)
+- [x] **M7.1 /api/link-preview** (§6.6, §8.5)
+  - **Note 2026-12-11:** built without `open-graph-scraper` (its production override of css-what would need owner approval): `<head>` is parsed with the vetted rehype-parse + unist-util-visit (`api/_lib/og.ts`). Stored `url` is the pasted URL; `safeFetch` gained `requireOk`.
   - **Files:** `api/_lib/og.ts`, `api/link-preview.ts`, tests. Dep: open-graph-scraper.
   - **Produces:**
     ```ts
