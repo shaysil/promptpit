@@ -20,7 +20,7 @@ The cohort wants to show what they made, not only describe it. That means screen
 ## Non-goals
 - Uploaded videos, file attachments other than images, image editing (filters, drawing), cropping anything other than avatars.
 - CloudFront or any CDN, public buckets, custom domains for the bucket.
-- Infrastructure as code. The owner sets up the bucket, the IAM users, the lifecycle rule and the Lambda by hand, following a checklist in the plan. (Not chosen; possible later.)
+- Terraform or CloudFormation. Instead (owner request, 2026-12-11), **`npm run aws:setup`** sets up the bucket, the IAM user and access key, the lifecycle rule and CORS, the Lambda and its trigger, and a zero-spend budget. It is an idempotent Node script that drives the AWS CLI with the owner's own profile. It is a dry run by default, and it refuses to run on an account that is not on the Free plan. The owner runs it. Secrets go only to `.env.production.local`, never to the chat.
 - Image re-encoding on **our** server. The app's own server never decodes images. Only the thumbnail Lambda does, with its own separately vetted dependencies.
 - Mentions inside prompt or output text (code-like text where `@` means other things), in bios, or of people outside the cohort.
 - Grouping mention alerts.
