@@ -1,6 +1,7 @@
 // Vercel turns every code file under api/ whose path has no `_`-prefixed segment into a serverless function, test files
 // and test harness included (SEC.2). The Hobby plan allows 12 functions per deployment. These tests keep the function
-// entries (api/data/index.ts, api/auth/index.ts, ...) the only such files, and at most 12 of them.
+// entries (api/data/index.ts, api/auth/index.ts, ...) the only such files, and at most 12 of them. The entries are an
+// explicit list: a helper, a test or a fixture dropped next to them fails here instead of deploying.
 import { readdirSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -9,7 +10,11 @@ const API_ROOT = path.resolve(import.meta.dirname, '..')
 const HOBBY_FUNCTION_LIMIT = 12
 /** What Vercel's Node builder picks up as a function. */
 const CODE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/
-const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
+/**
+ * Every function Vercel deploys, as a path under api/. A milestone that adds a function (api/github/*, api/embed-check.ts,
+ * ...) adds it here, up to HOBBY_FUNCTION_LIMIT; anything else without an `_` in its path must move under api/_*\/.
+ */
+const ENTRIES = ['auth/index.ts', 'data/index.ts']
 
 /** Paths (relative to api/, with `/`) of every code file that would become a function. */
 function deployedFiles(files: readonly string[]): string[] {
@@ -30,30 +35,21 @@ describe('deployedFiles', () => {
     ).toEqual(['data/index.ts'])
   })
 
-  it('counts a test file left in a function folder', () => {
-    expect(deployedFiles(['auth/index.ts', 'auth/index.test.ts', 'test/setup.ts', 'x/y.spec.tsx'])).toEqual([
-      'auth/index.ts',
-      'auth/index.test.ts',
-      'test/setup.ts',
-      'x/y.spec.tsx',
-    ])
+  it('counts a test file and a helper left in a function folder, which the entry list does not allow', () => {
+    const found = deployedFiles(['auth/index.ts', 'auth/index.test.ts', 'data/helper.ts', 'test/setup.ts', 'x/y.spec.tsx'])
+    expect(found.filter((file) => !ENTRIES.includes(file))).toEqual(['auth/index.test.ts', 'data/helper.ts', 'test/setup.ts', 'x/y.spec.tsx'])
   })
 })
 
 describe('api/ as deployed', () => {
   const deployed = deployedFiles(listFiles(API_ROOT))
 
-  it('has function entries to deploy', () => {
-    expect(deployed).toContain('data/index.ts')
-    expect(deployed).toContain('auth/index.ts')
+  it('deploys exactly the listed function entries: no test, helper, fixture or harness (they live under api/_*/)', () => {
+    expect([...deployed].sort()).toEqual([...ENTRIES].sort())
   })
 
-  it('deploys no test file and no test harness (they live under api/_*/)', () => {
-    expect(deployed.filter((file) => TEST_FILE.test(file))).toEqual([])
-    expect(deployed.filter((file) => file.split('/').some((segment) => /^tests?$/i.test(segment)))).toEqual([])
-  })
-
-  it(`stays within the ${HOBBY_FUNCTION_LIMIT} functions of the Hobby plan`, () => {
+  it(`lists at most the ${HOBBY_FUNCTION_LIMIT} functions of the Hobby plan`, () => {
+    expect(ENTRIES.length).toBeLessThanOrEqual(HOBBY_FUNCTION_LIMIT)
     expect(deployed.length).toBeLessThanOrEqual(HOBBY_FUNCTION_LIMIT)
   })
 })

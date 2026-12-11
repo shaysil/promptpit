@@ -72,6 +72,8 @@ describe('getSessionInfo', () => {
 
   it('reads role admin from a single role and from a comma list', async () => {
     const admin = await makeUser(db(), { role: 'admin' })
+    expect((await getSessionInfo(db(), admin.id)).user.role).toBe('member') // not verified (SEC.1)
+    await db().update(user).set({ emailVerified: true }).where(eq(user.id, admin.id))
     expect((await getSessionInfo(db(), admin.id)).user.role).toBe('admin')
     await db().update(user).set({ role: 'user,admin' }).where(eq(user.id, admin.id))
     expect((await getSessionInfo(db(), admin.id)).user.role).toBe('admin')

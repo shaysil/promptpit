@@ -106,6 +106,24 @@ describe('admin routes', () => {
     expect((await app.signIn('second@x.io', 'brand-new-pass')).status).toBe(200)
   })
 
+  it('a reset admin is stored as a member and is a member at the next sign-in', async () => {
+    const both = createTestApp(handle.db, { env: { adminEmails: ['owner@x.io', 'second@x.io'] } })
+    const first = cookieOf(await both.signUpVerified({ name: 'Owner Person', email: 'owner@x.io' }))
+    const secondRes = await both.signUpVerified({ name: 'Second Admin', email: 'second@x.io' })
+    const secondId = (await body<{ user: { id: string } }>(secondRes)).user.id
+    const roleOf = async (cookie: string) => (await body<{ data: { user: { role: string } } }>(await both.dataFetch('/api/data/me', { cookie }))).data.user.role
+    expect(await roleOf(cookieOf(secondRes))).toBe('admin')
+
+    const res = await both.dataFetch(`/api/data/admin/accounts/${secondId}/password`, { cookie: first, body: { newPassword: 'brand-new-pass' } })
+    expect(res.status).toBe(204)
+    const [stored] = await handle.db.select().from(user).where(eq(user.id, secondId))
+    expect(stored).toMatchObject({ emailVerified: false, role: 'user' })
+    const signedIn = await both.signIn('second@x.io', 'brand-new-pass')
+    expect(signedIn.status).toBe(200)
+    expect(await roleOf(cookieOf(signedIn))).toBe('member')
+    expect(await roleOf(first)).toBe('admin')
+  })
+
   it('lists an account whose profile is missing, with a null handle', async () => {
     const { owner, mayaId } = await people()
     await handle.db.delete(profiles).where(eq(profiles.userId, mayaId))

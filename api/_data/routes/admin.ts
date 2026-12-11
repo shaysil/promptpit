@@ -82,7 +82,8 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         // can still write the link or the flag back within milliseconds; that race is accepted.
         await deps.db().transaction(async (tx) => {
           await tx.delete(account).where(and(eq(account.userId, userId), inArray(account.providerId, [...SOCIAL_PROVIDERS])))
-          await tx.update(user).set({ emailVerified: false }).where(eq(user.id, userId))
+          // An admin's role rests on the verified email (SEC.1), so it goes with it.
+          await tx.update(user).set({ emailVerified: false, role: 'user' }).where(eq(user.id, userId))
         })
         await endSessions()
         return json(null, { status: 204 })

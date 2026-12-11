@@ -35,13 +35,15 @@ const profileRow = (over: Partial<ProfileRow> = {}): ProfileRow => ({
 
 describe('toUser', () => {
   it('maps the role: "admin" is admin, null and anything else is member', () => {
-    expect(toUser(userRow({ role: 'admin' }), profileRow()).role).toBe('admin')
+    expect(toUser(userRow({ role: 'admin', emailVerified: true }), profileRow()).role).toBe('admin')
+    // an admin whose email is not verified is shown as a member (SEC.1)
+    expect(toUser(userRow({ role: 'admin', emailVerified: false }), profileRow()).role).toBe('member')
     expect(toUser(userRow({ role: null }), profileRow()).role).toBe('member')
     expect(toUser(userRow({ role: 'user' }), profileRow()).role).toBe('member')
     expect(toUser(userRow({ role: 'Admin' }), profileRow()).role).toBe('member')
     // Better Auth's admin plugin can store several roles, comma-separated.
-    expect(toUser(userRow({ role: 'user,admin' }), profileRow()).role).toBe('admin')
-    expect(toUser(userRow({ role: 'admin, user' }), profileRow()).role).toBe('admin')
+    expect(toUser(userRow({ role: 'user,admin', emailVerified: true }), profileRow()).role).toBe('admin')
+    expect(toUser(userRow({ role: 'admin, user', emailVerified: true }), profileRow()).role).toBe('admin')
     expect(toUser(userRow({ role: 'administrator,user' }), profileRow()).role).toBe('member')
   })
 

@@ -257,6 +257,16 @@ describe('roles', () => {
     expect(await storedRole('owner@x.io')).toBe('user')
   })
 
+  it('a live session of an admin whose email is not verified is not admin on the next request (an account made under the old rule)', async () => {
+    const res = await app.signUp({ email: 'owner@x.io', name: 'Owner Person' })
+    const cookie = cookieOf(res)
+    await db().update(user).set({ role: 'admin' }).where(eq(user.email, 'owner@x.io')) // what the old code stored
+    expect(await roleOf(cookie)).toBe('member')
+    expect((await app.dataFetch('/api/data/admin/accounts', { cookie })).status).toBe(403)
+    await setVerified('owner@x.io', true)
+    expect(await roleOf(cookie)).toBe('admin')
+  })
+
   it('an owner who signed up with email becomes admin by connecting Google with the same address and signing in with it', async () => {
     const social = createTestApp(db(), { env: { oauth: TEST_OAUTH } })
     const res = await social.signUp({ email: 'owner@x.io', name: 'Owner Person' })

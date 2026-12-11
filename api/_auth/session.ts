@@ -14,9 +14,13 @@ export interface SessionUser {
   role: 'member' | 'admin'
 }
 
-/** Better Auth stores `role` as a string, in principle a comma-separated list; only the word `admin` makes an admin. */
-const roleOf = (role: string | null | undefined): SessionUser['role'] =>
-  role?.split(',').some((r) => r.trim() === 'admin') ? 'admin' : 'member'
+/**
+ * Better Auth stores `role` as a string, in principle a comma-separated list; only the word `admin` makes an admin, and
+ * only for a verified email (SEC.1). Checked on every request, so an admin made under the old rule, or whose email
+ * stopped being verified, loses the role on a session that is still open.
+ */
+const roleOf = (role: string | null | undefined, emailVerified: boolean): SessionUser['role'] =>
+  emailVerified && role?.split(',').some((r) => r.trim() === 'admin') ? 'admin' : 'member'
 
 /**
  * The session these headers carry, null, or `'blocked'`. The library looks at a ban only when it creates a session, so
@@ -34,7 +38,7 @@ export async function findSession(headers: Headers, auth: Auth, opts: { disableR
 export async function getSessionUser(request: Request, auth: Auth = getAuth()): Promise<SessionUser | null> {
   const found = await findSession(request.headers, auth)
   if (!found || found === 'blocked') return null
-  return { userId: found.user.id, email: found.user.email, role: roleOf(found.user.role) }
+  return { userId: found.user.id, email: found.user.email, role: roleOf(found.user.role, found.user.emailVerified === true) }
 }
 
 /** The signed-in person, or `DataError('unauthenticated')` (401). */
