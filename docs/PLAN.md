@@ -2055,7 +2055,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - axe finds no serious or critical violations on: welcome, create account, onboarding, feed, post detail, People, profile, Alerts, Settings, the composer and the code viewer, each in `en` and `he`, light and dark.
     - On the phone, the nav items and post actions measure at least 44×44 px.
     - `npm run size` passes.
-- [ ] **M9.5 Security headers and secret check** (§8.5, §10.4)
+- [x] **M9.5 Security headers and secret check** (§8.5, §10.4)
   - **Changed 2026-12-11 (RD):** the headers live in `server/headers.ts` (`securityHeaders()`), not `vercel.json`; SEC.3 values moved there in RD.3.
   - **Files:** `server/headers.ts` (`securityHeaders()`, the CSP tuning; it exists since RD.3), `scripts/check-secrets.mjs` (added to `verify` after `build`), test.
   - **Produces:**
