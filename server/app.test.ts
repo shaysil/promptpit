@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createApp, type Handlers } from './app.ts'
+import { createApp, type Handlers, MAX_BODY_BYTES } from './app.ts'
 import { securityHeaders } from './headers.ts'
 
 const ORIGIN = 'https://pp.test'
@@ -290,6 +290,112 @@ describe('client IP', () => {
     await send('/api/data/me', { headers: { 'X-Real-IP': '1.2.3.4', 'X-Vercel-Forwarded-For': '6.6.6.6' } })
     expect(seen[0]?.headers.get('x-real-ip')).toMatch(/^(::ffff:)?127\.0\.0\.1$/)
     expect(seen[0]?.headers.has('x-vercel-forwarded-for')).toBe(false)
+  })
+})
+
+describe('request body cap', () => {
+  const TOO_LARGE = { error: { code: 'payload_too_large', message: 'Request body too large' } }
+
+  /** Sends a POST whose body is written in `chunks` with no Content-Length (chunked), and resolves with the answer. */
+  function sendChunked(pathname: string, chunks: number, chunkSize = 64 * 1024): Promise<Raw> {
+    return new Promise<Raw>((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port, path: pathname, method: 'POST', headers: { 'Content-Type': 'application/json' } }, (res) => {
+        const parts: Buffer[] = []
+        res.on('data', (chunk: Buffer) => parts.push(chunk))
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(parts).toString() }))
+      })
+      req.on('error', reject)
+      for (let i = 0; i < chunks; i++) req.write(Buffer.alloc(chunkSize, 0x61))
+      req.end()
+    })
+  }
+
+  it('is 1 MiB', () => {
+    expect(MAX_BODY_BYTES).toBe(1_048_576)
+  })
+
+  it('answers a declared Content-Length over the cap with a JSON 413 before the handler runs', async () => {
+    const handler = vi.fn(ok())
+    await start({ auth: { POST: handler } })
+    const raw = await new Promise<Raw>((resolve, reject) => {
+      const req = httpRequest(
+        { host: '127.0.0.1', port, path: '/api/auth/sign-up/email', method: 'POST', headers: { 'Content-Length': String(MAX_BODY_BYTES + 1) } },
+        (res) => {
+          const parts: Buffer[] = []
+          res.on('data', (chunk: Buffer) => parts.push(chunk))
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(parts).toString() }))
+        },
+      )
+      req.on('error', reject)
+      req.flushHeaders() // headers only: the server must answer without waiting for the body
+    })
+    expect(raw.status).toBe(413)
+    expect(raw.headers['content-type']).toBe('application/json; charset=utf-8')
+    expect(JSON.parse(raw.body)).toEqual(TOO_LARGE)
+    expectSecurityHeaders(raw)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('lets a declared Content-Length at the cap through', async () => {
+    let length = 0
+    await start({ auth: { POST: async (request) => ((length = (await request.arrayBuffer()).byteLength), Response.json({ data: 1 })) } })
+    const raw = await send('/api/auth/sign-up/email', { method: 'POST', body: 'a'.repeat(MAX_BODY_BYTES) })
+    expect(raw.status).toBe(200)
+    expect(length).toBe(MAX_BODY_BYTES)
+  })
+
+  it('passes a chunked body under the cap through intact', async () => {
+    let length = 0
+    await start({ auth: { POST: async (request) => ((length = (await request.text()).length), Response.json({ data: 1 })) } })
+    const raw = await sendChunked('/api/auth/sign-up/email', 8)
+    expect(raw.status).toBe(200)
+    expect(length).toBe(8 * 64 * 1024)
+  })
+
+  it('stops a chunked body past the cap: the read fails, the answer is a JSON 413, and the next request is served', async () => {
+    const outcomes: string[] = []
+    await start({
+      auth: {
+        GET: ok({ data: 'still up' }),
+        // As Better Auth does: read the whole body as JSON, with no limit of its own. The failure is left to createApp.
+        POST: async (request) => {
+          try {
+            await request.json()
+            outcomes.push('read')
+          } catch (error) {
+            outcomes.push('rejected')
+            throw error
+          }
+          return Response.json({ data: 1 })
+        },
+      },
+    })
+    const raw = await sendChunked('/api/auth/sign-up/email', 20) // 1.25 MiB
+    expect(raw.status).toBe(413)
+    expect(JSON.parse(raw.body)).toEqual(TOO_LARGE)
+    expectSecurityHeaders(raw)
+    expect(outcomes).toEqual(['rejected'])
+    expect((await send('/api/auth/get-session')).status).toBe(200)
+  })
+
+  it('answers 413 even when the handler catches the failed read and answers something else', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await start({
+      data: {
+        POST: async (request) => {
+          try {
+            await request.text()
+          } catch {
+            return Response.json({ error: { code: 'invalid_input', message: 'x' } }, { status: 400 })
+          }
+          return Response.json({ data: 1 })
+        },
+      },
+    })
+    const raw = await sendChunked('/api/data/posts', 20)
+    expect(raw.status).toBe(413)
+    expect(JSON.parse(raw.body)).toEqual(TOO_LARGE)
+    expect(spy).not.toHaveBeenCalled()
   })
 })
 

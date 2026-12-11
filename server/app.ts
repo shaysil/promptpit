@@ -5,6 +5,7 @@
 //   everything else         ->  a file from dist/, else dist/index.html (server/static.ts)
 // The handlers get the original URL on the configured origin (BETTER_AUTH_URL), never one built from Host.
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Transform } from 'node:stream'
 import { logFailure, sendJson, toRequest, writeResponse } from './adapter.ts'
 import { clientIp } from './client-ip.ts'
 import { securityHeaders } from './headers.ts'
@@ -52,6 +53,58 @@ function setClientIp(req: IncomingMessage): void {
   req.headers['x-real-ip'] = ip
 }
 
+/**
+ * The largest request body the server reads (1 MiB). The data routes cap their own JSON at 200 kB (`parseBody`), but
+ * Better Auth reads its bodies with no limit, and no platform caps them on Render, so one large or endless POST would
+ * fill the 512 MB instance.
+ */
+export const MAX_BODY_BYTES = 1_048_576
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('Request body too large')
+    this.name = 'PayloadTooLargeError'
+  }
+}
+
+function sendTooLarge(res: ServerResponse, extra: Record<string, string> = {}): void {
+  sendJson(res, 413, 'payload_too_large', 'Request body too large', extra)
+}
+
+/** True when the request declares a Content-Length over the cap. */
+function declaredTooLarge(req: IncomingMessage): boolean {
+  const declared = Number(req.headers['content-length'])
+  return Number.isFinite(declared) && declared > MAX_BODY_BYTES
+}
+
+/**
+ * A copy of the request body that fails past {@link MAX_BODY_BYTES} (for a chunked body, which declares no length).
+ * Past the cap the rest of the body is read and dropped, never kept, so the answer (413) can still be sent.
+ * `overflowed()` tells whether that happened. A client abort ends the copy with an error, so a reader never waits.
+ */
+function cappedBody(req: IncomingMessage, res: ServerResponse): { body: Transform; overflowed: () => boolean } {
+  let seen = 0
+  let overflowed = false
+  const body = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      seen += chunk.length
+      if (seen <= MAX_BODY_BYTES) return callback(null, chunk)
+      overflowed = true
+      req.unpipe(body)
+      req.resume()
+      if (res.headersSent) res.destroy()
+      callback(new PayloadTooLargeError())
+    },
+  })
+  body.on('error', () => {})
+  req.on('error', (error) => body.destroy(error))
+  req.on('close', () => {
+    if (!req.complete && !body.destroyed) body.destroy(new Error('Request aborted'))
+  })
+  req.pipe(body)
+  return { body, overflowed: () => overflowed }
+}
+
 export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
     // A client that aborts mid-body makes the request stream emit 'error'; unheard, it would stop the process.
@@ -68,6 +121,7 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
     req.url = target
     const pathname = target.split('?')[0] ?? '/'
 
+    let overflowed = () => false
     try {
       setClientIp(req)
       const entry = apiEntry(pathname)
@@ -80,9 +134,24 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
       const handlers = opts[entry]
       const handler = handlers[verb as HandlerMethod] ?? (verb === 'HEAD' ? handlers.GET : undefined)
       if (!handler) return sendJson(res, 405, 'not_found', 'Method not allowed', { Allow: allowHeader(handlers) })
-      const response = await handler(toRequest(req, opts.origin()))
+      // Over the cap by its own account: answered before any of it is read, and the connection is not reused.
+      if (declaredTooLarge(req)) return sendTooLarge(res, { Connection: 'close' })
+      const origin = opts.origin()
+      const capped = verb === 'GET' || verb === 'HEAD' ? undefined : cappedBody(req, res)
+      if (capped) overflowed = capped.overflowed
+      const response = await handler(toRequest(req, origin, capped?.body))
+      if (overflowed()) {
+        // Whatever the handler made of the failed read, the answer is 413.
+        await response.body?.cancel().catch(() => {})
+        return sendTooLarge(res)
+      }
       await writeResponse(res, withSecurityHeaders(response), verb === 'HEAD')
     } catch (error) {
+      if (overflowed()) {
+        if (!res.headersSent && !res.destroyed) sendTooLarge(res)
+        else res.destroy()
+        return
+      }
       logFailure(`${verb} ${pathname}`, error)
       if (!res.headersSent && !res.destroyed) sendJson(res, 500, 'server_error', 'Something went wrong')
       else res.destroy()

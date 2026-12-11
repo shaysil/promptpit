@@ -16,9 +16,10 @@ export function sendJson(res: ServerResponse, status: number, code: string, mess
 
 /**
  * Builds a Web Request from a Node request. `origin` decides the URL's origin: the dev bridge passes the Host header
- * (as before), the production server passes its configured BETTER_AUTH_URL so a forged Host can't change it.
+ * (as before), the production server passes its configured BETTER_AUTH_URL so a forged Host can't change it. `body` is
+ * the stream read for a method with a body (default: `req` itself; the production server passes a size-capped copy).
  */
-export function toRequest(req: IncomingMessage, origin: string): Request {
+export function toRequest(req: IncomingMessage, origin: string, body: Readable = req): Request {
   const headers = new Headers()
   for (const [name, value] of Object.entries(req.headers)) {
     if (value === undefined) continue
@@ -31,7 +32,7 @@ export function toRequest(req: IncomingMessage, origin: string): Request {
   return new Request(url, {
     method,
     headers,
-    ...(hasBody ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: 'half' } : {}),
+    ...(hasBody ? { body: Readable.toWeb(body) as ReadableStream<Uint8Array>, duplex: 'half' } : {}),
   } as RequestInit)
 }
 
