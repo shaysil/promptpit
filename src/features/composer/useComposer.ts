@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { DataError, useCurrentUser, useData, type Post, type PostType } from '@/data'
+import { DataError, lastSignedInId, useCurrentUser, useData, useOnline, type Post, type PostType } from '@/data'
 import { EMPTY_STATE, buildInput, fieldErrors, isBlank, type ComposerState, type FieldErrors, type FieldName } from './validate'
 
 /** A draft is written this long after the last change (SPEC §6.4.2). */
@@ -66,10 +66,12 @@ export function useComposer(initialType?: PostType): Composer {
   const [draftStatus, setDraftStatus] = useState<DraftStatus>('idle')
   const [loaded, setLoaded] = useState(false)
 
-  // Offline the session has no person; the last known one still owns the draft.
+  // Offline the session has no person; the last known one still owns the draft. Opened offline (after a reload), that is
+  // the member who last used this device (§6.13): their draft shows and keeps saving, and Post is refused as offline.
+  const online = useOnline()
   const [known, setKnown] = useState<string>()
   if (user && user.id !== known) setKnown(user.id)
-  const userId = user?.id ?? known
+  const userId = user?.id ?? known ?? (online ? undefined : lastSignedInId())
 
   const latest = useRef(state)
   const dirty = useRef(false) // a change not yet written to the draft

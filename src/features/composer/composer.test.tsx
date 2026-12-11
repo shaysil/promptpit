@@ -248,6 +248,29 @@ describe('sending', () => {
     expect((await layer.drafts.get('me'))?.caption).toBe('Later')
   })
 
+  it('opened offline after an earlier visit, shows that member’s draft, keeps typing and refuses Post (§6.13)', async () => {
+    // An earlier visit left the hint and a draft; now the session cannot be read.
+    localStorage.setItem('pp.signedIn', INFO.user.id)
+    localStorage.setItem(`pp.draft.${INFO.user.id}`, JSON.stringify({ type: 'text', caption: 'From before', fields: {}, savedAt: '2026-01-01T00:00:00.000Z' }))
+    act(() => onlineManager.setOnline(false))
+    mount()
+    expect(await screen.findByDisplayValue('From before')).toBeInTheDocument()
+    await userEvent.type(caption(), ' and now')
+    expect(postButton()).toBeEnabled()
+    await userEvent.click(postButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.composer.error.offline)
+    expect(creates()).toHaveLength(0)
+    expect(caption()).toHaveValue('From before and now')
+    expect((await layer.drafts.get(INFO.user.id))?.caption).toBe('From before and now')
+  })
+
+  it('opened offline with no earlier visit, has nobody to post as', async () => {
+    act(() => onlineManager.setOnline(false))
+    mount()
+    await userEvent.type(caption(), 'Nobody')
+    expect(postButton()).toBeDisabled()
+  })
+
   it('does not claim the draft is saved when the device storage is full', async () => {
     server.use(http.post(`*${PATHS.posts}`, () => HttpResponse.error()))
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

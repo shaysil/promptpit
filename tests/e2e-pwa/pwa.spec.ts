@@ -2,6 +2,7 @@
 // the service worker under the server's CSP, the app shell offline, and what the worker never caches or answers.
 import type { Page, TestInfo } from '@playwright/test'
 import en from '../../src/i18n/en.json' with { type: 'json' }
+import he from '../../src/i18n/he.json' with { type: 'json' }
 import { expect, test } from '../e2e/fixtures.ts'
 
 const cards = (page: Page) => page.locator('main [data-slot="post-card"]')
@@ -68,34 +69,71 @@ test('the service worker registers under the server’s CSP', async ({ page }) =
 })
 
 /** The Post tab on phones (the /compose page), the Post item of the top bar elsewhere (the dialog). */
-async function openComposer(page: Page, testInfo: TestInfo) {
+async function openComposer(page: Page, testInfo: TestInfo, t: typeof en = en) {
   if (testInfo.project.name === 'phone') {
-    await page.getByRole('navigation').getByRole('link', { name: en.nav.post, exact: true }).click()
+    await page.getByRole('navigation').getByRole('link', { name: t.nav.post, exact: true }).click()
     await expect(page).toHaveURL(/\/compose$/)
     return page.locator('main')
   }
-  await page.getByRole('banner').getByRole('button', { name: en.nav.post }).click()
-  const dialog = page.getByRole('dialog', { name: en.composer.title })
+  await page.getByRole('banner').getByRole('button', { name: t.nav.post }).click()
+  const dialog = page.getByRole('dialog', { name: t.composer.title })
   await expect(dialog).toBeVisible()
   return dialog
 }
 
-test('opened offline, the shell and nav render and the feed shows the offline state, not posts', async ({
-  page,
-  context,
-}, testInfo: TestInfo) => {
-  await loadUnderWorker(page)
-  await context.setOffline(true)
-  await page.reload()
+/** Deletes every post the page creates, when the test is over. */
+function trackPosts(page: Page) {
+  const ids: string[] = []
+  page.on('response', async (response) => {
+    if (response.request().method() !== 'POST' || new URL(response.url()).pathname !== '/api/data/posts' || !response.ok()) return
+    ids.push(((await response.json()) as { data: { id: string } }).data.id)
+  })
+  return async () => {
+    for (const id of ids) await page.evaluate((postId) => fetch(`/api/data/posts/${postId}`, { method: 'DELETE' }), id)
+  }
+}
 
-  await expect(page.getByRole('navigation', { name: en.app.mainNavigation })).toBeVisible()
-  await expect(page.getByRole('main').getByText(en.states.offline, { exact: true })).toBeVisible()
-  await expect(cards(page)).toHaveCount(0)
-  // The composer's code is precached, so it opens; with no session answer there is nobody to post as.
-  const form = await openComposer(page, testInfo)
-  await form.getByRole('textbox', { name: en.composer.caption.text }).fill('Written offline')
-  await expect(form.getByRole('button', { name: en.composer.post, exact: true })).toBeDisabled()
-})
+for (const [lang, t] of [['en', en], ['he', he]] as const) {
+  test.describe(`opened offline (${lang})`, () => {
+    test.use({ lang })
+
+    test('the shell, nav and the feed’s offline state; the earlier draft shows, Post is refused, and posts once online', async ({
+      page,
+      context,
+    }, testInfo: TestInfo) => {
+      const cleanup = trackPosts(page)
+      const before = `Draft from before ${lang} ${Date.now()}`
+      await loadUnderWorker(page)
+      let form = await openComposer(page, testInfo, t)
+      const field = () => form.getByRole('textbox', { name: t.composer.caption.text })
+      await field().fill(before)
+      await expect(form.getByText(t.composer.draft.saved, { exact: true })).toBeVisible()
+
+      await context.setOffline(true)
+      await page.goto('/')
+      await expect(page.getByRole('navigation', { name: t.app.mainNavigation })).toBeVisible()
+      await expect(page.getByRole('main').getByText(t.states.offline, { exact: true })).toBeVisible()
+      await expect(cards(page)).toHaveCount(0)
+
+      // The composer's code is precached; the member who last used the device still owns the draft.
+      form = await openComposer(page, testInfo, t)
+      await expect(field()).toHaveValue(before)
+      await field().press('End')
+      await field().pressSequentially(' and more')
+      const post = form.getByRole('button', { name: t.composer.post, exact: true })
+      await post.click()
+      await expect(page.getByText(t.composer.error.offline, { exact: true })).toBeVisible()
+      await expect(field()).toHaveValue(`${before} and more`)
+
+      await context.setOffline(false)
+      await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true)
+      await post.click()
+      await expect(page.getByText(t.composer.posted, { exact: true })).toBeVisible()
+      await expect(cards(page).first()).toContainText(`${before} and more`)
+      await cleanup()
+    })
+  })
+}
 
 test('when the connection drops, Post is refused with the offline message and the draft stays', async ({
   page,

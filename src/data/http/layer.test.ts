@@ -800,3 +800,39 @@ describe('device and demo', () => {
     expect(await layer.device.storageEstimate()).toBeNull()
   })
 })
+
+describe('the device’s session hint (§6.13)', () => {
+  const hint = () => localStorage.getItem('pp.signedIn')
+
+  it('holds the onboarded member’s id once the session is read', async () => {
+    await layer.session.current()
+    expect(hint()).toBe(ME.id)
+  })
+
+  it('is cleared by sign-out', async () => {
+    server.use(http.post('*/api/auth/sign-out', () => HttpResponse.json({ success: true })))
+    await layer.session.current()
+    await layer.session.signOut()
+    expect(hint()).toBeNull()
+  })
+
+  it('is cleared when the session expires (a 401)', async () => {
+    await layer.session.current()
+    ;(layer.session as HttpSession).expire()
+    expect(hint()).toBeNull()
+  })
+
+  it('is cleared when the server says nobody is signed in', async () => {
+    localStorage.setItem('pp.signedIn', ME.id)
+    server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)))
+    expect(await layer.session.current()).toBeNull()
+    expect(hint()).toBeNull()
+  })
+
+  it('is not kept for an account that is not onboarded', async () => {
+    localStorage.setItem('pp.signedIn', ME.id)
+    server.use(http.get('*/api/data/me', () => data({ ...INFO, onboarded: false })))
+    await layer.session.current()
+    expect(hint()).toBeNull()
+  })
+})
