@@ -476,6 +476,9 @@
     "send": "Send",
     "delete": "Delete the comment by {{name}}",
     "deleteTitle": "Delete this comment?",
+    "edit": "Edit your comment",
+    "editField": "Comment text",
+    "edited": "edited",
     "rateLimited": "You're commenting fast. Wait a few minutes and try again."
   },
   "markdown": {

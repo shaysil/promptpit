@@ -279,6 +279,97 @@ describe('comments', () => {
     await waitFor(() => expect(within(list).getAllByRole('article')).toHaveLength(3))
     expect(within(list).getByText(/No date/)).toHaveAttribute('dir', 'rtl')
     expect(within(list).getAllByRole('button', { name: /Delete the comment/ })).toHaveLength(1)
+    expect(within(list).getAllByRole('button', { name: en.comments.edit })).toHaveLength(1)
+  })
+
+  it('shows "edited" on an edited comment only', async () => {
+    comments = [comment('c1', 'u2', 'Plain'), { ...comment('c2', 'u2', 'Changed'), editedAt: '2026-01-04T00:00:00.000Z' }]
+    open()
+    const list = await screen.findByRole('region', { name: en.comments.title })
+    const [plain, changed] = await within(list).findAllByRole('article')
+    expect(within(plain!).queryByText(en.comments.edited)).toBeNull()
+    expect(within(changed!).getByText(en.comments.edited)).toBeInTheDocument()
+  })
+
+  it('lets the author edit a comment in place; it then shows "edited" and focus returns to Edit', async () => {
+    comments = [comment('c2', 'me', 'Mine')]
+    server.use(http.patch(`*${PATHS.comment}`, async ({ request }) => {
+      const { body } = (await request.json()) as { body: string }
+      comments = [{ ...comment('c2', 'me', body), editedAt: '2026-01-04T00:00:00.000Z' }]
+      return data(comments[0] as never)
+    }))
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
+    const editField = screen.getByRole('textbox', { name: en.comments.editField })
+    expect(editField).toHaveValue('Mine')
+    expect(editField).toHaveFocus()
+    expect(editField).toHaveAttribute('dir', 'auto')
+    // While editing, the comment's own buttons step aside.
+    expect(screen.queryByRole('button', { name: /Delete the comment/ })).toBeNull()
+    await userEvent.clear(editField)
+    await userEvent.type(editField, 'Mine, better')
+    await userEvent.click(screen.getByRole('button', { name: en.common.save }))
+    const item = await screen.findByText('Mine, better')
+    expect(within(item.closest('article')!).getByText(en.comments.edited)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: en.comments.editField })).toBeNull()
+    expect(sent('PATCH')).toEqual([expect.objectContaining({ path: PATHS.comment.replace(':id', 'c2'), body: { body: 'Mine, better' } })])
+    await waitFor(() => expect(screen.getByRole('button', { name: en.comments.edit })).toHaveFocus())
+  })
+
+  it('shows the saved text at once, before the comments are fetched again', async () => {
+    comments = [comment('c2', 'me', 'Mine')]
+    server.use(http.patch(`*${PATHS.comment}`, () => {
+      // From here the list never answers: only the saved comment can change what is shown.
+      server.use(http.get(`*${PATHS.postComments}`, () => delay('infinite')))
+      return data({ ...comment('c2', 'me', 'Mine, at once'), editedAt: '2026-01-04T00:00:00.000Z' } as never)
+    }))
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
+    await userEvent.type(screen.getByRole('textbox', { name: en.comments.editField }), ', at once')
+    await userEvent.click(screen.getByRole('button', { name: en.common.save }))
+    expect(await screen.findByText('Mine, at once')).toBeInTheDocument()
+    expect(screen.queryByText('Mine')).toBeNull()
+  })
+
+  it('cancels an edit with Cancel or Escape and sends nothing', async () => {
+    comments = [comment('c2', 'me', 'Mine')]
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
+    await userEvent.type(screen.getByRole('textbox', { name: en.comments.editField }), ' more')
+    await userEvent.click(screen.getByRole('button', { name: en.common.cancel }))
+    expect(screen.getByText('Mine')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.comments.edit })).toHaveFocus()
+
+    await userEvent.click(screen.getByRole('button', { name: en.comments.edit }))
+    expect(screen.getByRole('textbox', { name: en.comments.editField })).toHaveValue('Mine')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('textbox', { name: en.comments.editField })).toBeNull()
+    expect(sent('PATCH')).toHaveLength(0)
+  })
+
+  it('keeps the edited text and says why when saving fails', async () => {
+    comments = [comment('c2', 'me', 'Mine')]
+    server.use(http.patch(`*${PATHS.comment}`, () => failure(429, 'rate_limited')))
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
+    const editField = screen.getByRole('textbox', { name: en.comments.editField })
+    await userEvent.type(editField, ' again')
+    await userEvent.click(screen.getByRole('button', { name: en.common.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.comments.rateLimited)
+    expect(editField).toHaveValue('Mine again')
+  })
+
+  it('blocks saving an edit of 2,001 characters, and an empty one', async () => {
+    comments = [comment('c2', 'me', 'Mine')]
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
+    const editField = screen.getByRole('textbox', { name: en.comments.editField })
+    await userEvent.clear(editField)
+    expect(screen.getByRole('button', { name: en.common.save })).toBeDisabled()
+    await userEvent.paste('a'.repeat(2001))
+    expect(screen.getByText('2001 / 2000')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.common.save })).toBeDisabled()
+    expect(editField).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('draws a comment as NETWORK §7: a 32 px avatar, a --surface bubble, name and text roles; the field is 48 px', async () => {
@@ -362,6 +453,7 @@ describe('comments', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Delete the comment/ }))
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.common.delete }))
     await waitFor(() => expect(screen.queryByText('Theirs')).toBeNull())
+    expect(screen.queryByRole('button', { name: en.comments.edit })).toBeNull()
     expect(sent('DELETE').map((r) => r.path)).toEqual([PATHS.comment.replace(':id', 'c1')])
   })
 

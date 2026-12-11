@@ -23,6 +23,10 @@ export function createComments(ctx: HttpContext): CommentsRepo {
     async edit(actorId, id, body) {
       await ctx.me(actorId)
       const comment = await ctx.call('PATCH', DATA_ROUTES.comment(id), wire.comment, { body })
+      // The new text shows at once, not the old one until the list is fetched again.
+      ctx.queryClient.setQueriesData<Comment[]>({ queryKey: keys.commentsOf(comment.postId) }, (list) =>
+        list?.map((c) => (c.id === id ? comment : c)),
+      )
       changed(comment.postId)
       return comment
     },

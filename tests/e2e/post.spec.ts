@@ -10,6 +10,23 @@ const card = (page: Page) => page.locator('[data-slot="post-card"]')
 const noSidewaysScroll = (page: Page) =>
   page.evaluate((width) => document.documentElement.scrollWidth <= width, page.viewportSize()!.width)
 
+/** Seeded posts with two comments each, one per project and language (no other spec touches them). */
+const COMMENT_POSTS: Record<string, string> = { 'phone-en': 'p-03', 'phone-he': 'p-05', 'desktop-en': 'p-07', 'desktop-he': 'p-08' }
+/** Starts every comment this spec writes, so a run that stopped half way can clean up after itself. */
+const MARK = 'E2E comment'
+/** Deletes the signed-in member's comments from this spec on `postId`. */
+const removeMyComments = (page: Page, postId: string) =>
+  page.evaluate(
+    async ({ postId, mark }) => {
+      const response = await fetch(`/api/data/posts/${postId}/comments`)
+      const { data } = (await response.json()) as { data: { id: string; body: string }[] }
+      await Promise.all(
+        data.filter((c) => c.body.startsWith(mark)).map((c) => fetch(`/api/data/comments/${c.id}`, { method: 'DELETE' })),
+      )
+    },
+    { postId, mark: MARK },
+  )
+
 const OUTPUT = [
   '## Plan',
   '',
@@ -57,25 +74,66 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(card(page).locator('iframe')).toHaveAttribute('src', /^https:\/\/player\.vimeo\.com\/video\/1084537\?dnt=1/)
     })
 
-    test('adds and deletes a comment, and likes and unlikes', async ({ page }) => {
-      await page.goto('/p/p-01')
-      await expect(card(page).locator('[data-slot="comment"]')).toHaveCount(3)
+    test('adds, edits and deletes a comment, and likes and unlikes', async ({ page }, testInfo) => {
+      // Each project and language comments on its own seeded post (two comments each), so parallel runs never count
+      // each other's comment.
+      const postId = COMMENT_POSTS[`${testInfo.project.name}-${lang}`]!
+      await page.goto(`/p/${postId}`)
+      await removeMyComments(page, postId)
+      await page.reload()
+      const comments = card(page).locator('[data-slot="comment"]')
+      await expect(comments).toHaveCount(2)
       await expect(card(page).getByRole('button', { name: t.post.more })).toHaveCount(0)
 
-      const text = `Nice one ${lang} ${Date.now()}`
-      await card(page).getByRole('textbox', { name: t.comments.field }).fill(text)
-      await card(page).getByRole('button', { name: t.comments.send, exact: true }).click()
-      const mine = card(page).locator('[data-slot="comment"]', { hasText: text })
-      await expect(mine).toBeVisible()
-      await mine.getByRole('button').click()
-      await page.getByRole('dialog').getByRole('button', { name: t.common.delete, exact: true }).click()
-      await expect(mine).toHaveCount(0)
+      try {
+        const text = `${MARK} ${lang} ${Date.now()}`
+        await card(page).getByRole('textbox', { name: t.comments.field }).fill(text)
+        await card(page).getByRole('button', { name: t.comments.send, exact: true }).click()
+        // Every comment, oldest first: the new one is last.
+        await expect(comments).toHaveCount(3)
+        await expect(comments.last()).toContainText(text)
+        const mine = comments.last()
+        await expect(mine.getByText(t.comments.edited, { exact: true })).toHaveCount(0)
+
+        await mine.getByRole('button', { name: t.comments.edit, exact: true }).click()
+        const editField = mine.getByRole('textbox', { name: t.comments.editField, exact: true })
+        await expect(editField).toBeFocused()
+        await expect(editField).toHaveValue(text)
+        if (testInfo.project.name === 'phone') expect(await smallTargets(page)).toEqual([])
+        const better = `${text} ${lang === 'he' ? 'ערוך' : 'edited'}`
+        await editField.fill(better)
+        await mine.getByRole('button', { name: t.common.save, exact: true }).click()
+        await expect(editField).toHaveCount(0)
+        await expect(mine).toContainText(better)
+        await expect(mine.getByText(t.comments.edited, { exact: true })).toBeVisible()
+        await expect(mine.getByRole('button', { name: t.comments.edit, exact: true })).toBeFocused()
+        await page.reload()
+        await expect(comments).toHaveCount(3)
+        await expect(mine).toContainText(better)
+        await expect(mine.getByText(t.comments.edited, { exact: true })).toBeVisible()
+
+        await mine.getByRole('button', { name: t.comments.delete.split('{{name}}')[0]! }).click()
+        await page.getByRole('dialog').getByRole('button', { name: t.common.delete, exact: true }).click()
+        await expect(comments).toHaveCount(2)
+        await expect(card(page)).not.toContainText(better)
+      } finally {
+        await removeMyComments(page, postId)
+      }
 
       const like = card(page).locator('button[aria-pressed]')
+      // A tap while the last one is still being sent is not counted (one request at a time): wait for the answer.
+      const toggle = () =>
+        Promise.all([
+          page.waitForResponse((r) => r.url().endsWith(`/posts/${postId}/like`) && r.request().method() !== 'GET'),
+          like.click(),
+        ])
+      await expect(like).toHaveAttribute('aria-pressed', /^(true|false)$/)
+      // A run that stopped half way left the like in place: start from no like.
+      if ((await like.getAttribute('aria-pressed')) === 'true') await toggle()
       await expect(like).toHaveAttribute('aria-pressed', 'false')
-      await like.click()
+      await toggle()
       await expect(like).toHaveAttribute('aria-pressed', 'true')
-      await like.click()
+      await toggle()
       await expect(like).toHaveAttribute('aria-pressed', 'false')
     })
 
