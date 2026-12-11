@@ -139,6 +139,10 @@ describe('Like (SPEC §6.7)', () => {
       pressed(button, false)
       expect(await likesShown()).toBe('2 likes')
       await waitFor(() => expect(put.arrived()).toBe(1))
+      // One request in flight: the unlike waits for the like.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(del.arrived()).toBe(0)
+      expect(sent('DELETE')).toBe(0)
       put.release()
       // The unlike goes out when the like has settled, and the button never shows the like again.
       await waitFor(() => expect(del.arrived()).toBe(1))
@@ -171,12 +175,71 @@ describe('Like (SPEC §6.7)', () => {
       pressed(button, true)
       expect(await likesShown()).toBe('3 likes')
       await waitFor(() => expect(put.arrived()).toBe(1))
+      // One request in flight: nothing else goes out while the like is on its way.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(del.arrived()).toBe(0)
+      expect(sent('DELETE')).toBe(0)
+      expect(sent('PUT')).toBe(1)
       put.release()
       await waitFor(() => expect(sent('PUT')).toBe(1))
       // Give a stray second request time to show up.
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(sent('PUT')).toBe(1)
       expect(sent('DELETE')).toBe(0)
+      pressed(button, true)
+      expect(await likesShown()).toBe('3 likes')
+    })
+
+    it('like, unlike (sent), like: PUT, DELETE, PUT one at a time, and the server ends liked', async () => {
+      let inFlight = 0
+      let most = 0
+      const track = (answer: () => Response) => () => {
+        inFlight -= 1
+        return answer()
+      }
+      const put = gated(
+        'put',
+        track(() => {
+          served = 3
+          return data({ liked: true, likeCount: 3 })
+        }),
+      )
+      const del = gated(
+        'delete',
+        track(() => {
+          served = 2
+          return data({ liked: false, likeCount: 2 })
+        }),
+      )
+      server.events.on('request:start', ({ request }) => {
+        if (new URL(request.url).pathname.endsWith('/like') && request.method !== 'GET') most = Math.max(most, (inFlight += 1))
+      })
+      server.use(put.handler, del.handler)
+      open()
+      const button = await like()
+      await waitFor(async () => expect(await likesShown()).toBe('2 likes'))
+      await userEvent.click(button)
+      await waitFor(() => pressed(button, true))
+      await userEvent.click(button)
+      await waitFor(() => expect(put.arrived()).toBe(1))
+      put.release()
+      // The like has settled and the unlike is on its way: a third tap now waits for it.
+      await waitFor(() => expect(del.arrived()).toBe(1))
+      await userEvent.click(button)
+      pressed(button, true)
+      expect(await likesShown()).toBe('3 likes')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(put.arrived()).toBe(0)
+      expect(sent('PUT')).toBe(1)
+      del.release()
+      await waitFor(() => expect(put.arrived()).toBe(1))
+      expect(sent('DELETE')).toBe(1)
+      pressed(button, true)
+      put.release()
+      await waitFor(() => expect(sent('PUT')).toBe(2))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(seen.filter((s) => s.method === 'PUT' || s.method === 'DELETE').map((s) => s.method)).toEqual(['PUT', 'DELETE', 'PUT'])
+      expect(most).toBe(1)
       pressed(button, true)
       expect(await likesShown()).toBe('3 likes')
     })

@@ -7,6 +7,8 @@ import * as wire from './wire'
 
 /** What one post's likes are doing here: the last answer of the server, the latest wish and what the cache shows. */
 interface Channel {
+  /** The session this channel started in: after a sign-out or a switch it sends nothing and writes nothing. */
+  epoch: number
   /** The state the server last confirmed. */
   confirmed: boolean
   /** What the person last asked for: the last tap wins. */
@@ -24,6 +26,12 @@ export function createLikes(ctx: HttpContext): LikesRepo {
   const fetchLiked = async (postId: string) => (await ctx.call('GET', DATA_ROUTES.postLike(postId), wire.liked)).liked
   // One request at a time for each post: taps while it is on its way only change `desired`.
   const channels = new Map<string, Channel>()
+
+  /** The channel of a post, unless it belongs to a session that is over (that one only winds down). */
+  const live = (postId: string) => {
+    const channel = channels.get(postId)
+    return channel && channel.epoch === ctx.session.epoch() ? channel : undefined
+  }
 
   const cachedCount = (postId: string) => queryClient.getQueryData<Post>(keys.post(postId))?.likeCount ?? 0
 
@@ -43,7 +51,8 @@ export function createLikes(ctx: HttpContext): LikesRepo {
   return {
     async toggle(actorId, postId) {
       await ctx.me(actorId)
-      const open = channels.get(postId)
+      const epoch = ctx.session.epoch()
+      const open = live(postId)
       if (open) {
         open.desired = !open.desired
         if (open.ready) show(actorId, postId, open)
@@ -51,15 +60,17 @@ export function createLikes(ctx: HttpContext): LikesRepo {
       }
       const wasLiked = queryClient.getQueryData<boolean>(keys.hasLiked(postId)) ?? (await fetchLiked(postId))
       // A tap during the read above made its own channel: join it.
-      const raced = channels.get(postId)
+      // The person changed during the read: it is not theirs to act on.
+      if (epoch !== ctx.session.epoch()) return { liked: wasLiked, likeCount: cachedCount(postId) }
+      const raced = live(postId)
       if (raced) {
         raced.desired = !raced.desired
         if (raced.ready) show(actorId, postId, raced)
         return { liked: raced.desired, likeCount: cachedCount(postId) }
       }
-      const channel: Channel = { confirmed: wasLiked, desired: !wasLiked, shown: wasLiked, ready: false }
+      const channel: Channel = { epoch, confirmed: wasLiked, desired: !wasLiked, shown: wasLiked, ready: false }
       channels.set(postId, channel)
-      const epoch = ctx.session.epoch()
+      const over = () => epoch !== ctx.session.epoch()
       const key = `like:${postId}`
       let last: { liked: boolean; likeCount: number } | undefined
       try {
@@ -70,11 +81,14 @@ export function createLikes(ctx: HttpContext): LikesRepo {
             queryClient.cancelQueries({ queryKey, predicate: (query) => query.state.data !== undefined }),
           ),
         )
+        if (over()) return { liked: channel.confirmed, likeCount: cachedCount(postId) }
         channel.ready = true
         show(actorId, postId, channel)
         // The last intent wins: send again until the server agrees with what the person wants now.
         while (channel.desired !== channel.confirmed) {
           last = await ctx.call(channel.desired ? 'PUT' : 'DELETE', DATA_ROUTES.postLike(postId), wire.likeResult)
+          // After a sign-out or a switch the cache belongs to someone else: no more requests, no writes.
+          if (over()) return last
           ctx.touch(key)
           channel.confirmed = last.liked
           // The server's count is for its own state; a tap since then is one more or one less.
@@ -86,7 +100,7 @@ export function createLikes(ctx: HttpContext): LikesRepo {
         return last ?? { liked: channel.confirmed, likeCount: cachedCount(postId) }
       } catch (error) {
         // After a sign-out or a 401 the cache is already empty; there is nothing to roll back into.
-        if (epoch === ctx.session.epoch()) {
+        if (!over()) {
           const back = channel.confirmed === channel.shown ? 0 : channel.confirmed ? 1 : -1
           queryClient.setQueryData(keys.hasLiked(postId), channel.confirmed)
           patchPost(queryClient, postId, (post) => ({ ...post, likeCount: post.likeCount + back }))
@@ -94,7 +108,7 @@ export function createLikes(ctx: HttpContext): LikesRepo {
         }
         throw error
       } finally {
-        channels.delete(postId)
+        if (channels.get(postId) === channel) channels.delete(postId)
       }
     },
     async hasLiked(userId, postId) {

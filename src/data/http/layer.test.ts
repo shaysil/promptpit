@@ -532,6 +532,30 @@ describe('the person changes', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 
+  it('a like chain stops when the person changes: no follow-up request, no cache write, and the next tap starts afresh', async () => {
+    const likeCalls = () => sent().filter((s) => s.path.endsWith('/like')).map((s) => s.method)
+    const put = held(() => data({ liked: true, likeCount: 1 }))
+    server.use(
+      http.get('*/api/data/posts/p1/like', () => data({ liked: false })),
+      http.put('*/api/data/posts/p1/like', put.resolver),
+      http.delete('*/api/data/posts/p1/like', () => data({ liked: false, likeCount: 0 })),
+    )
+    const first = layer.likes.toggle('me', 'p1')
+    await vi.waitFor(() => expect(likeCalls()).toEqual(['GET', 'PUT']))
+    await layer.likes.toggle('me', 'p1') // the person taps again: they want it unliked
+    server.use(http.post('*/api/auth/sign-in/email', () => HttpResponse.json({ user: { id: 'u2' } })), ...signedInAs(OTHER_INFO))
+    await layer.session.signIn('o@x.test', 'password1')
+    put.release()
+    await first
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // No DELETE for the next session's cookie, and the old answer wrote nothing.
+    expect(likeCalls()).toEqual(['GET', 'PUT'])
+    expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBeUndefined()
+    // A tap now is not joined to the old chain: it reads and sends for itself.
+    await layer.likes.toggle('u2', 'p1')
+    expect(likeCalls()).toEqual(['GET', 'PUT', 'GET', 'PUT'])
+  })
+
   it('signIn empties the cache before /me answers', async () => {
     const me = held(() => failure(503, 'server_error'))
     server.use(
