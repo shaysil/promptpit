@@ -1,0 +1,159 @@
+// The demo tools' server side (PLAN M2.12, SPEC §6.11): act as, simulate activity, reset. Real Better Auth on a test
+// database; the routes and their 404 gate are in routes/dev.db.test.ts.
+import { and, eq, isNull, sql } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { comments, likes, notifications, posts, session, user } from '../../_db/schema.ts'
+import { SEED_POSTS, SEED_USERS, seed, unseed } from '../../_db/seed/index.ts'
+import { createTestDb, resetTestDb } from '../../_test/db.ts'
+import { makePost, makeUser } from '../../_test/factories.ts'
+import { createTestApp, type TestApp } from '../../_test/request.ts'
+import { createCommentsServer } from './comments.ts'
+import { createDemoServer } from './demo.ts'
+import { createLikesServer } from './likes.ts'
+
+type Handle = Awaited<ReturnType<typeof createTestDb>>
+let handle: Handle
+let app: TestApp
+beforeAll(async () => {
+  handle = await createTestDb()
+})
+afterAll(async () => {
+  await handle.drop()
+})
+beforeEach(async () => {
+  await resetTestDb(handle)
+  app = createTestApp(handle.db)
+})
+
+const NOW = new Date('2026-12-07T12:00:00.000Z')
+const SEED_IDS = new Set(SEED_USERS.map((p) => p.id))
+const db = () => handle.db
+
+/** A fixed sequence, so a run always picks the same people and posts. */
+function fixedRng(): () => number {
+  const values = [0.1, 0.7, 0.35, 0.9, 0.5, 0.2, 0.85, 0.05, 0.6, 0.45]
+  let i = 0
+  return () => values[i++ % values.length]!
+}
+const demo = (rng?: () => number) => createDemoServer(db(), { auth: app.auth, now: () => NOW, ...(rng ? { rng } : {}) })
+const seedPerson = (id: string) => ({ userId: id, email: `${id}@seed.promptpit.invalid`, role: 'member' as const })
+
+const unreadRows = async (recipientId: string) =>
+  (await db().select({ n: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.recipientId, recipientId), isNull(notifications.readAt))))[0]!.n
+
+describe('actAs', () => {
+  it('returns a Set-Cookie for a new session of that person, which the session check accepts', async () => {
+    await seed(db(), NOW)
+    const headers = await demo().actAs('u-omar')
+    const cookie = headers.get('set-cookie')!
+    expect(cookie).toMatch(/^better-auth\.session_token=[^;]+;/)
+    expect(cookie).toContain('HttpOnly')
+    expect(cookie).toContain('SameSite=Lax')
+    expect(cookie).toContain('Path=/')
+    const rows = await db().select().from(session).where(eq(session.userId, 'u-omar'))
+    expect(rows).toHaveLength(1)
+    const me = await app.dataFetch('/api/data/me', { cookie: cookie.split(';')[0]! })
+    expect(me.status).toBe(200)
+    expect(((await me.json()) as { data: { user: { id: string } } }).data.user.id).toBe('u-omar')
+  })
+
+  it('rejects an unknown person with not_found and creates no session', async () => {
+    await seed(db(), NOW)
+    await expect(demo().actAs('nobody')).rejects.toMatchObject({ code: 'not_found' })
+    expect(await db().select().from(session)).toHaveLength(0)
+  })
+})
+
+describe('simulate', () => {
+  it('has seeded people like, comment and send a request to Dana: at least 3 actions and a new unread alert', async () => {
+    await seed(db(), NOW)
+    const before = await unreadRows('u-dana')
+    const notesBefore = new Set((await db().select({ id: notifications.id }).from(notifications)).map((r) => r.id))
+
+    const actions = await demo(fixedRng()).simulate('u-dana')
+
+    expect(actions).toBeGreaterThanOrEqual(3)
+    expect(await unreadRows('u-dana')).toBeGreaterThan(before)
+    // Every actor of Dana's alerts (old and new) is a seed person, and the new rows are real (not seed) content.
+    const rows = await db().select().from(notifications).where(eq(notifications.recipientId, 'u-dana'))
+    for (const row of rows) for (const actor of row.actorIds) expect(SEED_IDS.has(actor), actor).toBe(true)
+    const fresh = rows.filter((r) => !notesBefore.has(r.id))
+    for (const row of fresh) expect(row.isSeed).toBe(false)
+    // Counters still equal the rows on Dana's posts.
+    const mine = await db().select().from(posts).where(eq(posts.authorId, 'u-dana'))
+    for (const post of mine) {
+      const [l] = await db().select({ n: sql<number>`count(*)::int` }).from(likes).where(eq(likes.postId, post.id))
+      const [c] = await db().select({ n: sql<number>`count(*)::int` }).from(comments).where(eq(comments.postId, post.id))
+      expect(post.likeCount).toBe(l!.n)
+      expect(post.commentCount).toBe(c!.n)
+    }
+  })
+
+  it('acts only as seed people, never as the target or a local account', async () => {
+    await seed(db(), NOW)
+    const local = await makeUser(db(), { displayName: 'Local Person' })
+    await makePost(db(), local.id)
+    const actions = await demo(fixedRng()).simulate(local.id)
+    expect(actions).toBeGreaterThanOrEqual(3)
+    const likers = await db().select({ userId: likes.userId }).from(likes).innerJoin(posts, eq(posts.id, likes.postId)).where(eq(posts.authorId, local.id))
+    expect(likers.length).toBeGreaterThan(0)
+    for (const { userId } of likers) expect(SEED_IDS.has(userId)).toBe(true)
+  })
+
+  it('rejects an unknown target with not_found', async () => {
+    await seed(db(), NOW)
+    await expect(demo(fixedRng()).simulate('nobody')).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+describe('reset', () => {
+  it('restores the seed posts after some were deleted; a local account and its post remain', async () => {
+    await seed(db(), NOW)
+    const local = await makeUser(db(), { displayName: 'Local Person' })
+    const own = await makePost(db(), local.id)
+    await db().delete(posts).where(eq(posts.id, SEED_POSTS[0]!.id))
+    await db().delete(posts).where(eq(posts.id, SEED_POSTS[1]!.id))
+
+    const inserted = await demo().reset()
+
+    expect(inserted).toBeGreaterThan(0)
+    const seedPosts = await db().select({ id: posts.id }).from(posts).where(eq(posts.isSeed, true))
+    expect(seedPosts).toHaveLength(SEED_POSTS.length)
+    expect(await db().select().from(posts).where(eq(posts.id, own.id))).toHaveLength(1)
+    expect(await db().select({ id: user.id }).from(user).where(eq(user.id, local.id))).toEqual([{ id: local.id }])
+  })
+})
+
+describe('account deletion recounts the posts that stay (M2.8 review)', () => {
+  it('unseed: likes and comments of seed people on a local post leave like_count and comment_count equal to the rows', async () => {
+    await seed(db(), NOW)
+    const local = await makeUser(db(), { displayName: 'Local Person' })
+    const own = await makePost(db(), local.id)
+    const likesServer = createLikesServer(db(), { now: () => NOW })
+    const commentsServer = createCommentsServer(db(), { now: () => NOW })
+    await likesServer.like(seedPerson('u-omar'), own.id)
+    await likesServer.like(seedPerson('u-maya'), own.id)
+    await commentsServer.add(seedPerson('u-yael'), own.id, 'Nice one')
+    await commentsServer.add({ userId: local.id, email: 'x@test.invalid', role: 'member' }, own.id, 'Thanks')
+    let [row] = await db().select().from(posts).where(eq(posts.id, own.id))
+    expect([row!.likeCount, row!.commentCount]).toEqual([2, 2])
+
+    await unseed(db())
+
+    ;[row] = await db().select().from(posts).where(eq(posts.id, own.id))
+    expect([row!.likeCount, row!.commentCount]).toEqual([0, 1])
+  })
+
+  it('reset: the same recount, then the seed comes back', async () => {
+    await seed(db(), NOW)
+    const local = await makeUser(db(), { displayName: 'Local Person' })
+    const own = await makePost(db(), local.id)
+    await createLikesServer(db(), { now: () => NOW }).like(seedPerson('u-omar'), own.id)
+    await createCommentsServer(db(), { now: () => NOW }).add(seedPerson('u-omar'), own.id, 'Nice one')
+
+    await demo().reset()
+
+    const [row] = await db().select().from(posts).where(eq(posts.id, own.id))
+    expect([row!.likeCount, row!.commentCount]).toEqual([0, 0])
+  })
+})

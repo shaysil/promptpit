@@ -11,6 +11,8 @@ export interface SessionInfo {
   user: User
   email: string
   onboarded: boolean
+  /** The server runs locally against a local database, so the demo tools (SPEC §6.11) work. Absent means false. */
+  devTools?: boolean
 }
 
 /** One row of the admin's account list (every account with a way to sign in; seed people are not accounts). */
@@ -155,6 +157,22 @@ export const alertPrefsPatchSchema: z.ZodType<Partial<Omit<AlertPrefs, 'userId'>
   friend_accept: z.boolean().optional(),
   friend_post: z.boolean().optional(),
 })
+
+// Demo tools (M2.12, SPEC §6.11): local development only. Their paths are not in DATA_ROUTES, so a production build
+// carries none of them (src/data/http/demo.ts names them in code that only a dev build keeps).
+
+/** `POST /dev/act-as`: the session becomes this person's. */
+export const actAsBodySchema = z.strictObject({ userId: z.string().min(1).max(128) })
+/** `POST /dev/simulate`: seeded people act on this person (default: the caller). */
+export const simulateBodySchema = z.strictObject({ targetUserId: z.string().min(1).max(128).optional() })
+/** `POST /dev/simulate`. */
+export interface SimulateResult {
+  actions: number
+}
+/** `POST /dev/reset`: how many seed rows were inserted again. */
+export interface ResetResult {
+  inserted: number
+}
 
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()

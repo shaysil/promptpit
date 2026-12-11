@@ -1,5 +1,6 @@
 import type { Auth } from '../../_auth/auth.ts'
 import type { Db } from '../../_db/client.ts'
+import type { ServerEnv } from '../../_lib/env.ts'
 
 /**
  * What route modules need, as thunks so that importing a module opens no pool and reads no secret (`getDb()` throws
@@ -9,4 +10,6 @@ export interface RouteDeps {
   db: () => Db
   auth: () => Auth
   now?: () => Date
+  /** The server configuration; `serverEnv()` when absent. The dev routes and `GET /me` read `devTools` from it. */
+  env?: () => ServerEnv
 }

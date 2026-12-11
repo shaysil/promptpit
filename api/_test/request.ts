@@ -69,7 +69,7 @@ export function createTestApp(db: Db, opts: { env?: Partial<ServerEnv>; now?: ()
   const auth = createAuth({ db, env, ...(opts.now ? { now: opts.now } : {}) })
   const trusted = trustedOriginsFor(env)
   const authHandler = createAuthHandler({ auth: () => auth, db: () => db, trustedOrigins: () => trusted })
-  const dataRouter = createRouter(createDataRoutes({ db: () => db, auth: () => auth, ...(opts.now ? { now: opts.now } : {}) }), {
+  const dataRouter = createRouter(createDataRoutes({ db: () => db, auth: () => auth, env: () => env, ...(opts.now ? { now: opts.now } : {}) }), {
     allowedOrigins: () => trusted,
   })
 

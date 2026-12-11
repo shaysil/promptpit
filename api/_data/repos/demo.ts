@@ -1,0 +1,154 @@
+// The demo tools on the server (PLAN M2.12, SPEC §6.11): act as anyone, simulate seeded people's activity, reset the
+// seed. Local development against a local database only: routes/dev.ts refuses them everywhere else (404). Server-only;
+// takes an injected Db and Auth.
+//
+// Act as uses Better Auth's internal adapter (not the admin plugin's impersonation, which needs an admin session and
+// marks the session as impersonated): it creates an ordinary session row for the person and signs its token into the
+// session cookie the same way the library does, so every later request sees a normal sign-in.
+import { makeSignature } from 'better-auth/crypto'
+import { and, asc, desc, eq, ne } from 'drizzle-orm'
+import { DataError } from '../../../shared/domain/errors.ts'
+import type { Auth } from '../../_auth/auth.ts'
+import type { SessionUser } from '../../_auth/session.ts'
+import type { Db } from '../../_db/client.ts'
+import { likes, posts, profiles, user } from '../../_db/schema.ts'
+import { seed, unseed } from '../../_db/seed/index.ts'
+import { createCommentsServer } from './comments.ts'
+import { createFriendsServer } from './friends.ts'
+import { createLikesServer } from './likes.ts'
+import { requirePerson } from './people.ts'
+
+/** How many of the target's newest posts the seeded people pick from. */
+const RECENT_POSTS = 10
+const LIKES_PER_RUN = 2
+/** Comment bodies for simulated activity, in both languages like the seed. */
+const COMMENTS = [
+  'This is really useful, thanks for sharing.',
+  'Trying this tonight. Did you change anything for a bigger repo?',
+  'Saved. The step-by-step part is the trick.',
+  'מעולה, תודה ששיתפת!',
+  'ניסיתי את זה היום ועבד מצוין.',
+] as const
+
+function pick<T>(items: readonly T[], rng: () => number): T {
+  return items[Math.min(items.length - 1, Math.floor(rng() * items.length))]!
+}
+
+function shuffle<T>(items: readonly T[], rng: () => number): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.min(i, Math.floor(rng() * (i + 1)))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
+}
+
+/** `name=value; Max-Age=..; Path=/; HttpOnly; SameSite=Lax[; Secure]`, from the library's own cookie settings. */
+function serializeCookie(
+  name: string,
+  value: string,
+  attributes: { maxAge?: number | undefined; path?: string | undefined; httpOnly?: boolean | undefined; secure?: boolean | undefined; sameSite?: string | boolean | undefined },
+): string {
+  const parts = [`${name}=${value}`]
+  if (typeof attributes.maxAge === 'number') parts.push(`Max-Age=${Math.floor(attributes.maxAge)}`)
+  parts.push(`Path=${attributes.path ?? '/'}`)
+  if (attributes.httpOnly !== false) parts.push('HttpOnly')
+  if (attributes.secure) parts.push('Secure')
+  const sameSite = typeof attributes.sameSite === 'string' ? attributes.sameSite : 'lax'
+  parts.push(`SameSite=${sameSite.charAt(0).toUpperCase()}${sameSite.slice(1).toLowerCase()}`)
+  return parts.join('; ')
+}
+
+export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number; now?: () => Date }) {
+  const now = () => opts.now?.() ?? new Date()
+  const rng = opts.rng ?? Math.random
+  const likesServer = createLikesServer(db, { now })
+  const commentsServer = createCommentsServer(db, { now })
+  const friendsServer = createFriendsServer(db, { now })
+
+  /** Runs one simulated action; a refusal by the rules (rate limit, gone post) is skipped, not an error. */
+  const attempt = async (action: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await action()
+      return true
+    } catch (error) {
+      if (error instanceof DataError) return false
+      throw error
+    }
+  }
+
+  return {
+    /** A Set-Cookie header for a fresh session of `userId` (anyone with a profile, seed person or account). */
+    async actAs(userId: string): Promise<Headers> {
+      const [row] = await db
+        .select({ id: user.id, banned: user.banned })
+        .from(user)
+        .innerJoin(profiles, eq(profiles.userId, user.id))
+        .where(eq(user.id, userId))
+      if (!row) throw new DataError('not_found', 'Person not found')
+      if (row.banned) throw new DataError('forbidden', 'This account is blocked')
+      const ctx = await opts.auth.$context
+      const created = await ctx.internalAdapter.createSession(userId)
+      const { name, attributes } = ctx.authCookies.sessionToken
+      const value = encodeURIComponent(`${created.token}.${await makeSignature(created.token, ctx.secret)}`)
+      return new Headers({ 'Set-Cookie': serializeCookie(name, value, attributes) })
+    },
+
+    /**
+     * Seeded people like two of the target's recent posts, comment on one and send a friend request (when one of them
+     * has no tie to the target yet), through the same server repositories as the app, so every rule and alert applies.
+     * Returns how many actions went through.
+     */
+    async simulate(targetUserId: string): Promise<number> {
+      await requirePerson(db, targetUserId)
+      const people = await db
+        .select({ id: user.id, email: user.email })
+        .from(user)
+        .innerJoin(profiles, eq(profiles.userId, user.id))
+        .where(and(eq(profiles.isSeed, true), ne(user.id, targetUserId)))
+        .orderBy(asc(user.id))
+      if (people.length === 0) return 0
+      const actors: SessionUser[] = shuffle(people, rng).map((p) => ({ userId: p.id, email: p.email, role: 'member' }))
+      const recent = await db
+        .select({ id: posts.id })
+        .from(posts)
+        .where(eq(posts.authorId, targetUserId))
+        .orderBy(desc(posts.createdAt), desc(posts.id))
+        .limit(RECENT_POSTS)
+
+      let actions = 0
+      if (recent.length > 0) {
+        let liked = 0
+        for (const actor of actors) {
+          if (liked >= LIKES_PER_RUN) break
+          const post = pick(recent, rng)
+          const [has] = await db
+            .select({ id: likes.userId })
+            .from(likes)
+            .where(and(eq(likes.postId, post.id), eq(likes.userId, actor.userId)))
+          if (has) continue
+          if (await attempt(() => likesServer.like(actor, post.id))) liked += 1
+        }
+        actions += liked
+        if (await attempt(() => commentsServer.add(pick(actors, rng), pick(recent, rng).id, pick(COMMENTS, rng)))) actions += 1
+      }
+      for (const actor of actors) {
+        const { state } = await friendsServer.state(actor, targetUserId)
+        if (state !== 'none') continue
+        if (await attempt(() => friendsServer.send(actor, targetUserId))) {
+          actions += 1
+          break
+        }
+      }
+      return actions
+    },
+
+    /** Removes and re-inserts the seed (unseed recounts the posts that stay). Local accounts and their posts stay. */
+    async reset(): Promise<number> {
+      await unseed(db)
+      return (await seed(db, now())).inserted
+    },
+  }
+}
+
+export type DemoServer = ReturnType<typeof createDemoServer>

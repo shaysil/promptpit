@@ -5,6 +5,7 @@ import type { Route } from '../router.ts'
 import { adminRoutes } from './admin.ts'
 import { commentsRoutes } from './comments.ts'
 import type { RouteDeps } from './deps.ts'
+import { devRoutes } from './dev.ts'
 import { friendsRoutes } from './friends.ts'
 import { healthRoutes } from './health.ts'
 import { likesRoutes } from './likes.ts'
@@ -14,7 +15,7 @@ import { postsRoutes } from './posts.ts'
 import { prefsRoutes } from './prefs.ts'
 import { usersRoutes } from './users.ts'
 
-/** Every data route for `deps`. The health check comes first (it needs no deps). M2.12 appends its own. `usersRoutes` stays before `postsRoutes` (by-handle first). */
+/** Every data route for `deps`. The health check comes first (it needs no deps); the dev routes (404 unless `devTools`) last. `usersRoutes` stays before `postsRoutes` (by-handle first). */
 export function createDataRoutes(deps: RouteDeps): Route[] {
   return [
     ...healthRoutes(),
@@ -29,6 +30,7 @@ export function createDataRoutes(deps: RouteDeps): Route[] {
     ...likesRoutes(deps),
     // Proxy routes (PLAN M6): session-gated GETs that fetch outside sites.
     ...embedCheckRoutes(deps),
+    ...devRoutes(deps),
   ]
 }
 
