@@ -29,6 +29,8 @@ interface PostCardViewProps {
   /** Comments and the comment field of the post page, under the action bar. */
   children?: ReactNode
   now?: Date
+  /** A repo is read from GitHub and its stale snapshot refreshed (PLAN M6.5); without it the stored repo is shown. */
+  live?: boolean
   className?: string
 }
 
@@ -49,6 +51,7 @@ export function PostCardView({
   menu,
   children,
   now,
+  live = false,
   className,
 }: PostCardViewProps) {
   const { t } = useTranslation()
@@ -68,7 +71,7 @@ export function PostCardView({
       <div className="flex flex-col gap-3 px-4 pt-4 pb-1">
         <PostHeader post={post} author={author} menu={menu} now={now} />
         {post.caption ? <Caption text={post.caption} /> : null}
-        <PostBody post={post} full={full} now={now} />
+        <PostBody post={post} full={full} now={now} live={live} />
       </div>
       {hasCounts ? (
         <div data-slot="counts-row" className="flex min-h-11 items-center justify-between gap-3 px-4">

@@ -11,13 +11,19 @@ import { longAgo } from '@/lib/time'
 import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
+import { useLiveRepo, type RepoPreviewStatus } from './useLiveRepo'
 
 interface RepoCardProps {
   repo: RepoRef
+  /** `live` reads the repo from GitHub (PLAN M6.5) and sets `status` itself; `static` (the default) shows `repo` as it is. */
+  mode?: 'static' | 'live'
+  /** The post that stores the repo: in live mode its stale snapshot is refreshed. */
+  postId?: string
   /** The preview's state (SPEC §6.5.3); without it the card is ready. */
-  status?: 'loading' | 'error' | 'rate-limited'
+  status?: RepoPreviewStatus
   onViewCode: () => void
-  onOpenLive: () => void
+  /** Opens the live site; called with its URL. */
+  onOpenLive: (url: string) => void
   /** The profile's Projects card has a 96 px band instead of 112. */
   compact?: boolean
   now?: Date
@@ -29,7 +35,17 @@ interface RepoCardProps {
  * `owner/name`; the description (two lines), the meta row (language dot, stars, last update) and View code (secondary)
  * with Open live app (primary, only with a live URL). Projects never look like people: no circle, no initials.
  */
-export function RepoCard({ repo, status, onViewCode, onOpenLive, compact, now, className }: RepoCardProps) {
+export function RepoCard({ mode = 'static', ...props }: RepoCardProps) {
+  return mode === 'live' ? <LiveRepoCard {...props} /> : <RepoCardView {...props} />
+}
+
+/** The card with GitHub's answer: a skeleton while a repo with no stored snapshot loads, then the data or the error. */
+function LiveRepoCard({ repo: stored, postId, ...props }: Omit<RepoCardProps, 'mode'>) {
+  const { repo, status } = useLiveRepo(stored, postId)
+  return <RepoCardView {...props} repo={repo} status={status} />
+}
+
+function RepoCardView({ repo, status, onViewCode, onOpenLive, compact, now, className }: Omit<RepoCardProps, 'mode' | 'postId'>) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const fullName = `${repo.owner}/${repo.name}`
@@ -115,7 +131,7 @@ export function RepoCard({ repo, status, onViewCode, onOpenLive, compact, now, c
                 {t('repo.viewCode')}
               </Button>
               {repo.liveUrl ? (
-                <Button size="sm" onClick={onOpenLive}>
+                <Button size="sm" onClick={() => onOpenLive(repo.liveUrl!)}>
                   <PlayIcon aria-hidden className="size-3 fill-current" />
                   {t('repo.openLive')}
                 </Button>

@@ -1,0 +1,91 @@
+{
+  "repo": {
+    "owner": "mdn",
+    "name": "webaudio-examples",
+    "fullName": "mdn/webaudio-examples",
+    "url": "https://github.com/mdn/webaudio-examples",
+    "description": "Code examples that accompany the MDN Web Docs pages relating to Web Audio.",
+    "language": "HTML",
+    "stars": 1443,
+    "pushedAt": "2026-10-03T13:50:04Z",
+    "defaultBranch": "main",
+    "homepage": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API",
+    "hasPages": true,
+    "live": {
+      "url": "https://mdn.github.io/webaudio-examples/",
+      "source": "pages"
+    }
+  },
+  "tree": {
+    "ref": "main",
+    "sha": "5582dbc39f241117c27c516b21243b041dc69fcb",
+    "truncated": false,
+    "entries": [
+      {
+        "path": ".editorconfig",
+        "type": "blob",
+        "size": 270
+      },
+      {
+        "path": ".github",
+        "type": "tree"
+      },
+      {
+        "path": ".prettierignore",
+        "type": "blob",
+        "size": 76
+      },
+      {
+        "path": ".prettierrc.json",
+        "type": "blob",
+        "size": 30
+      },
+      {
+        "path": "CODE_OF_CONDUCT.md",
+        "type": "blob",
+        "size": 690
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "type": "blob",
+        "size": 3737
+      },
+      {
+        "path": "LICENSE",
+        "type": "blob",
+        "size": 6555
+      },
+      {
+        "path": "README.md",
+        "type": "blob",
+        "size": 11153
+      },
+      {
+        "path": "REVIEWING.md",
+        "type": "blob",
+        "size": 1142
+      },
+      {
+        "path": "SECURITY.md",
+        "type": "blob",
+        "size": 1334
+      },
+      {
+        "path": "audio-analyser",
+        "type": "tree"
+      },
+      {
+        "path": "audio-basics",
+        "type": "tree"
+      }
+    ]
+  },
+  "readme": {
+    "html": "<div id=\"user-content-readme\"><div dir=\"auto\"><h1 dir=\"auto\">webaudio-examples</h1><a id=\"user-content-webaudio-examples\" class=\"\" aria-label=\"Permalink: webaudio-examples\" href=\"#webaudio-examples\"></a></div>\n<p dir=\"auto\">Code examples that accompany the MDN Web Docs pages relating to Web Audio.</p>\n</div>",
+    "path": "README.md"
+  },
+  "embed": {
+    "embeddable": true,
+    "finalUrl": "https://mdn.github.io/webaudio-examples/"
+  }
+}

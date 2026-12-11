@@ -1,0 +1,91 @@
+{
+  "repo": {
+    "owner": "vercel",
+    "name": "next.js",
+    "fullName": "vercel/next.js",
+    "url": "https://github.com/vercel/next.js",
+    "description": "The React Framework",
+    "language": "JavaScript",
+    "stars": 144019,
+    "pushedAt": "2026-12-07T15:13:06Z",
+    "defaultBranch": "canary",
+    "homepage": "https://nextjs.org",
+    "hasPages": false,
+    "live": {
+      "url": "https://nextjs.org",
+      "source": "homepage"
+    }
+  },
+  "tree": {
+    "ref": "canary",
+    "sha": "3191584193d9637b298d6f3b3078e5b1bd7bec3a",
+    "truncated": true,
+    "entries": [
+      {
+        "path": ".agents",
+        "type": "tree"
+      },
+      {
+        "path": ".alexignore",
+        "type": "blob",
+        "size": 107
+      },
+      {
+        "path": ".alexrc",
+        "type": "blob",
+        "size": 449
+      },
+      {
+        "path": ".cargo",
+        "type": "tree"
+      },
+      {
+        "path": ".claude",
+        "type": "tree"
+      },
+      {
+        "path": ".claude-plugin",
+        "type": "tree"
+      },
+      {
+        "path": ".codex",
+        "type": "tree"
+      },
+      {
+        "path": ".conductor",
+        "type": "tree"
+      },
+      {
+        "path": ".config",
+        "type": "tree"
+      },
+      {
+        "path": ".cursor",
+        "type": "tree"
+      },
+      {
+        "path": ".cursorindexingignore",
+        "type": "blob",
+        "size": 461
+      },
+      {
+        "path": ".devcontainer",
+        "type": "tree"
+      },
+      {
+        "path": "readme.md",
+        "type": "blob",
+        "size": 23
+      }
+    ]
+  },
+  "readme": {
+    "html": "<div id=\"user-content-readme\"><div dir=\"auto\"><h1 dir=\"auto\">Next.js</h1><a id=\"user-content-nextjs\" class=\"\" aria-label=\"Permalink: Next.js\" href=\"#nextjs\"></a></div>\n<p dir=\"auto\">Contributions to Next.js are welcome and highly appreciated. However, before you jump right into it, we would like you to review our <a href=\"https://github.com/vercel/next.js/blob/HEAD/contributing.md\">Contribution Guidelines</a> to make sure you have a smooth experience contributing to Next.js.</p>\n</div>",
+    "path": "readme.md"
+  },
+  "embed": {
+    "embeddable": false,
+    "reason": "x-frame-options",
+    "finalUrl": "https://nextjs.org/"
+  }
+}

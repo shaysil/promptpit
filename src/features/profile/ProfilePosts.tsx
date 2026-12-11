@@ -49,7 +49,7 @@ function ProjectsCard({ repos }: { repos: RepoRef[] }) {
               compact
               className="flex-1"
               onViewCode={() => openExternal(repo.url)}
-              onOpenLive={() => openExternal(repo.liveUrl!)}
+              onOpenLive={openExternal}
             />
           </li>
         ))}

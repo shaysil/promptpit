@@ -1,5 +1,6 @@
 // The public surface of the data layer for the UI (SPEC §8.3).
 export { DataError, type DataErrorCode, type DataErrorReason } from './errors'
+export { ApiClientError } from './api-client'
 export { LIMITS, RESERVED_HANDLES, charCount } from './limits'
 export { newId } from './ids'
 export { DataProvider, useData } from './provider'

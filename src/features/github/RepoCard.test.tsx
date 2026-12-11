@@ -93,7 +93,7 @@ describe('RepoCard (the project card)', () => {
 
   it.each([
     ['error', 'Preview unavailable'],
-    ['rate-limited', 'Previews are temporarily unavailable.'],
+    ['rate-limited', 'GitHub previews are busy right now. Try again in a few minutes.'],
   ] as const)('on %s says so and keeps the repo name and an Open on GitHub link', (status, message) => {
     card({ status })
     expect(screen.getByText(message)).toBeInTheDocument()

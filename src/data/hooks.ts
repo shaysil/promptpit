@@ -8,8 +8,21 @@ import {
   type InfiniteData,
   type QueryClient,
   type QueryKey,
+  type UseQueryResult,
 } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import {
+  EmbedCheckSchema,
+  ReadmeSchema,
+  RepoFileSchema,
+  RepoInfoSchema,
+  RepoTreeSchema,
+  type EmbedCheck,
+  type Readme,
+  type RepoFile,
+  type RepoInfo,
+  type RepoTree,
+} from '@shared/api.ts'
 import {
   FEED_PAGE_SIZE,
   type AccountSummary,
@@ -17,9 +30,11 @@ import {
   type NotificationWire,
   type PostCounts,
   type SessionInfo,
+  DATA_ROUTES,
 } from '@shared/data-api.ts'
 import type { SocialProvider } from '@shared/domain/social.ts'
 import { liveTiles, type LiveTileEntry } from '@shared/rules/feed.ts'
+import { ApiClientError, getJson } from './api-client'
 import { DataError } from './errors'
 import { STALE_MS, keys } from './http/keys'
 import { LIMITS } from './limits'
@@ -433,4 +448,73 @@ export function useStorageEstimate(): { usage: number; quota: number } | null | 
     staleTime: STALE_MS,
     networkMode: 'always',
   }).data
+}
+
+// --- The proxy routes (PLAN M6.5, SPEC §6.5): GitHub and the embed check. They need a session (the server says 401), but
+// not the app data's session gate: they are read by cards and viewers already behind it.
+
+const MINUTE = 60_000
+
+/**
+ * Retries once, except for an answer: rate-limited (trying again makes it worse), missing, refused or signed out. A
+ * network failure, an upstream error or a reply that does not fit is tried again.
+ */
+const proxyRetry = (failures: number, error: ApiClientError) =>
+  failures < 1 && !['rate_limited', 'not_found', 'invalid_input', 'forbidden', 'unauthenticated', 'blocked_url'].includes(error.code)
+
+const PROXY = { retry: proxyRetry, refetchOnWindowFocus: false } as const
+
+/** A repo's metadata and its live site (§6.5.2). Fresh for 10 minutes, the server's cache time. */
+export function useRepoInfo(owner: string, repo: string): UseQueryResult<RepoInfo, ApiClientError> {
+  return useQuery<RepoInfo, ApiClientError>({
+    ...PROXY,
+    queryKey: keys.githubRepo(owner, repo),
+    queryFn: ({ signal }) => getJson(DATA_ROUTES.githubRepo(owner, repo), RepoInfoSchema, { signal }),
+    staleTime: 10 * MINUTE,
+    enabled: owner !== '' && repo !== '',
+  })
+}
+
+/** The recursive tree at `ref`, or one level of `path` (§6.5.4). */
+export function useRepoTree(owner: string, repo: string, ref: string, path?: string): UseQueryResult<RepoTree, ApiClientError> {
+  return useQuery<RepoTree, ApiClientError>({
+    ...PROXY,
+    queryKey: keys.githubTree(owner, repo, ref, path),
+    queryFn: ({ signal }) => getJson(DATA_ROUTES.githubTree(owner, repo, ref, path), RepoTreeSchema, { signal }),
+    staleTime: 60 * MINUTE,
+    enabled: owner !== '' && repo !== '' && ref !== '',
+  })
+}
+
+/** One file; nothing is read until there is a `path`. */
+export function useRepoFile(owner: string, repo: string, ref: string, path: string | undefined): UseQueryResult<RepoFile, ApiClientError> {
+  return useQuery<RepoFile, ApiClientError>({
+    ...PROXY,
+    queryKey: keys.githubFile(owner, repo, ref, path ?? ''),
+    queryFn: ({ signal }) => getJson(DATA_ROUTES.githubFile(owner, repo, ref, path!), RepoFileSchema, { signal }),
+    staleTime: 60 * MINUTE,
+    enabled: owner !== '' && repo !== '' && ref !== '' && path !== undefined && path !== '',
+  })
+}
+
+/** The rendered README; `html: null` when the repo has none. */
+export function useReadme(owner: string, repo: string): UseQueryResult<Readme, ApiClientError> {
+  return useQuery<Readme, ApiClientError>({
+    ...PROXY,
+    queryKey: keys.githubReadme(owner, repo),
+    queryFn: ({ signal }) => getJson(DATA_ROUTES.githubReadme(owner, repo), ReadmeSchema, { signal }),
+    staleTime: 10 * MINUTE,
+    enabled: owner !== '' && repo !== '',
+  })
+}
+
+/** May the live-app viewer frame `url` (§6.5.5)? Nothing is sent until there is a URL. */
+export function useEmbedCheck(url: string | undefined): UseQueryResult<EmbedCheck, ApiClientError> {
+  return useQuery<EmbedCheck, ApiClientError>({
+    ...PROXY,
+    queryKey: keys.embedCheck(url ?? ''),
+    queryFn: ({ signal }) => getJson(DATA_ROUTES.embedCheck(url!), EmbedCheckSchema, { signal }),
+    staleTime: 60 * MINUTE,
+    enabled: url !== undefined && url !== '',
+  })
 }

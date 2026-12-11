@@ -2,6 +2,7 @@
 import { HttpResponse, type JsonBodyType } from 'msw'
 import { http } from 'msw/http'
 import { setupServer } from 'msw/node'
+import { DATA_ROUTES } from '@shared/data-api.ts'
 import type { Comment, Post, User } from '@shared/domain/types.ts'
 
 export const server = setupServer()
@@ -48,6 +49,33 @@ export const failure = (status: number, code: string, reason?: string) =>
 export const sessionHandlers = () => [
   http.get('*/api/auth/get-session', () => HttpResponse.json({ user: { id: 'me' }, session: { expiresAt: null } })),
   http.get('*/api/data/me', () => data(INFO as unknown as JsonBodyType)),
+]
+
+/**
+ * The GitHub repo route (M6.5) for any repo the screens' tests post: GitHub's answer has no description and no live site,
+ * and the cards' background refresh is answered 204. (src/mocks/handlers.ts serves the seed fixtures.)
+ */
+export const githubHandlers = () => [
+  http.get(`*${new URL(DATA_ROUTES.githubRepo('o', 'r'), 'http://localhost').pathname}`, ({ request }) => {
+    const query = new URL(request.url).searchParams
+    const owner = query.get('owner') ?? ''
+    const name = query.get('repo') ?? ''
+    return data({
+      owner,
+      name,
+      fullName: `${owner}/${name}`,
+      url: `https://github.com/${owner}/${name}`,
+      description: null,
+      language: null,
+      stars: 0,
+      pushedAt: '2026-01-01T00:00:00Z',
+      defaultBranch: 'main',
+      homepage: null,
+      hasPages: false,
+      live: null,
+    })
+  }),
+  http.put('*/api/data/posts/:id/repo', () => empty()),
 ]
 
 /** Records every request the server receives. Returns the live list. */
