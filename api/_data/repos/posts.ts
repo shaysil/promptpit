@@ -33,6 +33,25 @@ const CLOCK_SKEW_MS = 5 * 60_000
 
 const actorOf = (me: SessionUser) => ({ id: me.userId, role: me.role })
 
+const sameRepo = (a: RepoRef, b: RepoRef) =>
+  a.owner.toLowerCase() === b.owner.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase()
+
+/**
+ * The repo a new post stores (M6.3 review): only the reference, never a client's GitHub facts. A link post's repo is
+ * the one its url names (none when it names none, whatever was sent). The snapshot and a `pages` or `homepage` live
+ * site are dropped; an `author` live site stays, since GitHub cannot know it. The card's refresh (`refreshRepo`) fetches
+ * the facts later.
+ */
+function bareRepo(input: NewPostInput): NewPostInput {
+  if (input.type !== 'link' && input.type !== 'prompt') return input
+  const { repo: sent, ...rest } = input
+  const named = input.type === 'link' ? repoRefFromUrl(input.url) : sent
+  if (!named) return rest
+  const ref: RepoRef = { owner: named.owner, name: named.name, url: `https://github.com/${named.owner}/${named.name}` }
+  const author = sent && sameRepo(sent, ref) && sent.liveUrlSource === 'author' && sent.liveUrl
+  return { ...rest, repo: author ? { ...ref, liveUrl: author, liveUrlSource: 'author' } : ref } as NewPostInput
+}
+
 /** The viewer's cursor, decoded. A cursor that is not exactly what `encodeCursor` makes is `invalid` (400), never a 500. */
 function readCursor(before: string | undefined): { createdAt: string; id: string } | undefined {
   if (before === undefined) return undefined
@@ -191,7 +210,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           .from(posts)
           .where(and(eq(posts.authorId, me.userId), gt(posts.createdAt, since)))
         if ((recent?.n ?? 0) >= RATE.posts.max) throw new DataError('rate_limited', 'You are posting too fast. Try again in a few minutes.')
-        const [row] = await tx.insert(posts).values(postRow(me.userId, parsed.data, at)).returning()
+        const [row] = await tx.insert(posts).values(postRow(me.userId, bareRepo(parsed.data), at)).returning()
         if (!row) throw new DataError('server', 'Insert failed')
         await notifyFriendsOfPost(tx, me.userId, row.id, at)
         return toPost(row)
