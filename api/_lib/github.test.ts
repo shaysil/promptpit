@@ -1,7 +1,7 @@
 // The GitHub REST client (PLAN M6.3, SPEC §8.5): headers, token use, ETags, error mapping. msw/node serves the API.
 import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { GITHUB_API, githubFixture, repoHandler } from '../_test/github.ts'
 import { server as msw } from '../_test/setup.ts'
 import { createGitHubClient, GitHubError } from './github.ts'
@@ -194,22 +194,51 @@ describe('createGitHubClient', () => {
     expect(await codeOf(createGitHubClient().getTree('o', 'empty', 'main'))).toBe('empty_repo')
   })
 
-  it('getRawFile with maxBytes stops reading past the cap and reports the full size', async () => {
-    const body = new Uint8Array(5000).fill(97)
-    msw.use(
-      http.get(`${GITHUB_API}/repos/o/r/contents/big.txt`, () => new HttpResponse(body, { headers: { 'Content-Length': '5000' } })),
-      http.get(`${GITHUB_API}/repos/o/r/contents/chunked.txt`, () => new HttpResponse(new Blob([body]).stream())),
-      http.get(`${GITHUB_API}/repos/o/r/contents/small.txt`, () => new HttpResponse('abc')),
+  /** A body of `count` chunks of `size` bytes, made on demand, that records how many were pulled and whether it was cancelled. */
+  function chunkedBody(count: number, size: number) {
+    const state = { pulls: 0, cancelled: false }
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          state.pulls++
+          if (state.pulls > count) return controller.close()
+          controller.enqueue(new Uint8Array(size).fill(97))
+        },
+        cancel() {
+          state.cancelled = true
+        },
+      },
+      { highWaterMark: 0 },
     )
-    const client = createGitHubClient()
-    const big = await client.getRawFile('o', 'r', 'main', 'big.txt', { maxBytes: 1000 })
-    expect(big.size).toBe(5000)
-    expect(big.complete).toBe(false)
-    expect(big.bytes.byteLength).toBeLessThanOrEqual(5000)
-    const chunked = await client.getRawFile('o', 'r', 'main', 'chunked.txt', { maxBytes: 1000 })
-    expect(chunked.complete).toBe(false)
-    expect(chunked.size).toBeGreaterThan(1000)
-    const small = await client.getRawFile('o', 'r', 'main', 'small.txt', { maxBytes: 1000 })
+    return { stream, state }
+  }
+
+  it('getRawFile with maxBytes stops reading once the body is over the cap, and cancels the rest', async () => {
+    // msw buffers a mocked body before fetch sees it, so fetch itself answers here, with the stream as it is.
+    const { stream, state } = chunkedBody(50, 100)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(stream))
+    const file = await createGitHubClient().getRawFile('o', 'r', 'main', 'chunked.txt', { maxBytes: 1000 }).finally(() => fetchSpy.mockRestore())
+    expect(file.complete).toBe(false)
+    expect(file.bytes.byteLength).toBeGreaterThan(1000)
+    expect(file.bytes.byteLength).toBeLessThanOrEqual(1000 + 100)
+    expect(file.size).toBe(file.bytes.byteLength)
+    expect(state.cancelled).toBe(true)
+    expect(state.pulls).toBe(11)
+  })
+
+  it('getRawFile with maxBytes reads no body when Content-Length is already over the cap', async () => {
+    const { stream, state } = chunkedBody(50, 100)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(stream, { headers: { 'Content-Length': '5000' } }))
+    const file = await createGitHubClient().getRawFile('o', 'r', 'main', 'big.txt', { maxBytes: 1000 }).finally(() => fetchSpy.mockRestore())
+    expect(file).toMatchObject({ size: 5000, complete: false })
+    expect(file.bytes.byteLength).toBe(0)
+    expect(state.cancelled).toBe(true)
+    expect(state.pulls).toBe(0)
+  })
+
+  it('getRawFile with maxBytes returns a body within the cap whole', async () => {
+    msw.use(http.get(`${GITHUB_API}/repos/o/r/contents/small.txt`, () => new HttpResponse('abc')))
+    const small = await createGitHubClient().getRawFile('o', 'r', 'main', 'small.txt', { maxBytes: 1000 })
     expect(small).toMatchObject({ size: 3, complete: true })
     expect(new TextDecoder().decode(small.bytes)).toBe('abc')
   })

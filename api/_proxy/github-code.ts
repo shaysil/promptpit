@@ -29,10 +29,12 @@ const BINARY_SNIFF_BYTES = 8192
 /** Git's empty tree, the `sha` of an empty repository's tree. */
 export const EMPTY_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg)$/i
-// Entry counts are small because one tree or file can be large (a truncated tree is up to 7 MB, a file up to 1 MB).
-const TREE_CACHE_ENTRIES = 20
-const FILE_CACHE_ENTRIES = 64
-const README_CACHE_ENTRIES = 200
+// One tree or file can be large (a truncated tree is up to 7 MB of JSON, a text file up to 1 MB), so each cache also
+// has a byte budget, measured as JSON or string length; a value over its budget is served but not kept.
+const MiB = 1024 * 1024
+const TREE_CACHE = { entries: 500, maxBytes: 24 * MiB }
+const FILE_CACHE = { entries: 500, maxBytes: 16 * MiB }
+const README_CACHE = { entries: 500, maxBytes: 8 * MiB }
 
 /** A branch, tag or commit SHA: git's ref characters, never `..`, `//`, `:` or a leading `-`, `.` or `/`. */
 const refSchema = z
@@ -101,9 +103,18 @@ function githubFor(deps: RouteDeps): GitHubClient {
 }
 
 export function githubCodeRoutes(deps: RouteDeps): Route[] {
-  const trees = createCachedLoader<RepoTree>(TREE_CACHE_ENTRIES, TREE_MAX_AGE * 1000)
-  const files = createCachedLoader<RepoFile>(FILE_CACHE_ENTRIES, FILE_MAX_AGE * 1000)
-  const readmes = createCachedLoader<Readme>(README_CACHE_ENTRIES, README_MAX_AGE * 1000)
+  const trees = createCachedLoader<RepoTree>(TREE_CACHE.entries, TREE_MAX_AGE * 1000, {
+    maxBytes: TREE_CACHE.maxBytes,
+    sizeOf: (tree) => JSON.stringify(tree).length,
+  })
+  const files = createCachedLoader<RepoFile>(FILE_CACHE.entries, FILE_MAX_AGE * 1000, {
+    maxBytes: FILE_CACHE.maxBytes,
+    sizeOf: (file) => (file.content?.length ?? 0) + file.path.length + file.rawUrl.length,
+  })
+  const readmes = createCachedLoader<Readme>(README_CACHE.entries, README_MAX_AGE * 1000, {
+    maxBytes: README_CACHE.maxBytes,
+    sizeOf: (readme) => (readme.html?.length ?? 0) + (readme.path?.length ?? 0),
+  })
 
   return [
     {
