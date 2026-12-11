@@ -357,7 +357,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 - **Offline:** the app shell opens. Data screens show a clear "You're offline" state with Pit (§7.4) instead of stale data, and actions that would change data are refused with the same message. There are no offline writes. Opening the app with no connection and no stored session shows the same Pit, with "no connection", and clears itself when the network is back. Composer drafts stay on the device. GitHub and link previews show an offline state with the stored snapshot if one exists.
 - **Android/desktop Chrome:** capture `beforeinstallprompt`. Show an **Install app** button in Settings and a one-time dismissible banner after the second visit.
 - **iPhone/iPad:** when Safari is not running as an installed app, show a one-time dismissible sheet: "Install PromptPit: tap Share, then Add to Home Screen" with a small illustration. The same instructions appear in Settings. (iOS has no install-prompt API, and push only works once installed, which matters for Phase 2.)
-- Device storage holds only UI preferences and composer drafts. A `QuotaExceededError` while saving a draft shows a clear message and the post itself can still be sent.
+- Device storage holds only UI preferences, composer drafts and one session hint (`pp.signedIn`: the signed-in member's opaque id only, no name, email or token; cleared on sign-out, on a 401 and when onboarding is not finished), which lets the app shell and the member's draft open offline after a reload (added 2026-12-11, M9.2). A `QuotaExceededError` while saving a draft shows a clear message and the post itself can still be sent.
 
 ---
 
