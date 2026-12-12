@@ -124,8 +124,18 @@ const repoRef = z
 /** A GitHub repo reference as the client sends it (`PUT /posts/:id/repo`); the url is rewritten to its canonical form. */
 export const repoRefSchema: z.ZodType<RepoRef> = repoRef
 
-/** An address a link post or its preview stores: valid, and short enough to keep (SPEC §6.4.1, §6.6). */
-const boundedUrl = httpUrl.superRefine(maxChars(LIMITS.linkUrl))
+/**
+ * An address a link post or its preview stores: valid, and short enough to keep (SPEC §6.4.1, §6.6). The limit applies to
+ * the address as typed and to the normalized one the preview reports (percent-encoding makes a non-ASCII path longer),
+ * so a post whose address the preview route accepts is never refused here, and the other way round.
+ */
+const boundedUrl = httpUrl.superRefine(maxChars(LIMITS.linkUrl)).superRefine((value, ctx) => {
+  try {
+    maxChars(LIMITS.linkUrl)(new URL(value).href, ctx)
+  } catch {
+    // httpUrl reports an unparsable address itself (zod runs every refinement)
+  }
+})
 /** The image and the icon of a preview load into pages whose CSP allows only https (and og.ts keeps only https ones). */
 const previewAsset = httpsUrl.superRefine(maxChars(LIMITS.linkUrl))
 
@@ -193,14 +203,17 @@ const videoPost = z.strictObject({
   video: z.discriminatedUnion('source', [youtubeEmbed, vimeoEmbed]),
 })
 
-const linkPost = z.strictObject({
-  type: z.literal('link'),
-  caption,
-  url: boundedUrl,
-  /** Ignored: the server reads the page itself and stores its own preview (api/_data/repos/posts.ts). Still accepted, for older clients. */
-  preview: linkPreviewSchema.optional(),
-  repo: repoRef.optional(),
-})
+const linkPost = z
+  .strictObject({
+    type: z.literal('link'),
+    caption,
+    url: boundedUrl,
+    // Older clients still send a `preview`. The server reads the page itself and stores its own (api/_data/repos/posts.ts),
+    // so whatever was sent is accepted as it is, never fails a post, and is dropped here.
+    preview: z.unknown().optional(),
+    repo: repoRef.optional(),
+  })
+  .transform(({ preview: _sent, ...rest }) => rest)
 
 const promptPost = z.strictObject({
   type: z.literal('prompt'),

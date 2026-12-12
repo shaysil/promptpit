@@ -65,6 +65,12 @@ function sameAddress(a: string, b: string): boolean {
   }
 }
 
+/** The server's `preview` when a post may store it for `url`: it describes that address, fits the schema, and the address is no repository. */
+function previewFor(url: string, preview: LinkPreview | undefined): LinkPreview | undefined {
+  if (!preview || repoRefFromUrl(url) || !sameAddress(preview.url, url)) return undefined
+  return linkPreviewSchema.safeParse(preview).success ? preview : undefined
+}
+
 /**
  * The input a link post is stored from: whatever preview the client sent is dropped, and the server's own is added when
  * it is valid for the post's address and the post is not a repository (its card is the repo card).
@@ -72,8 +78,8 @@ function sameAddress(a: string, b: string): boolean {
 function withServerPreview(input: NewPostInput, preview: LinkPreview | undefined): NewPostInput {
   if (input.type !== 'link') return input
   const { preview: _sent, ...rest } = input
-  const valid = preview && !rest.repo && sameAddress(preview.url, rest.url) && linkPreviewSchema.safeParse(preview).success
-  return valid ? { ...rest, preview } : rest
+  const valid = rest.repo ? undefined : previewFor(rest.url, preview)
+  return valid ? { ...rest, preview: valid } : rest
 }
 
 /** The viewer's cursor, decoded. A cursor that is not exactly what `encodeCursor` makes is `invalid` (400), never a 500. */
@@ -287,7 +293,8 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
         if (fields.url !== undefined && fields.url !== body.url) {
           body.url = fields.url
           delete body.preview // it describes the old address
-          if (preview && sameAddress(preview.url, fields.url)) body.preview = preview // the server's, for the new one
+          const fresh = previewFor(fields.url, preview) // the server's, for the new address
+          if (fresh) body.preview = fresh
           // The repo follows the address; the same repository keeps what is known about it.
           const next = repoRefFromUrl(fields.url)
           const current = body.repo as RepoRef | undefined

@@ -6,6 +6,7 @@ import {
   commentBodySchema,
   feedQuerySchema,
   handleSchema,
+  linkPreviewSchema,
   newPostInputSchema,
   postPatchSchema,
   profilePatchSchema,
@@ -287,16 +288,34 @@ describe('link posts', () => {
   })
   it('preview image and favicon are https only', () => {
     const preview = (extra: object) => ({ url: 'https://a.co', fetchedAt: '2026-01-01T00:00:00Z', ...extra })
-    const link = (extra: object) => ok({ type: 'link', url: 'https://a.co', preview: preview(extra) })
+    const link = (extra: object) => linkPreviewSchema.safeParse(preview(extra)).success
     expect(link({ image: 'https://a.co/i.png', favicon: 'https://a.co/f.ico' })).toBe(true)
     for (const bad of ['http://a.co/f.ico', 'javascript:alert(1)', 'data:image/png;base64,AAA', '/relative.png']) {
       expect(link({ image: bad }), bad).toBe(false)
       expect(link({ favicon: bad }), bad).toBe(false)
     }
   })
+  it('accepts a preview from an older client as it is, whatever it holds, and drops it', () => {
+    for (const preview of [{ url: 'https://a.co', favicon: 'http://a.co/f.ico', fetchedAt: 'yesterday' }, 'nonsense', 5, null]) {
+      const parsed = newPostInputSchema.safeParse({ type: 'link', url: 'https://a.co', preview })
+      expect(parsed.success, JSON.stringify(preview)).toBe(true)
+      expect(parsed.data).toEqual({ type: 'link', url: 'https://a.co' })
+    }
+  })
+  it('bounds the address as the server writes it, so percent-encoding counts (the preview route counts the same)', () => {
+    const path = (n: number) => `https://a.co/${'א'.repeat(n)}` // each letter becomes 6 characters
+    expect(ok({ type: 'link', url: path(50) })).toBe(true)
+    const fits = Math.floor((LIMITS.linkUrl - 'https://a.co/'.length) / 6) // 'א' is two bytes: %D7%90
+    expect(new URL(path(fits)).href.length).toBeLessThanOrEqual(LIMITS.linkUrl)
+    expect(ok({ type: 'link', url: path(fits) })).toBe(true)
+    expect(path(fits + 1).length).toBeLessThan(LIMITS.linkUrl) // short as typed ...
+    expect(new URL(path(fits + 1)).href.length).toBeGreaterThan(LIMITS.linkUrl) // ... long once written
+    expect(ok({ type: 'link', url: path(fits + 1) })).toBe(false)
+    expect(postPatchSchema.safeParse({ url: path(fits + 1) }).success).toBe(false)
+  })
   it('bounds every preview text and address, in code points, and wants an ISO fetchedAt', () => {
     const preview = (extra: object) => ({ url: 'https://a.co', fetchedAt: '2026-01-01T00:00:00Z', ...extra })
-    const link = (extra: object) => ok({ type: 'link', url: 'https://a.co', preview: preview(extra) })
+    const link = (extra: object) => linkPreviewSchema.safeParse(preview(extra)).success
     const long = (n: number) => `https://a.co/${x(n - 'https://a.co/'.length)}`
     expect(link({ title: emoji(LIMITS.linkTitle), description: he(LIMITS.linkDescription), siteName: x(LIMITS.linkSiteName) })).toBe(true)
     expect(link({ title: emoji(LIMITS.linkTitle + 1) })).toBe(false)
@@ -305,7 +324,7 @@ describe('link posts', () => {
     expect(link({ image: long(LIMITS.linkUrl), favicon: long(LIMITS.linkUrl) })).toBe(true)
     expect(link({ image: long(LIMITS.linkUrl + 1) })).toBe(false)
     expect(link({ favicon: long(LIMITS.linkUrl + 1) })).toBe(false)
-    expect(ok({ type: 'link', url: 'https://a.co', preview: { url: long(LIMITS.linkUrl + 1), fetchedAt: '2026-01-01T00:00:00Z' } })).toBe(false)
+    expect(linkPreviewSchema.safeParse({ url: long(LIMITS.linkUrl + 1), fetchedAt: '2026-01-01T00:00:00Z' }).success).toBe(false)
     expect(link({ fetchedAt: 'yesterday' })).toBe(false)
   })
   it('repo owner and name are restricted', () => {
@@ -373,11 +392,15 @@ describe('link posts', () => {
     it.each([
       ['repo', link({ repo: { ...repo, forks: 2 } }), ['repo']],
       ['repo.snapshot', link({ repo: { ...repo, snapshot: { ...snapshot, forks: 2 } } }), ['repo', 'snapshot']],
-      ['preview', link({ preview: { ...preview, author: 'x' } }), ['preview']],
     ])('rejects an unknown key in %s', (_label, input, path) => {
       const r = newPostInputSchema.safeParse(input)
       expect(r.success).toBe(false)
       if (!r.success) expect(r.error.issues).toEqual([expect.objectContaining({ code: 'unrecognized_keys', path })])
+    })
+    it('rejects an unknown key in a link preview (the stored and returned shape)', () => {
+      const r = linkPreviewSchema.safeParse({ ...preview, author: 'x' })
+      expect(r.success).toBe(false)
+      if (!r.success) expect(r.error.issues).toEqual([expect.objectContaining({ code: 'unrecognized_keys' })])
     })
     it('rejects an unknown key in a prompt post repo', () => {
       expect(ok({ type: 'prompt', prompt: 'p', repo: { ...repo, stars: 3 } })).toBe(false)
