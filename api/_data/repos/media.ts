@@ -78,16 +78,39 @@ const wire = (r: MediaRow): MediaWire => ({
 export const ATTACH_MAX_AGE_MS = UNATTACHED_TTL_MS - 60 * 60_000
 
 /**
+ * Locks the media rows of `ownerId` among `ids`, in id order, with one statement (`ORDER BY id FOR UPDATE`). Every writer that
+ * touches several media rows of one person (attach, edit, delete of a post) calls this first and only then changes any row, so
+ * two of them always take the same locks in the same order and can't deadlock. Only the person's own rows are locked: asking
+ * for someone else's id never waits for their lock. A lock held for more than 3 s (`lock_timeout`, taken back to the default
+ * right after, so the rest of the transaction is not limited) is a retryable `conflict`, as in `complete`.
+ */
+export async function lockMedia(tx: Tx, ownerId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  try {
+    await tx.execute(sql`SET LOCAL lock_timeout = '3s'`) // ends with the transaction, so it is safe behind a pooler
+    await tx
+      .select({ id: media.id })
+      .from(media)
+      .where(and(inArray(media.id, ids), eq(media.ownerId, ownerId)))
+      .orderBy(asc(media.id))
+      .for('update')
+    await tx.execute(sql`SET LOCAL lock_timeout = DEFAULT`)
+  } catch (error) {
+    if (isLockTimeout(error)) throw new DataError('conflict', 'These images are being changed right now. Try again in a moment.')
+    throw error
+  }
+}
+
+/**
  * Attaches ready, unattached media of `ownerId` and `kind` to something (a post or an avatar): sets `attached_at`. Runs in
- * the caller's transaction, so a later failure takes the marks back. The rows are locked in id order first (two requests
- * with overlapping ids can't deadlock), then updated with every condition in the one statement; a row that is someone
- * else's, of the other kind, pending, already attached (a second request won the race), too old or gone is not updated,
- * and any such id makes the whole call `invalid` (400), never a foreign-key error later. The objects are tagged by the
- * caller with `tagAttached` before it commits.
+ * the caller's transaction, so a later failure takes the marks back. The rows are locked first (`lockMedia`), then updated
+ * with every condition in the one statement; a row that is someone else's, of the other kind, pending, already attached (a
+ * second request won the race), too old or gone is not updated, and any such id makes the whole call `invalid` (400),
+ * never a foreign-key error later. The caller tags the objects with `tagAttached` as the last statement of its transaction.
  */
 export async function attachMedia(tx: Tx, ownerId: string, kind: MediaKind, ids: string[], at: Date): Promise<void> {
   if (ids.length === 0) return
-  await tx.select({ id: media.id }).from(media).where(inArray(media.id, ids)).orderBy(asc(media.id)).for('update')
+  await lockMedia(tx, ownerId, ids)
   const done = await tx
     .update(media)
     .set({ attachedAt: at })
@@ -107,18 +130,27 @@ export async function attachMedia(tx: Tx, ownerId: string, kind: MediaKind, ids:
 
 /**
  * Sets the `attached` tag on the originals and thumbnails of `ids` (originals first, the store's order rule; a missing
- * thumbnail is ignored). Call it BEFORE the transaction commits: if the commit then fails, an object stays tagged with no
- * row (found by `npm run media:orphans`), and a posted image can never lose its object to the lifecycle rule.
+ * thumbnail is ignored). Call it BEFORE the transaction commits and as the LAST statement of its callback: nothing that can
+ * fail on the input (a taken handle, a bad edit) then runs after it, so a refused request never tags anything. If the commit
+ * itself then fails, an object stays tagged with no row (found by `npm run media:orphans`), and a posted image can never
+ * lose its object to the lifecycle rule. `blobs` is only called when there are ids. With no storage configured an image
+ * cannot be attached: `uploads_paused`.
  */
-export async function tagAttached(blobs: BlobStore | undefined, ids: string[]): Promise<void> {
-  if (!blobs || ids.length === 0) return
-  await blobs.setStateTag(ids.flatMap((id) => [mediaKey(id), thumbKey(id)]), 'attached')
+export async function tagAttached(blobs: () => BlobStore | undefined, ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const store = blobs()
+  if (!store) throw paused('Image uploads are paused: image storage is not set up.')
+  await store.setStateTag(ids.flatMap((id) => [mediaKey(id), thumbKey(id)]), 'attached')
 }
 
-/** Deletes the objects of media `ids` (original, thumbnail and any staging leftover) after their rows are gone. Failure is logged by name only. */
-export function deleteMediaObjects(blobs: BlobStore | undefined, ids: string[]): Promise<void> {
+/**
+ * Deletes the objects of media `ids` (original, thumbnail and any staging leftover) after their rows are gone. Failure is
+ * logged by name only. `blobs` is only called when there are ids; with no storage the objects are left for the orphans script.
+ */
+export function deleteMediaObjects(blobs: () => BlobStore | undefined, ids: string[]): Promise<void> {
+  if (ids.length === 0) return Promise.resolve()
   return deleteObjects(
-    blobs,
+    blobs(),
     ids.flatMap((id) => [uploadKey(id), mediaKey(id), thumbKey(id)]),
   )
 }

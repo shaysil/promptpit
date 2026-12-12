@@ -1,6 +1,6 @@
 // The preview a link post stores is the server's, and only for the post's own address (PLAN M7.2 review). The routes
 // give the repository the preview they read; these tests call the repository itself with a preview that is wrong.
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { newId } from '../../../shared/domain/ids.ts'
 import type { LinkPreview, Post, PostImage } from '../../../shared/domain/types.ts'
@@ -354,5 +354,99 @@ describe('feed wire', () => {
     expect('images' in byId[plain.id]!).toBe(false)
     const mine = await server().byAuthor(me, me.userId, { limit: 10 })
     expect(mine.items.find((p) => p.id === withImages.id)).toMatchObject({ images: [{ mediaId: b }, { mediaId: a, alt: 'second' }] })
+  })
+})
+
+describe('locks and storage (IM.10 review)', () => {
+  /** Waits until some backend of the test database is blocked on a lock. */
+  async function waitForLockWait(): Promise<void> {
+    for (let i = 0; i < 100; i++) {
+      const { rows } = await handle.db.$client.query(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)
+      if (rows.length > 0) return
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    throw new Error('nothing waited for a lock')
+  }
+
+  it('an edit that removes X and adds W does not deadlock with a request that locks [W, X] in id order', async () => {
+    const w = await ready(me.userId) // created first, so W sorts before X
+    const x = await ready(me.userId)
+    const post = await server().create(me, { type: 'image', images: [img(x)] })
+    let edit!: Promise<PromiseSettledResult<unknown>>
+    // Tab 2: holds W, then asks for X (the order attachMedia locks in), then commits.
+    await handle.db.transaction(async (tx) => {
+      await tx.execute(sql`select id from media where id = ${w} for update`)
+      // Tab 1: removes X, adds W. It must not hold X while it waits for W.
+      edit = Promise.allSettled([server().update(me, post.id, { images: [img(w)] })]).then(([r]) => r!)
+      await waitForLockWait()
+      await tx.execute(sql`select id from media where id = ${x} for update`) // a deadlock error here (40P01) is the bug
+    })
+    const result = { edit: await edit }
+    expect(result.edit.status).toBe('fulfilled')
+    expect(await listOf(post.id)).toEqual([{ mediaId: w, alt: null }])
+  })
+
+  it('a delete of a post with images locks the rows in id order too', async () => {
+    const a = await ready(me.userId)
+    const b = await ready(me.userId)
+    const post = await server().create(me, { type: 'image', images: [img(b), img(a)] })
+    let removal!: Promise<PromiseSettledResult<unknown>>
+    await handle.db.transaction(async (tx) => {
+      await tx.execute(sql`select id from media where id = ${a} for update`) // sorts first
+      removal = Promise.allSettled([server().remove(me, post.id)]).then(([r]) => r!)
+      await waitForLockWait()
+      await tx.execute(sql`select id from media where id = ${b} for update`)
+    })
+    const outcome = await removal
+    expect(outcome.status).toBe('fulfilled')
+    expect(await rowOf(a)).toBeUndefined()
+  })
+
+  it('does not lock other people\'s media rows when it attaches', async () => {
+    const other = await makeUser(handle.db, { handle: 'ben' })
+    const theirs = await ready(other.id)
+    const mine = await ready(me.userId)
+    await handle.db.transaction(async (tx) => {
+      await tx.execute(sql`select id from media where id = ${theirs} for update`)
+      // Asking for someone else's id next to mine must not wait for their lock: it is refused as invalid at once.
+      await expect(server().create(me, { type: 'image', images: [img(mine), img(theirs)] })).rejects.toMatchObject({ code: 'invalid' })
+    })
+  })
+
+  it('answers a retryable conflict when a lock on the image is held for more than 3 s', async () => {
+    const id = await ready(me.userId)
+    await handle.db.transaction(async (tx) => {
+      await tx.execute(sql`select id from media where id = ${id} for update`)
+      await expect(server().create(me, { type: 'image', images: [img(id)] })).rejects.toMatchObject({ code: 'conflict' })
+    })
+    expect(await handle.db.select().from(posts)).toHaveLength(0)
+    // the lock is gone: the same request works, so the 3 s limit did not outlive the failed transaction
+    await expect(server().create(me, { type: 'image', images: [img(id)] })).resolves.toMatchObject({ type: 'image' })
+  }, 20_000)
+
+  it('refuses to attach when no storage is configured (uploads_paused), and still deletes posts without it', async () => {
+    const id = await ready(me.userId)
+    const bare = createPostsServer(handle.db)
+    await expect(bare.create(me, { type: 'image', images: [img(id)] })).rejects.toMatchObject({ code: 'conflict', reason: 'uploads_paused' })
+    expect(await handle.db.select().from(posts)).toHaveLength(0)
+    expect((await rowOf(id))!.attachedAt).toBeNull()
+    const plain = await bare.create(me, { type: 'text', caption: 'no images' })
+    await expect(bare.update(me, plain.id, { caption: 'edited' })).resolves.toBeDefined()
+    const post = await server().create(me, { type: 'image', images: [img(id)] })
+    await expect(bare.update(me, post.id, { images: [img(await ready(me.userId))] })).rejects.toMatchObject({ reason: 'uploads_paused' })
+    await expect(bare.remove(me, post.id)).resolves.toBeUndefined()
+    expect(await rowOf(id)).toBeUndefined()
+  })
+
+  it('asks for the store only when there is something to tag or delete', async () => {
+    const asked = vi.fn(() => blobs)
+    const counting = createPostsServer(handle.db, { blobs: asked })
+    const post = await counting.create(me, { type: 'text', caption: 'hi' })
+    await counting.update(me, post.id, { caption: 'hi again' })
+    await counting.remove(me, post.id)
+    const withImages = await counting.create(me, { type: 'image', images: [img(await ready(me.userId))] })
+    expect(asked).toHaveBeenCalledTimes(1) // the tag
+    await counting.update(me, withImages.id, { caption: 'caption only' })
+    expect(asked).toHaveBeenCalledTimes(1)
   })
 })

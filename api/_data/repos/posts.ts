@@ -23,7 +23,7 @@ import { comments, friendships, likes, media, postImages, posts, profiles, user,
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import { notifyFriendsOfPost, RATE } from './events.ts'
 import { lockPerson } from './locks.ts'
-import { attachMedia, deleteMediaObjects, tagAttached } from './media.ts'
+import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
 import { applyMentions, deletePostMentions, resolveMentions, syncMentions } from './mentions.ts'
 import { selectPeople } from './people.ts'
 
@@ -123,9 +123,10 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
   const store = () => opts.blobs?.()
 
   /**
-   * Writes `images` as the post's list in `tx`: attaches the ones that are new (ready, the author's, unattached), deletes the
-   * rows of the ones that left, and rewrites `post_images`. Returns what the caller does after the commit.
-   * The new ones are tagged `attached` here, before the commit.
+   * Writes `images` as the post's list in `tx`: locks every row it will delete or attach in one ordered statement (before any
+   * delete, so two edits that swap images can't deadlock), attaches the ones that are new (ready, the author's, unattached),
+   * deletes the rows of the ones that left, and rewrites `post_images`. Returns `removed` (the caller deletes their objects after
+   * the commit) and `added` (the caller tags them `attached` with `tagAttached`, as the last statement of its transaction).
    */
   async function writeImages(
     tx: Tx,
@@ -133,11 +134,12 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
     images: PostImage[],
     current: PostImageView[],
     at: Date,
-  ): Promise<{ removed: string[] }> {
+  ): Promise<{ removed: string[]; added: string[] }> {
     const keep = new Set(current.map((i) => i.mediaId))
     const next = new Set(images.map((i) => i.mediaId))
     const added = images.filter((i) => !keep.has(i.mediaId)).map((i) => i.mediaId)
     const removed = current.filter((i) => !next.has(i.mediaId)).map((i) => i.mediaId)
+    await lockMedia(tx, post.authorId, [...removed, ...added])
     await tx.delete(postImages).where(eq(postImages.postId, post.id))
     if (removed.length > 0) await tx.delete(media).where(inArray(media.id, removed))
     await attachMedia(tx, post.authorId, 'post', added, at)
@@ -146,8 +148,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         .insert(postImages)
         .values(images.map((image, position) => ({ postId: post.id, mediaId: image.mediaId, position, alt: image.alt ?? null })))
     }
-    await tagAttached(store(), added) // before the commit: a failed commit leaves an orphan object, never a lost image
-    return { removed }
+    return { removed, added }
   }
 
   /** The newest liker of each of `ids` that has one, in one query whatever the number of posts. */
@@ -311,9 +312,11 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
           .returning()
         if (!row) throw new DataError('server', 'Insert failed')
         if (mentioned) await applyMentions(tx, { type: 'post', id: row.id, postId: row.id, authorId: me.userId }, mentioned.ids, at)
-        if (images.length > 0) await writeImages(tx, row, images, [], at)
+        const written = images.length > 0 ? await writeImages(tx, row, images, [], at) : undefined
         await notifyFriendsOfPost(tx, me.userId, row.id, at)
-        return toPost(row, (await imagesOf(tx, [row.id]))[row.id])
+        const post = toPost(row, (await imagesOf(tx, [row.id]))[row.id])
+        if (written) await tagAttached(store, written.added) // last: before the commit, after everything that can fail on the input
+        return post
       })
     },
 
@@ -383,15 +386,17 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         const imagesChanged = fields.images !== undefined && !sameImages(current, fields.images)
         const changed = caption !== row.caption || JSON.stringify(body) !== JSON.stringify(row.body) || imagesChanged
         if (!changed) return { post: toPost(row, current), removed: [] as string[] }
-        const removed = imagesChanged ? (await writeImages(tx, row, fields.images!, current, at)).removed : []
+        const written = imagesChanged ? await writeImages(tx, row, fields.images!, current, at) : undefined
         const [updated] = await tx
           .update(posts)
           .set({ caption, body: body as PostBodyJson, hasRepo, editedAt: at })
           .where(eq(posts.id, id))
           .returning()
-        return { post: toPost(updated!, (await imagesOf(tx, [id]))[id]), removed }
+        const post = toPost(updated!, (await imagesOf(tx, [id]))[id])
+        if (written) await tagAttached(store, written.added) // last: see `writeImages`
+        return { post, removed: written?.removed ?? [] }
       })
-      await deleteMediaObjects(store(), result.removed)
+      await deleteMediaObjects(store, result.removed)
       return result.post
     },
 
@@ -405,11 +410,12 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         if (!canDeletePost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author or an admin can delete a post')
         await deletePostMentions(tx, id) // `mentions.source_id` has no foreign key
         const mediaIds = (await tx.select({ id: postImages.mediaId }).from(postImages).where(eq(postImages.postId, id))).map((r) => r.id)
+        await lockMedia(tx, row.authorId, mediaIds) // in id order, before any delete (see `writeImages`)
         await tx.delete(posts).where(eq(posts.id, id))
         if (mediaIds.length > 0) await tx.delete(media).where(inArray(media.id, mediaIds))
         return mediaIds
       })
-      await deleteMediaObjects(store(), gone)
+      await deleteMediaObjects(store, gone)
     },
 
     /**

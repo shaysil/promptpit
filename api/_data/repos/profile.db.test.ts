@@ -237,6 +237,33 @@ describe('avatarMediaId (PLAN IM.10, IM-spec §2)', () => {
     expect((await db().select().from(profiles).where(eq(profiles.userId, me.id)))[0]!.avatarMediaId).toBeNull()
   })
 
+  it('a change that fails on another field (a taken handle) leaves the new image untagged and unattached', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    await makeUser(db(), { handle: 'ben' })
+    const id = await avatar(me.id, { thumb: true })
+    await expect(updateProfile(db(), me.id, { handle: 'ben', avatarMediaId: id }, opts())).rejects.toMatchObject({ code: 'conflict', reason: 'handle_taken' })
+    expect(blobs.stateOf(mediaKey(id))).toBe('unattached')
+    expect(blobs.stateOf(thumbKey(id))).toBe('unattached')
+    expect((await rowOf(id))!.attachedAt).toBeNull()
+  })
+
+  it('refuses to set a photo when no storage is configured (uploads_paused), but removes one without it', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const id = await avatar(me.id)
+    await expect(updateProfile(db(), me.id, { avatarMediaId: id })).rejects.toMatchObject({ code: 'conflict', reason: 'uploads_paused' })
+    expect((await rowOf(id))!.attachedAt).toBeNull()
+    await updateProfile(db(), me.id, { avatarMediaId: id }, opts())
+    await expect(updateProfile(db(), me.id, { avatarMediaId: null })).resolves.toMatchObject({ handle: 'ava' })
+    expect(await rowOf(id)).toBeUndefined()
+  })
+
+  it('asks for the store only when the photo changes', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const asked = vi.fn(() => blobs)
+    await updateProfile(db(), me.id, { bio: 'hi', avatarMediaId: null }, { blobs: asked })
+    expect(asked).not.toHaveBeenCalled()
+  })
+
   it('still answers when deleting the old objects throws', async () => {
     const me = await makeUser(db(), { handle: 'ava' })
     const first = await avatar(me.id)

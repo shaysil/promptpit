@@ -18,8 +18,8 @@ export function blobStoreOf(deps: RouteDeps): () => BlobStore | undefined {
       try {
         entry = { store: createBlobStore(deps.env?.() ?? serverEnv()) }
       } catch (error) {
-        if (error instanceof ConfigError) return undefined
-        throw error
+        if (!(error instanceof ConfigError)) throw error
+        entry = { store: undefined } // the environment does not change while the process runs: ask once
       }
       built.set(deps, entry)
     }

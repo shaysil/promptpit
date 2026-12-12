@@ -1096,6 +1096,26 @@ describe('posts with images over HTTP (PLAN IM.10, IM-spec §1)', () => {
     expect(app.blobs.keys()).toEqual([mediaKey(ids[1]!)])
   })
 
+  it('answers a generic 500 with no internal text when the commit side fails after the tagging, and leaves no post', async () => {
+    const id = await ready(a)
+    const real = app.blobs.setStateTag.bind(app.blobs)
+    const spy = vi.spyOn(app.blobs, 'setStateTag').mockImplementationOnce(async (keys, state) => {
+      await real(keys, state)
+      throw new Error('secret bucket detail')
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await as(a)('POST', DATA_ROUTES.posts(), { type: 'image', images: [{ mediaId: id }] })
+    spy.mockRestore()
+    expect(res.status).toBe(500)
+    expect(res.error).toMatchObject({ code: 'server_error' })
+    expect(res.text).not.toContain('secret')
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret bucket detail')
+    log.mockRestore()
+    expect(app.blobs.stateOf(mediaKey(id))).toBe('attached') // an orphan for media:orphans, never a lost image
+    expect(await db().select().from(posts).where(eq(posts.authorId, a.id))).toHaveLength(0)
+    expect((await db().select().from(media).where(eq(media.id, id)))[0]!.attachedAt).toBeNull()
+  })
+
   it('removes the rows and the objects when the author deletes, and when an admin deletes', async () => {
     for (const actor of [a, admin]) {
       const id = await ready(a)
