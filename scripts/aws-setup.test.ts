@@ -312,8 +312,9 @@ describe('builders', () => {
     expect(lists).toHaveLength(2)
     const test = lists.find((s: { Resource: string }) => s.Resource === 'arn:aws:s3:::promptpit-abc-test')
     const devStatement = lists.find((s: { Resource: string }) => s.Resource === 'arn:aws:s3:::promptpit-abc-dev')
-    expect(test.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*', 'test/*'])
-    expect(devStatement.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*'])
+    expect(test.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*', 'uploads/*', 'test/*'])
+    // uploads/* too: without ListBucket on a key's prefix S3 answers 403, not 404, for a missing key (the staging check needs the 404).
+    expect(devStatement.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*', 'uploads/*'])
   })
 })
 
@@ -937,6 +938,19 @@ describe('verify', () => {
       expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
       expect(stdout.some((l) => /^FAIL .*expire-uploads/.test(l))).toBe(true)
     }
+  })
+
+  it('prints FAIL when the ListBucket prefix condition lacks uploads/*', async () => {
+    const policy = userPolicy(bucketPlan(dev()))
+    const trimmed = {
+      ...policy,
+      Statement: policy.Statement.map((s: { Condition?: { StringLike: { 's3:prefix': string[] } } }) =>
+        s.Condition ? { ...s, Condition: { StringLike: { 's3:prefix': s.Condition.StringLike['s3:prefix'].filter((p) => p !== 'uploads/*') } } } : s,
+      ),
+    }
+    const handlers = { ...verified(), 'iam get-user-policy': () => ({ PolicyDocument: trimmed }) }
+    expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
+    expect(stdout.some((l) => /^FAIL .*policy/.test(l))).toBe(true)
   })
 
   it('prints FAIL when the user policy has no uploads/ resource', async () => {

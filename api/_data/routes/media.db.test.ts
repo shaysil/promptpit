@@ -236,22 +236,74 @@ describe('POST /media/:id/complete', () => {
     expect(await rowOf(id)).toBeUndefined()
   })
 
-  it('a refused check deletes no object when a parallel complete made the row ready first', async () => {
-    const t = await uploaded(a, fx.png(40, 30))
-    const readHead = app.blobs.readHead.bind(app.blobs)
-    app.blobs.readHead = async (k: string, n: number) => {
-      const bytes = await readHead(k, n)
-      // The other `complete` finishes while this one is between its checks and its delete.
-      await db().update(media).set({ status: 'ready' }).where(eq(media.id, t.mediaId))
-      return bytes
+  it('two concurrent completes with a re-POST between them copy once, and media/<id> keeps the first bytes', async () => {
+    const x = fx.webpVp8x(40, 30)
+    const t = await uploaded(a, x)
+    const copy = app.blobs.copyIfMatch.bind(app.blobs)
+    let copies = 0
+    let reached!: () => void
+    let release!: () => void
+    const inCopy = new Promise<void>((resolve) => (reached = resolve))
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    // The first call is held right after its copy, before it deletes the staging object and marks the row ready.
+    app.blobs.copyIfMatch = async (from: string, to: string, etag: string) => {
+      copies += 1
+      const copied = await copy(from, to, etag)
+      reached()
+      await gate
+      return copied
     }
     try {
-      expect((await complete(a, t.mediaId)).status).toBe(400)
+      const first = complete(a, t.mediaId)
+      await inCopy
+      const second = complete(a, t.mediaId) // waits for the row lock
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect((await send(t, new Uint8Array([...fx.webpVp8x(40, 30), 9, 9, 9]))).status).toBe(204) // the form is used again
+      release()
+      const [one, two] = await Promise.all([first, second])
+      expect([one.status, two.status]).toEqual([200, 200])
+      expect(two.data).toEqual(one.data)
     } finally {
-      app.blobs.readHead = readHead
+      release()
+      app.blobs.copyIfMatch = copy
     }
-    expect(await rowOf(t.mediaId)).toMatchObject({ status: 'ready' })
-    expect(app.blobs.keys()).toEqual([uploadKey(t.mediaId)]) // the other call's object is left alone
+    expect(copies).toBe(1)
+    expect(app.blobs.keys()).toEqual([mediaKey(t.mediaId)])
+    expect((await app.blobs.read(mediaKey(t.mediaId)))!.body).toEqual(x)
+    expect(await rowOf(t.mediaId)).toMatchObject({ status: 'ready', bytes: x.length })
+  })
+
+  it('a copy that fails refuses the call, deleting the row and every object', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    await app.blobs.put(thumbKey(t.mediaId), new Uint8Array([1]), 'image/webp', 'unattached')
+    const copy = app.blobs.copyIfMatch.bind(app.blobs)
+    app.blobs.copyIfMatch = async () => false
+    try {
+      const done = await complete(a, t.mediaId)
+      expect(done.status).toBe(400)
+      expect(done.error).toMatchObject({ reason: 'media_invalid' })
+    } finally {
+      app.blobs.copyIfMatch = copy
+    }
+    expect(app.blobs.keys()).toEqual([])
+    expect(await rowOf(t.mediaId)).toBeUndefined()
+  })
+
+  it('a ready row is not checked again: a second complete changes no object', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    expect((await complete(a, t.mediaId)).status).toBe(200)
+    const copy = app.blobs.copyIfMatch.bind(app.blobs)
+    let copies = 0
+    app.blobs.copyIfMatch = async (...args) => {
+      copies += 1
+      return copy(...args)
+    }
+    try {
+      expect((await complete(a, t.mediaId)).status).toBe(200)
+    } finally {
+      app.blobs.copyIfMatch = copy
+    }
+    expect(copies).toBe(0)
   })
 
   it('copies the checked object to media/<id> and removes the staging object; the copy is unattached with the cache header', async () => {
@@ -304,14 +356,52 @@ describe('POST /media/:id/complete', () => {
     expect(await rowOf(t.mediaId)).toBeUndefined()
   })
 
-  it('finishes a complete whose copy worked but whose row update did not (the staging object is gone, media/<id> is there)', async () => {
+  it('a row update that fails after a good copy leaves media/<id> in place, and a retry of complete succeeds', async () => {
     const body = fx.webpVp8x(40, 30)
-    const t = await ticket(a, { bytes: body.length })
-    await app.blobs.put(mediaKey(t.data.mediaId), body, 'image/webp', 'unattached')
-    expect(await rowOf(t.data.mediaId)).toMatchObject({ status: 'pending' })
-    const done = await complete(a, t.data.mediaId)
+    const t = await uploaded(a, body)
+    // A constraint that refuses `ready` stands in for a database failure at the update (NOT VALID: old rows are not checked).
+    await db().execute(sql`alter table media add constraint tmp_no_ready check (status <> 'ready') not valid`)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const failed = await complete(a, t.mediaId)
+      expect(failed.status).toBe(500)
+    } finally {
+      log.mockRestore()
+      await db().execute(sql`alter table media drop constraint tmp_no_ready`)
+    }
+    expect(await rowOf(t.mediaId)).toMatchObject({ status: 'pending' })
+    expect(app.blobs.keys()).toEqual([mediaKey(t.mediaId)]) // copied, staging deleted before the update
+    const retry = await complete(a, t.mediaId)
+    expect(retry.status, retry.text).toBe(200)
+    expect(await rowOf(t.mediaId)).toMatchObject({ status: 'ready', bytes: body.length })
+    expect((await app.blobs.read(mediaKey(t.mediaId)))!.body).toEqual(body)
+  })
+
+  it('recovery checks the object it finds at media/<id> like any upload: a good one passes, a bad one is refused with its row', async () => {
+    const body = fx.webpVp8x(40, 30)
+    const good = await ticket(a, { bytes: body.length })
+    await app.blobs.put(mediaKey(good.data.mediaId), body, 'image/webp', 'unattached')
+    const done = await complete(a, good.data.mediaId)
     expect(done.status, done.text).toBe(200)
-    expect(await rowOf(t.data.mediaId)).toMatchObject({ status: 'ready', bytes: body.length })
+    expect(await rowOf(good.data.mediaId)).toMatchObject({ status: 'ready', bytes: body.length })
+
+    const cases: [string, Uint8Array, string][] = [
+      ['a PNG', fx.png(40, 30), 'image/webp'],
+      ['a WebP of other dimensions', fx.webpVp8x(41, 30), 'image/webp'],
+      ['another content type', body, 'image/png'],
+      ['more bytes than declared', new Uint8Array([...body, ...new Uint8Array(500)]), 'image/webp'],
+    ]
+    for (const [label, bytes, type] of cases) {
+      const bad = await ticket(a, { bytes: body.length })
+      await app.blobs.put(mediaKey(bad.data.mediaId), bytes, type, 'unattached')
+      await app.blobs.put(thumbKey(bad.data.mediaId), new Uint8Array([1]), 'image/webp', 'unattached')
+      const refused = await complete(a, bad.data.mediaId)
+      expect(refused.status, label).toBe(400)
+      expect(refused.error, label).toMatchObject({ reason: 'media_invalid' })
+      expect(await rowOf(bad.data.mediaId), label).toBeUndefined()
+      expect(app.blobs.keys().filter((k) => k.includes(bad.data.mediaId)), label).toEqual([])
+    }
+    expect(app.blobs.keys()).toEqual([mediaKey(good.data.mediaId)])
   })
 
   it('answers media_invalid while the object has not arrived, and keeps the row for a retry', async () => {
@@ -469,6 +559,14 @@ describe('GET /media/:id', () => {
     expect(seen.status).toBe(302)
     expect(seen.headers.get('location')).toContain(`/${mediaKey(t.mediaId)}?`)
     expect(seen.headers.get('cache-control')).toBe('private, max-age=3600')
+  })
+
+  it('answers not_found for a pending row, owner included: media/<id> does not exist before complete', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    expect((await get(a, t.mediaId)).status).toBe(404)
+    expect((await get(a, t.mediaId, 'thumb')).status).toBe(404)
+    expect((await complete(a, t.mediaId)).status).toBe(200)
+    expect((await get(a, t.mediaId)).status).toBe(302)
   })
 
   it('hides a pending row from others even when it says attached, and answers 404 for an unknown id and 401 without a session', async () => {

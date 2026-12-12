@@ -287,7 +287,9 @@ export function userPolicy(plan) {
   const listStatements = []
   for (const { name, role } of plan.buckets) {
     objectArns.push(`arn:aws:s3:::${name}/uploads/*`, `arn:aws:s3:::${name}/media/*`, `arn:aws:s3:::${name}/thumbs/*`)
-    const prefixes = ['media/*', 'thumbs/*']
+    // uploads/* too: S3 answers 403 instead of 404 for a missing key when the caller may not list its prefix, and the
+    // server's checks on a staging key (not arrived yet, a lost copy race) rely on the 404.
+    const prefixes = ['media/*', 'thumbs/*', 'uploads/*']
     if (role === 'test') {
       objectArns.push(`arn:aws:s3:::${name}/test/*`)
       prefixes.push('test/*')

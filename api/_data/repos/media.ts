@@ -165,84 +165,96 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
      * Checks what arrived at the staging key `uploads/<id>` against what the ticket promised: size not above the declared
      * one, the exact type, the magic bytes of the first 64 bytes and the header's width and height equal to the declared
      * ones (and inside the limits). Then it copies the object to `media/<id>` only if the staging object still has the ETag
-     * it checked (a presigned POST can be used again until it expires, so the bytes could have changed since), and deletes
-     * the staging object. Any mismatch, or a changed ETag, deletes the objects and the row and answers `media_invalid`. An
-     * object that has not arrived yet is `media_invalid` too, and the row stays so the browser can try again. Idempotent
-     * once ready. Nothing but this copy ever writes `media/<id>`, and nothing serves `uploads/<id>`.
+     * it checked (a presigned POST can be used again until it expires, so the bytes could have changed since), deletes the
+     * staging object and marks the row ready, in that order. Any mismatch, or a changed ETag, deletes the objects and the
+     * row and answers `media_invalid`. An object that has not arrived yet is `media_invalid` too, and the row stays so the
+     * browser can try again. Nothing but this copy ever writes `media/<id>`, and nothing serves `uploads/<id>`.
+     *
+     * One `complete` per id runs at a time: the whole call holds a row lock (`FOR UPDATE`, released at commit, so it is
+     * safe under PgBouncer), and a call that gets the lock after another finds the row ready and returns it. Without that,
+     * two calls with a re-POST between them could copy twice and replace a ready image, or reset its tag. The lock is held
+     * across a few S3 calls (head, a 64-byte read, copy, delete): about a second at most, on one person's own row.
+     *
+     * If the copy worked and marking the row did not, a retry finds the staging object gone and `media/<id>` there, and
+     * checks that object the same way before it marks the row ready.
      */
     async complete(me: SessionUser, id: string): Promise<MediaWire> {
       const store = storage()
-      const row = await owned(me, id)
-      if (row.status === 'ready') return wire(row)
-
       const staging = uploadKey(id)
       const final = mediaKey(id)
-      /** Deletes the row and, if this call removed it, the objects (if a parallel `complete` made it ready, they are its). */
-      const refuse = async (message: string): Promise<never> => {
-        // The row first, so that an object delete that fails (logged, left for media:orphans) cannot leave a pending row.
-        const removed = await db
-          .delete(media)
-          .where(and(eq(media.id, id), eq(media.status, 'pending')))
-          .returning({ id: media.id })
-        if (removed.length > 0) await deleteObjects(store, [staging, final, thumbKey(id)])
-        throw invalidMedia(message)
-      }
-      const markReady = async (bytes: number): Promise<MediaWire> => {
-        const [ready] = await db
-          .update(media)
-          .set({ status: 'ready', bytes, thumbCheckedAt: now() })
-          .where(and(eq(media.id, id), eq(media.status, 'pending')))
-          .returning()
-        // A parallel `complete` got there first: the row is ready either way.
-        return wire(ready ?? (await owned(me, id)))
+
+      /** True when the object at `key` is what the ticket promised (the same checks for a staging object and a recovered one). */
+      const matches = async (row: MediaRow, key: string, head: { bytes: number; contentType: string }): Promise<boolean> => {
+        const mime = row.mime as MediaWire['mime']
+        const sniffed = sniffImage(await store.readHead(key, MEDIA_LIMITS.headBytes))
+        return (
+          head.bytes >= 1 &&
+          head.bytes <= row.bytes &&
+          head.contentType === mime &&
+          sniffed !== null &&
+          sniffed.format === (mime === 'image/webp' ? 'webp' : 'gif') &&
+          sniffed.width === row.width &&
+          sniffed.height === row.height &&
+          checkUpload({ kind: row.kind as MediaWire['kind'], mime, bytes: head.bytes, width: sniffed.width, height: sniffed.height }) === null
+        )
       }
 
-      const head = await store.head(staging)
-      if (!head) {
-        // An earlier `complete` may have copied and deleted the staging object and then failed to mark the row: what is in
-        // `media/<id>` was checked before it was copied (nothing else writes there).
-        const copied = await store.head(final)
-        if (copied) return markReady(copied.bytes)
-        throw invalidMedia('The image has not arrived yet. Try again in a moment.')
-      }
+      type Outcome = { done: MediaWire } | { refused: string } | { notArrived: true }
+      const outcome = await db.transaction(async (tx): Promise<Outcome> => {
+        const [row] = await tx.select().from(media).where(eq(media.id, id)).for('update')
+        if (!row || row.ownerId !== me.userId) throw new DataError('not_found', 'Image not found')
+        if (row.status === 'ready') return { done: wire(row) }
 
-      const mime = row.mime as MediaWire['mime']
-      const kind = row.kind as MediaWire['kind']
-      const sniffed = sniffImage(await store.readHead(staging, MEDIA_LIMITS.headBytes))
-      const expectedFormat = mime === 'image/webp' ? 'webp' : 'gif'
-      const ok =
-        head.bytes >= 1 &&
-        head.bytes <= row.bytes &&
-        head.contentType === mime &&
-        sniffed !== null &&
-        sniffed.format === expectedFormat &&
-        sniffed.width === row.width &&
-        sniffed.height === row.height &&
-        checkUpload({ kind, mime, bytes: head.bytes, width: sniffed.width, height: sniffed.height }) === null
-      if (!ok) return refuse('This file is not a valid image and was refused.')
+        /** Deletes the row (the objects go after the commit). */
+        const refuse = async (message: string): Promise<Outcome> => {
+          await tx.delete(media).where(eq(media.id, id))
+          return { refused: message }
+        }
+        const markReady = async (bytes: number): Promise<Outcome> => {
+          const [ready] = await tx
+            .update(media)
+            .set({ status: 'ready', bytes, thumbCheckedAt: now() })
+            .where(eq(media.id, id))
+            .returning()
+          return { done: wire(ready ?? row) }
+        }
 
-      // Only the object that was checked is copied. A changed ETag (the POST was used again) or a vanished staging object is a refusal.
-      if (!(await store.copyIfMatch(staging, final, head.etag))) {
-        const [current] = await db.select().from(media).where(eq(media.id, id))
-        if (current?.status === 'ready') return wire(current) // a parallel `complete` copied it first
-        return refuse('The file changed while it was being checked and was refused.')
+        const head = await store.head(staging)
+        if (!head) {
+          // A copy that worked and a row update that did not: what is in `media/<id>` is checked again, never trusted.
+          const copied = await store.head(final)
+          if (!copied) return { notArrived: true }
+          return (await matches(row, final, copied)) ? markReady(copied.bytes) : refuse('This file is not a valid image and was refused.')
+        }
+        if (!(await matches(row, staging, head))) return refuse('This file is not a valid image and was refused.')
+        // Only the object that was checked is copied: a changed ETag (the POST was used again) or a vanished object is a refusal.
+        if (!(await store.copyIfMatch(staging, final, head.etag))) return refuse('The file changed while it was being checked and was refused.')
+        await deleteObjects(store, [staging])
+        return markReady(head.bytes)
+      })
+
+      if ('done' in outcome) return outcome.done
+      if ('refused' in outcome) {
+        // The row is gone; its objects go now, the thumbnail too (the Lambda may have written one).
+        await deleteObjects(store, [staging, final, thumbKey(id)])
+        throw invalidMedia(outcome.refused)
       }
-      const done = await markReady(head.bytes)
-      await deleteObjects(store, [staging])
-      return done
+      throw invalidMedia('The image has not arrived yet. Try again in a moment.')
     },
 
     /**
-     * The bucket key a reader is sent to. Attached images (post images, avatars) are for every member; pending and
-     * unattached ones only for their owner; anything else is `not_found`. `thumb` asks for the thumbnail: the state
+     * The bucket key a reader is sent to. Attached images (post images, avatars) are for every member; ready but
+     * unattached ones only for their owner; anything else, a pending row included, is `not_found`. `thumb` asks for the thumbnail: the state
      * machine looks for it (once a minute per id, from 10 s after the upload) and falls back to the original.
      */
     async readKey(me: SessionUser, id: string, variant?: 'thumb'): Promise<string> {
       if (!blobs) throw new DataError('not_found', 'Image not found')
       const [row] = await db.select().from(media).where(eq(media.id, id))
       if (!row) throw new DataError('not_found', 'Image not found')
-      if (row.ownerId !== me.userId && (row.attachedAt === null || row.status !== 'ready')) throw new DataError('not_found', 'Image not found')
-      if (variant !== 'thumb' || row.status !== 'ready') return mediaKey(id)
+      // A pending row has no `media/<id>` yet (the upload sits at the staging key, which is never served): nobody can read it.
+      if (row.status !== 'ready') throw new DataError('not_found', 'Image not found')
+      if (row.ownerId !== me.userId && row.attachedAt === null) throw new DataError('not_found', 'Image not found')
+      if (variant !== 'thumb') return mediaKey(id)
 
       let thumb = row.thumb as ThumbState
       const at = now()
