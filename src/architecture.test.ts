@@ -13,9 +13,20 @@ const raw = import.meta.glob<string>(['/src/**/*.{ts,tsx,js,jsx,mjs,css}', '/sha
 // The server-side trees, read the same way, for the `ws` rules only (RC.1). Kept apart from `raw` so the browser rules above
 // do not start scanning api/. Plus the manifests the dependency assertions read.
 const rawServer = import.meta.glob<string>(
-  ['/api/**/*.{ts,mjs}', '/server/**/*.{ts,mjs}', '/vite/**/*.{ts,mjs}', '/scripts/**/*.{ts,mjs}'],
+  [
+    '/api/**/*.{ts,mts,cts,js,mjs,cjs}',
+    '/server/**/*.{ts,mts,cts,js,mjs,cjs}',
+    '/vite/**/*.{ts,mts,cts,js,mjs,cjs}',
+    '/scripts/**/*.{ts,mts,cts,js,mjs,cjs}',
+    '/lambda/**/*.{ts,mts,cts,js,mjs,cjs}',
+    '/*.{ts,mts,cts,js,mjs,cjs}',
+    '!/lambda/**/node_modules/**',
+    '!/lambda/**/dist/**',
+  ],
   { query: '?raw', import: 'default', eager: true },
 )
+// Scripts the browser loads as they are (public/ is copied to dist/ unbundled), so they are browser code too.
+const rawPublic = import.meta.glob<string>('/public/**/*.{js,mjs,cjs}', { query: '?raw', import: 'default', eager: true })
 const manifests = import.meta.glob<string>(['/package.json', '/package-lock.json', '/scripts/deps-policy.json'], {
   query: '?raw',
   import: 'default',
@@ -189,40 +200,55 @@ function findSrcServerViolations(files: Record<string, string>): string[] {
   return out.sort()
 }
 
-// RC.1 (RC-spec Constraints): `ws` is the one server-side WebSocket library. Only server/realtime.ts and tests import it;
-// src/ never does. The browser WebSocket is built in exactly one place, src/data/realtime.ts.
+// RC.1 (RC-spec Constraints): `ws` is the one server-side WebSocket library. Only server/realtime.ts and server-side tests
+// import it; browser code never does. The browser WebSocket is named in exactly one place, src/data/realtime.ts (and the
+// tests next to it in src/data/).
 const WS_SERVER_FILE = 'server/realtime.ts'
 const WS_CLIENT_FILE = 'src/data/realtime.ts'
+const isBrowserFile = (file: string) => file.startsWith('src/') || file.startsWith('shared/') || file.startsWith('public/')
 const isTestFile = (file: string) => /\.test\.[cm]?[jt]sx?$/.test(file) || file.startsWith('tests/')
-const WS_NEW = /\bnew\s+(?:(?:window|globalThis|self)\s*\.\s*)?WebSocket\s*\(/
+/** Test code that may import `ws`: server-side only. api/_test/ holds test helpers (a ws client) without a .test name. */
+const isServerTestCode = (file: string) => !isBrowserFile(file) && (isTestFile(file) || file.startsWith('api/_test/'))
+// Any mention: `new WebSocket(`, an alias (`const WS = globalThis.WebSocket`), a cast, `window['WebSocket']`.
+// FakeWebSocket, WebSocketLike and the like are other identifiers and do not match.
+const WS_NAME = /\bWebSocket\b/
+
+// The shared SPECIFIER pattern does not read backtick strings; for `ws` they count too.
+const WS_SPECIFIER = /(?:\bfrom|\bimport|\brequire|\bmock|\bdoMock)\s*\(?\s*['"`]([^'"`\n]+)['"`]/g
+// createRequire(import.meta.url)('ws'): the call is not spelled `require(`.
+const WS_CREATE_REQUIRE = /\bcreateRequire\s*\([^)]*\)\s*\(\s*['"`]([^'"`\n]+)['"`]\s*\)/g
 
 function isWsSpecifier(specifier: string): boolean {
-  return specifier === 'ws' || specifier.startsWith('ws/') || specifier === '@types/ws' || specifier.startsWith('@types/ws/')
+  return (
+    specifier === 'ws' ||
+    specifier.startsWith('ws/') ||
+    specifier === '@types/ws' ||
+    specifier.startsWith('@types/ws/') ||
+    /(?:^|\/)node_modules\/ws(?:\/|$)/.test(specifier)
+  )
 }
 
 /** `file: 'specifier'` for every `ws` import that is not allowed where it stands. */
 function findWsImportViolations(files: Record<string, string>): string[] {
-  const out: string[] = []
+  const out = new Set<string>()
   for (const [file, text] of Object.entries(files)) {
-    if (file === THIS_FILE || file === WS_SERVER_FILE || isTestFile(file)) continue
-    for (const match of text.matchAll(SPECIFIER)) {
+    if (file === THIS_FILE || file === WS_SERVER_FILE || isServerTestCode(file)) continue
+    for (const match of [...text.matchAll(WS_SPECIFIER), ...text.matchAll(WS_CREATE_REQUIRE)]) {
       const specifier = match[1] ?? ''
-      if (isWsSpecifier(specifier)) out.push(`${file}: '${specifier}'`)
+      if (isWsSpecifier(specifier)) out.add(`${file}: '${specifier}'`)
     }
   }
-  return out.sort()
+  return [...out].sort()
 }
 
-/** Browser files (src/, shared/) that construct a WebSocket anywhere but src/data/realtime.ts. */
+/** Browser files (src/, shared/, public/) that name WebSocket anywhere but src/data/realtime.ts; tests only inside src/data/. */
 function findBrowserSocketViolations(files: Record<string, string>): string[] {
   return Object.entries(files)
-    .filter(
-      ([file, text]) =>
-        (file.startsWith('src/') || file.startsWith('shared/')) &&
-        file !== THIS_FILE &&
-        file !== WS_CLIENT_FILE &&
-        WS_NEW.test(text),
-    )
+    .filter(([file, text]) => {
+      if (!isBrowserFile(file) || file === THIS_FILE || file === WS_CLIENT_FILE) return false
+      if (isTestFile(file) && file.startsWith('src/data/')) return false
+      return WS_NAME.test(text)
+    })
     .map(([file]) => file)
     .sort()
 }
@@ -240,7 +266,7 @@ const sources: Record<string, string> = Object.fromEntries(
 )
 
 const serverSources: Record<string, string> = Object.fromEntries(
-  Object.entries(rawServer).map(([path, text]) => [path.replace(/^\//, ''), text]),
+  Object.entries({ ...rawServer, ...rawPublic }).map(([path, text]) => [path.replace(/^\//, ''), text]),
 )
 
 describe('architecture', () => {
@@ -558,12 +584,14 @@ const t = process.env.GITHUB_TOKEN + process.env.S3_BUCKET`,
 
     it('scans the server tree', () => {
       expect(Object.keys(serverSources).length).toBeGreaterThan(20)
-      for (const file of ['server/index.ts', 'api/_lib/http.ts']) {
-        expect(serverSources, file).toHaveProperty([file])
+      for (const file of ['server/index.ts', 'api/_lib/http.ts', 'vite.config.ts', 'lambda/thumbnails/index.mjs', 'public/theme-boot.js']) {
+        expect(all, file).toHaveProperty([file])
       }
+      // Dependencies of the lambda are not our code.
+      expect(Object.keys(all).filter((file) => file.includes('node_modules/') || file.startsWith('lambda/thumbnails/dist/'))).toEqual([])
     })
 
-    it("only server/realtime.ts and tests import 'ws' (never src/, shared/, api/, vite/, scripts/)", () => {
+    it("only server/realtime.ts and server-side tests import 'ws' (never src/, shared/, public/ or their tests)", () => {
       const violations = findWsImportViolations(all)
       expect(
         violations,
@@ -571,11 +599,11 @@ const t = process.env.GITHUB_TOKEN + process.env.S3_BUCKET`,
       ).toEqual([])
     })
 
-    it('only src/data/realtime.ts constructs a browser WebSocket', () => {
+    it('only src/data/realtime.ts (and tests in src/data/) name the browser WebSocket', () => {
       const violations = findBrowserSocketViolations(all)
       expect(
         violations,
-        `Rule broken: new WebSocket( only in src/data/realtime.ts\nOffending files:\n  ${violations.join('\n  ')}`,
+        `Rule broken: WebSocket is named only in src/data/realtime.ts and tests in src/data/\nOffending files:\n  ${violations.join('\n  ')}`,
       ).toEqual([])
     })
 
@@ -631,16 +659,34 @@ const t = process.env.GITHUB_TOKEN + process.env.S3_BUCKET`,
             'shared/f.ts': `import wrapper from 'ws/wrapper.mjs'`,
             'vite/g.ts': `import type { WebSocketServer } from '@types/ws'`,
             'api/h.ts': `import {\n  WebSocketServer,\n} from 'ws'`,
+            'api/i.ts': 'const ws = await import(`ws`)',
+            'api/j.ts': 'const { WebSocketServer } = require(`ws`)',
+            'scripts/k.mjs': `const ws = createRequire(import.meta.url)('ws')`,
+            'scripts/l.mjs': `import { createRequire } from 'node:module'\nconst w = createRequire(\n  import.meta.url,\n)("ws")`,
+            'lambda/m.mjs': `import w from '../node_modules/ws/index.js'`,
+            'api/n.ts': `import w from '../../node_modules/ws/wrapper.mjs'`,
+            'src/data/realtime.test.ts': `import { WebSocket } from 'ws'`,
+            'shared/rules/o.test.ts': `import { WebSocket } from 'ws'`,
+            'public/p.js': `import w from 'ws'`,
           }),
         ).toEqual([
           `api/_data/e.ts: 'ws'`,
           `api/d.ts: 'ws'`,
           `api/h.ts: 'ws'`,
+          `api/i.ts: 'ws'`,
+          `api/j.ts: 'ws'`,
+          `api/n.ts: '../../node_modules/ws/wrapper.mjs'`,
+          `lambda/m.mjs: '../node_modules/ws/index.js'`,
+          `public/p.js: 'ws'`,
+          `scripts/k.mjs: 'ws'`,
+          `scripts/l.mjs: 'ws'`,
           `server/index.ts: 'ws'`,
           `shared/f.ts: 'ws/wrapper.mjs'`,
+          `shared/rules/o.test.ts: 'ws'`,
           `src/a.ts: 'ws'`,
           `src/b.ts: 'ws'`,
           `src/c.ts: 'ws'`,
+          `src/data/realtime.test.ts: 'ws'`,
           `vite/g.ts: '@types/ws'`,
         ])
       })
@@ -651,15 +697,18 @@ const t = process.env.GITHUB_TOKEN + process.env.S3_BUCKET`,
             'server/realtime.ts': `import { WebSocketServer } from 'ws'`,
             'server/realtime.test.ts': `import { WebSocket } from 'ws'`,
             'api/_data/chat.test.ts': `vi.mock('ws', () => ({}))`,
+            'api/_test/ws-client.ts': `import { WebSocket } from 'ws'`,
+            'lambda/thumbnails/thumbnail.test.ts': `import { WebSocket } from 'ws'`,
             'tests/e2e/x.spec.ts': `import { WebSocket } from 'ws'`,
             'src/architecture.test.ts': `import { WebSocket } from 'ws'`,
             'src/a.ts': `import { x } from 'ws-lookalike'\nimport { y } from './ws.ts'\nimport { z } from '@/lib/ws'\nimport w from 'wsl'`,
             'api/b.ts': `const ws = 'ws'\nconst text = "see the ws package"`,
+            'api/c.ts': `import x from '../node_modules/wsl/index.js'\nconst s = createRequire(url)('wsl')`,
           }),
         ).toEqual([])
       })
 
-      it('flags new WebSocket( in browser code outside src/data/realtime.ts only', () => {
+      it('flags any mention of WebSocket in browser code outside src/data/realtime.ts, tests only inside src/data/', () => {
         expect(
           findBrowserSocketViolations({
             'src/a.ts': `const s = new WebSocket(url)`,
@@ -667,13 +716,42 @@ const t = process.env.GITHUB_TOKEN + process.env.S3_BUCKET`,
             'src/c.ts': `const s = new window.WebSocket(url)`,
             'src/d.ts': `const s = new globalThis.WebSocket(url)`,
             'shared/e.ts': `const s = new WebSocket(url)`,
+            'src/f.ts': `class WebSocketLike {}\nconst s = new WebSocketLike()\ntype T = WebSocket`,
+            'src/g.ts': `const WS = globalThis.WebSocket\nconst s = new WS(url)`,
+            'src/h.ts': `const WS = (globalThis as any).WebSocket`,
+            'src/i.ts': `const WS = window['WebSocket']`,
+            'src/j.ts': `const WS = self["WebSocket"]`,
+            'src/k.ts': 'const WS = globalThis[`WebSocket`]',
+            'public/theme-boot.js': `const s = new WebSocket(url)`,
+            'public/sw.js': `const WS = self.WebSocket`,
+            'src/lib/x.test.ts': `vi.stubGlobal('WebSocket', Fake)`,
+            'shared/rules/y.test.ts': `const s = new WebSocket(url)`,
             'src/data/realtime.ts': `const s = new WebSocket(url)`,
             'src/data/realtime.test.ts': `const s = new FakeWebSocket(url)\nvi.stubGlobal('WebSocket', Fake)`,
-            'src/f.ts': `class WebSocketLike {}\nconst s = new WebSocketLike()\ntype T = WebSocket`,
+            'src/data/other.test.tsx': `vi.stubGlobal('WebSocket', Fake)`,
+            'src/data/other.ts': `const s = new WebSocket(url)`,
+            'src/l.ts': `class FakeWebSocket {}\nconst WebSockets = []\nconst s = new FakeWebSocket()`,
             'server/realtime.test.ts': `const s = new WebSocket(url)`,
             'src/architecture.test.ts': `new WebSocket(`,
           }),
-        ).toEqual(['shared/e.ts', 'src/a.ts', 'src/c.ts', 'src/d.ts', 'src/features/b.tsx'])
+        ).toEqual([
+          'public/sw.js',
+          'public/theme-boot.js',
+          'shared/e.ts',
+          'shared/rules/y.test.ts',
+          'src/a.ts',
+          'src/c.ts',
+          'src/d.ts',
+          'src/data/other.ts',
+          'src/f.ts',
+          'src/features/b.tsx',
+          'src/g.ts',
+          'src/h.ts',
+          'src/i.ts',
+          'src/j.ts',
+          'src/k.ts',
+          'src/lib/x.test.ts',
+        ])
       })
 
       it('finds an add-on at any depth of the lockfile and ignores the optional peer declaration', () => {
