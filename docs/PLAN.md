@@ -1905,7 +1905,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - The viewer opens on the README. Clicking a file shows the highlighted content.
     - `too_large` shows the message. **The `fixture/empty` repo shows the empty message.**
     - e2e (phone + desktop × en + he): open the viewer from a seed post, browse the tree, open a file, close with Back.
-- [ ] **M6.7 Live-app viewer** (§6.5.5)
+- [x] **M6.7 Live-app viewer** (§6.5.5)
   - **Files:** `src/features/github/LiveViewer.tsx` (registers the overlay `live`; RepoCard **Open live app** opens `{view:'live', postId}`), tests. Extend `github.spec.ts`.
   - **Behavior:**
     - The embed check runs first.
