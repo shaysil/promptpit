@@ -53,6 +53,13 @@ describe('describeNotification (SPEC §6.10)', () => {
     expect(text(request, ['Omar'], 'accepted')).toBe(`You and ${omar} are now friends`)
   })
 
+  it('has a neutral mention sentence that does not claim a comment, in English and Hebrew', () => {
+    const mention = alert('mention', ['a'])
+    expect(text(mention, ['Omar'])).toBe(`${omar} mentioned you`)
+    expect(text(mention, ['Omar'], undefined, 'he')).toBe(he.alerts.mentionFallback.replace('{{a}}', omar))
+    expect(text(mention, ['Omar'])).not.toMatch(/comment/i)
+  })
+
   it('has the accept and new-post sentences', () => {
     expect(text(alert('friend_accept', ['a']), ['Omar'], 'accepted')).toBe(`${omar} accepted your friend request`)
     expect(text(alert('friend_post', ['a']), ['Omar'])).toBe(`${omar} shared a new post`)

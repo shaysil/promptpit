@@ -3,12 +3,25 @@ import { newId } from '../../shared/domain/ids.ts'
 import type {
   Comment,
   FriendRequest,
+  Media,
   NewPostInput,
   Notification,
   Post,
+  PostImageView,
   User,
 } from '../../shared/domain/types.ts'
-import type { CommentRow, FriendRequestRow, NotificationRow, PostBodyJson, PostInsert, PostRow, ProfileRow, UserRow } from './schema.ts'
+import type {
+  CommentRow,
+  FriendRequestRow,
+  MediaRow,
+  NotificationRow,
+  PostBodyJson,
+  PostImageRow,
+  PostInsert,
+  PostRow,
+  ProfileRow,
+  UserRow,
+} from './schema.ts'
 
 const iso = (d: Date) => d.toISOString()
 
@@ -26,15 +39,21 @@ export function toUser(u: UserRow, p: ProfileRow): User {
     ...(p.bio ? { bio: p.bio } : {}),
     ...(p.githubUsername ? { githubUsername: p.githubUsername } : {}),
     ...(p.website ? { website: p.website } : {}),
+    ...(p.avatarMediaId ? { avatarMediaId: p.avatarMediaId } : {}),
     locale: p.locale === 'he' ? 'he' : 'en',
     createdAt: iso(u.createdAt),
   }
 }
 
-/** A post row: the type-specific `body` is spread next to the common fields. */
-export function toPost(r: PostRow): Post {
+/**
+ * A post row: the type-specific `body` is spread next to the common fields. The images come from `post_images`
+ * (`images`, in position order, from `toPostImageView`); an image post always has the list, other posts only when they
+ * have images.
+ */
+export function toPost(r: PostRow, images: PostImageView[] = []): Post {
   return {
     ...r.body,
+    ...(r.type === 'image' || images.length > 0 ? { images } : {}),
     type: r.type,
     id: r.id,
     authorId: r.authorId,
@@ -76,10 +95,39 @@ export function toNotification(r: NotificationRow): Notification {
     actorIds: r.actorIds,
     ...(r.postId ? { postId: r.postId } : {}),
     ...(r.requestId ? { requestId: r.requestId } : {}),
+    ...(r.commentId ? { commentId: r.commentId } : {}),
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     ...(r.readAt ? { readAt: iso(r.readAt) } : {}),
     ...(r.groupKey ? { groupKey: r.groupKey } : {}),
+  }
+}
+
+/** A `media` row without the server-only fields (`sha256`, `thumb_checked_at`, `is_seed`). */
+export function toMedia(r: MediaRow): Media {
+  return {
+    id: r.id,
+    ownerId: r.ownerId,
+    kind: r.kind as Media['kind'],
+    mime: r.mime as Media['mime'],
+    width: r.width,
+    height: r.height,
+    bytes: r.bytes,
+    status: r.status as Media['status'],
+    thumb: r.thumb as Media['thumb'],
+    createdAt: iso(r.createdAt),
+    ...(r.attachedAt ? { attachedAt: iso(r.attachedAt) } : {}),
+  }
+}
+
+/** One image of a post as a reader gets it: the `post_images` row plus the size and type of its media. */
+export function toPostImageView(r: PostImageRow, m: Pick<MediaRow, 'width' | 'height' | 'mime'>): PostImageView {
+  return {
+    mediaId: r.mediaId,
+    ...(r.alt ? { alt: r.alt } : {}),
+    width: m.width,
+    height: m.height,
+    mime: m.mime as PostImageView['mime'],
   }
 }
 
@@ -89,7 +137,9 @@ export function toNotification(r: NotificationRow): Notification {
  * passed `newPostInputSchema` (which canonicalizes the repo url); nothing is validated here.
  */
 export function postRow(authorId: string, input: NewPostInput, now: Date, id: string = newId()): PostInsert {
-  const { type, caption, ...body } = input
+  // `images` are rows of `post_images`, written by the repo in the same transaction, never part of the JSON body.
+  const { type, caption, ...rest } = input
+  const { images: _images, ...body } = rest as typeof rest & { images?: unknown }
   return {
     id,
     authorId,

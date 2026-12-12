@@ -25,6 +25,7 @@ const PREF_COLUMN = {
   friend_request: alertPrefs.friendRequest,
   friend_accept: alertPrefs.friendAccept,
   friend_post: alertPrefs.friendPost,
+  mention: alertPrefs.mention,
 } as const satisfies Record<NotificationType, unknown>
 
 export interface NotifyEvent {

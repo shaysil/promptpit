@@ -12,6 +12,7 @@ const toAlertPrefs = (userId: string, row?: AlertPrefsRow): AlertPrefs => ({
   friend_request: row?.friendRequest ?? true,
   friend_accept: row?.friendAccept ?? true,
   friend_post: row?.friendPost ?? true,
+  mention: row?.mention ?? true,
 })
 
 /** `opts` matches the other server repositories (PLAN M2.9); preferences have no timestamps. */
@@ -32,6 +33,7 @@ export function createPrefsServer(db: Db, _opts: { now?: () => Date } = {}) {
         ...(patch.friend_request !== undefined ? { friendRequest: patch.friend_request } : {}),
         ...(patch.friend_accept !== undefined ? { friendAccept: patch.friend_accept } : {}),
         ...(patch.friend_post !== undefined ? { friendPost: patch.friend_post } : {}),
+        ...(patch.mention !== undefined ? { mention: patch.mention } : {}),
       }
       if (Object.keys(set).length === 0) return get(me)
       const [row] = await db

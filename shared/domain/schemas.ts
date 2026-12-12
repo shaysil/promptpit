@@ -19,8 +19,9 @@
 // the canonical form https://github.com/<owner>/<name>.
 
 import { z } from 'zod'
+import { MEDIA_LIMITS } from '../rules/media.ts'
 import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
-import type { FeedQuery, NewPostInput, PostPatch, ProfilePatch, RepoRef } from './types.ts'
+import type { FeedQuery, NewPostInput, PostImage, PostPatch, ProfilePatch, RepoRef } from './types.ts'
 
 /** A max-length check in code points (see charCount), reporting zod's own `too_big` issue. */
 const maxChars =
@@ -189,6 +190,28 @@ const promptText = z
   .refine((p) => p.trim().length > 0, { message: 'prompt_required' })
 const modelText = z.string().superRefine(maxChars(LIMITS.model))
 const outputText = z.string().superRefine(maxChars(LIMITS.output))
+
+/** An id of a stored image: a ULID, or a fixed string for seed rows. */
+export const mediaIdSchema = z.string().min(1).max(128)
+
+/**
+ * The images of one post (IM-spec "Data model"): 1 to `MEDIA_LIMITS.maxImages`, each a media id once, in display order,
+ * with an optional description of at most `MEDIA_LIMITS.altMax` characters (trimmed; an empty one is dropped).
+ * Not part of `newPostInputSchema` yet: the post routes attach images in IM.10, which adds the `image` post and the
+ * optional `images` of link and prompt posts to the union.
+ */
+export const postImagesSchema: z.ZodType<PostImage[]> = z
+  .array(
+    z
+      .strictObject({
+        mediaId: mediaIdSchema,
+        alt: z.string().trim().superRefine(maxChars(MEDIA_LIMITS.altMax)).optional(),
+      })
+      .transform(({ alt, ...rest }): PostImage => (alt ? { ...rest, alt } : rest)),
+  )
+  .min(1)
+  .max(MEDIA_LIMITS.maxImages)
+  .refine((images) => new Set(images.map((i) => i.mediaId)).size === images.length, { message: 'duplicate_media' })
 
 const textPost = z
   .strictObject({ type: z.literal('text'), caption })

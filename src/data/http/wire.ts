@@ -118,9 +118,10 @@ export const notifications: z.ZodType<NotificationWire[]> = z.array(
   z.looseObject({
     id: str,
     recipientId: str,
-    type: z.enum(['like', 'comment', 'friend_request', 'friend_accept', 'friend_post']),
+    type: z.enum(['like', 'comment', 'friend_request', 'friend_accept', 'friend_post', 'mention']),
     actorIds: z.array(str),
     postId: opt,
+    commentId: opt,
     requestId: opt,
     createdAt: str,
     updatedAt: str,
@@ -139,6 +140,7 @@ export const alertPrefs: z.ZodType<AlertPrefs> = z.looseObject({
   friend_request: z.boolean(),
   friend_accept: z.boolean(),
   friend_post: z.boolean(),
+  mention: z.boolean(),
 })
 
 export const accounts: z.ZodType<AccountSummary[]> = z.array(

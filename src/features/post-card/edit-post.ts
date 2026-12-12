@@ -8,6 +8,7 @@ type PatchField = keyof PostPatch
 /** What the author may change, by post type (the server's list). The type, the video and an attached repo stay. */
 const EDITABLE: Record<PostType, readonly PatchField[]> = {
   text: ['caption'],
+  image: ['caption'],
   video: ['caption'],
   link: ['caption', 'url'],
   prompt: ['caption', 'prompt', 'model', 'output'],

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { newPostInputSchema } from '../../shared/domain/schemas.ts'
 import type { NewPostInput } from '../../shared/domain/types.ts'
-import { postRow, toComment, toFriendRequest, toNotification, toPost, toUser } from './mappers.ts'
-import type { PostRow, ProfileRow, UserRow } from './schema.ts'
+import { postRow, toComment, toFriendRequest, toMedia, toNotification, toPost, toPostImageView, toUser } from './mappers.ts'
+import type { MediaRow, PostImageRow, PostRow, ProfileRow, UserRow } from './schema.ts'
 
 const T0 = new Date('2026-12-01T10:00:00.000Z')
 const T1 = new Date('2026-12-02T11:30:00.000Z')
@@ -29,6 +29,7 @@ const profileRow = (over: Partial<ProfileRow> = {}): ProfileRow => ({
   website: null,
   locale: 'en',
   onboardedAt: null,
+  avatarMediaId: null,
   isSeed: false,
   ...over,
 })
@@ -143,6 +144,7 @@ describe('toComment, toFriendRequest and toNotification', () => {
         actorIds: ['c', 'a'],
         postId: 'p',
         requestId: null,
+        commentId: null,
         groupKey: 'like:p',
         createdAt: T0,
         updatedAt: T1,
@@ -159,5 +161,79 @@ describe('toComment, toFriendRequest and toNotification', () => {
       updatedAt: T1.toISOString(),
       groupKey: 'like:p',
     })
+  })
+})
+
+describe('images (IM.8)', () => {
+  const mediaRow = (over: Partial<MediaRow> = {}): MediaRow => ({
+    id: 'm1',
+    ownerId: 'u1',
+    kind: 'post',
+    mime: 'image/webp',
+    width: 800,
+    height: 600,
+    bytes: 1234,
+    sha256: null,
+    status: 'ready',
+    thumb: 'unknown',
+    thumbCheckedAt: null,
+    createdAt: T0,
+    attachedAt: null,
+    isSeed: false,
+    ...over,
+  })
+
+  it('toUser adds avatarMediaId only when set', () => {
+    expect(toUser(userRow(), profileRow())).not.toHaveProperty('avatarMediaId')
+    expect(toUser(userRow(), profileRow({ avatarMediaId: 'm1' })).avatarMediaId).toBe('m1')
+  })
+
+  it('toNotification adds commentId only when set', () => {
+    const row = { id: 'n', recipientId: 'b', type: 'mention', actorIds: ['a'], postId: 'p', requestId: null, groupKey: null, createdAt: T0, updatedAt: T0, readAt: null, isSeed: false }
+    expect(toNotification({ ...row, commentId: null })).not.toHaveProperty('commentId')
+    expect(toNotification({ ...row, commentId: 'c1' })).toMatchObject({ type: 'mention', commentId: 'c1' })
+  })
+
+  it('toMedia leaves out the server-only fields and unset times', () => {
+    expect(toMedia(mediaRow())).toEqual({
+      id: 'm1',
+      ownerId: 'u1',
+      kind: 'post',
+      mime: 'image/webp',
+      width: 800,
+      height: 600,
+      bytes: 1234,
+      status: 'ready',
+      thumb: 'unknown',
+      createdAt: T0.toISOString(),
+    })
+    expect(toMedia(mediaRow({ attachedAt: T1 })).attachedAt).toBe(T1.toISOString())
+  })
+
+  it('toPostImageView joins an image row with its media dimensions and leaves out an empty alt', () => {
+    const image: PostImageRow = { postId: 'p', mediaId: 'm1', position: 0, alt: null }
+    expect(toPostImageView(image, mediaRow())).toEqual({ mediaId: 'm1', width: 800, height: 600, mime: 'image/webp' })
+    expect(toPostImageView({ ...image, alt: 'A chart' }, mediaRow({ mime: 'image/gif' }))).toEqual({
+      mediaId: 'm1',
+      alt: 'A chart',
+      width: 800,
+      height: 600,
+      mime: 'image/gif',
+    })
+  })
+
+  it('postRow keeps images out of body (they live in post_images), and toPost adds them back in order', () => {
+    const input: NewPostInput = { type: 'prompt', prompt: 'P', images: [{ mediaId: 'm1' }] }
+    const row = postRow('a', input, T0, 'p1')
+    expect(row.body).toEqual({ prompt: 'P' })
+    const views = [{ mediaId: 'm1', width: 8, height: 6, mime: 'image/webp' as const }]
+    const post = toPost({ ...(row as PostRow), editedAt: null, caption: null }, views)
+    expect(post).toMatchObject({ type: 'prompt', prompt: 'P', images: views })
+  })
+
+  it('toPost gives an image post an images list even when none were joined, and a text post none', () => {
+    const row = { ...(postRow('a', { type: 'text', caption: 'c' }, T0, 'p1') as PostRow), editedAt: null }
+    expect(toPost(row)).not.toHaveProperty('images')
+    expect(toPost({ ...row, type: 'image', body: {} })).toMatchObject({ type: 'image', images: [] })
   })
 })

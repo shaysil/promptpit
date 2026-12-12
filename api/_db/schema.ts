@@ -24,6 +24,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import type { PostBody } from '../../shared/domain/types.ts'
+import { MEDIA_LIMITS } from '../../shared/rules/media.ts'
 
 const ts = (name: string) => timestamp(name, { withTimezone: true })
 const createdAt = () => ts('created_at').notNull().defaultNow()
@@ -114,8 +115,58 @@ export const rateLimit = pgTable('rate_limit', {
 
 // --- PromptPit -------------------------------------------------------------------------------------------------
 
-/** The type-specific part of a post, stored in `posts.body` (everything of PostBody except `type`). */
-export type PostBodyJson = PostBody extends infer B ? (B extends unknown ? Omit<B, 'type'> : never) : never
+/**
+ * The type-specific part of a post, stored in `posts.body` (everything of PostBody except `type`). The images of a post
+ * live in `post_images`, never in this JSON.
+ */
+export type PostBodyJson = PostBody extends infer B ? (B extends unknown ? Omit<B, 'type' | 'images'> : never) : never
+
+// Stored images (IM-spec "Data model"). No bytes in Postgres: the object lives in the blob store under `media/<id>`.
+export const media = pgTable(
+  'media',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(), // 'post' | 'avatar'
+    mime: text('mime').notNull(), // 'image/webp' | 'image/gif'
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    bytes: integer('bytes').notNull(), // the declared size until `complete` stores the real one
+    sha256: text('sha256'),
+    status: text('status').notNull().default('pending'), // 'pending' until the object is checked, then 'ready'
+    thumb: text('thumb').notNull().default('unknown'), // 'unknown' | 'ready' | 'none'
+    thumbCheckedAt: ts('thumb_checked_at'),
+    createdAt: createdAt(),
+    attachedAt: ts('attached_at'), // null = unattached (swept after 24 h)
+    isSeed: isSeed(),
+  },
+  (t) => [
+    // The quota (sum of bytes per person) and the cleanup of unattached rows.
+    index('media_owner_attached_idx').on(t.ownerId, t.attachedAt),
+    check('media_kind_valid', sql`${t.kind} in ('post', 'avatar')`),
+    check('media_mime_valid', sql`${t.mime} in ('image/webp', 'image/gif')`),
+    check('media_status_valid', sql`${t.status} in ('pending', 'ready')`),
+    check('media_thumb_valid', sql`${t.thumb} in ('unknown', 'ready', 'none')`),
+    check('media_size_positive', sql`${t.width} >= 1 and ${t.height} >= 1 and ${t.bytes} >= 1`),
+  ],
+)
+
+/**
+ * One row per accepted upload ticket, never updated and not deleted with the media row or the person, so the cohort's
+ * monthly cap (400) survives discarded uploads. Rows older than 40 days are pruned when a new one is inserted
+ * (IM.9). `id` is the media id the ticket was for; it has no foreign key on purpose.
+ */
+export const mediaUploads = pgTable(
+  'media_uploads',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('media_uploads_created_at_idx').on(t.createdAt), index('media_uploads_user_created_at_idx').on(t.userId, t.createdAt)],
+)
 
 export const profiles = pgTable(
   'profiles',
@@ -129,6 +180,7 @@ export const profiles = pgTable(
     website: text('website'),
     locale: text('locale').notNull().default('en'),
     onboardedAt: ts('onboarded_at'),
+    avatarMediaId: text('avatar_media_id').references(() => media.id, { onDelete: 'set null' }),
     isSeed: isSeed(),
   },
   (t) => [
@@ -158,7 +210,7 @@ export const posts = pgTable(
     index('posts_created_at_id_idx').on(t.createdAt.desc().nullsFirst(), t.id.desc().nullsFirst()),
     index('posts_author_created_at_idx').on(t.authorId, t.createdAt.desc().nullsFirst()),
     index('posts_type_idx').on(t.type),
-    check('posts_type_valid', sql`${t.type} in ('text', 'video', 'link', 'prompt')`),
+    check('posts_type_valid', sql`${t.type} in ('text', 'video', 'link', 'prompt', 'image')`),
     check('posts_like_count_nonneg', sql`${t.likeCount} >= 0`),
     check('posts_comment_count_nonneg', sql`${t.commentCount} >= 0`),
   ],
@@ -182,6 +234,28 @@ export const comments = pgTable(
   (t) => [
     index('comments_post_created_at_idx').on(t.postId, t.createdAt),
     index('comments_author_created_at_idx').on(t.authorId, t.createdAt),
+  ],
+)
+
+export const postImages = pgTable(
+  'post_images',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    // Cascades from the media row too: deleting a person removes their posts and their media in one statement, and
+    // Postgres fires those two cascades in no fixed order, so a NO ACTION check here could fail.
+    mediaId: text('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    alt: text('alt'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.position] }),
+    uniqueIndex('post_images_media_id_idx').on(t.mediaId), // one image on one post only
+    check('post_images_position_valid', sql`${t.position} between 0 and ${sql.raw(String(MEDIA_LIMITS.maxImages - 1))}`),
+    check('post_images_alt_length', sql`char_length(${t.alt}) <= ${sql.raw(String(MEDIA_LIMITS.altMax))}`),
   ],
 )
 
@@ -255,6 +329,7 @@ export const notifications = pgTable(
     actorIds: text('actor_ids').array().notNull().default(sql`'{}'::text[]`),
     postId: text('post_id').references(() => posts.id, { onDelete: 'cascade' }),
     requestId: text('request_id').references(() => friendRequests.id, { onDelete: 'cascade' }),
+    commentId: text('comment_id').references(() => comments.id, { onDelete: 'cascade' }),
     groupKey: text('group_key'),
     createdAt: createdAt(),
     // Latest-activity time (addActor moves it): not auto-updated, so marking an alert read keeps its place in the list.
@@ -269,7 +344,7 @@ export const notifications = pgTable(
       .where(sql`${t.readAt} is null and ${t.groupKey} is not null`),
     check(
       'notifications_type_valid',
-      sql`${t.type} in ('like', 'comment', 'friend_request', 'friend_accept', 'friend_post')`,
+      sql`${t.type} in ('like', 'comment', 'friend_request', 'friend_accept', 'friend_post', 'mention')`,
     ),
   ],
 )
@@ -283,7 +358,25 @@ export const alertPrefs = pgTable('alert_prefs', {
   friendRequest: boolean('friend_request').notNull().default(true),
   friendAccept: boolean('friend_accept').notNull().default(true),
   friendPost: boolean('friend_post').notNull().default(true),
+  mention: boolean('mention').notNull().default(true),
 })
+
+/** Who a post or comment mentions (`<@USER_ID>` tokens in its text): edits diff against it, deletes find the alerts. */
+export const mentions = pgTable(
+  'mentions',
+  {
+    sourceType: text('source_type').notNull(), // 'post' | 'comment'
+    sourceId: text('source_id').notNull(), // no foreign key: it points at posts or comments
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceType, t.sourceId, t.userId] }),
+    index('mentions_user_id_idx').on(t.userId),
+    check('mentions_source_type_valid', sql`${t.sourceType} in ('post', 'comment')`),
+  ],
+)
 
 export const appMeta = pgTable('app_meta', {
   key: text('key').primaryKey(),
@@ -300,3 +393,8 @@ export type FriendRequestRow = typeof friendRequests.$inferSelect
 export type FriendshipRow = typeof friendships.$inferSelect
 export type NotificationRow = typeof notifications.$inferSelect
 export type AlertPrefsRow = typeof alertPrefs.$inferSelect
+export type MediaRow = typeof media.$inferSelect
+export type MediaInsert = typeof media.$inferInsert
+export type MediaUploadRow = typeof mediaUploads.$inferSelect
+export type PostImageRow = typeof postImages.$inferSelect
+export type MentionRow = typeof mentions.$inferSelect
