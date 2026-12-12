@@ -6,6 +6,7 @@ import { json, InvalidInputError, parseBody } from '../../_lib/http.ts'
 import { requireSession } from '../../_auth/session.ts'
 import { getSessionInfo, updateProfile } from '../repos/profile.ts'
 import type { Route } from '../router.ts'
+import { blobStoreOf } from './blobs.ts'
 import type { RouteDeps } from './deps.ts'
 
 /** Onboarding is a profile patch whose handle is required (the person confirms or edits the generated one). */
@@ -16,6 +17,7 @@ const onboardingSchema = profilePatchSchema.pipe(
 )
 
 export function meRoutes(deps: RouteDeps): Route[] {
+  const blobs = blobStoreOf(deps)
   const now = () => deps.now?.() ?? new Date()
   /** The session info plus whether the demo tools work here (SPEC §6.11), so the client shows them only then. */
   const info = async (userId: string) => ({
@@ -40,7 +42,7 @@ export function meRoutes(deps: RouteDeps): Route[] {
         if (patch.handle === undefined) throw new InvalidInputError('handle is required')
         const db = deps.db()
         await getSessionInfo(db, me.userId, now()) // creates a missing profile first
-        await updateProfile(db, me.userId, patch, { onboard: true, now: now() })
+        await updateProfile(db, me.userId, patch, { onboard: true, now: now(), blobs })
         return json(await info(me.userId))
       },
     },

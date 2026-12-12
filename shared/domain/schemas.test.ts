@@ -168,7 +168,7 @@ describe('caption max on every post type', () => {
 })
 
 describe('removed upload media', () => {
-  it('rejects an image post', () => {
+  it('rejects an image post with the old embedded image shape, or with no image', () => {
     const img = { id: 'i1', kind: 'image', mime: 'image/png', src: '/seed/a.png' }
     expect(ok({ type: 'image', images: [img] })).toBe(false)
     expect(ok({ type: 'image', images: [] })).toBe(false)
@@ -182,6 +182,8 @@ describe('removed upload media', () => {
     expect(ok({ type: 'prompt', prompt: 'p', outputImages: [img] })).toBe(false)
     expect(ok({ type: 'prompt', prompt: 'p', extra: 1 })).toBe(false)
     expect(ok({ type: 'text', caption: 'a', images: [] })).toBe(false)
+    expect(ok({ type: 'text', caption: 'a', images: [{ mediaId: 'a' }] })).toBe(false)
+    expect(ok({ ...yt('dQw4w9WgXcQ'), images: [{ mediaId: 'a' }] })).toBe(false)
     expect(ok({ type: 'link', url: 'https://a.co', extra: 1 })).toBe(false)
     expect(ok({ ...yt('dQw4w9WgXcQ'), extra: 1 })).toBe(false)
   })
@@ -775,9 +777,29 @@ describe('postImagesSchema (IM.8)', () => {
     expect(postImagesSchema.safeParse([{ mediaId: 'a', alt: emoji(501) }]).success).toBe(false)
   })
 
-  it('does not make the post routes accept images before IM.10 (the new post schema still refuses them)', () => {
-    expect(ok({ type: 'image', images: [{ mediaId: 'a' }] })).toBe(false)
-    expect(ok({ type: 'prompt', prompt: 'p', images: [{ mediaId: 'a' }] })).toBe(false)
+  it('a new post takes images (IM.10): 1 to 4 on an image post, 0 to 4 on a prompt or link post, none on text or video', () => {
+    expect(ok({ type: 'image', images: [{ mediaId: 'a' }] })).toBe(true)
+    expect(ok({ type: 'image', caption: 'x', images: imgs(4) })).toBe(true)
+    expect(ok({ type: 'image' })).toBe(false)
+    expect(ok({ type: 'image', images: [] })).toBe(false)
+    expect(ok({ type: 'image', images: imgs(5) })).toBe(false)
+    expect(ok({ type: 'prompt', prompt: 'p', images: [{ mediaId: 'a' }] })).toBe(true)
+    expect(ok({ type: 'prompt', prompt: 'p', images: [] })).toBe(true)
+    expect(ok({ type: 'prompt', prompt: 'p', images: imgs(5) })).toBe(false)
+    expect(ok({ type: 'link', url: 'https://a.co', images: imgs(4) })).toBe(true)
+    expect(ok({ type: 'link', url: 'https://a.co', images: imgs(5) })).toBe(false)
+    expect(ok({ type: 'text', caption: 'a', images: imgs(1) })).toBe(false)
+  })
+
+  it('an edit takes a whole image list of 0 to 4, and a profile patch takes an avatar id or null', () => {
+    expect(postPatchSchema.safeParse({ images: [] }).success).toBe(true)
+    expect(postPatchSchema.safeParse({ images: imgs(4) }).success).toBe(true)
+    expect(postPatchSchema.safeParse({ images: imgs(5) }).success).toBe(false)
+    expect(postPatchSchema.safeParse({ images: [{ mediaId: 'a' }, { mediaId: 'a' }] }).success).toBe(false)
+    expect(profilePatchSchema.safeParse({ avatarMediaId: 'abc' }).success).toBe(true)
+    expect(profilePatchSchema.safeParse({ avatarMediaId: null }).success).toBe(true)
+    expect(profilePatchSchema.safeParse({ avatarMediaId: '' }).success).toBe(false)
+    expect(profilePatchSchema.safeParse({ avatarMediaId: 5 }).success).toBe(false)
   })
 })
 

@@ -18,6 +18,22 @@ describe('avatarSrc', () => {
   })
 })
 
+describe('avatarSrc order (IM.10)', () => {
+  it('is the uploaded photo first, by media id', () => {
+    expect(avatarSrc({ avatarMediaId: 'abc123', githubUsername: 'octocat' })).toBe('/api/data/media/abc123')
+    expect(avatarSrc({ avatarMediaId: 'abc123' })).toBe('/api/data/media/abc123')
+  })
+  it('falls back to GitHub, then to nothing, when the photo is removed', () => {
+    expect(avatarSrc({ githubUsername: 'octocat' })).toBe('https://github.com/octocat.png?size=192')
+    expect(avatarSrc({})).toBeUndefined()
+  })
+  it('never builds a path from an unsafe id', () => {
+    expect(avatarSrc({ avatarMediaId: '../x', githubUsername: 'octocat' })).toBe('https://github.com/octocat.png?size=192')
+    expect(avatarSrc({ avatarMediaId: 'a/b' })).toBeUndefined()
+    expect(avatarSrc({ avatarMediaId: '' })).toBeUndefined()
+  })
+})
+
 describe('tintFor', () => {
   it('is deterministic and returns one of the four tints', () => {
     for (const key of ['maya-rosen', 'focus-timer', 'x', '']) {

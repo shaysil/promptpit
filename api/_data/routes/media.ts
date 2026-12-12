@@ -4,11 +4,10 @@
 import { z } from 'zod'
 import { uploadRequestSchema, type MediaWire, type UploadTicketWire } from '../../../shared/data-api.ts'
 import { requireMember } from '../../_auth/session.ts'
-import { createBlobStore, type BlobStore } from '../../_lib/blob-store.ts'
-import { ConfigError, serverEnv } from '../../_lib/env.ts'
 import { json, parseBody, parseQuery } from '../../_lib/http.ts'
 import { createMediaServer } from '../repos/media.ts'
 import type { Route } from '../router.ts'
+import { blobStoreOf } from './blobs.ts'
 import type { RouteDeps } from './deps.ts'
 
 const readQuerySchema = z.object({ v: z.literal('thumb').optional() })
@@ -20,18 +19,7 @@ export function mediaRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
 
-  // The store of this server: the injected one (tests) or the one the environment names, built once. With no storage
-  // configured the repository gets none: uploads answer `uploads_paused`, reads `not_found`, a discard only drops the row.
-  let built: BlobStore | undefined
-  const store = (): BlobStore | undefined => {
-    if (deps.blobs) return deps.blobs()
-    try {
-      return (built ??= createBlobStore(deps.env?.() ?? serverEnv()))
-    } catch (error) {
-      if (error instanceof ConfigError) return undefined
-      throw error
-    }
-  }
+  const store = blobStoreOf(deps)
   const media = () => createMediaServer(deps.db(), store(), deps.now ? { now: deps.now } : {})
 
   return [

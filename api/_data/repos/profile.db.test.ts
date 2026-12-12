@@ -1,9 +1,12 @@
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DataError } from '../../../shared/domain/errors.ts'
-import { alertPrefs, profiles, user } from '../../_db/schema.ts'
+import { newId } from '../../../shared/domain/ids.ts'
+import { mediaKey, thumbKey } from '../../../shared/rules/media.ts'
+import { alertPrefs, media, profiles, user } from '../../_db/schema.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { makeUser } from '../../_test/factories.ts'
+import { MemoryBlobStore } from '../../_test/memory-blob-store.ts'
 import { ensureProfile, getSessionInfo, updateProfile, uniqueViolation } from './profile.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -130,5 +133,120 @@ describe('uniqueViolation', () => {
     expect(uniqueViolation({ cause: { code: '23503' } })).toBeUndefined()
     expect(uniqueViolation(new Error('x'))).toBeUndefined()
     expect(uniqueViolation(undefined)).toBeUndefined()
+  })
+})
+
+describe('avatarMediaId (PLAN IM.10, IM-spec §2)', () => {
+  let blobs: MemoryBlobStore
+  beforeEach(() => {
+    blobs = new MemoryBlobStore()
+  })
+  const opts = () => ({ blobs: () => blobs })
+
+  async function avatar(ownerId: string, o: { kind?: 'post' | 'avatar'; status?: 'pending' | 'ready'; thumb?: boolean } = {}): Promise<string> {
+    const id = newId()
+    await db().insert(media).values({
+      id,
+      ownerId,
+      kind: o.kind ?? 'avatar',
+      mime: 'image/webp',
+      width: 256,
+      height: 256,
+      bytes: 900,
+      status: o.status ?? 'ready',
+      thumb: 'unknown',
+      isSeed: false,
+    })
+    if ((o.status ?? 'ready') === 'ready') {
+      await blobs.put(mediaKey(id), new Uint8Array([1, 2]), 'image/webp', 'unattached')
+      if (o.thumb) await blobs.put(thumbKey(id), new Uint8Array([3]), 'image/webp', 'unattached')
+    }
+    return id
+  }
+  const rowOf = async (id: string) => (await db().select().from(media).where(eq(media.id, id)))[0]
+
+  it('sets the photo: the row is attached, the original and the thumbnail are tagged attached, the person carries the id', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const id = await avatar(me.id, { thumb: true })
+    const updated = await updateProfile(db(), me.id, { avatarMediaId: id }, opts())
+    expect(updated.avatarMediaId).toBe(id)
+    expect((await rowOf(id))!.attachedAt).toBeInstanceOf(Date)
+    expect(blobs.stateOf(mediaKey(id))).toBe('attached')
+    expect(blobs.stateOf(thumbKey(id))).toBe('attached')
+    expect((await db().select().from(profiles).where(eq(profiles.userId, me.id)))[0]!.avatarMediaId).toBe(id)
+  })
+
+  it('replacing the photo deletes the old row in the transaction and the old objects after it', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const first = await avatar(me.id, { thumb: true })
+    await updateProfile(db(), me.id, { avatarMediaId: first }, opts())
+    const second = await avatar(me.id)
+    const updated = await updateProfile(db(), me.id, { avatarMediaId: second }, opts())
+    expect(updated.avatarMediaId).toBe(second)
+    expect(await rowOf(first)).toBeUndefined()
+    expect(blobs.keys()).toEqual([mediaKey(second)])
+  })
+
+  it('null removes the photo, its row and its objects; asking again is fine', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const id = await avatar(me.id)
+    await updateProfile(db(), me.id, { avatarMediaId: id }, opts())
+    const updated = await updateProfile(db(), me.id, { avatarMediaId: null }, opts())
+    expect(updated.avatarMediaId).toBeUndefined()
+    expect(await rowOf(id)).toBeUndefined()
+    expect(blobs.keys()).toEqual([])
+    await expect(updateProfile(db(), me.id, { avatarMediaId: null }, opts())).resolves.toMatchObject({ handle: 'ava' })
+  })
+
+  it('the same id again changes nothing', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const id = await avatar(me.id)
+    await updateProfile(db(), me.id, { avatarMediaId: id }, opts())
+    const spy = vi.spyOn(blobs, 'setStateTag')
+    const updated = await updateProfile(db(), me.id, { avatarMediaId: id }, opts())
+    expect(updated.avatarMediaId).toBe(id)
+    expect(spy).not.toHaveBeenCalled()
+    expect(await rowOf(id)).toBeDefined()
+  })
+
+  it('refuses another person\'s image, a post image, a pending one, one in use and a missing one, and keeps the old photo and the other fields', async () => {
+    const me = await makeUser(db(), { handle: 'ava', bio: 'before' })
+    const other = await makeUser(db(), { handle: 'ben' })
+    const current = await avatar(me.id)
+    await updateProfile(db(), me.id, { avatarMediaId: current }, opts())
+    const theirs = await avatar(other.id)
+    const post = await avatar(me.id, { kind: 'post' })
+    const pending = await avatar(me.id, { status: 'pending' })
+    const used = await avatar(other.id)
+    await updateProfile(db(), other.id, { avatarMediaId: used }, opts())
+    for (const id of [theirs, post, pending, used, newId()]) {
+      await expect(updateProfile(db(), me.id, { avatarMediaId: id, bio: 'after' }, opts())).rejects.toMatchObject({ code: 'invalid' })
+    }
+    const [row] = await db().select().from(profiles).where(eq(profiles.userId, me.id))
+    expect(row).toMatchObject({ avatarMediaId: current, bio: 'before' })
+    expect(await rowOf(current)).toBeDefined()
+    expect(blobs.stateOf(mediaKey(theirs))).toBe('unattached')
+  })
+
+  it('a thrown tag call leaves the old photo and the new image unattached', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const id = await avatar(me.id)
+    vi.spyOn(blobs, 'setStateTag').mockRejectedValueOnce(new Error('bucket down'))
+    await expect(updateProfile(db(), me.id, { avatarMediaId: id }, opts())).rejects.toThrow('bucket down')
+    expect((await rowOf(id))!.attachedAt).toBeNull()
+    expect((await db().select().from(profiles).where(eq(profiles.userId, me.id)))[0]!.avatarMediaId).toBeNull()
+  })
+
+  it('still answers when deleting the old objects throws', async () => {
+    const me = await makeUser(db(), { handle: 'ava' })
+    const first = await avatar(me.id)
+    await updateProfile(db(), me.id, { avatarMediaId: first }, opts())
+    vi.spyOn(blobs, 'delete').mockRejectedValue(new Error('secret bucket detail'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const updated = await updateProfile(db(), me.id, { avatarMediaId: null }, opts())
+    expect(updated.avatarMediaId).toBeUndefined()
+    expect(await rowOf(first)).toBeUndefined()
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret bucket detail')
+    log.mockRestore()
   })
 })

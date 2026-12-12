@@ -1,9 +1,17 @@
-// Avatars are never uploaded (SPEC §6.9): the GitHub avatar when a username is set, else initials.
+// Avatars (IM-spec §2): the uploaded photo, else the GitHub avatar when a username is set, else initials.
 import { GITHUB_LOGIN } from '../domain/limits.ts'
 import type { User } from '../domain/types.ts'
 
-/** The GitHub avatar URL, or `undefined` (show initials) when the username is unset, '' or not a valid login. */
-export function avatarSrc(user: Pick<User, 'githubUsername'>): string | undefined {
+/** What a media id may look like in a path: a ULID or a seed id, never a separator or a dot. */
+const SAFE_MEDIA_ID = /^[A-Za-z0-9_-]{1,128}$/
+
+/**
+ * Where an avatar comes from: the uploaded photo (`/api/data/media/<id>`, a 302 to the stored image; the id changes with the
+ * photo, so a cache never shows an old face), else the GitHub avatar URL, else `undefined` (show initials) when the username is
+ * unset, '' or not a valid login.
+ */
+export function avatarSrc(user: Pick<User, 'githubUsername' | 'avatarMediaId'>): string | undefined {
+  if (user.avatarMediaId && SAFE_MEDIA_ID.test(user.avatarMediaId)) return `/api/data/media/${user.avatarMediaId}`
   const login = user.githubUsername
   if (!login || !GITHUB_LOGIN.test(login)) return undefined
   return `https://github.com/${login}.png?size=192`

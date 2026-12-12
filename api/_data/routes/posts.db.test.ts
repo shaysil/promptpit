@@ -6,7 +6,9 @@ import { DATA_ROUTES, type FeedPageWire, type PostWire } from '../../../shared/d
 import type { Comment, NewPostInput, Post, RepoRef } from '../../../shared/domain/types.ts'
 import { encodeCursor, matchesFilter } from '../../../shared/rules/feed.ts'
 import { postRow, toPost } from '../../_db/mappers.ts'
-import { alertPrefs, comments, likes, mentions, notifications, posts, profiles } from '../../_db/schema.ts'
+import { newId } from '../../../shared/domain/ids.ts'
+import { mediaKey } from '../../../shared/rules/media.ts'
+import { alertPrefs, comments, likes, media, mentions, notifications, postImages, posts, profiles } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
 import { befriend } from '../../_test/factories.ts'
@@ -1043,5 +1045,65 @@ describe('mentions in captions (IM-spec §4, §5)', () => {
     expect(left.some((r) => r.sourceId === comment.data.id)).toBe(false)
     expect(await mentionAlerts(b)).toHaveLength(0)
     expect(await mentionAlerts(c)).toHaveLength(1)
+  })
+})
+
+describe('posts with images over HTTP (PLAN IM.10, IM-spec §1)', () => {
+  async function ready(p: Person): Promise<string> {
+    const id = newId()
+    await db().insert(media).values({ id, ownerId: p.id, kind: 'post', mime: 'image/webp', width: 40, height: 30, bytes: 1000, status: 'ready', thumb: 'unknown', isSeed: false })
+    await app.blobs.put(mediaKey(id), new Uint8Array([1]), 'image/webp', 'unattached')
+    return id
+  }
+  beforeEach(async () => {
+    await db().delete(media)
+    await app.blobs.delete(app.blobs.keys())
+  })
+  afterAll(async () => {
+    await db().delete(media)
+    await app.blobs.delete(app.blobs.keys())
+  })
+
+  it('creates an image post, shows it in the feed with its images and lets every member read the attached image', async () => {
+    const id = await ready(a)
+    const created = await as(a)<PostWire>('POST', DATA_ROUTES.posts(), { type: 'image', caption: 'Look', images: [{ mediaId: id, alt: 'A chart' }] })
+    expect(created.status).toBe(201)
+    expect(created.data).toMatchObject({ type: 'image', images: [{ mediaId: id, alt: 'A chart', width: 40, height: 30, mime: 'image/webp' }] })
+    expect(app.blobs.stateOf(mediaKey(id))).toBe('attached')
+    const page = await feed(b)
+    expect(page.data.items.find((p) => p.id === created.data.id)).toMatchObject({ images: [{ mediaId: id }] })
+    expect((await app.dataFetch(DATA_ROUTES.media(id), { cookie: b.cookie })).status).toBe(302)
+  })
+
+  it('answers 400 invalid_input for someone else\'s image, and never a 500 for an image that is already in use', async () => {
+    const mine = await ready(a)
+    expect((await as(b)('POST', DATA_ROUTES.posts(), { type: 'image', images: [{ mediaId: mine }] })).status).toBe(400)
+    const first = await as(a)('POST', DATA_ROUTES.posts(), { type: 'image', images: [{ mediaId: mine }] })
+    expect(first.status).toBe(201)
+    const again = await as(a)('POST', DATA_ROUTES.posts(), { type: 'image', images: [{ mediaId: mine }] })
+    expect(again.status).toBe(400)
+    expect(again.error).toMatchObject({ code: 'invalid_input' })
+  })
+
+  it('edits the list over HTTP (remove, reorder) and refuses 0 images on an image post', async () => {
+    const ids = [await ready(a), await ready(a)]
+    const created = await as(a)<PostWire>('POST', DATA_ROUTES.posts(), { type: 'image', images: ids.map((mediaId) => ({ mediaId })) })
+    const empty = await as(a)('PATCH', DATA_ROUTES.post(created.data.id), { images: [] })
+    expect(empty.status).toBe(400)
+    const edited = await as(a)<PostWire>('PATCH', DATA_ROUTES.post(created.data.id), { images: [{ mediaId: ids[1]!, alt: 'only' }] })
+    expect(edited.status).toBe(200)
+    expect(edited.data).toMatchObject({ images: [{ mediaId: ids[1], alt: 'only' }] })
+    expect(app.blobs.keys()).toEqual([mediaKey(ids[1]!)])
+  })
+
+  it('removes the rows and the objects when the author deletes, and when an admin deletes', async () => {
+    for (const actor of [a, admin]) {
+      const id = await ready(a)
+      const created = await as(a)<PostWire>('POST', DATA_ROUTES.posts(), { type: 'image', images: [{ mediaId: id }] })
+      expect((await as(actor)('DELETE', DATA_ROUTES.post(created.data.id))).status).toBe(204)
+      expect(await db().select().from(postImages).where(eq(postImages.mediaId, id))).toHaveLength(0)
+      expect(await db().select().from(media).where(eq(media.id, id))).toHaveLength(0)
+      expect(app.blobs.keys()).not.toContain(mediaKey(id))
+    }
   })
 })

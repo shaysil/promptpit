@@ -7,10 +7,11 @@ import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { toUser } from '../../_db/mappers.ts'
 import { profiles, user } from '../../_db/schema.ts'
+import type { BlobStore } from '../../_lib/blob-store.ts'
 import { byName, selectPeople } from './people.ts'
 import { updateProfile } from './profile.ts'
 
-export function createUsersServer(db: Db, opts: { now?: () => Date } = {}) {
+export function createUsersServer(db: Db, opts: { now?: () => Date; blobs?: () => BlobStore | undefined } = {}) {
   const one = async (where: SQL): Promise<User> => {
     const [row] = await selectPeople(db).where(where)
     if (!row) throw new DataError('not_found', 'Person not found')
@@ -34,7 +35,7 @@ export function createUsersServer(db: Db, opts: { now?: () => Date } = {}) {
     /** Your own profile only; not even an admin edits another person's. */
     async update(me: SessionUser, id: string, patch: ProfilePatch): Promise<User> {
       if (id !== me.userId) throw new DataError('forbidden', 'You can only edit your own profile')
-      return updateProfile(db, me.userId, patch, opts.now ? { now: opts.now() } : {})
+      return updateProfile(db, me.userId, patch, { ...(opts.now ? { now: opts.now() } : {}), ...(opts.blobs ? { blobs: opts.blobs } : {}) })
     },
   }
 }

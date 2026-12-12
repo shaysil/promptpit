@@ -4,13 +4,13 @@
 // only then makes the row `ready`. The app server never decodes an image.
 // Each function takes the acting person from the route's `requireMember`, never from input. Server-only; takes an
 // injected Db and an optional BlobStore (undefined = no storage configured).
-import { and, count, eq, gt, gte, isNull, lt, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
 import type { MediaWire, UploadRequest, UploadTicketWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
-import { checkUpload, limitFor, mediaKey, MEDIA_LIMITS, sniffImage, thumbKey, uploadKey } from '../../../shared/rules/media.ts'
+import { checkUpload, limitFor, mediaKey, MEDIA_LIMITS, sniffImage, thumbKey, uploadKey, type MediaKind } from '../../../shared/rules/media.ts'
 import type { SessionUser } from '../../_auth/session.ts'
-import type { Db } from '../../_db/client.ts'
+import type { Db, Tx } from '../../_db/client.ts'
 import { media, mediaUploads, type MediaRow } from '../../_db/schema.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import { lockPerson } from './locks.ts'
@@ -70,6 +70,58 @@ const wire = (r: MediaRow): MediaWire => ({
   height: r.height,
   bytes: r.bytes,
 })
+
+/**
+ * An unattached row this old is no longer attached: the bucket's lifecycle rule may already have expired its object (it
+ * expires after 1 day, counted from the upload), and the row itself is swept after 24 h. One hour of margin.
+ */
+export const ATTACH_MAX_AGE_MS = UNATTACHED_TTL_MS - 60 * 60_000
+
+/**
+ * Attaches ready, unattached media of `ownerId` and `kind` to something (a post or an avatar): sets `attached_at`. Runs in
+ * the caller's transaction, so a later failure takes the marks back. The rows are locked in id order first (two requests
+ * with overlapping ids can't deadlock), then updated with every condition in the one statement; a row that is someone
+ * else's, of the other kind, pending, already attached (a second request won the race), too old or gone is not updated,
+ * and any such id makes the whole call `invalid` (400), never a foreign-key error later. The objects are tagged by the
+ * caller with `tagAttached` before it commits.
+ */
+export async function attachMedia(tx: Tx, ownerId: string, kind: MediaKind, ids: string[], at: Date): Promise<void> {
+  if (ids.length === 0) return
+  await tx.select({ id: media.id }).from(media).where(inArray(media.id, ids)).orderBy(asc(media.id)).for('update')
+  const done = await tx
+    .update(media)
+    .set({ attachedAt: at })
+    .where(
+      and(
+        inArray(media.id, ids),
+        eq(media.ownerId, ownerId),
+        eq(media.kind, kind),
+        eq(media.status, 'ready'),
+        isNull(media.attachedAt),
+        gt(media.createdAt, new Date(at.getTime() - ATTACH_MAX_AGE_MS)),
+      ),
+    )
+    .returning({ id: media.id })
+  if (done.length !== new Set(ids).size) throw new DataError('invalid', 'One of the images cannot be used. Upload it again.', 'media_invalid')
+}
+
+/**
+ * Sets the `attached` tag on the originals and thumbnails of `ids` (originals first, the store's order rule; a missing
+ * thumbnail is ignored). Call it BEFORE the transaction commits: if the commit then fails, an object stays tagged with no
+ * row (found by `npm run media:orphans`), and a posted image can never lose its object to the lifecycle rule.
+ */
+export async function tagAttached(blobs: BlobStore | undefined, ids: string[]): Promise<void> {
+  if (!blobs || ids.length === 0) return
+  await blobs.setStateTag(ids.flatMap((id) => [mediaKey(id), thumbKey(id)]), 'attached')
+}
+
+/** Deletes the objects of media `ids` (original, thumbnail and any staging leftover) after their rows are gone. Failure is logged by name only. */
+export function deleteMediaObjects(blobs: BlobStore | undefined, ids: string[]): Promise<void> {
+  return deleteObjects(
+    blobs,
+    ids.flatMap((id) => [uploadKey(id), mediaKey(id), thumbKey(id)]),
+  )
+}
 
 /** Failure to delete objects never fails a request: the object is left for `npm run media:orphans` (IM.11). Name only, never a message. */
 async function deleteObjects(blobs: BlobStore | undefined, keys: string[]): Promise<void> {
