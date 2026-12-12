@@ -147,7 +147,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     })
 
     test('an alert switch is saved on the server', async ({ page, baseURL }, testInfo) => {
-      await makeAccount(page.request, baseURL!, who('alerts', lang, testInfo))
+      await makeAccount(page.request, baseURL!, who('set-alerts', lang, testInfo))
       await page.goto('/settings')
       const likes = card(page, t.alerts.title).getByRole('switch', { name: t.settings.alerts.like })
       await expect(likes).toBeChecked()

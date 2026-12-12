@@ -150,14 +150,15 @@ test.describe('app shell (English)', () => {
   test('tapping Feed on the home screen scrolls to the top and keeps the URL', async ({ page }) => {
     await page.goto('/?tab=friends')
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
-    // The feed is a placeholder until M3, so stand in for a long page.
+    // Make sure the page is long enough to scroll, whatever the feed holds. Posts that arrive after the scroll can
+    // move it (scroll anchoring), so the check is only that the page is scrolled down before Feed is tapped.
     await page.evaluate(() => {
       const filler = document.createElement('div')
       filler.style.height = '2000px'
       document.querySelector('main')!.append(filler)
       window.scrollTo(0, 800)
     })
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(800)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(800)
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Feed' }).click()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
     await expect(page).toHaveURL(/\/\?tab=friends$/)
@@ -273,7 +274,7 @@ test.describe('app shell (English)', () => {
 
   test('an unknown ?view= leaves the page and its tab bar alone on phones', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout')
-    await page.goto('/people?view=likers')
+    await page.goto('/people?view=no-such-view')
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(5)
   })
