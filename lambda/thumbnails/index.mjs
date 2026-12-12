@@ -21,6 +21,9 @@ async function currentState(s3, Bucket, Key) {
   return TagSet.find((tag) => tag.Key === 'state')?.Value
 }
 
+/** A GetObjectTagging answer for a key that is gone. */
+const isMissingKey = (error) => error?.name === 'NoSuchKey' || error?.$metadata?.httpStatusCode === 404
+
 /** S3 event keys are URL-encoded form data: `+` is a space, `%xx` is a byte. */
 const decodeKey = (key) => decodeURIComponent(key.replace(/\+/g, ' '))
 
@@ -70,10 +73,19 @@ export async function handler(event, deps = {}) {
         ...(state ? { Tagging: `state=${encodeURIComponent(state)}` } : {}),
       }),
     )
-    // The app may have tagged the original (unattached -> attached) while sharp worked. S3 skips tagging a key that
-    // does not exist yet, so the new thumbnail would keep the old value and expire. Read again and copy a change.
-    // (A change after this read is still possible but needs the app to act within milliseconds of the Put.)
-    const latest = await currentState(s3, Bucket, Key)
+    // Race with the app: it may tag the original (unattached -> attached) while sharp works. S3 skips tagging a key that
+    // does not exist yet, so a thumbnail written after that would keep the old value and expire. So read the original's
+    // tag again after the Put and copy a change. This closes the race only if the app follows one rule: tag
+    // `media/<id>` first, wait, then tag `thumbs/<id>.webp`. Then either the Lambda's re-read sees the new value, or the
+    // thumbnail already exists when the app tags it. Without the wait, a tag after our re-read can still be lost.
+    let latest
+    try {
+      latest = await currentState(s3, Bucket, Key)
+    } catch (error) {
+      if (!isMissingKey(error)) throw error
+      // The app deleted the original meanwhile (a replaced or discarded upload). Keep the thumbnail as written: no change.
+      console.warn(`${Key} was deleted while its thumbnail was made: the thumbnail keeps its tag`)
+    }
     if (latest && latest !== state) {
       await s3.send(new PutObjectTaggingCommand({ Bucket, Key: thumbKey, Tagging: { TagSet: [{ Key: 'state', Value: latest }] } }))
     }

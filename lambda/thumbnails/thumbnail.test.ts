@@ -2,7 +2,9 @@
 // lambda/thumbnails/node_modules (`npm run lambda:install`); a missing install FAILS, it never skips (IM ruling 8).
 // S3 is faked: the handler takes `{ s3 }`. Fixtures: lambda/thumbnails/fixtures (made by fixtures/make-fixtures.mjs).
 import { existsSync, readFileSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MEDIA_CACHE_CONTROL } from '../../shared/rules/media.ts'
 import { loadSharp, makeThumbnail, THUMB_QUALITY, THUMB_WIDTH } from './thumbnail.mjs'
 import { FORBIDDEN, REQUIRED } from './zip-rules.mjs'
@@ -11,6 +13,8 @@ const here = new URL('./', import.meta.url)
 const fixture = (name: string): Buffer => readFileSync(new URL(`fixtures/${name}`, here))
 
 const INSTALL_HINT = 'run npm run lambda:install'
+
+afterEach(() => vi.restoreAllMocks())
 
 /** sharp with the whole API (the `SharpLike` type in thumbnail.d.mts covers only what most tests use). */
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -42,6 +46,20 @@ function importSpecifiers(src: string): string[] {
   const patterns = [/\bfrom\s*(['"])([^'"]+)\1/g, /\bimport\s*(['"])([^'"]+)\1/g, /\bimport\s*\(\s*(['"])([^'"]+)\1/g, /\brequire\s*\(\s*(['"])([^'"]+)\1/g]
   for (const re of patterns) for (const m of src.matchAll(re)) found.push({ at: m.index ?? 0, spec: m[2] ?? '' })
   return found.sort((x, y) => x.at - y.at).map((f) => f.spec)
+}
+
+/**
+ * The only modules the Lambda sources may load: sharp, the S3 client, node: built-ins, and `./` files that exist in this
+ * folder. Everything else (`../`, `@/`, `@shared/`, `shared/`, `src/`, `api/`, other packages) is refused.
+ */
+function isAllowedSpecifier(spec: string): boolean {
+  if (spec === 'sharp' || spec === '@aws-sdk/client-s3' || spec.startsWith('node:')) return true
+  if (!spec.startsWith('./')) return false
+  const target = new URL(spec, here)
+  const dir = fileURLToPath(here)
+  const file = fileURLToPath(target)
+  // the file must sit directly in this folder (no `..` or subfolder tricks) and exist
+  return path.dirname(file) === path.normalize(dir.replace(/[\\/]$/, '')) && existsSync(target)
 }
 
 describe('the Lambda install', () => {
@@ -308,7 +326,6 @@ describe('handler', () => {
     await handler(event('media/x'), { s3 })
     expect(s3.puts['thumbs/x.webp']?.tagging).toBeUndefined()
     expect(s3.retags['thumbs/x.webp']).toEqual({ state: 'attached' })
-    vi.restoreAllMocks()
   })
 
   it('warns when the original has no state tag (lifecycle will not expire the thumbnail; media:orphans finds it)', async () => {
@@ -318,7 +335,30 @@ describe('handler', () => {
     await handler(event('media/x'), { s3 })
     expect(s3.puts['thumbs/x.webp']?.tagging).toBeUndefined()
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('media/x'))
-    warn.mockRestore()
+  })
+
+  it('keeps the thumbnail and does not fail when the app deleted the original while the Lambda worked', async () => {
+    const handler = await loadHandler()
+    const objects: Record<string, { body: Buffer; type: string; tags?: Record<string, string> }> = {
+      'media/x': { body: fixture('small-300x200.webp'), type: 'image/webp', tags: { state: 'unattached' } },
+    }
+    const s3 = fakeS3(objects, (n) => {
+      if (n === 1) delete objects['media/x'] // the second GetObjectTagging then answers NoSuchKey
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(handler(event('media/x'), { s3 })).resolves.toEqual({ made: ['thumbs/x.webp'], skipped: [] })
+    expect(s3.puts['thumbs/x.webp']?.tagging).toBe('state=unattached')
+    expect(s3.retags).toEqual({})
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('media/x'))
+  })
+
+  it('still fails the invocation when the second tag read fails for another reason', async () => {
+    const handler = await loadHandler()
+    const objects = { 'media/x': { body: fixture('small-300x200.webp'), type: 'image/webp', tags: { state: 'attached' } } }
+    const s3 = fakeS3(objects, (n) => {
+      if (n === 1) throw Object.assign(new Error('SlowDown'), { name: 'SlowDown' })
+    })
+    await expect(handler(event('media/x'), { s3 })).rejects.toThrow('SlowDown')
   })
 
   it('decodes the URL-encoded key of an S3 event', async () => {
@@ -358,18 +398,48 @@ describe('the Lambda source', () => {
       "export * from '../up.mjs'",
       "const c = await import('../../api/y.ts')",
       'const d = require("src/z")',
+      "import e from '@/lib/x'",
+      "import f from '@shared/domain/y'",
     ].join('\n')
-    expect(importSpecifiers(src)).toEqual(['../../shared/x.ts', './b.mjs', 'side-effect', '../up.mjs', '../../api/y.ts', 'src/z'])
+    expect(importSpecifiers(src)).toEqual([
+      '../../shared/x.ts',
+      './b.mjs',
+      'side-effect',
+      '../up.mjs',
+      '../../api/y.ts',
+      'src/z',
+      '@/lib/x',
+      '@shared/domain/y',
+    ])
   })
 
-  it('imports nothing from the app (index.mjs and thumbnail.mjs: no ../, shared/, src/ or api/ specifier)', () => {
+  it('allows only sharp, the S3 client, node: built-ins and files of this folder (the allowlist)', () => {
+    for (const ok of ['sharp', '@aws-sdk/client-s3', 'node:fs', 'node:path', './thumbnail.mjs', './index.mjs']) {
+      expect(isAllowedSpecifier(ok), ok).toBe(true)
+    }
+    for (const bad of [
+      '../../shared/x.ts',
+      '../up.mjs',
+      '@/lib/x',
+      '@shared/domain/y',
+      'src/z',
+      'api/y',
+      'zod',
+      'fs',
+      './missing.mjs',
+      './fixtures/../../x.mjs',
+      './sub/../../thumbnail.test.ts',
+      '/abs/path.mjs',
+    ]) {
+      expect(isAllowedSpecifier(bad), bad).toBe(false)
+    }
+  })
+
+  it('imports nothing from the app: only the allowlist, in index.mjs and thumbnail.mjs', () => {
     for (const file of ['index.mjs', 'thumbnail.mjs']) {
       const specs = importSpecifiers(readFileSync(new URL(file, here), 'utf8'))
       expect(specs.length, `${file} imports something`).toBeGreaterThan(0)
-      for (const spec of specs) {
-        expect(spec.startsWith('..'), `${file}: ${spec}`).toBe(false)
-        expect(/(^|\/)(shared|src|api)(\/|$)/.test(spec), `${file}: ${spec}`).toBe(false)
-      }
+      for (const spec of specs) expect(isAllowedSpecifier(spec), `${file}: ${spec}`).toBe(true)
     }
   })
 

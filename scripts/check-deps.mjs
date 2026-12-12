@@ -90,7 +90,7 @@ const allDirect = new Set(PROJECTS.flatMap((p) => Object.keys(directOf(p.dir))))
   if (effective !== 'true' && problems.length === 0) {
     problems.push(`effective ignore-scripts is "${effective}": an env var (npm_config_ignore_scripts) or other config overrides .npmrc`)
   }
-  for (const { dir, label } of PROJECTS.slice(1)) {
+  for (const { dir } of PROJECTS.slice(1)) {
     // npm reads only the project folder's own .npmrc for an install there, so the Lambda needs its own line.
     const p = path.join(root, dir, '.npmrc')
     if (!/^\s*ignore-scripts\s*=\s*true\s*$/m.test(existsSync(p) ? readFileSync(p, 'utf8') : '')) {

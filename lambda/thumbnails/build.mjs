@@ -60,7 +60,9 @@ try {
   run('npm', ['audit', 'signatures'], { cwd: work })
   // The lockfile lists @img/sharp-wasm32 with no os/cpu limit, so npm installs it on every platform. sharp tries it only
   // when no native binary loads (sharp.cjs), and the arm64 binary is present, so it is dead weight: leave it out.
+  // @emnapi/runtime is needed only by sharp-wasm32 (tslib, which the AWS SDK uses, stays).
   rmSync(path.join(work, 'node_modules', '@img', 'sharp-wasm32'), { recursive: true, force: true })
+  rmSync(path.join(work, 'node_modules', '@emnapi'), { recursive: true, force: true })
 
   mkdirSync(dist, { recursive: true })
   rmSync(zipPath, { force: true })
