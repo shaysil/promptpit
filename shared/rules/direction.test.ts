@@ -40,4 +40,17 @@ describe('textDirection (SPEC §9)', () => {
     // The 200 characters are counted after the link is removed.
     expect(textDirection(`https://example.com/${'a'.repeat(300)} שלום`, 'ltr')).toBe('rtl')
   })
+  it('ignores mention tokens, so a Hebrew sentence with a mention stays right-to-left', () => {
+    const token = '<@01ARZ3NDEKTSV4RRFFQ69G5FAV>'
+    expect(textDirection(`תודה ${token} על העזרה`, 'ltr')).toBe('rtl')
+    expect(textDirection(`${token}${token}${token} אב`, 'ltr')).toBe('rtl')
+    // Only a token: no letters to count, so the UI direction.
+    expect(textDirection(token, 'rtl')).toBe('rtl')
+    expect(textDirection(token, 'ltr')).toBe('ltr')
+    // The 200 characters are counted after the tokens are removed.
+    expect(textDirection(`${token.repeat(20)} שלום`, 'ltr')).toBe('rtl')
+  })
+  it('counts a hand-typed lookalike that is not a token', () => {
+    expect(textDirection('אב <@bogus> cde', 'rtl')).toBe('ltr')
+  })
 })
