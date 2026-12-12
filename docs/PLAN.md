@@ -591,7 +591,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Tests:** the contract suite passes for `MemoryBlobStore` in the `server` project and for `S3BlobStore` in the `s3` project; each guard case above; `test:s3` teardown leaves 0 keys under its `test/<runId>/` prefix.
   - **Check:** `npm run check` (no AWS calls), then `npm run test:s3` once (after IM.1). Commit `feat(IM.6): MemoryBlobStore, the s3 test project and bucket guards (IM-spec Constraints)`.
 
-- [ ] **IM.7 BlobStore, S3BlobStore, env and test guard**
+- [x] **IM.7 BlobStore, S3BlobStore, env and test guard**
   - **Files:** `api/_lib/blob-store.ts`, `api/_lib/s3.ts`, `api/_lib/env.ts` (+ tests), `api/_test/guard.ts` (+ test), `api/_lib/s3.db.test.ts`.
   - **Produces:**
     ```ts
