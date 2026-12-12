@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Notification, Post, User } from './domain/types.ts'
 import { LIMITS } from './domain/limits.ts'
 import { commentBodySchema } from './domain/schemas.ts'
+import type { MediaKind, MediaMime } from './rules/media.ts'
 
 /** What `GET /me` and `POST /me/onboarding` return: the person, their email (only they ever see it) and onboarding state. */
 export interface SessionInfo {
@@ -175,6 +176,34 @@ export interface ResetResult {
   inserted: number
 }
 
+// Images (IM.9, IM-spec "Upload, check and read"). The files go straight to the bucket; these are the ticket and the checks.
+
+/** `POST /media/uploads`: what the browser says it will send. The server checks the limits (`checkUpload`) and then the object. */
+export const uploadRequestSchema = z.strictObject({
+  kind: z.enum(['post', 'avatar']),
+  mime: z.enum(['image/webp', 'image/gif']),
+  bytes: z.number().int().min(1),
+  width: z.number().int().min(1),
+  height: z.number().int().min(1),
+})
+export type UploadRequest = z.infer<typeof uploadRequestSchema>
+
+/** A presigned POST: send `fields` and then the file part (named `file`, last) to `url`. */
+export interface UploadTicketWire {
+  mediaId: string
+  upload: { url: string; fields: Record<string, string> }
+}
+
+/** `POST /media/:id/complete`: the checked image. */
+export interface MediaWire {
+  id: string
+  kind: MediaKind
+  mime: MediaMime
+  width: number
+  height: number
+  bytes: number
+}
+
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) if (value !== undefined) search.set(key, String(value))
@@ -223,6 +252,10 @@ export const DATA_ROUTES = {
   notificationRead: (notificationId: string) => `/api/data/notifications/${id(notificationId)}/read`,
   notificationsReadAll: () => '/api/data/notifications/read-all',
   alertPrefs: () => '/api/data/prefs/alerts',
+  // Images (IM.9). `media(id, 'thumb')` answers a 302 to a signed URL of the thumbnail.
+  mediaUploads: () => '/api/data/media/uploads',
+  mediaComplete: (mediaId: string) => `/api/data/media/${id(mediaId)}/complete`,
+  media: (mediaId: string, variant?: 'thumb') => `/api/data/media/${id(mediaId)}${query({ v: variant })}`,
   // The proxy routes (M6, mounted in the data router; responses in shared/api.ts)
   githubRepo: (owner: string, repo: string) => `/api/data/github/repo${query({ owner, repo })}`,
   githubTree: (owner: string, repo: string, ref: string, path?: string) => `/api/data/github/tree${query({ owner, repo, ref, path })}`,

@@ -26,6 +26,9 @@ const DATA_ERROR_REASONS = [
   'handle_taken',
   'bad_origin',
   'timeout',
+  'quota_exceeded',
+  'uploads_paused',
+  'media_invalid',
 ] as const satisfies readonly DataErrorReason[]
 
 // Compile-time check that the list above covers every DataErrorReason.

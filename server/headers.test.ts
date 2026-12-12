@@ -45,6 +45,24 @@ describe('securityHeaders options', () => {
     ])
     expect(parseCsp(securityHeaders()['Content-Security-Policy'] ?? '')['connect-src']).toEqual(["'self'"])
   })
+
+  it('puts the bucket origin in connect-src when passed and keeps connect-src at self alone otherwise (IM.9)', () => {
+    const bucket = 'https://promptpit-k7q2x.s3.eu-north-1.amazonaws.com'
+    expect(parseCsp(securityHeaders({ connectSrc: [bucket] })['Content-Security-Policy'] ?? '')['connect-src']).toEqual(["'self'", bucket])
+    expect(parseCsp(securityHeaders({})['Content-Security-Policy'] ?? '')['connect-src']).toEqual(["'self'"])
+    expect(parseCsp(securityHeaders({ connectSrc: [] })['Content-Security-Policy'] ?? '')['connect-src']).toEqual(["'self'"])
+  })
+
+  it('adds extra img-src sources only when asked', () => {
+    expect(parseCsp(securityHeaders({ imgSrc: ['https://x.test'] })['Content-Security-Policy'] ?? '')['img-src']).toEqual([
+      "'self'",
+      'https:',
+      'data:',
+      'blob:',
+      'https://x.test',
+    ])
+    expect(parseCsp(securityHeaders()['Content-Security-Policy'] ?? '')['img-src']).toEqual(["'self'", 'https:', 'data:', 'blob:'])
+  })
 })
 
 describe('Content-Security-Policy', () => {

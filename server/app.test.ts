@@ -41,8 +41,15 @@ afterEach(async () => {
   server = undefined
 })
 
-async function start(handlers: { data?: Handlers; auth?: Handlers } = {}) {
-  const app = createApp({ distDir, origin: () => ORIGIN, data: handlers.data ?? {}, auth: handlers.auth ?? {} })
+async function start(handlers: { data?: Handlers; auth?: Handlers; blobOrigin?: () => string | undefined } = {}) {
+  const app = createApp({
+    distDir,
+    origin: () => ORIGIN,
+    data: handlers.data ?? {},
+    auth: handlers.auth ?? {},
+    // Not from the process environment: a developer's `.env.local` must not change what these tests expect.
+    blobOrigin: handlers.blobOrigin ?? (() => undefined),
+  })
   server = createServer((req, res) => void app(req, res))
   await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
@@ -270,6 +277,19 @@ describe('security headers', () => {
   it('keep a handler from replacing them', async () => {
     await start({ data: { GET: async () => new Response('{}', { headers: { 'X-Frame-Options': 'ALLOWALL', 'Content-Security-Policy': "default-src *" } }) } })
     expectSecurityHeaders(await send('/api/data/x'))
+  })
+
+  it('put the bucket origin in connect-src of every response when configured, and nothing extra otherwise (IM.9)', async () => {
+    const bucket = 'https://promptpit-k7q2x.s3.eu-north-1.amazonaws.com'
+    await start({ data: { GET: ok() }, blobOrigin: () => bucket })
+    for (const pathname of ['/', '/api/data/x', '/api/nope']) {
+      const raw = await send(pathname)
+      expect(raw.headers['content-security-policy'], pathname).toBe(securityHeaders({ connectSrc: [bucket] })['Content-Security-Policy'])
+      expect(String(raw.headers['content-security-policy'])).toContain(`connect-src 'self' ${bucket};`)
+    }
+    await new Promise<void>((resolve) => server!.close(() => resolve()))
+    await start({ data: { GET: ok() } })
+    expect(String((await send('/')).headers['content-security-policy'])).toContain("connect-src 'self';")
   })
 })
 

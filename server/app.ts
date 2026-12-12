@@ -6,6 +6,8 @@
 // The handlers get the original URL on the configured origin (BETTER_AUTH_URL), never one built from Host.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Transform } from 'node:stream'
+import { blobBrowserOrigin } from '../api/_lib/blob-store.ts'
+import { serverEnv } from '../api/_lib/env.ts'
 import { logFailure, sendJson, toRequest, writeResponse } from './adapter.ts'
 import { clientIp } from './client-ip.ts'
 import { securityHeaders } from './headers.ts'
@@ -20,6 +22,11 @@ export interface AppOptions {
   origin: () => string
   data: Handlers
   auth: Handlers
+  /**
+   * The bucket origin the browser POSTs uploads to, for `connect-src` (IM.9). Default: `blobBrowserOrigin(serverEnv())`,
+   * read per request; an incomplete configuration gives none (the entries report it).
+   */
+  blobOrigin?: () => string | undefined
 }
 
 const METHOD_ORDER: readonly HandlerMethod[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']
@@ -35,10 +42,18 @@ function allowHeader(handlers: Handlers): string {
   return METHOD_ORDER.filter((method) => handlers[method] || (method === 'HEAD' && handlers.GET)).join(', ')
 }
 
+const envBlobOrigin = (): string | undefined => {
+  try {
+    return blobBrowserOrigin(serverEnv())
+  } catch {
+    return undefined
+  }
+}
+
 /** The response with the server's security headers on top of the handler's. */
-function withSecurityHeaders(response: Response): Response {
+function withSecurityHeaders(response: Response, own: Record<string, string>): Response {
   const headers = new Headers(response.headers)
-  for (const [name, value] of Object.entries(securityHeaders())) headers.set(name, value)
+  for (const [name, value] of Object.entries(own)) headers.set(name, value)
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
@@ -106,11 +121,17 @@ function cappedBody(req: IncomingMessage, res: ServerResponse): { body: Transfor
 }
 
 export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  const blobOrigin = opts.blobOrigin ?? envBlobOrigin
+  const ownHeaders = (): Record<string, string> => {
+    const bucket = blobOrigin()
+    return securityHeaders(bucket ? { connectSrc: [bucket] } : {})
+  }
   return async (req, res) => {
     // A client that aborts mid-body makes the request stream emit 'error'; unheard, it would stop the process.
     req.on('error', () => {})
     res.on('error', () => {})
-    for (const [name, value] of Object.entries(securityHeaders())) res.setHeader(name, value)
+    const own = ownHeaders()
+    for (const [name, value] of Object.entries(own)) res.setHeader(name, value)
 
     const verb = (req.method ?? 'GET').toUpperCase()
     let target = req.url ?? '/'
@@ -145,7 +166,7 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
         await response.body?.cancel().catch(() => {})
         return sendTooLarge(res)
       }
-      await writeResponse(res, withSecurityHeaders(response), verb === 'HEAD')
+      await writeResponse(res, withSecurityHeaders(response, own), verb === 'HEAD')
     } catch (error) {
       if (overflowed()) {
         if (!res.headersSent && !res.destroyed) sendTooLarge(res)
