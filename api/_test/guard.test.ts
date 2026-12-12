@@ -48,3 +48,30 @@ describe('guardTestEnv', () => {
     expect(() => serverEnv({ ...env, DATABASE_URL: NEON })).toThrow('PP_ALLOW_REMOTE_DB')
   })
 })
+
+describe('guardTestEnv and the S3 bucket', () => {
+  it.each(['promptpit-k7q2x', 'promptpit-k7q2x-dev', 'promptpit-k7q2x-test-old'])('refuses S3_BUCKET=%s, without echoing it', (bucket) => {
+    let error: Error | undefined
+    try {
+      guardTestEnv({ S3_BUCKET: bucket })
+    } catch (e) {
+      error = e as Error
+    }
+    expect(error?.name).toBe('ConfigError')
+    expect(error?.message).toContain('S3_BUCKET must be a -test bucket under tests')
+    expect(error?.message).not.toContain('k7q2x')
+  })
+
+  it('accepts a -test bucket, an unset bucket and a blank one, and keeps them', () => {
+    const env: Record<string, string | undefined> = { S3_BUCKET: 'promptpit-k7q2x-test' }
+    expect(() => guardTestEnv(env)).not.toThrow()
+    expect(env.S3_BUCKET).toBe('promptpit-k7q2x-test')
+    for (const e of [{}, { S3_BUCKET: '' }, { S3_BUCKET: '  ' }]) expect(() => guardTestEnv({ ...e })).not.toThrow()
+  })
+
+  it('leaves the other S3 variables alone', () => {
+    const env: Record<string, string | undefined> = { S3_TEST_BUCKET: 'promptpit-k7q2x-test', AWS_REGION: 'eu-north-1' }
+    guardTestEnv(env)
+    expect(env).toEqual({ S3_TEST_BUCKET: 'promptpit-k7q2x-test', AWS_REGION: 'eu-north-1' })
+  })
+})

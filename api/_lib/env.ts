@@ -38,6 +38,16 @@ export class ConfigError extends Error {
   }
 }
 
+/** Image storage on AWS S3 (IM-spec Constraints). All four variables, or none when not deployed. */
+export interface S3Config {
+  region: string
+  bucket: string
+  /** `S3_TEST_BUCKET`: used only by `npm run test:s3` (local). */
+  testBucket: string | undefined
+  accessKeyId: string
+  secretAccessKey: string
+}
+
 export interface ServerEnv {
   databaseUrl: string
   authSecret: string
@@ -56,6 +66,13 @@ export interface ServerEnv {
    * and never calls api.github.com. A deployed server refuses to start with it.
    */
   githubFixtures: boolean
+  /**
+   * `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. `undefined` when all four are unset and
+   * the server is not deployed: images then answer `uploads_paused` and the rest of the app works.
+   */
+  s3: S3Config | undefined
+  /** `BLOB_STORE`: where image bytes live. `s3` (default) or `db` (the Neon second store, IM.24). */
+  blobStore: 's3' | 'db'
 }
 
 type Source = Record<string, string | undefined>
@@ -73,6 +90,24 @@ function readOAuth(source: Source): ServerEnv['oauth'] {
     if (clientId && clientSecret) oauth[provider] = { clientId, clientSecret }
   }
   return oauth
+}
+
+const S3_VARIABLES = ['AWS_REGION', 'S3_BUCKET', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'] as const
+
+/** The S3 settings (IM-spec Constraints). Messages name a variable and never include a value. */
+function readS3(source: Source, deployed: boolean): S3Config | undefined {
+  const values = S3_VARIABLES.map((name) => read(source, name))
+  const missing = S3_VARIABLES.find((_, i) => values[i] === undefined)
+  // Not deployed and nothing set: image storage is off. A partly set group is a mistake, so it is named, never guessed.
+  if (!deployed && values.every((value) => value === undefined)) return undefined
+  if (missing !== undefined) throw new ConfigError(`${missing} is not set`)
+  const [region, bucket, accessKeyId, secretAccessKey] = values as [string, string, string, string]
+  const testBucket = read(source, 'S3_TEST_BUCKET')
+  const devOrTest = /-(dev|test)$/.test(bucket)
+  if (deployed && devOrTest) throw new ConfigError('S3_BUCKET must not be a -dev or -test bucket when deployed')
+  if (!deployed && !devOrTest) throw new ConfigError('S3_BUCKET must be a -dev or -test bucket when not deployed')
+  if (testBucket !== undefined && !testBucket.endsWith('-test')) throw new ConfigError('S3_TEST_BUCKET must be a -test bucket')
+  return { region, bucket, testBucket, accessKeyId, secretAccessKey }
 }
 
 function parse(source: Source): ServerEnv {
@@ -120,6 +155,10 @@ function parse(source: Source): ServerEnv {
   const githubFixtures = read(source, 'PP_GITHUB_FIXTURES') === '1'
   if (deployed && githubFixtures) throw new ConfigError('PP_GITHUB_FIXTURES is for local e2e only; unset it on a deployed server')
 
+  const s3 = readS3(source, deployed)
+  const blobStore = read(source, 'BLOB_STORE') ?? 's3'
+  if (blobStore !== 's3' && blobStore !== 'db') throw new ConfigError('BLOB_STORE must be s3 or db')
+
   return {
     databaseUrl,
     authSecret: secret,
@@ -134,6 +173,8 @@ function parse(source: Source): ServerEnv {
     deployed,
     devTools: !deployed && local,
     githubFixtures,
+    s3,
+    blobStore,
   }
 }
 
