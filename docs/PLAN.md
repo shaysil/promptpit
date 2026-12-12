@@ -1843,7 +1843,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - No session → 401 and GitHub isn't called (§13.2).
     - **Server-fetched snapshot (M2.8 review):** until now the snapshot comes from the client (length-limited, never older than the stored one, never future-dated). `PUT /api/data/posts/:id/repo` now fetches it from GitHub itself, and a test shows a client-sent snapshot is ignored.
     - **Server-resolved live URL (M2.8 hand-off):** `PUT /api/data/posts/:id/repo` now resolves `liveUrl`/`liveUrlSource` itself with `resolveLiveUrl` (keeping an existing `author` URL when nothing is found) instead of ignoring them; a test shows a client-sent `liveUrl` is still ignored.
-- [ ] **M6.4 Tree, file, README routes** (§6.5.4, §8.5)
+- [x] **M6.4 Tree, file, README routes** (§6.5.4, §8.5)
   - **Files:** `api/github/{tree,file,readme}.ts`, `api/_lib/readme-html.ts`, tests. Deps: unified, rehype-parse, rehype-sanitize, rehype-stringify, unist-util-visit.
   - **Behavior:**
     - **`/api/github/tree?owner&repo&ref&path?`:** without `path` it returns the recursive tree with `truncated` set; with `path` it returns one level. sMaxAge 3600.
