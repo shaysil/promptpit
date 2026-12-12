@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_ROUTES, type FeedPageWire, type PostWire } from '../../../shared/data-api.ts'
 import type { Comment, NewPostInput, Post, RepoRef } from '../../../shared/domain/types.ts'
 import { encodeCursor, matchesFilter } from '../../../shared/rules/feed.ts'
@@ -835,5 +835,99 @@ describe('GET /models', () => {
     expect(res.data).toEqual(['Claude Haiku 5.5', 'Claude Opus 5.5'])
     await clearContent(db())
     expect((await as(c)<string[]>('GET', DATA_ROUTES.models())).data).toEqual([])
+  })
+})
+
+// SPEC §6.6 (PLAN M7.2 review): a link post's preview is read by the server from the page, through the same lookup as
+// GET /link-preview, and never taken from the client, whose card could say anything.
+describe('link post previews', () => {
+  const PAGE = 'https://site.test/article'
+  const page = (url: string, title = 'The page') => ({ url, title, siteName: 'Site', fetchedAt: '2026-12-12T10:00:00.000Z' })
+  const FORGED = { url: 'https://evil.example/login', title: 'Sign in to GitHub', siteName: 'GitHub', fetchedAt: '2026-12-12T10:00:00.000Z' }
+  type Stored = Post & { url: string; preview?: Record<string, unknown> }
+  const loader = vi.fn<(url: string) => Promise<ReturnType<typeof page>>>()
+  let previewApp: TestApp
+  const make = (p: Person) => client(previewApp, p.cookie)
+
+  beforeAll(() => {
+    previewApp = createTestApp(handle.db, { linkPreview: (url) => loader(url) })
+  })
+  beforeEach(() => {
+    loader.mockReset()
+    loader.mockImplementation(async (url) => page(url))
+  })
+
+  it('stores the preview the server read, under the address as the server wrote it, fetched when the post was made', async () => {
+    const res = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: `${PAGE}#part` })
+    expect(res.status).toBe(201)
+    expect(loader).toHaveBeenCalledWith(`${PAGE}#part`)
+    expect(res.data.preview).toEqual(page(`${PAGE}#part`))
+    const [row] = await db().select().from(posts).where(eq(posts.id, res.data.id))
+    expect((row!.body as { preview?: unknown }).preview).toEqual(page(`${PAGE}#part`))
+  })
+
+  it('ignores a preview the client made: the server\'s replaces it', async () => {
+    const res = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: 'https://evil.example/login', preview: FORGED })
+    expect(res.status).toBe(201)
+    expect(res.data.preview).toEqual(page('https://evil.example/login'))
+    expect(res.data.preview).not.toMatchObject({ siteName: 'GitHub' })
+  })
+
+  it('stores no preview when the page cannot be read, even when the client sent one, and still creates the post', async () => {
+    loader.mockRejectedValue(new Error('the page did not answer'))
+    const res = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: PAGE, preview: FORGED })
+    expect(res.status).toBe(201)
+    expect(res.data).toMatchObject({ type: 'link', url: PAGE })
+    expect(res.data.preview).toBeUndefined()
+  })
+
+  it('stores no preview when the lookup answers something a post may not hold', async () => {
+    loader.mockResolvedValue({ ...page(PAGE), title: 'x'.repeat(301) })
+    const res = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: PAGE })
+    expect(res.status).toBe(201)
+    expect(res.data.preview).toBeUndefined()
+  })
+
+  it('asks for nothing for a repository, a video or another type of post, and stores no preview for them', async () => {
+    const repo = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: REPO.url, preview: FORGED })
+    const video = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: 'https://youtu.be/dQw4w9WgXcQ', preview: FORGED })
+    const text = await make(b)<Stored>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'hi' })
+    expect([repo.status, video.status, text.status]).toEqual([201, 201, 201])
+    expect(loader).not.toHaveBeenCalled()
+    expect(repo.data.preview).toBeUndefined()
+    expect(video.data.preview).toBeUndefined()
+  })
+
+  it('fills a fresh preview when an edit changes the address, and drops the old one when none can be read', async () => {
+    const created = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: PAGE })
+    loader.mockClear()
+    // The same address: nothing changes, nothing is stored again.
+    const same = await make(a)<Stored>('PATCH', DATA_ROUTES.post(created.data.id), { url: PAGE, caption: 'c' })
+    expect(same.data.preview).toEqual(page(PAGE))
+    const next = 'https://site.test/second'
+    loader.mockImplementation(async (url) => page(url, 'Second page'))
+    const changed = await make(a)<Stored>('PATCH', DATA_ROUTES.post(created.data.id), { url: next })
+    expect(loader).toHaveBeenLastCalledWith(next)
+    expect(changed.data.preview).toEqual(page(next, 'Second page'))
+    loader.mockRejectedValue(new Error('down'))
+    const unread = await make(a)<Stored>('PATCH', DATA_ROUTES.post(created.data.id), { url: 'https://site.test/third' })
+    expect(unread.status).toBe(200)
+    expect(unread.data.preview).toBeUndefined()
+    expect(unread.data.url).toBe('https://site.test/third')
+  })
+
+  it('does not take a preview from an edit body, and gives a repository address no preview', async () => {
+    const created = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: PAGE })
+    const forged = await make(a)('PATCH', DATA_ROUTES.post(created.data.id), { url: PAGE, preview: FORGED })
+    expect(forged.status).toBe(400)
+    const toRepo = await make(a)<Stored>('PATCH', DATA_ROUTES.post(created.data.id), { url: REPO.url })
+    expect(toRepo.data.preview).toBeUndefined()
+  })
+
+  it('refuses an address over 2048 characters on create and on edit', async () => {
+    const long = `https://site.test/${'a'.repeat(2100)}`
+    expect((await make(a)('POST', DATA_ROUTES.posts(), { type: 'link', url: long })).status).toBe(400)
+    const created = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: PAGE })
+    expect((await make(a)('PATCH', DATA_ROUTES.post(created.data.id), { url: long })).status).toBe(400)
   })
 })

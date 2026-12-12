@@ -57,6 +57,13 @@ describe('LinkCard in a post', () => {
     expect(seen).toEqual([])
   })
 
+  it('always shows the real host next to the site name the page claims', () => {
+    mount(linkPost({ url: 'https://evil.example/login', preview: { url: 'https://evil.example/login', title: 'Sign in', siteName: 'GitHub', fetchedAt: stored.fetchedAt } }))
+    const card = screen.getByRole('link')
+    expect(within(card).getByText('GitHub')).toBeInTheDocument()
+    expect(within(card).getByText('evil.example')).toHaveAttribute('dir', 'ltr')
+  })
+
   it('sets the direction of a Hebrew title from its letters, and keeps the card as one 12 px panel', () => {
     const hebrew = { url: 'https://maamar.example.com/', ...SAMPLE_SITES['maamar.example.com']!, fetchedAt: stored.fetchedAt }
     mount(linkPost({ url: hebrew.url, preview: hebrew }))

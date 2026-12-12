@@ -210,6 +210,18 @@ describe('editing', () => {
     await waitFor(() => expect(sent('PATCH').map((r) => r.body)).toEqual([{ url: 'https://example.com/b' }]))
   })
 
+  it('shows no preview box while editing the address: the server reads the new address itself', async () => {
+    posts = [mine({ type: 'link', url: 'https://example.com/a' })]
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    await retype(await waitFor(() => box(dialog, en.composer.link.label)), 'https://articles.example.com/prompt-patterns')
+    // Longer than the composer's 400 ms wait.
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    expect(dialog.querySelector('[data-slot="link-card"], [data-slot="video"], [data-slot="link-preview-loading"]')).toBeNull()
+    expect(seen.filter((r) => r.path.startsWith(PATHS.linkPreview))).toEqual([])
+  })
+
   it('keeps Save disabled while a required field is empty, and says why', async () => {
     open()
     await choose(en.post.edit)

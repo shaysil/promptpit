@@ -40,8 +40,23 @@ describe('extractPreview', () => {
   })
 
   it('makes a protocol-relative image absolute with the page scheme', async () => {
-    const preview = await extractPreview(page('<meta property="og:image" content="//cdn.site.test/a.png">'), 'http://site.test/')
-    expect(preview.image).toBe('http://cdn.site.test/a.png')
+    const preview = await extractPreview(page('<meta property="og:image" content="//cdn.site.test/a.png">'), 'https://site.test/')
+    expect(preview.image).toBe('https://cdn.site.test/a.png')
+  })
+
+  it('keeps only https images and icons: the app loads no others', async () => {
+    const insecure = await extractPreview(
+      page('<title>T</title><meta property="og:image" content="//cdn.site.test/a.png"><link rel="icon" href="/i.png">'),
+      'http://site.test/',
+    )
+    expect(insecure).toMatchObject({ title: 'T', url: 'http://site.test/' })
+    expect(insecure.image).toBeUndefined()
+    expect(insecure.favicon).toBeUndefined()
+    const mixed = await extractPreview(
+      page('<meta property="og:image" content="http://cdn.site.test/a.png"><meta name="twitter:image" content="https://cdn.site.test/b.png">'),
+      'https://site.test/',
+    )
+    expect(mixed.image).toBe('https://cdn.site.test/b.png')
   })
 
   it('defaults the favicon to /favicon.ico on the final origin', async () => {

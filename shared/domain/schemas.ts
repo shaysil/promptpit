@@ -57,7 +57,16 @@ export const isHttpUrl = (value: string): boolean => {
 /** A valid http(s) address (see isHttpUrl), trimmed. */
 export const httpUrl = z.string().trim().refine(isHttpUrl, { message: 'invalid_url' })
 /** A valid https address only (the live-site frame needs it, SPEC §6.5.2). */
-export const httpsUrl = httpUrl.refine((value) => new URL(value).protocol === 'https:', { message: 'invalid_url' })
+export const httpsUrl = httpUrl.refine(
+  (value) => {
+    try {
+      return new URL(value).protocol === 'https:'
+    } catch {
+      return false // httpUrl reports it as well (zod runs every refinement)
+    }
+  },
+  { message: 'invalid_url' },
+)
 
 const GITHUB_HOSTS: readonly string[] = ['github.com', 'www.github.com']
 const isGithubUrl = (value: string): boolean => {
@@ -115,17 +124,19 @@ const repoRef = z
 /** A GitHub repo reference as the client sends it (`PUT /posts/:id/repo`); the url is rewritten to its canonical form. */
 export const repoRefSchema: z.ZodType<RepoRef> = repoRef
 
-/** An address of a stored link preview: valid, and short enough to keep (SPEC §6.6). */
-const previewUrl = httpUrl.superRefine(maxChars(LIMITS.linkUrl))
+/** An address a link post or its preview stores: valid, and short enough to keep (SPEC §6.4.1, §6.6). */
+const boundedUrl = httpUrl.superRefine(maxChars(LIMITS.linkUrl))
+/** The image and the icon of a preview load into pages whose CSP allows only https (and og.ts keeps only https ones). */
+const previewAsset = httpsUrl.superRefine(maxChars(LIMITS.linkUrl))
 
 /** The link preview as stored on a post and returned by `/api/link-preview` (SPEC §8.4, §8.5); every text is bounded. */
 export const linkPreviewSchema = z.strictObject({
-  url: previewUrl,
+  url: boundedUrl,
   title: z.string().superRefine(maxChars(LIMITS.linkTitle)).optional(),
   description: z.string().superRefine(maxChars(LIMITS.linkDescription)).optional(),
-  image: previewUrl.optional(),
+  image: previewAsset.optional(),
   siteName: z.string().superRefine(maxChars(LIMITS.linkSiteName)).optional(),
-  favicon: previewUrl.optional(),
+  favicon: previewAsset.optional(),
   fetchedAt: z.iso.datetime(),
 })
 
@@ -185,7 +196,8 @@ const videoPost = z.strictObject({
 const linkPost = z.strictObject({
   type: z.literal('link'),
   caption,
-  url: httpUrl,
+  url: boundedUrl,
+  /** Ignored: the server reads the page itself and stores its own preview (api/_data/repos/posts.ts). Still accepted, for older clients. */
   preview: linkPreviewSchema.optional(),
   repo: repoRef.optional(),
 })
@@ -212,7 +224,7 @@ export const postPatchSchema: z.ZodType<PostPatch> = z.strictObject({
   prompt: promptText.optional(),
   model: modelText.optional(),
   output: outputText.optional(),
-  url: httpUrl.optional(),
+  url: boundedUrl.optional(),
 })
 
 export const commentBodySchema = z.string().trim().min(1).superRefine(maxChars(LIMITS.comment))

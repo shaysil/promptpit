@@ -1,8 +1,8 @@
 // What the composer checks and sends (SPEC §6.4.1, §6.4.2). Pure. The server validates again with the same schemas;
 // the field rules here only choose which message says how to fix a field.
 import { LIMITS, charCount } from '@shared/domain/limits.ts'
-import { linkPreviewSchema, newPostInputSchema } from '@shared/domain/schemas.ts'
-import type { LinkPreview, NewPostInput, PostType, RepoRef } from '@shared/domain/types.ts'
+import { newPostInputSchema } from '@shared/domain/schemas.ts'
+import type { NewPostInput, PostType, RepoRef } from '@shared/domain/types.ts'
 import { repoRefFromUrl } from '@shared/rules/github.ts'
 import { isHttpUrl, parseVideoUrl } from '@/lib/urls'
 
@@ -43,24 +43,6 @@ export function repoSource(state: ComposerState): string {
 /** What GitHub detection said (SPEC §6.4.2): the lower-case `owner/name` of the repository found with a live site. */
 export interface Detection {
   liveDetectedFor?: string | null
-  /** The preview the server read for a Link post's address (SPEC §6.6), or null while there is none. */
-  preview?: LinkPreview | null
-}
-
-/**
- * The preview to store on a Link post: only one fetched for the address typed now (the server reports the address as
- * `URL.href` writes it), only for an address that has a link card (not a repository or a video), and only one a post
- * may hold. A preview that fails any of these is left out: the post is still valid, and its card is the plain row.
- */
-function previewOf(url: string, repo: RepoRef | undefined, detection: Detection): LinkPreview | undefined {
-  const { preview } = detection
-  if (!preview || repo || parseVideoUrl(url)) return undefined
-  try {
-    if (new URL(url).href !== preview.url) return undefined
-  } catch {
-    return undefined
-  }
-  return linkPreviewSchema.safeParse(preview).success ? preview : undefined
 }
 
 /** True when GitHub found a live site for the repository named now: the author's own live site is then not used. */
@@ -105,9 +87,8 @@ function candidate(state: ComposerState, detection: Detection): unknown {
     }
     case 'link': {
       const repo = repoOf(state, detection)
-      const url = field(state, 'url').trim()
-      const preview = previewOf(url, repoRefFromUrl(url) ?? undefined, detection)
-      return { type: 'link', ...common, url, ...(repo ? { repo } : {}), ...(preview ? { preview } : {}) }
+      // The preview is not sent: the server reads the page itself and stores its own (SPEC §6.6).
+      return { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}) }
     }
     case 'prompt': {
       const model = field(state, 'model').trim()

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useLinkPreview, type LinkPreview } from '@/data'
+import { useLinkPreview } from '@/data'
 import { LinkCard } from '@/features/link-preview/LinkCard'
 import { VideoEmbed } from '@/features/post-card/VideoEmbed'
 import { isHttpUrl, parseGitHubRepoUrl, parseVideoUrl } from '@/lib/urls'
@@ -24,27 +24,21 @@ const CARD = 'dark:border dark:border-line-strong'
 interface LinkPreviewBoxProps {
   /** What is typed in the Link field. */
   value: string
-  /** Called with the preview the server read for the address now shown, or null while there is none. */
-  onPreview(preview: LinkPreview | null): void
 }
 
 /**
  * What the Link address will become (SPEC §6.4.2, §6.6), read 400 ms after typing stops. A YouTube or Vimeo video shows
  * its player (the repo card of a GitHub address is the repository field's). Any other address is read by the server:
  * a skeleton while it answers, then the link card the post will store. When the page cannot be read, or the device is
- * offline, the card is the plain row with the domain, and the post carries no preview.
+ * offline, the card is the plain row with the domain. Nothing here is sent with the post: the server reads the page itself.
  */
-export function LinkPreviewBox({ value, onPreview }: LinkPreviewBoxProps) {
+export function LinkPreviewBox({ value }: LinkPreviewBoxProps) {
   const { t } = useTranslation()
   const typed = useDebounced(value.trim(), LINK_DEBOUNCE_MS)
   const valid = isHttpUrl(typed)
   const video = valid ? parseVideoUrl(typed) : null
   const url = valid && !video && !parseGitHubRepoUrl(typed) ? new URL(typed).href : undefined
   const query = useLinkPreview(url)
-  const preview = query.data ?? null
-  useEffect(() => {
-    onPreview(preview)
-  }, [preview, onPreview])
 
   if (video) return <VideoEmbed key={`${video.source}:${video.id}`} {...video} />
   if (!url) return null

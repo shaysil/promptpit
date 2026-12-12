@@ -74,18 +74,17 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
 
       await form.getByRole('button', { name: t.composer.post, exact: true }).click()
       await expect(page.getByText(t.composer.posted, { exact: true })).toBeVisible()
-      const first = page.locator('main [data-slot="post-card"]').first()
-      await expect(first).toContainText(caption)
-      const card = first.locator('[data-slot="link-card"]')
+      // By its caption: the other project's run may post at the same time.
+      const mine = page.locator('main [data-slot="post-card"]', { hasText: caption })
+      await expect(mine).toBeVisible()
+      const card = mine.locator('[data-slot="link-card"]')
       await expect(card).toContainText('Ten prompt patterns that work')
       await expect(card).toHaveAttribute('href', ENGLISH_SITE)
       await expect(card).toHaveAttribute('target', '_blank')
 
       // After a reload the feed and the post page read the stored snapshot: no further request to the route.
       await page.reload()
-      await expect(page.locator('main [data-slot="post-card"]').first().locator('[data-slot="link-card"]')).toContainText(
-        'Ten prompt patterns that work',
-      )
+      await expect(mine.locator('[data-slot="link-card"]')).toContainText('Ten prompt patterns that work')
       expect(requests).toHaveLength(1)
     })
 

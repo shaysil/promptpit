@@ -6,6 +6,7 @@ import { session, user } from '../_db/schema.ts'
 import { createAuth, trustedOriginsFor, type Auth } from '../_auth/auth.ts'
 import { createAuthHandler } from '../_auth/handler.ts'
 import { serverEnv, type ServerEnv } from '../_lib/env.ts'
+import type { RouteDeps } from '../_data/routes/deps.ts'
 import { createDataRoutes } from '../_data/routes/index.ts'
 import { createRouter } from '../_data/router.ts'
 
@@ -64,14 +65,24 @@ export function cookieOf(response: Response): string {
     .join('; ')
 }
 
-export function createTestApp(db: Db, opts: { env?: Partial<ServerEnv>; now?: () => Date } = {}): TestApp {
+export function createTestApp(
+  db: Db,
+  opts: { env?: Partial<ServerEnv>; now?: () => Date; linkPreview?: RouteDeps['linkPreview'] } = {},
+): TestApp {
   const env = testEnv(opts.env)
   const auth = createAuth({ db, env, ...(opts.now ? { now: opts.now } : {}) })
   const trusted = trustedOriginsFor(env)
   const authHandler = createAuthHandler({ auth: () => auth, db: () => db, trustedOrigins: () => trusted })
   // The GitHub token comes from the test env (unset unless a test passes one), never from process.env.
   const dataRouter = createRouter(
-    createDataRoutes({ db: () => db, auth: () => auth, env: () => env, githubToken: () => env.githubToken, ...(opts.now ? { now: opts.now } : {}) }),
+    createDataRoutes({ db: () => db, auth: () => auth, env: () => env, githubToken: () => env.githubToken,
+      // A link post reads its page's preview; tests never reach the network, so by default no page answers.
+      linkPreview:
+        opts.linkPreview ??
+        (async () => {
+          throw new Error('no network in tests')
+        }),
+      ...(opts.now ? { now: opts.now } : {}) }),
     { allowedOrigins: () => trusted },
   )
 

@@ -8,7 +8,8 @@
 // built from the hostname.
 import { z } from 'zod'
 import type { LinkPreviewResponse } from '../../shared/api.ts'
-import { httpUrl } from '../../shared/domain/schemas.ts'
+import { httpUrl, linkPreviewSchema } from '../../shared/domain/schemas.ts'
+import type { LinkPreview } from '../../shared/domain/types.ts'
 import { parseGitHubRepoUrl } from '../../shared/rules/github.ts'
 import { parseVideoUrl } from '../../shared/rules/video.ts'
 import { requireSession } from '../_auth/session.ts'
@@ -63,14 +64,69 @@ async function fetchPreview(target: string): Promise<LinkPreviewResponse> {
   }
 }
 
-export function linkPreviewRoutes(deps: RouteDeps): Route[] {
+/** The preview of a pasted address (normalized, fragment kept), or a thrown `BlockedUrlError` / `UpstreamError`. */
+type PreviewLookup = (pasted: URL) => Promise<LinkPreviewResponse>
+
+function createPreviewLookup(deps: RouteDeps): PreviewLookup {
   // Per route set (one per server process in production): previews for a day, and the fetches in flight, so two
   // parallel misses for the same page share one upstream request.
   const load = createCachedLoader<LinkPreviewResponse>(CACHE_ENTRIES, MAX_AGE * 1000, {
     maxBytes: CACHE_BYTES,
     sizeOf: (value) => JSON.stringify(value).length * 2,
   })
+  return async (pasted) => {
+    if (deps.linkPreview) return { ...(await deps.linkPreview(pasted.href)), url: pasted.href }
+    if (usesGitHubFixtures(deps)) return fixtureLinkPreview(pasted.href)
+    const key = new URL(pasted)
+    key.hash = ''
+    const preview = await load(key.href, () => fetchPreview(key.href))
+    return { ...preview, url: pasted.href }
+  }
+}
 
+const lookups = new WeakMap<RouteDeps, PreviewLookup>()
+
+/** The one preview lookup (cache and in-flight fetches) of a route set: `createDataRoutes` passes every module the same deps. */
+function previewLookup(deps: RouteDeps): PreviewLookup {
+  let lookup = lookups.get(deps)
+  if (!lookup) {
+    lookup = createPreviewLookup(deps)
+    lookups.set(deps, lookup)
+  }
+  return lookup
+}
+
+/** Longest a post waits for its preview (the page fetch itself gives up after 5 s). */
+const POST_WAIT_MS = 4000
+
+/**
+ * The preview a Link post stores (SPEC §6.6), built by the server and never taken from the client: the same cached lookup
+ * as `GET /link-preview` (the composer has usually just asked for it), `undefined` when the address is a repository or a video, when the page does not answer within
+ * `POST_WAIT_MS`, or on any failure: the post is then stored with no preview and shows the plain row.
+ */
+export function linkPreviewFor(deps: RouteDeps): (url: string) => Promise<LinkPreview | undefined> {
+  const lookup = previewLookup(deps)
+  return async (url) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const pasted = new URL(url)
+      if (hasOwnCard(pasted.href)) return undefined
+      const waited = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), POST_WAIT_MS)
+      })
+      const preview = await Promise.race([lookup(pasted), waited])
+      const checked = linkPreviewSchema.safeParse(preview)
+      return checked.success ? checked.data : undefined
+    } catch {
+      return undefined
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+export function linkPreviewRoutes(deps: RouteDeps): Route[] {
+  const lookup = previewLookup(deps)
   return [
     {
       method: 'GET',
@@ -80,12 +136,8 @@ export function linkPreviewRoutes(deps: RouteDeps): Route[] {
         const { url: raw } = parseQuery(request, querySchema)
         const pasted = new URL(raw)
         if (hasOwnCard(pasted.href)) throw new InvalidInputError('GitHub repositories and videos have their own cards')
-        if (usesGitHubFixtures(deps)) return json(fixtureLinkPreview(pasted.href), { maxAge: MAX_AGE })
-        const key = new URL(pasted)
-        key.hash = ''
         try {
-          const preview = await load(key.href, () => fetchPreview(key.href))
-          return json({ ...preview, url: pasted.href }, { maxAge: MAX_AGE })
+          return json(await lookup(pasted), { maxAge: MAX_AGE })
         } catch (error) {
           if (error instanceof BlockedUrlError) return apiError('blocked_url', 'This address is not allowed', 400)
           if (error instanceof UpstreamError) return apiError('upstream_error', 'The page did not answer', 502)

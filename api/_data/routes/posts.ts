@@ -7,6 +7,7 @@ import { requireMember } from '../../_auth/session.ts'
 import { GitHubError } from '../../_lib/github.ts'
 import { json, parseBody, parseQuery } from '../../_lib/http.ts'
 import { githubErrorResponse, repoInfoLookup } from '../../_proxy/github-repo.ts'
+import { linkPreviewFor } from '../../_proxy/link-preview.ts'
 import { createPostsServer } from '../repos/posts.ts'
 import type { Route } from '../router.ts'
 import type { RouteDeps } from './deps.ts'
@@ -17,6 +18,8 @@ export function postsRoutes(deps: RouteDeps): Route[] {
   const posts = () => createPostsServer(deps.db(), deps.now ? { now: deps.now } : {})
   // The GitHub lookup of `GET /github/repo` (same cache), for the repo refresh.
   const repoInfo = repoInfoLookup(deps)
+  // The preview of a link's page (same cache as `GET /link-preview`): the server's own, never the client's (SPEC §6.6).
+  const previewOf = linkPreviewFor(deps)
 
   return [
     {
@@ -69,7 +72,8 @@ export function postsRoutes(deps: RouteDeps): Route[] {
       async handler({ request }) {
         const me = await member(request)
         const input = await parseBody(request, newPostInputSchema)
-        return json(await posts().create(me, input), { status: 201 })
+        const preview = input.type === 'link' ? await previewOf(input.url) : undefined
+        return json(await posts().create(me, input, preview), { status: 201 })
       },
     },
     {
@@ -78,7 +82,8 @@ export function postsRoutes(deps: RouteDeps): Route[] {
       async handler({ request, params }) {
         const me = await member(request)
         const patch = await parseBody(request, postPatchSchema)
-        return json(await posts().update(me, params.id!, patch))
+        const preview = patch.url !== undefined ? await previewOf(patch.url) : undefined
+        return json(await posts().update(me, params.id!, patch, preview))
       },
     },
     {

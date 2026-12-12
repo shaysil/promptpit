@@ -1,4 +1,5 @@
 import type { Auth } from '../../_auth/auth.ts'
+import type { LinkPreviewResponse } from '../../../shared/api.ts'
 import type { Db } from '../../_db/client.ts'
 import type { ServerEnv } from '../../_lib/env.ts'
 
@@ -16,4 +17,6 @@ export interface RouteDeps {
   githubToken?: () => string | undefined
   /** Answer GitHub from the recorded fixtures (`PP_GITHUB_FIXTURES`, M6.5); production reads it from `serverEnv()`. */
   githubFixtures?: () => boolean
+  /** Reads a page's preview in place of the network (tests, PLAN M7.2); production fetches the page. Receives the pasted address. */
+  linkPreview?: (url: string) => Promise<LinkPreviewResponse>
 }

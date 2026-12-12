@@ -6,11 +6,12 @@ import type { FeedPageWire, PostCounts, PostWire } from '../../../shared/data-ap
 import { DataError } from '../../../shared/domain/errors.ts'
 import {
   feedQuerySchema,
+  linkPreviewSchema,
   newPostInputSchema,
   postPatchSchema,
   repoRefSchema,
 } from '../../../shared/domain/schemas.ts'
-import type { Comment, FeedQuery, NewPostInput, Post, PostPatch, RepoRef, User } from '../../../shared/domain/types.ts'
+import type { Comment, FeedQuery, LinkPreview, NewPostInput, Post, PostPatch, RepoRef, User } from '../../../shared/domain/types.ts'
 import { LIMITS } from '../../../shared/domain/limits.ts'
 import { canDeletePost, canEditPost } from '../../../shared/rules/permissions.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
@@ -53,6 +54,26 @@ function bareRepo(input: NewPostInput): NewPostInput {
   const ref: RepoRef = { owner: named.owner, name: named.name, url: `https://github.com/${named.owner}/${named.name}` }
   const author = sent && sameRepo(sent, ref) && sent.liveUrlSource === 'author' && sent.liveUrl
   return { ...rest, repo: author ? { ...ref, liveUrl: author, liveUrlSource: 'author' } : ref } as NewPostInput
+}
+
+/** True when `a` and `b` are the same address once written as `URL.href` writes it. */
+function sameAddress(a: string, b: string): boolean {
+  try {
+    return new URL(a).href === new URL(b).href
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The input a link post is stored from: whatever preview the client sent is dropped, and the server's own is added when
+ * it is valid for the post's address and the post is not a repository (its card is the repo card).
+ */
+function withServerPreview(input: NewPostInput, preview: LinkPreview | undefined): NewPostInput {
+  if (input.type !== 'link') return input
+  const { preview: _sent, ...rest } = input
+  const valid = preview && !rest.repo && sameAddress(preview.url, rest.url) && linkPreviewSchema.safeParse(preview).success
+  return valid ? { ...rest, preview } : rest
 }
 
 /** The viewer's cursor, decoded. A cursor that is not exactly what `encodeCursor` makes is `invalid` (400), never a 500. */
@@ -200,11 +221,16 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
       return row ? { ...toPost(row), latestLiker: await latestLikers([id]) } : undefined
     },
 
-    /** Validates, rate-limits per person, inserts with counters at 0 and alerts the friends, in one transaction. */
-    async create(me: SessionUser, input: NewPostInput): Promise<Post> {
+    /**
+     * Validates, rate-limits per person, inserts with counters at 0 and alerts the friends, in one transaction. A link
+     * post's `preview` comes only from `preview` (what the server read from the page, SPEC §6.6): one in the input is
+     * ignored, since a client could make a card that says anything. It is kept only when it describes the post's address.
+     */
+    async create(me: SessionUser, input: NewPostInput, preview?: LinkPreview): Promise<Post> {
       const parsed = newPostInputSchema.safeParse(input)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid post')
       const at = now()
+      const stored = withServerPreview(bareRepo(parsed.data), preview)
       return db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
         const since = new Date(at.getTime() - RATE.posts.windowMin * 60_000)
@@ -213,7 +239,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           .from(posts)
           .where(and(eq(posts.authorId, me.userId), gt(posts.createdAt, since)))
         if ((recent?.n ?? 0) >= RATE.posts.max) throw new DataError('rate_limited', 'You are posting too fast. Try again in a few minutes.')
-        const [row] = await tx.insert(posts).values(postRow(me.userId, bareRepo(parsed.data), at)).returning()
+        const [row] = await tx.insert(posts).values(postRow(me.userId, stored, at)).returning()
         if (!row) throw new DataError('server', 'Insert failed')
         await notifyFriendsOfPost(tx, me.userId, row.id, at)
         return toPost(row)
@@ -224,7 +250,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
      * Edits the caption and the type-specific text fields of the author's own post (not even an admin may). Fields the
      * post's type does not have are `invalid`; an edit that changes nothing leaves `edited_at` alone.
      */
-    async update(me: SessionUser, id: string, patch: PostPatch): Promise<Post> {
+    async update(me: SessionUser, id: string, patch: PostPatch, preview?: LinkPreview): Promise<Post> {
       const parsed = postPatchSchema.safeParse(patch)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid edit')
       const fields = parsed.data
@@ -261,6 +287,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
         if (fields.url !== undefined && fields.url !== body.url) {
           body.url = fields.url
           delete body.preview // it describes the old address
+          if (preview && sameAddress(preview.url, fields.url)) body.preview = preview // the server's, for the new one
           // The repo follows the address; the same repository keeps what is known about it.
           const next = repoRefFromUrl(fields.url)
           const current = body.repo as RepoRef | undefined

@@ -285,11 +285,11 @@ describe('link posts', () => {
     const r = newPostInputSchema.parse({ type: 'link', url: '  https://x.co/a  ' })
     expect(r.type === 'link' && r.url).toBe('https://x.co/a')
   })
-  it('preview image and favicon are http(s) only', () => {
+  it('preview image and favicon are https only', () => {
     const preview = (extra: object) => ({ url: 'https://a.co', fetchedAt: '2026-01-01T00:00:00Z', ...extra })
     const link = (extra: object) => ok({ type: 'link', url: 'https://a.co', preview: preview(extra) })
-    expect(link({ image: 'https://a.co/i.png', favicon: 'http://a.co/f.ico' })).toBe(true)
-    for (const bad of ['javascript:alert(1)', 'data:image/png;base64,AAA', '/relative.png']) {
+    expect(link({ image: 'https://a.co/i.png', favicon: 'https://a.co/f.ico' })).toBe(true)
+    for (const bad of ['http://a.co/f.ico', 'javascript:alert(1)', 'data:image/png;base64,AAA', '/relative.png']) {
       expect(link({ image: bad }), bad).toBe(false)
       expect(link({ favicon: bad }), bad).toBe(false)
     }

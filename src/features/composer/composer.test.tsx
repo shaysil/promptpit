@@ -504,7 +504,7 @@ describe('link previews (SPEC §6.6)', () => {
   const linkField = () => screen.getByRole('textbox', { name: en.composer.link.label })
   const CARD = { timeout: 3000 }
 
-  it('shows the site card 400 ms after typing stops, and posting stores it with its fetch time', async () => {
+  it('shows the site card 400 ms after typing stops, and posts the address alone (the server stores its own preview)', async () => {
     mount('link')
     await ready()
     await pasteInto(linkField(), SITE)
@@ -517,16 +517,7 @@ describe('link previews (SPEC §6.6)', () => {
     await waitFor(() => expect(postButton()).toBeEnabled())
     await userEvent.click(postButton())
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
-    expect(creates()[0]!.body).toEqual({
-      type: 'link',
-      url: SITE,
-      preview: expect.objectContaining({
-        url: SITE,
-        title: 'Ten prompt patterns that work',
-        siteName: 'Example Articles',
-        fetchedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
-      }),
-    })
+    expect(creates()[0]!.body).toEqual({ type: 'link', url: SITE })
   })
 
   it('shows a skeleton while the page is read', async () => {
@@ -537,18 +528,6 @@ describe('link previews (SPEC §6.6)', () => {
     expect(await screen.findByText(en.composer.link.loading, {}, CARD)).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /Slow page/ }, CARD)).toBeInTheDocument()
     expect(screen.queryByText(en.composer.link.loading)).toBeNull()
-  })
-
-  it('stores nothing for an address other than the one previewed', async () => {
-    mount('link')
-    await ready()
-    await pasteInto(linkField(), SITE)
-    await screen.findByRole('link', { name: /Ten prompt patterns that work/ }, CARD)
-    await userEvent.type(linkField(), 'x')
-    await waitFor(() => expect(postButton()).toBeEnabled())
-    await userEvent.click(postButton())
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
-    expect(creates()[0]!.body).toEqual({ type: 'link', url: `${SITE}x` })
   })
 
   it('falls back to a plain row with the domain when the page cannot be read, and still posts', async () => {

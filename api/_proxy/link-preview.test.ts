@@ -8,6 +8,7 @@ import type { Auth } from '../_auth/auth.ts'
 import { createRouter } from '../_data/router.ts'
 import type { RouteDeps } from '../_data/routes/deps.ts'
 import { createDataRoutes } from '../_data/routes/index.ts'
+import { linkPreviewFor } from './link-preview.ts'
 import { server as msw } from '../_test/setup.ts'
 
 const APP = 'https://app.test'
@@ -276,5 +277,48 @@ describe('GET /api/data/link-preview', () => {
     const { router } = setup()
     const post = await router(new Request(`${APP}/api/data/link-preview?url=x`, { method: 'POST', headers: { Origin: APP } }))
     expect(post.status).toBe(405)
+  })
+})
+
+describe('linkPreviewFor (what a Link post stores, PLAN M7.2)', () => {
+  const deps = (linkPreview?: RouteDeps['linkPreview']): RouteDeps => ({
+    db: () => {
+      throw new Error('db opened')
+    },
+    auth: () => ({}) as Auth,
+    ...(linkPreview ? { linkPreview } : {}),
+  })
+  const page = (url: string) => ({ url, title: 'T', fetchedAt: '2026-12-12T10:00:00.000Z' })
+
+  it('answers the lookup under the address as URL writes it, and answers a repeat from the cache of its route set', async () => {
+    msw.use(http.get('https://site.test/post', () => new HttpResponse(OG_PAGE, { headers: HTML })))
+    const shared = deps()
+    const log = countRequests()
+    const preview = await linkPreviewFor(shared)('https://site.test/post')
+    expect(preview).toMatchObject({ url: 'https://site.test/post', title: 'Prompt patterns' })
+    // The same deps object: a second ask is answered from the cache.
+    await linkPreviewFor(shared)('https://site.test/post')
+    expect(log.urls.filter((u) => u === 'https://site.test/post')).toHaveLength(1)
+    log.stop()
+  })
+
+  it('gives undefined for a repository, a video, a blocked address, a failure and a lookup that does not answer in time', async () => {
+    const lookup = vi.fn(async (url: string) => page(url))
+    const preview = linkPreviewFor(deps(lookup))
+    expect(await preview('https://github.com/mdn/dom-examples')).toBeUndefined()
+    expect(await preview('https://youtu.be/dQw4w9WgXcQ')).toBeUndefined()
+    expect(lookup).not.toHaveBeenCalled()
+    expect(await preview('https://site.test/a')).toMatchObject({ title: 'T' })
+    expect(await linkPreviewFor(deps(async () => Promise.reject(new Error('down'))))('https://site.test/a')).toBeUndefined()
+    expect(await linkPreviewFor(deps())('http://127.0.0.1/')).toBeUndefined()
+
+    vi.useFakeTimers()
+    try {
+      const pending = linkPreviewFor(deps(() => new Promise(() => {})))('https://site.test/slow')
+      await vi.advanceTimersByTimeAsync(4001)
+      expect(await pending).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

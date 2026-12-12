@@ -96,8 +96,11 @@ const firstText = (values: (string | undefined)[], max: number): string | undefi
   return undefined
 }
 
-/** `raw` made absolute against `base`, without credentials; undefined unless a valid http(s) URL of <= 2048 chars. */
-function absoluteUrl(raw: string | undefined, base: string): string | undefined {
+/**
+ * `raw` made absolute against `base`, without credentials; undefined unless a valid http(s) URL of <= 2048 chars (https
+ * only with `httpsOnly`, for the image and the icon: the app's CSP loads only https images).
+ */
+function absoluteUrl(raw: string | undefined, base: string, httpsOnly = false): string | undefined {
   const trimmed = raw?.trim()
   if (!trimmed || trimmed.length > PREVIEW_LIMITS.url * 2) return undefined
   let url: URL
@@ -109,12 +112,12 @@ function absoluteUrl(raw: string | undefined, base: string): string | undefined 
   url.username = ''
   url.password = ''
   const href = url.href
-  return href.length <= PREVIEW_LIMITS.url && isHttpUrl(href) ? href : undefined
+  return href.length <= PREVIEW_LIMITS.url && isHttpUrl(href) && (!httpsOnly || url.protocol === 'https:') ? href : undefined
 }
 
-const firstUrl = (values: (string | undefined)[], base: string): string | undefined => {
+const firstUrl = (values: (string | undefined)[], base: string, httpsOnly = false): string | undefined => {
   for (const value of values) {
-    const url = absoluteUrl(value, base)
+    const url = absoluteUrl(value, base, httpsOnly)
     if (url) return url
   }
   return undefined
@@ -130,7 +133,7 @@ export function minimalPreview(url: string): LinkPreview {
  * `finalUrl`; the route passes the address the member pasted), while relative image and icon URLs resolve against
  * `finalUrl`. Title: og:title, twitter:title, <title>. Description: og:description, twitter:description, the meta
  * description. Image: og:image (or its :url / :secure_url), twitter:image. Icon: rel=icon (incl. "shortcut icon"),
- * then apple-touch-icon, else /favicon.ico; a page that names only unusable icons gets none. Throws for an unusable
+ * then apple-touch-icon, else /favicon.ico; a page that names only unusable icons gets none. Only https images and icons are kept. Throws for an unusable
  * `url` or `finalUrl`.
  */
 export async function extractPreview(html: string, finalUrl: string, url: string = finalUrl): Promise<LinkPreview> {
@@ -148,9 +151,10 @@ export async function extractPreview(html: string, finalUrl: string, url: string
     image: firstUrl(
       [meta.get('og:image'), meta.get('og:image:url'), meta.get('og:image:secure_url'), meta.get('twitter:image'), meta.get('twitter:image:src')],
       base,
+      true,
     ),
     siteName: cleanText(meta.get('og:site_name'), PREVIEW_LIMITS.siteName),
-    favicon: declaredIcons.length > 0 ? firstUrl(declaredIcons, base) : absoluteUrl('/favicon.ico', base),
+    favicon: declaredIcons.length > 0 ? firstUrl(declaredIcons, base, true) : absoluteUrl('/favicon.ico', base, true),
     fetchedAt: new Date().toISOString(),
   }
   for (const key of Object.keys(preview) as (keyof LinkPreview)[]) {
