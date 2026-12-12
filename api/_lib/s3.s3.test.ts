@@ -38,7 +38,7 @@ if (!live) {
 
   afterAll(async () => {
     const keys: string[] = []
-    for (const prefix of ['media/', 'thumbs/'] as const) {
+    for (const prefix of ['media/', 'thumbs/', 'uploads/'] as const) {
       for (let cursor: string | undefined; ; ) {
         const page = await store.list(prefix, cursor)
         keys.push(...page.items.map((i) => i.key))
@@ -47,7 +47,7 @@ if (!live) {
       }
     }
     await store.delete(keys)
-    expect([(await store.list('media/')).items.length, (await store.list('thumbs/')).items.length]).toEqual([0, 0])
+    expect([(await store.list('media/')).items.length, (await store.list('thumbs/')).items.length, (await store.list('uploads/')).items.length]).toEqual([0, 0, 0])
   })
 
   describeBlobStoreContract('S3BlobStore on the -test bucket', () => ({

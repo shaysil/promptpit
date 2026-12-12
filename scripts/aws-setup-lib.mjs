@@ -258,6 +258,9 @@ export function bucketPlan(options) {
 export function lifecycleConfig(role) {
   const rules = [
     { ID: 'expire-unattached', Status: 'Enabled', Filter: { Tag: { Key: 'state', Value: 'unattached' } }, Expiration: { Days: 1 } },
+    // The staging prefix the browser POSTs to (`uploads/<id>`): `complete` copies a checked object to media/ and deletes it; an
+    // abandoned or refused one expires here after a day, tagged or not.
+    { ID: 'expire-uploads', Status: 'Enabled', Filter: { Prefix: 'uploads/' }, Expiration: { Days: 1 } },
     { ID: 'abort-multipart', Status: 'Enabled', Filter: { Prefix: '' }, AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } },
   ]
   if (role === 'test') rules.push({ ID: 'expire-all', Status: 'Enabled', Filter: { Prefix: '' }, Expiration: { Days: 1 } })
@@ -273,12 +276,17 @@ export function corsConfig(role, origin) {
 
 const OBJECT_ACTIONS = ['s3:PutObject', 's3:GetObject', 's3:DeleteObject', 's3:PutObjectTagging', 's3:GetObjectTagging']
 
-/** Least privilege: object access under media/ and thumbs/ (and test/ on -test), list limited by prefix. */
+/**
+ * Least privilege: object access under uploads/ (the presigned POST target: the signer needs PutObject and PutObjectTagging;
+ * `complete` reads, copies from and deletes there), media/ (the copy's destination, and reads) and thumbs/ (and test/ on
+ * -test), list limited by prefix. IAM cannot tell a copy from a POST, so media/ keeps PutObject; what keeps the browser off
+ * media/ is that the signed POST policy names the exact key `uploads/<id>`.
+ */
 export function userPolicy(plan) {
   const objectArns = []
   const listStatements = []
   for (const { name, role } of plan.buckets) {
-    objectArns.push(`arn:aws:s3:::${name}/media/*`, `arn:aws:s3:::${name}/thumbs/*`)
+    objectArns.push(`arn:aws:s3:::${name}/uploads/*`, `arn:aws:s3:::${name}/media/*`, `arn:aws:s3:::${name}/thumbs/*`)
     const prefixes = ['media/*', 'thumbs/*']
     if (role === 'test') {
       objectArns.push(`arn:aws:s3:::${name}/test/*`)
@@ -691,7 +699,7 @@ function ruleOk(rules, expected) {
   const tag = found.Filter?.Tag ?? found.Filter?.And?.Tags?.[0]
   if (expected.Filter.Tag) {
     if (tag?.Key !== expected.Filter.Tag.Key || tag?.Value !== expected.Filter.Tag.Value) return false
-  } else if (tag || (found.Filter?.Prefix ?? '') !== '') return false
+  } else if (tag || (found.Filter?.Prefix ?? '') !== (expected.Filter.Prefix ?? '')) return false
   if (expected.Expiration && found.Expiration?.Days !== expected.Expiration.Days) return false
   if (expected.AbortIncompleteMultipartUpload && found.AbortIncompleteMultipartUpload?.DaysAfterInitiation !== expected.AbortIncompleteMultipartUpload.DaysAfterInitiation) return false
   return true

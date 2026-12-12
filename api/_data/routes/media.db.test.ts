@@ -4,7 +4,7 @@
 import { eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_ROUTES, type MediaWire, type UploadRequest, type UploadTicketWire } from '../../../shared/data-api.ts'
-import { MB, MEDIA_LIMITS, mediaKey, thumbKey } from '../../../shared/rules/media.ts'
+import { MB, MEDIA_LIMITS, mediaKey, thumbKey, uploadKey } from '../../../shared/rules/media.ts'
 import * as fx from '../../../shared/rules/__fixtures__/media/build.ts'
 import { media, mediaUploads } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person, type Reply } from '../../_test/cast.ts'
@@ -80,7 +80,7 @@ describe('POST /media/uploads', () => {
     const t = await ticket(a)
     expect(t.status).toBe(200)
     const { mediaId, upload } = t.data
-    expect(upload.fields.key).toBe(mediaKey(mediaId))
+    expect(upload.fields.key).toBe(uploadKey(mediaId)) // the staging key: the browser never writes media/<id>
     expect(upload.fields['Content-Type']).toBe('image/webp')
     expect(upload.fields['Cache-Control']).toBe('private, max-age=31536000, immutable')
     expect(upload.fields.tagging).toBe('<Tagging><TagSet><Tag><Key>state</Key><Value>unattached</Value></Tag></TagSet></Tagging>')
@@ -228,7 +228,7 @@ describe('POST /media/:id/complete', () => {
     const id = 'cap-only'
     const body = fx.gifAnimated(65535, 65535)
     await db().insert(media).values({ id, ownerId: a.id, kind: 'post', mime: 'image/gif', width: 65535, height: 65535, bytes: body.length, status: 'pending' })
-    await app.blobs.put(mediaKey(id), body, 'image/gif', 'unattached')
+    await app.blobs.put(uploadKey(id), body, 'image/gif', 'unattached')
     const done = await complete(a, id)
     expect(done.status).toBe(400)
     expect(done.error).toMatchObject({ reason: 'media_invalid' })
@@ -251,7 +251,67 @@ describe('POST /media/:id/complete', () => {
       app.blobs.readHead = readHead
     }
     expect(await rowOf(t.mediaId)).toMatchObject({ status: 'ready' })
+    expect(app.blobs.keys()).toEqual([uploadKey(t.mediaId)]) // the other call's object is left alone
+  })
+
+  it('copies the checked object to media/<id> and removes the staging object; the copy is unattached with the cache header', async () => {
+    const body = fx.webpVp8x(40, 30)
+    const t = await uploaded(a, body)
+    expect(app.blobs.keys()).toEqual([uploadKey(t.mediaId)])
+    expect((await complete(a, t.mediaId)).status).toBe(200)
     expect(app.blobs.keys()).toEqual([mediaKey(t.mediaId)])
+    expect(app.blobs.stateOf(mediaKey(t.mediaId))).toBe('unattached')
+    expect(app.blobs.cacheControlOf(mediaKey(t.mediaId))).toBe('private, max-age=31536000, immutable')
+    expect((await app.blobs.read(mediaKey(t.mediaId)))!).toEqual({ body, contentType: 'image/webp' })
+  })
+
+  it('a POST to the same presigned form after complete changes nothing under media/<id>', async () => {
+    const body = fx.webpVp8x(40, 30)
+    const t = await uploaded(a, body)
+    expect((await complete(a, t.mediaId)).status).toBe(200)
+    // The browser (or someone who kept the form) sends other bytes, a hostile file of an allowed size, to the same ticket.
+    expect((await send(t, fx.svg())).status).toBe(204)
+    expect((await app.blobs.read(mediaKey(t.mediaId)))!.body).toEqual(body)
+    expect(await rowOf(t.mediaId)).toMatchObject({ status: 'ready', bytes: body.length })
+    // A second complete is a no-op: it neither checks nor copies the new staging object.
+    expect((await complete(a, t.mediaId)).status).toBe(200)
+    expect((await app.blobs.read(mediaKey(t.mediaId)))!.body).toEqual(body)
+    // Reads go to media/<id>, never to the staging key.
+    await attach(t.mediaId)
+    expect(new URL((await get(b, t.mediaId)).headers.get('location')!).pathname.slice(1)).toBe(mediaKey(t.mediaId))
+  })
+
+  it('a POST between the check and the copy makes complete refuse, leaving no object and no row', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    const head = app.blobs.head.bind(app.blobs)
+    app.blobs.head = async (k: string) => {
+      const found = await head(k)
+      // The ticket is used again right after the check read the ETag.
+      if (k === uploadKey(t.mediaId)) {
+        app.blobs.head = head
+        expect((await send(t, new Uint8Array([...fx.webpVp8x(40, 30), 1, 2, 3]))).status).toBe(204)
+      }
+      return found
+    }
+    try {
+      const done = await complete(a, t.mediaId)
+      expect(done.status).toBe(400)
+      expect(done.error).toMatchObject({ code: 'invalid_input', reason: 'media_invalid' })
+    } finally {
+      app.blobs.head = head
+    }
+    expect(app.blobs.keys()).toEqual([])
+    expect(await rowOf(t.mediaId)).toBeUndefined()
+  })
+
+  it('finishes a complete whose copy worked but whose row update did not (the staging object is gone, media/<id> is there)', async () => {
+    const body = fx.webpVp8x(40, 30)
+    const t = await ticket(a, { bytes: body.length })
+    await app.blobs.put(mediaKey(t.data.mediaId), body, 'image/webp', 'unattached')
+    expect(await rowOf(t.data.mediaId)).toMatchObject({ status: 'pending' })
+    const done = await complete(a, t.data.mediaId)
+    expect(done.status, done.text).toBe(200)
+    expect(await rowOf(t.data.mediaId)).toMatchObject({ status: 'ready', bytes: body.length })
   })
 
   it('answers media_invalid while the object has not arrived, and keeps the row for a retry', async () => {
@@ -614,7 +674,7 @@ describe('DELETE /media/:id', () => {
     const other = await as(b)('DELETE', DATA_ROUTES.media(t.mediaId))
     expect(other.status).toBe(404)
     expect(await rowOf(t.mediaId)).toBeDefined()
-    expect(app.blobs.keys()).toEqual([mediaKey(t.mediaId)])
+    expect(app.blobs.keys()).toEqual([uploadKey(t.mediaId)])
     expect((await client(app)('DELETE', DATA_ROUTES.media(t.mediaId))).status).toBe(401)
     expect((await as(a)('DELETE', DATA_ROUTES.media(t.mediaId), undefined, { origin: null })).status).toBe(403)
   })
@@ -625,7 +685,7 @@ describe('DELETE /media/:id', () => {
     const r: Reply = await as(a)('DELETE', DATA_ROUTES.media(t.mediaId))
     expect(r.status).toBe(409)
     expect(await rowOf(t.mediaId)).toBeDefined()
-    expect(app.blobs.keys()).toEqual([mediaKey(t.mediaId)])
+    expect(app.blobs.keys()).toEqual([uploadKey(t.mediaId)])
   })
 
   it('still answers 200 when the object delete throws, and leaves the row gone', async () => {

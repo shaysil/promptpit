@@ -5,7 +5,7 @@
 // Never put a signed URL, a POST field or a credential in an assertion message (the live run prints messages): compare
 // with `===` and `toBe(true)`, and label cases with fixed words only.
 import { describe, expect, it } from 'vitest'
-import { MEDIA_CACHE_CONTROL, mediaKey, thumbKey } from '../../shared/rules/media.ts'
+import { MEDIA_CACHE_CONTROL, mediaKey, thumbKey, uploadKey } from '../../shared/rules/media.ts'
 import type { BlobState, BlobStore } from './blob-store.ts'
 
 type Target = { url: string; fields: Record<string, string> }
@@ -21,6 +21,11 @@ export interface BlobStoreHarness {
   cacheControlOf(key: string): Promise<string | undefined>
   /** The `key` form field as the storage server sees it (a store with a key prefix adds it). */
   fullKey(key: string): string
+  /**
+   * The keys `setStateTag` tried, in order (a missing key included), for a store that can record them. Only the memory store
+   * can; the live S3 run leaves it out and the order test is skipped there (the code path is the same two awaited phases).
+   */
+  tagAttempts?(): string[]
 }
 
 /** The multipart form of a presigned POST, the way a browser builds it: the policy fields, then the file last. */
@@ -43,25 +48,25 @@ export function describeBlobStoreContract(name: string, makeHarness: () => BlobS
     const { store } = h
 
     it('presigns an upload and accepts a 10-byte POST that head() then reports, tagged unattached with the cache header', async () => {
-      const key = mediaKey('up-ok')
+      const key = uploadKey('up-ok')
       const target = await store.presignUpload({ key, mime: 'image/webp', maxBytes: 10 })
       expect((await h.post(target, bytes(10))).status).toBe(204)
-      expect(await store.head(key)).toEqual({ bytes: 10, contentType: 'image/webp' })
+      expect(await store.head(key)).toEqual({ bytes: 10, contentType: 'image/webp', etag: expect.stringMatching(/^"?[0-9a-f]{32}"?$/) })
       expect(await h.stateOf(key)).toBe('unattached')
       expect(await h.cacheControlOf(key)).toBe(MEDIA_CACHE_CONTROL)
       expect(await store.read(key)).toEqual({ body: bytes(10), contentType: 'image/webp' })
     })
 
     it('accepts a 1-byte POST and a POST of exactly maxBytes (the range is [1, maxBytes])', async () => {
-      const key = mediaKey('up-edge')
+      const key = uploadKey('up-edge')
       const target = await store.presignUpload({ key, mime: 'image/gif', maxBytes: 10 })
       expect((await h.post(target, bytes(1))).status).toBe(204)
       expect((await h.post(target, bytes(10))).status).toBe(204)
-      expect(await store.head(key)).toEqual({ bytes: 10, contentType: 'image/gif' })
+      expect(await store.head(key)).toMatchObject({ bytes: 10, contentType: 'image/gif' })
     })
 
     it('refuses maxBytes + 1, an empty file, another Content-Type, a missing or changed tagging field and another key, and leaves no object', async () => {
-      const key = mediaKey('up-bad')
+      const key = uploadKey('up-bad')
       const target = await store.presignUpload({ key, mime: 'image/webp', maxBytes: 10 })
       for (const [label, res] of [
         ['too big', await h.post(target, bytes(11))],
@@ -70,18 +75,18 @@ export function describeBlobStoreContract(name: string, makeHarness: () => BlobS
         ['no type', await h.post(target, bytes(10), { 'Content-Type': null })],
         ['no tagging', await h.post(target, bytes(10), { tagging: null })],
         ['attached tag', await h.post(target, bytes(10), { tagging: '<Tagging><TagSet><Tag><Key>state</Key><Value>attached</Value></Tag></TagSet></Tagging>' })],
-        ['other key', await h.post(target, bytes(10), { key: h.fullKey(mediaKey('elsewhere')) })],
+        ['other key', await h.post(target, bytes(10), { key: h.fullKey(uploadKey('elsewhere')) })],
         ['no key', await h.post(target, bytes(10), { key: null })],
       ] as const) {
         expect(res.status, label).toBeGreaterThanOrEqual(400)
         expect(res.status, label).toBeLessThan(500)
       }
       expect(await store.head(key)).toBeNull()
-      expect(await store.head(mediaKey('elsewhere'))).toBeNull()
+      expect(await store.head(uploadKey('elsewhere'))).toBeNull()
     })
 
-    it('presignUpload refuses a key that is not media/<id> or thumbs/<id>', async () => {
-      for (const key of ['media/', 'media/a/b', 'media/${filename}', 'other/x', '../media/x', 'media/x y']) {
+    it('presignUpload refuses a key that is not uploads/<id> (media/ and thumbs/ are never a browser target)', async () => {
+      for (const key of ['uploads/', 'uploads/a/b', 'uploads/${filename}', 'media/x', 'thumbs/x', 'other/x', '../uploads/x', 'uploads/x y']) {
         await expect(store.presignUpload({ key, mime: 'image/webp', maxBytes: 10 }), key).rejects.toThrow()
       }
     })
@@ -101,11 +106,80 @@ export function describeBlobStoreContract(name: string, makeHarness: () => BlobS
       await store.setStateTag([], 'attached')
     })
 
+    it('setStateTag tags every original before any thumbnail, whatever the order of the keys (the order rule)', async () => {
+      if (!h.tagAttempts) return // only a store that records its calls can show the order
+      const originals = [mediaKey('ord-a'), mediaKey('ord-b'), mediaKey('ord-c')]
+      const thumbs = [thumbKey('ord-a'), thumbKey('ord-b'), thumbKey('ord-missing')]
+      for (const key of [...originals, thumbKey('ord-a'), thumbKey('ord-b')]) await store.put(key, bytes(5), 'image/webp', 'unattached')
+      const before = h.tagAttempts().length
+      // Thumbnails first and mixed in on purpose; a thumbnail that does not exist yet is the Lambda's race.
+      await store.setStateTag([thumbs[0]!, originals[0]!, thumbs[2]!, originals[1]!, thumbs[1]!, originals[2]!], 'attached')
+      const tried = h.tagAttempts().slice(before)
+      expect(tried).toHaveLength(6)
+      expect(tried.slice(0, 3).sort()).toEqual([...originals].sort())
+      expect(tried.slice(3).sort()).toEqual([...thumbs].sort())
+      for (const key of [...originals, thumbs[0]!, thumbs[1]!]) expect(await h.stateOf(key)).toBe('attached')
+    })
+
+    it('head reports an ETag that changes with the bytes and not with a read', async () => {
+      const key = mediaKey('etag')
+      await store.put(key, bytes(10), 'image/webp', 'attached')
+      const first = (await store.head(key))!.etag
+      expect(first.length).toBeGreaterThan(0)
+      await store.read(key)
+      expect((await store.head(key))!.etag === first).toBe(true)
+      await store.put(key, new Uint8Array(10).fill(8), 'image/webp', 'attached')
+      expect((await store.head(key))!.etag === first).toBe(false)
+    })
+
+    it('copyIfMatch copies body, type, cache header and tag when the ETag matches, and keeps the source', async () => {
+      const from = uploadKey('cp-ok')
+      const to = mediaKey('cp-ok')
+      const target = await store.presignUpload({ key: from, mime: 'image/webp', maxBytes: 20 })
+      expect((await h.post(target, bytes(12))).status).toBe(204)
+      const etag = (await store.head(from))!.etag
+      expect(await store.copyIfMatch(from, to, etag)).toBe(true)
+      expect(await store.read(to)).toEqual({ body: bytes(12), contentType: 'image/webp' })
+      expect(await h.cacheControlOf(to)).toBe(MEDIA_CACHE_CONTROL)
+      expect(await h.stateOf(to)).toBe('unattached')
+      expect(await store.head(from)).not.toBeNull()
+      expect((await store.head(to))!.etag === etag).toBe(true)
+    })
+
+    it('copyIfMatch refuses, writing nothing, when the source was POSTed again with other bytes, changed ETag or is missing', async () => {
+      const from = uploadKey('cp-race')
+      const to = mediaKey('cp-race')
+      const target = await store.presignUpload({ key: from, mime: 'image/webp', maxBytes: 20 })
+      expect((await h.post(target, bytes(12))).status).toBe(204)
+      const etag = (await store.head(from))!.etag
+      // The same presigned form is used again between head and copy.
+      expect((await h.post(target, new Uint8Array(12).fill(9))).status).toBe(204)
+      expect((await store.head(from))!.etag === etag).toBe(false)
+      expect(await store.copyIfMatch(from, to, etag)).toBe(false)
+      expect(await store.head(to)).toBeNull()
+      // A wrong or empty ETag, and a missing source.
+      expect(await store.copyIfMatch(from, to, '"00000000000000000000000000000000"')).toBe(false)
+      expect(await store.copyIfMatch(from, to, '')).toBe(false)
+      expect(await store.copyIfMatch(uploadKey('cp-none'), mediaKey('cp-none'), etag)).toBe(false)
+      expect(await store.head(mediaKey('cp-none'))).toBeNull()
+      expect(await store.head(to)).toBeNull()
+    })
+
+    it('a POST to the staging key after the copy leaves the copy alone', async () => {
+      const from = uploadKey('cp-after')
+      const to = mediaKey('cp-after')
+      const target = await store.presignUpload({ key: from, mime: 'image/webp', maxBytes: 20 })
+      expect((await h.post(target, bytes(12))).status).toBe(204)
+      expect(await store.copyIfMatch(from, to, (await store.head(from))!.etag)).toBe(true)
+      expect((await h.post(target, new Uint8Array(15).fill(9))).status).toBe(204)
+      expect(await store.read(to)).toEqual({ body: bytes(12), contentType: 'image/webp' })
+    })
+
     it('put, read, readHead and head round-trip an object, and a missing one is null or empty', async () => {
       const key = mediaKey('rw')
       const body = Uint8Array.from({ length: 100 }, (_, i) => i)
       await store.put(key, body, 'image/gif', 'attached')
-      expect(await store.head(key)).toEqual({ bytes: 100, contentType: 'image/gif' })
+      expect(await store.head(key)).toMatchObject({ bytes: 100, contentType: 'image/gif' })
       expect(await h.stateOf(key)).toBe('attached')
       expect(await h.cacheControlOf(key)).toBe(MEDIA_CACHE_CONTROL)
       expect(await store.read(key)).toEqual({ body, contentType: 'image/gif' })

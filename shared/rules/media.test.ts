@@ -12,6 +12,7 @@ import {
   singleAspect,
   sniffImage,
   thumbKey,
+  uploadKey,
 } from './media.ts'
 
 /** What the server reads: the first `headBytes` bytes of the object. */
@@ -39,6 +40,7 @@ describe('MEDIA_LIMITS (IM-spec §1, §3; MB = 1,048,576)', () => {
   it('names the bucket keys', () => {
     expect(mediaKey('abc')).toBe('media/abc')
     expect(thumbKey('abc')).toBe('thumbs/abc.webp')
+    expect(uploadKey('abc')).toBe('uploads/abc')
   })
 })
 

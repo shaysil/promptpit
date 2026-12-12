@@ -2,12 +2,16 @@
 // rules as S3BlobStore and the presigned-POST policy of `presignUpload`: size range [1, maxBytes], exact Content-Type,
 // exact Cache-Control, the `state=unattached` tagging field and the exact key. Behaviour is pinned by the shared contract
 // suite (api/_lib/blob-store.contract.ts), which also runs against S3BlobStore in the `s3` project.
+import { createHash } from 'node:crypto'
 import { MEDIA_CACHE_CONTROL, MEDIA_LIMITS, type MediaMime } from '../../shared/rules/media.ts'
 import { signingWindow, type BlobState, type BlobStore } from '../_lib/blob-store.ts'
 import { stateTaggingXml, UPLOAD_KEY } from '../_lib/s3.ts'
 
 export const MEMORY_BLOB_ORIGIN = 'https://memory.blob.test'
 const UPLOAD_URL = `${MEMORY_BLOB_ORIGIN}/`
+
+/** The ETag S3 gives a single-part object: the MD5 of the bytes, in quotes. A different body gives a different ETag. */
+const etagOf = (body: Uint8Array): string => `"${createHash('md5').update(body).digest('hex')}"`
 
 interface Stored {
   body: Uint8Array
@@ -35,6 +39,7 @@ const copy = (b: Uint8Array): Uint8Array => new Uint8Array(b)
 
 export class MemoryBlobStore implements BlobStore {
   private readonly objects = new Map<string, Stored>()
+  private readonly tagCalls: string[] = []
   private readonly pageSize: number
   private readonly now: () => Date
 
@@ -44,7 +49,7 @@ export class MemoryBlobStore implements BlobStore {
   }
 
   async presignUpload(i: { key: string; mime: MediaMime; maxBytes: number }): Promise<{ url: string; fields: Record<string, string> }> {
-    if (!UPLOAD_KEY.test(i.key)) throw new Error('presignUpload: the key must look like media/<id>')
+    if (!UPLOAD_KEY.test(i.key)) throw new Error('presignUpload: the key must look like uploads/<id>')
     const policy: Policy = { key: i.key, mime: i.mime, maxBytes: i.maxBytes, expires: this.now().getTime() + MEDIA_LIMITS.uploadTtlSec * 1000 }
     return {
       url: UPLOAD_URL,
@@ -98,9 +103,16 @@ export class MemoryBlobStore implements BlobStore {
     return `${MEMORY_BLOB_ORIGIN}/${key}?X-Amz-Date=${signingDate.toISOString()}&X-Amz-Expires=${expiresIn}&X-Amz-Signature=memory`
   }
 
-  async head(key: string): Promise<{ bytes: number; contentType: string } | null> {
+  async head(key: string): Promise<{ bytes: number; contentType: string; etag: string } | null> {
     const o = this.objects.get(key)
-    return o ? { bytes: o.body.length, contentType: o.contentType } : null
+    return o ? { bytes: o.body.length, contentType: o.contentType, etag: etagOf(o.body) } : null
+  }
+
+  async copyIfMatch(from: string, to: string, etag: string): Promise<boolean> {
+    const o = this.objects.get(from)
+    if (!o || etagOf(o.body) !== etag) return false
+    this.objects.set(to, { body: copy(o.body), contentType: o.contentType, state: o.state, cacheControl: o.cacheControl })
+    return true
   }
 
   async readHead(key: string, n: number): Promise<Uint8Array> {
@@ -110,7 +122,10 @@ export class MemoryBlobStore implements BlobStore {
   }
 
   async setStateTag(keys: string[], state: BlobState): Promise<void> {
-    for (const key of keys) {
+    // Originals before thumbnails (the order rule on `BlobStore.setStateTag`); each attempt is recorded, a missing key too.
+    const isThumb = (key: string) => key.startsWith('thumbs/')
+    for (const key of [...keys.filter((k) => !isThumb(k)), ...keys.filter(isThumb)]) {
+      this.tagCalls.push(key)
       const o = this.objects.get(key)
       if (o) o.state = state
     }
@@ -120,7 +135,7 @@ export class MemoryBlobStore implements BlobStore {
     for (const key of keys) this.objects.delete(key)
   }
 
-  async list(prefix: 'media/' | 'thumbs/', cursor?: string): Promise<{ items: { key: string; bytes: number }[]; next?: string }> {
+  async list(prefix: 'media/' | 'thumbs/' | 'uploads/', cursor?: string): Promise<{ items: { key: string; bytes: number }[]; next?: string }> {
     const keys = [...this.objects.keys()].filter((k) => k.startsWith(prefix) && (cursor === undefined || k > cursor)).sort()
     const page = keys.slice(0, this.pageSize)
     const items = page.map((key) => ({ key, bytes: this.objects.get(key)!.body.length }))
@@ -146,6 +161,11 @@ export class MemoryBlobStore implements BlobStore {
   /** The stored Cache-Control of an object, or `undefined` when it does not exist. */
   cacheControlOf(key: string): string | undefined {
     return this.objects.get(key)?.cacheControl
+  }
+
+  /** The keys `setStateTag` tried, in the order it tried them (missing ones included), over the life of the store. */
+  tagAttempts(): string[] {
+    return [...this.tagCalls]
   }
 
   /** Every stored key, sorted. */
