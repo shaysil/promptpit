@@ -1935,7 +1935,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - `http://192.168.0.1/` → `blocked_url`.
     - A `text/plain` response → a minimal preview.
     - No session → 401 and no outbound request (§13.2); with one, `Cache-Control: private, max-age=86400`.
-- [ ] **M7.2 Link previews in the composer and feed** (§6.6, §6.4.2)
+- [x] **M7.2 Link previews in the composer and feed** (§6.6, §6.4.2)
   - **Files:** `src/features/link-preview/api.ts`, composer `LinkField` integration, final `LinkCard` styling, MSW fixtures for 2 sample sites, tests. e2e: `tests/e2e/links.spec.ts`.
   - **Produces:**
     ```ts
