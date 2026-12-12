@@ -3,7 +3,7 @@
 
 /**
  * Why an image is refused. `unsupported`: not JPEG, PNG, WebP or GIF (HEIC included), or the browser cannot decode it.
- * `too_large_input`: the file is over 15 MB. `gif_too_large`: an animated GIF over 2 MB. `too_large_output`: the WebP is
+ * `too_large_input`: the file is over 15 MB. `gif_too_large`: an animated GIF over 2 MB. `gif_too_wide`: an animated GIF with a side over 1600 px (the server refuses it too). `too_large_output`: the WebP is
  * still over 1.5 MB after one retry at a lower quality. `no_webp_encoder`: this browser cannot encode WebP (older
  * Safari returns PNG), so no still image can be prepared; the person needs another browser, not another file.
  * `encode_failed`: decode worked but drawing or encoding failed (out of memory, a rejected `convertToBlob`); a retry or
@@ -13,6 +13,7 @@ export type ImageErrorCode =
   | 'unsupported'
   | 'too_large_input'
   | 'gif_too_large'
+  | 'gif_too_wide'
   | 'too_large_output'
   | 'no_webp_encoder'
   | 'encode_failed'

@@ -79,13 +79,21 @@ describe('processImage refusals', () => {
     expect(await code(processImage(new File([gif.slice()], 'a.gif', { type: 'image/gif' }), 'post'))).toBe('gif_too_large')
   })
 
-  it('has no side limit for a GIF: an animated GIF of 5000 px is kept, only its size counts', async () => {
-    const wide = animatedGif.slice()
-    wide[6] = 5000 & 0xff
-    wide[7] = 5000 >> 8
-    const result = await processImage(new File([wide], 'wide.gif', { type: 'image/gif' }), 'post')
-    expect(result.mime).toBe('image/gif')
-    expect(result.width).toBe(5000)
+  it('refuses an animated GIF with a side over 1600 px (the server refuses it too), and keeps one at 1600', async () => {
+    const sized = (w: number, h: number) => {
+      const gif = animatedGif.slice()
+      gif[6] = w & 0xff
+      gif[7] = w >> 8
+      gif[8] = h & 0xff
+      gif[9] = h >> 8
+      return new File([gif], 'a.gif', { type: 'image/gif' })
+    }
+    expect(await code(processImage(sized(5000, 48), 'post'))).toBe('gif_too_wide')
+    expect(await code(processImage(sized(1601, 48), 'post'))).toBe('gif_too_wide')
+    expect(await code(processImage(sized(64, 1601), 'post'))).toBe('gif_too_wide')
+    expect(await code(processImage(sized(65535, 65535), 'post'))).toBe('gif_too_wide')
+    const kept = await processImage(sized(MEDIA_LIMITS.maxSide, MEDIA_LIMITS.maxSide), 'post')
+    expect(kept).toMatchObject({ mime: 'image/gif', width: 1600, height: 1600 })
   })
 })
 

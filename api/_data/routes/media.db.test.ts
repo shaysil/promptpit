@@ -183,7 +183,7 @@ describe('POST /media/:id/complete', () => {
     ['an avatar 255 x 256 in the header', () => fx.webpVp8(255, 256), { kind: 'avatar', width: 256, height: 256 }],
     ['declared 1600 x 1200, header 1601 x 1200', () => fx.webpVp8x(1601, 1200), { width: 1600, height: 1200 }],
     ['declared 1600 x 1200, header 4000 x 3000', () => fx.webpVp8x(4000, 3000), { width: 1600, height: 1200 }],
-    ['a GIF 65535 x 65535 in the header, declared 40 x 30', () => fx.gifAnimated(65535, 65535), { mime: 'image/gif' }],
+    ['a GIF 65535 x 65535 in the header, declared 40 x 30 (header vs declared)', () => fx.gifAnimated(65535, 65535), { mime: 'image/gif' }],
     ['a WebP larger than declared', () => new Uint8Array([...fx.webpVp8x(40, 30), ...new Uint8Array(500)]), { bytes: 100 }],
   ]
   it.each(hostile)('refuses %s, leaving no object and no row', async (_name, bytes, input) => {
@@ -224,11 +224,42 @@ describe('POST /media/:id/complete', () => {
     expect(await rowOf(u.mediaId)).toBeUndefined()
   })
 
+  it('refuses a GIF over 1600 px by the cap alone (declared and header agree, size and format are fine)', async () => {
+    const id = 'cap-only'
+    const body = fx.gifAnimated(65535, 65535)
+    await db().insert(media).values({ id, ownerId: a.id, kind: 'post', mime: 'image/gif', width: 65535, height: 65535, bytes: body.length, status: 'pending' })
+    await app.blobs.put(mediaKey(id), body, 'image/gif', 'unattached')
+    const done = await complete(a, id)
+    expect(done.status).toBe(400)
+    expect(done.error).toMatchObject({ reason: 'media_invalid' })
+    expect(app.blobs.keys()).toEqual([])
+    expect(await rowOf(id)).toBeUndefined()
+  })
+
+  it('a refused check deletes no object when a parallel complete made the row ready first', async () => {
+    const t = await uploaded(a, fx.png(40, 30))
+    const readHead = app.blobs.readHead.bind(app.blobs)
+    app.blobs.readHead = async (k: string, n: number) => {
+      const bytes = await readHead(k, n)
+      // The other `complete` finishes while this one is between its checks and its delete.
+      await db().update(media).set({ status: 'ready' }).where(eq(media.id, t.mediaId))
+      return bytes
+    }
+    try {
+      expect((await complete(a, t.mediaId)).status).toBe(400)
+    } finally {
+      app.blobs.readHead = readHead
+    }
+    expect(await rowOf(t.mediaId)).toMatchObject({ status: 'ready' })
+    expect(app.blobs.keys()).toEqual([mediaKey(t.mediaId)])
+  })
+
   it('answers media_invalid while the object has not arrived, and keeps the row for a retry', async () => {
     const t = await ticket(a)
     const early = await complete(a, t.data.mediaId)
     expect(early.error).toMatchObject({ code: 'invalid_input', reason: 'media_invalid' })
-    // Another message than a refused file, so the browser can tell "wait and retry" from "this file is refused".
+    // The two cases differ in text for people reading logs and tests only. The UI never parses it (SPEC §9): it maps the
+    // reason `media_invalid` to its own i18n copy, and the browser knows which case it is in (an upload that finished or not).
     const refused = await complete(a, (await uploaded(a, fx.svg())).mediaId)
     expect(early.error!.message).not.toBe(refused.error!.message)
     expect(await rowOf(t.data.mediaId)).toMatchObject({ status: 'pending' })
@@ -493,6 +524,23 @@ describe('thumbnail timing and errors', () => {
     }
   })
 
+  it('looks that find nothing leave the clock alone: unknown at +30, +90, +150, +210 s, none at +5 min 30 s', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    await complete(a, t.mediaId)
+    await attach(t.mediaId)
+    const ready = (await rowOf(t.mediaId))!.thumbCheckedAt!.getTime()
+    for (const s of [30, 90, 150, 210]) {
+      clock = () => new Date(ready + s * 1000)
+      const res = await get(b, t.mediaId, 'thumb')
+      expect(new URL(res.headers.get('location')!).pathname.slice(1), `+${s} s`).toBe(mediaKey(t.mediaId))
+      expect(await rowOf(t.mediaId), `+${s} s`).toMatchObject({ thumb: 'unknown' })
+      expect((await rowOf(t.mediaId))!.thumbCheckedAt!.getTime(), `+${s} s`).toBe(ready)
+    }
+    clock = () => new Date(ready + 330 * 1000)
+    await get(b, t.mediaId, 'thumb')
+    expect(await rowOf(t.mediaId)).toMatchObject({ thumb: 'none' })
+  })
+
   it('?v=thumb redirects to the original, logs and keeps the state unknown when the thumbnail look throws', async () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))
     await complete(a, t.mediaId)
@@ -500,8 +548,12 @@ describe('thumbnail timing and errors', () => {
     const ready = (await rowOf(t.mediaId))!.thumbCheckedAt!.getTime()
     clock = () => new Date(ready + 30_000)
     const head = app.blobs.head.bind(app.blobs)
+    let looks = 0
     app.blobs.head = async (k: string) => {
-      if (k.startsWith('thumbs/')) throw Object.assign(new Error('403 secret detail'), { name: 'AccessDenied' })
+      if (k.startsWith('thumbs/')) {
+        looks += 1
+        throw Object.assign(new Error('403 secret detail'), { name: 'AccessDenied' })
+      }
       return head(k)
     }
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -511,6 +563,14 @@ describe('thumbnail timing and errors', () => {
       expect(new URL(res.headers.get('location')!).pathname.slice(1)).toBe(mediaKey(t.mediaId))
       expect(log).toHaveBeenCalledWith('[api] thumbnail check failed AccessDenied') // the name only
       expect(await rowOf(t.mediaId)).toMatchObject({ thumb: 'unknown' })
+      // The look is throttled even though it failed: a second read in the same minute makes no new look.
+      looks = 0
+      clock = () => new Date(ready + 50_000)
+      expect((await get(b, t.mediaId, 'thumb')).status).toBe(302)
+      expect(looks).toBe(0)
+      clock = () => new Date(ready + 100_000)
+      await get(b, t.mediaId, 'thumb')
+      expect(looks).toBe(1) // a minute on, it tries again
     } finally {
       app.blobs.head = head
       log.mockRestore()

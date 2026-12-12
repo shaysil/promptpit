@@ -191,8 +191,12 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
       if (!ok) {
         // The row first, so that an object delete that fails (logged, left for media:orphans) cannot leave a pending row.
         // The thumbnail too: the Lambda may have written it already.
-        await db.delete(media).where(and(eq(media.id, id), eq(media.status, 'pending')))
-        await deleteObjects(store, [key, thumbKey(id)])
+        // Objects go only when this call removed the row: if a parallel `complete` made it ready meanwhile, the object is its.
+        const removed = await db
+          .delete(media)
+          .where(and(eq(media.id, id), eq(media.status, 'pending')))
+          .returning({ id: media.id })
+        if (removed.length > 0) await deleteObjects(store, [key, thumbKey(id)])
         throw invalidMedia('This file is not a valid image and was refused.')
       }
 
