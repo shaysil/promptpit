@@ -1,7 +1,7 @@
 // Checks on the seed definitions that need no database (the database behavior is in api/_db/seed.db.test.ts).
 import { describe, expect, it } from 'vitest'
 import { charCount } from '../../../shared/domain/limits.ts'
-import { handleSchema, newPostInputSchema } from '../../../shared/domain/schemas.ts'
+import { handleSchema, linkPreviewSchema, newPostInputSchema } from '../../../shared/domain/schemas.ts'
 import { buildSeedRows, longestSeedContent } from './index.ts'
 import { DANA_ALERT_POST, SEED_POSTS, longPrompt, longUrl } from './posts.ts'
 import { SEED_REPOS } from './repos.ts'
@@ -68,8 +68,11 @@ describe('the seed posts', () => {
     for (const { input } of SEED_POSTS) {
       expect(input.type).not.toBe('image')
       expect(newPostInputSchema.safeParse(input).success).toBe(true)
-      // The schema rewrites nothing in a seed post: stored and validated values agree.
-      expect(newPostInputSchema.parse(input)).toEqual(input)
+      // The schema rewrites nothing in a seed post: stored and validated values agree. A link preview is the
+      // server's own (M7.2: the input schema drops a client preview), so it is checked against the preview schema.
+      const { preview, ...rest } = input as typeof input & { preview?: unknown }
+      expect(newPostInputSchema.parse(input)).toEqual(rest)
+      if (preview !== undefined) expect(linkPreviewSchema.parse(preview)).toEqual(preview)
     }
     const types = new Set(SEED_POSTS.map((p) => p.input.type))
     expect([...types].sort()).toEqual(['link', 'prompt', 'text', 'video'])
