@@ -2,7 +2,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { PencilIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { focusMenuItem, type MenuOpenHint } from '@/components/menu-open'
+import { useFirstOpenFocus, type MenuOpenHint } from '@/components/menu-open'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 export default function PostMenuPopup({
@@ -21,9 +21,10 @@ export default function PostMenuPopup({
   onDelete(): void
 }) {
   const { t } = useTranslation()
+  const afterOpen = useFirstOpenFocus(hint)
   return (
     // Opened at once: it loads because the person pressed the button.
-    <DropdownMenu defaultOpen onOpenChangeComplete={(done) => done && focusMenuItem(hint)}>
+    <DropdownMenu defaultOpen onOpenChangeComplete={afterOpen}>
       <DropdownMenuTrigger render={trigger}>{icon}</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {canEdit ? (

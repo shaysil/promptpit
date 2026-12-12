@@ -5,8 +5,8 @@ import { InitFailureFallback } from './InitFailureFallback.tsx'
 import { initI18n, initialLanguage } from './i18n'
 
 /**
- * Starts the app. Translations are bundled, so init is normally instant and the first paint is
- * already in the right language. If init fails the app still renders: first retry in English (the
+ * Starts the app. English is bundled and Hebrew is its own chunk, loaded by init when it is the language, so the
+ * first paint is already in the right language. If init fails the app still renders: first retry in English (the
  * fallback language), and if that fails too show a static bilingual fallback with a Reload button
  * rather than leave a blank page or an app whose strings are all empty.
  */

@@ -19,6 +19,12 @@ function readmePurifier(): ReturnType<typeof DOMPurify> {
   if (purifier) return purifier
   const instance = DOMPurify(window)
   instance.addHook('afterSanitizeAttributes', (node) => {
+    // README images load late; their size is the author's own `width` / `height` where the HTML has them (SPEC §10.2).
+    if (node.tagName === 'IMG') {
+      node.setAttribute('loading', 'lazy')
+      node.setAttribute('decoding', 'async')
+      return
+    }
     if (node.tagName !== 'A') return
     const href = node.getAttribute('href')
     if (href === null) return

@@ -9,7 +9,7 @@ import {
   DropdownMenuLinkItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { focusMenuItem, type MenuOpenHint } from '@/components/menu-open'
+import { useFirstOpenFocus, type MenuOpenHint } from '@/components/menu-open'
 import { useSignOut } from '@/features/settings/useSignOut'
 import { NAV_ITEMS } from './nav-config'
 import type { NavVariant } from './NavItem'
@@ -24,6 +24,7 @@ const PROFILE = NAV_ITEMS.find((item) => item.id === 'profile')!
  */
 export default function ProfileMenuPopup({ variant, hint }: { variant: NavVariant; hint?: MenuOpenHint }) {
   const { t } = useTranslation()
+  const afterOpen = useFirstOpenFocus(hint)
   const { key } = useLocation()
   const active = useMatch({ path: PROFILE.to, end: false }) !== null
   // Held here, not in the menu: closing and reopening it must not free the item while the request is out.
@@ -37,7 +38,7 @@ export default function ProfileMenuPopup({ variant, hint }: { variant: NavVarian
   const bottom = variant === 'bottom'
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} onOpenChangeComplete={(done) => done && focusMenuItem(hint)}>
+    <DropdownMenu open={open} onOpenChange={setOpen} onOpenChangeComplete={afterOpen}>
       <DropdownMenuTrigger
         aria-current={active ? 'page' : undefined}
         className={profileTriggerClass(variant, active)}

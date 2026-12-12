@@ -123,6 +123,36 @@ describe('the more menu', () => {
   })
 })
 
+describe('the more button before its menu has loaded (SPEC §10.2)', () => {
+  const more = async () => within(await card('First words')).getByRole('button', { name: en.post.more })
+
+  it.each([
+    ['ArrowDown', '{ArrowDown}', en.post.edit],
+    ['Enter', '{Enter}', en.post.edit],
+    ['Space', ' ', en.post.edit],
+    ['ArrowUp', '{ArrowUp}', en.post.delete],
+  ])('%s opens the menu with focus on the %s item', async (_key, keys, focused) => {
+    open()
+    ;(await more()).focus()
+    await userEvent.keyboard(keys)
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: focused })).toHaveFocus())
+  })
+
+  it('moves focus into the menu only the first time: a later Enter does not jump to the item ArrowUp chose', async () => {
+    open()
+    ;(await more()).focus()
+    await userEvent.keyboard('{ArrowUp}')
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: en.post.delete })).toHaveFocus())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const trigger = await more()
+    await waitFor(() => expect(trigger).toHaveFocus())
+    await userEvent.keyboard('{Enter}')
+    await screen.findByRole('menu')
+    expect(screen.getByRole('menuitem', { name: en.post.delete })).not.toHaveFocus()
+  })
+})
+
 describe('editing', () => {
   it('saves a new caption, and the card shows it with "edited"', async () => {
     server.use(patching())

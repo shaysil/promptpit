@@ -21,14 +21,13 @@ export function loadToasts(): Promise<Sonner> {
 /** True from the first toast on: the Toaster (ToasterHost) mounts then. */
 export const toastsWanted = (): boolean => wanted
 
-/** Calls `listener` when the first toast is asked for. Returns the stop function. */
+/** Calls `listener` each time a toast is asked for (the host mounts the Toaster, and asks again after a failed load). Returns the stop function. */
 export function onToastsWanted(listener: () => void): () => void {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
 
 function want(): void {
-  if (wanted) return
   wanted = true
   listeners.forEach((listener) => listener())
 }
@@ -43,7 +42,8 @@ function show(kind: Kind, message: string, data?: ExternalToast): string | numbe
   want()
   if (sonner) return run(kind, sonner, message, data)
   const id = data?.id ?? `pp-toast-${++counter}`
-  void loadToasts().then((module) => run(kind, module, message, { ...data, id }))
+  // A load that fails loses this toast only; the next call loads again.
+  loadToasts().then((module) => run(kind, module, message, { ...data, id }), () => undefined)
   return id
 }
 
@@ -52,6 +52,6 @@ export const toast = Object.assign((message: string, data?: ExternalToast) => sh
   error: (message: string, data?: ExternalToast) => show('error', message, data),
   dismiss: (id?: string | number): void => {
     if (sonner) void sonner.toast.dismiss(id)
-    else void loadToasts().then((module) => module.toast.dismiss(id))
+    else loadToasts().then((module) => void module.toast.dismiss(id), () => undefined)
   },
 })

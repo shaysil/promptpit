@@ -1,7 +1,7 @@
 // The filter menu of FeedControls: loaded on the first touch of its button, not with the feed (SPEC §10.2).
 import { ChevronDownIcon } from 'lucide-react'
 import { useNavigate } from 'react-router'
-import { focusMenuItem, type MenuOpenHint } from '@/components/menu-open'
+import { useFirstOpenFocus, type MenuOpenHint } from '@/components/menu-open'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,9 +26,10 @@ export default function FilterMenuPopup({
   filterName(value: FeedFilter): string
 }) {
   const navigate = useNavigate()
+  const afterOpen = useFirstOpenFocus(hint)
   return (
     // Opened at once: it loads because the person pressed the button.
-    <DropdownMenu defaultOpen onOpenChangeComplete={(done) => done && focusMenuItem(hint)}>
+    <DropdownMenu defaultOpen onOpenChangeComplete={afterOpen}>
       <DropdownMenuTrigger render={<button {...trigger} />}>
         {filterName(filter)}
         <ChevronDownIcon aria-hidden className="size-4 shrink-0" />

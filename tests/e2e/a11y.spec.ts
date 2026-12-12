@@ -16,7 +16,13 @@ type Strings = typeof en
 const POST = 'p-19'
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-async function audit(page: Page, screen: string) {
+/** The screen really is in the language and theme of the run, so the audit does not read the wrong one. */
+async function audit(page: Page, screen: string, lang: 'en' | 'he', theme: 'light' | 'dark') {
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('dir', lang === 'he' ? 'rtl' : 'ltr')
+  await expect(html).toHaveAttribute('lang', lang)
+  if (theme === 'dark') await expect(html).toHaveClass(/(^|\s)dark(\s|$)/)
+  else await expect(html).not.toHaveClass(/(^|\s)dark(\s|$)/)
   // Let motion and loading states settle: a half-faded element has a blended colour.
   await page.waitForLoadState('networkidle')
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze()
@@ -115,8 +121,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       for (const screen of SIGNED_IN) {
         test(screen.name, async ({ page }, testInfo) => {
           await screen.open(page, t, testInfo)
-          await expect(page.locator('html')).toHaveAttribute('dir', lang === 'he' ? 'rtl' : 'ltr')
-          await audit(page, `${screen.name} (${lang}, ${theme}, ${testInfo.project.name})`)
+          await audit(page, `${screen.name} (${lang}, ${theme}, ${testInfo.project.name})`, lang, theme)
         })
       }
     })
@@ -130,13 +135,13 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       test('welcome', async ({ page }, testInfo) => {
         await page.goto('/welcome')
         await expect(heading(page, t.auth.welcome.title)).toBeVisible()
-        await audit(page, `welcome (${lang}, ${theme}, ${testInfo.project.name})`)
+        await audit(page, `welcome (${lang}, ${theme}, ${testInfo.project.name})`, lang, theme)
       })
 
       test('create account', async ({ page }, testInfo) => {
         await page.goto('/welcome/create')
         await expect(page.getByLabel(t.auth.create.inviteCode)).toBeVisible()
-        await audit(page, `create account (${lang}, ${theme}, ${testInfo.project.name})`)
+        await audit(page, `create account (${lang}, ${theme}, ${testInfo.project.name})`, lang, theme)
       })
 
       test('onboarding', async ({ page, baseURL }, testInfo) => {
@@ -149,7 +154,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         expect(signUp.status()).toBe(200)
         await page.goto('/onboarding')
         await expect(heading(page, t.auth.onboarding.title)).toBeVisible()
-        await audit(page, `onboarding (${lang}, ${theme}, ${testInfo.project.name})`)
+        await audit(page, `onboarding (${lang}, ${theme}, ${testInfo.project.name})`, lang, theme)
       })
     })
   }

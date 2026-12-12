@@ -49,8 +49,11 @@ export function FileView({ owner, repo, repoUrl, gitRef, path }: FileViewProps) 
 
   if (file.kind === 'image') {
     return (
+      // A repo image has no known size: it sits in a fixed 16:9 box, so the pane does not jump when it arrives (SPEC §10.2).
       <div className="flex justify-center p-4">
-        <img src={file.rawUrl} alt={path} className="h-auto max-w-full" />
+        <div className="aspect-video w-full max-w-full">
+          <img src={file.rawUrl} alt={path} loading="lazy" decoding="async" className="size-full object-contain" />
+        </div>
       </div>
     )
   }

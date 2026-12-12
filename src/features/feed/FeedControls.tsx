@@ -1,24 +1,19 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
 import { ChevronDownIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { hintFromClick, hintFromKey, type MenuOpenHint } from '@/components/menu-open'
+import { useDeferredMenu } from '@/components/useDeferredMenu'
 import type { FeedFilter, FeedTab } from '@/data/types'
-import { once, whenIdle } from '@/lib/deferred'
+import { once } from '@/lib/deferred'
 import { cn } from '@/lib/utils'
 import { TABS, homeHref } from './params'
 
 // The filter menu (Base UI's menu) loads on the first touch of the button, not with the feed (SPEC §10.2).
 const loadMenu = once(() => import('./FilterMenuPopup'))
-const FilterMenuPopup = lazy(loadMenu)
 
 /** The two underlined tabs, and at the inline-end one text button that opens the filter menu (NETWORK §3). */
 export function FeedControls({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) {
   const { t } = useTranslation()
-  const [pressed, setPressed] = useState(false)
-  const [hint, setHint] = useState<MenuOpenHint>()
-  // Once the page is idle, so a tap on a slow network finds the code there.
-  useEffect(() => whenIdle(() => void loadMenu()), [])
+  const { Popup, hint, plainProps } = useDeferredMenu(loadMenu)
   const filterName = (value: FeedFilter) => t(value === 'all' ? 'feed.filter.allPosts' : `feed.filter.${value}`)
   const buttonProps = {
     type: 'button',
@@ -26,25 +21,7 @@ export function FeedControls({ tab, filter }: { tab: FeedTab; filter: FeedFilter
     className: 'flex min-w-11 items-center justify-end gap-1 text-label font-medium text-muted',
   } as const
   const button = (
-    <button
-      {...buttonProps}
-      aria-haspopup="menu"
-      aria-expanded={false}
-      onPointerEnter={() => void loadMenu()}
-      onFocus={() => void loadMenu()}
-      onPointerDown={() => void loadMenu()}
-      onKeyDown={(event) => {
-        const key = hintFromKey(event)
-        if (!key) return
-        event.preventDefault()
-        setHint(key)
-        setPressed(true)
-      }}
-      onClick={(event) => {
-        setHint(hintFromClick(event))
-        setPressed(true)
-      }}
-    >
+    <button {...buttonProps} {...plainProps}>
       {filterName(filter)}
       <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
     </button>
@@ -68,13 +45,7 @@ export function FeedControls({ tab, filter }: { tab: FeedTab; filter: FeedFilter
           </Link>
         ))}
       </div>
-      {pressed ? (
-        <Suspense fallback={button}>
-          <FilterMenuPopup tab={tab} filter={filter} trigger={buttonProps} hint={hint} filterName={filterName} />
-        </Suspense>
-      ) : (
-        button
-      )}
+      {Popup ? <Popup tab={tab} filter={filter} trigger={buttonProps} hint={hint} filterName={filterName} /> : button}
     </div>
   )
 }

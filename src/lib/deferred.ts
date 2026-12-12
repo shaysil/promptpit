@@ -4,7 +4,17 @@
  */
 export function once<T>(load: () => Promise<T>): () => Promise<T> {
   let promise: Promise<T> | undefined
-  return () => (promise ??= load())
+  return () =>
+    (promise ??= load().catch((error: unknown) => {
+      // A chunk that failed to load (weak network, an old file name after a deploy) is tried again by the next call.
+      promise = undefined
+      throw error
+    }))
+}
+
+/** Starts a load nobody waits for. A failure is dropped here; the call that needs the code asks again. */
+export function prefetch(load: () => Promise<unknown>): void {
+  load().catch(() => undefined)
 }
 
 /** Runs `task` when the browser is idle after the page has loaded (a timer where `requestIdleCallback` does not exist). */

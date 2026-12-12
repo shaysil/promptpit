@@ -36,7 +36,7 @@ const hebrewBackend: BackendModule = {
     if (language !== 'he') return callback(null, {})
     import('./he.json').then(
       (module) => callback(null, module.default),
-      (error: unknown) => callback(error instanceof Error ? error : new Error('he.json failed to load'), false),
+      (error: unknown) => callback(error instanceof Error ? error : new Error('he.json failed to load'), true) // true: i18next tries again,
     )
   },
 }
