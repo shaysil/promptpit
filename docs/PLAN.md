@@ -412,7 +412,7 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
 4. A client that aborts during a POST body, or sends a body to a GET, doesn't crash the process (an unhandled `error` on the request stream would stop the whole site). Test in RD.3.
 5. `RENDER=true` in a local env file doesn't switch off the remote-database refusal or turn on production mode. Test in RD.2.
 
-- [ ] **RD.1 Shared Node ↔ Web adapter** (§8.7; design step 1)
+- [x] **RD.1 Shared Node ↔ Web adapter** (§8.7; design step 1)
   - **Files:** create `server/adapter.ts` and `server/adapter.test.ts`. Modify `vite/api-dev-plugin.ts` to import from it (delete its local `toRequest`, `writeResponse`, `sendJson`, `logFailure`), `tsconfig.node.json` (`include` += `"server"`), and `vitest.config.ts` (the `server` project's `include` += `'server/**/*.test.ts'`).
   - **Produces (binding):**
     - `toRequest(req: IncomingMessage, origin: string): Request`. The URL is `new URL(req.url ?? '/', origin)`. The body streams for methods other than GET and HEAD (`duplex: 'half'`). The dev bridge passes `` `http://${req.headers.host ?? 'localhost'}` `` (unchanged behaviour). The production server passes `serverEnv().authUrl`.
@@ -422,13 +422,13 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
   - **Tests (`server/adapter.test.ts`):** `toRequest` with `Host: evil.test` and origin `https://pp.onrender.com` gives `url.origin === 'https://pp.onrender.com'`. A POST body arrives as text. Repeated headers are appended. `writeResponse` keeps two `Set-Cookie` values and sends no body for HEAD. `logFailure` prints the name and never the message of a non-`ConfigError`. The existing `vite/api-dev-plugin.test.ts` stays green, unchanged.
   - **Check:** `npm run check`. Commit `feat(RD.1): shared node adapter for the dev bridge and the server (§8.7)`.
 
-- [ ] **RD.2 "Deployed" means Vercel or Render** (§8.6; design step 2)
+- [x] **RD.2 "Deployed" means Vercel or Render** (§8.6; design step 2)
   - **Files:** `api/_lib/env.ts` (+ `env.test.ts`), `vite/api-dev-plugin.ts` (`loadServerEnv`), `api/_test/guard.ts` (+ its test), every reader of `onVercel` (`grep -rn onVercel api vite scripts`).
   - **Produces (binding):** `ServerEnv.deployed: boolean` replaces `onVercel` (`VERCEL === '1' || RENDER === 'true'`). Messages say "deployed" (`'BETTER_AUTH_URL must be https when deployed'`). `loadServerEnv` skips `RENDER` as it skips `VERCEL`. The guard deletes `env.RENDER`.
   - **Tests:** `serverEnv({ RENDER: 'true', DATABASE_URL: <neon-like url>, ... })` is deployed: no dev defaults, `devTools === false`, https required, the secret required. `RENDER: 'false'` or `'1'` is **not** deployed. `loadServerEnv` with `RENDER=true` in a temp `.env` leaves `target.RENDER` undefined. The guard removes `RENDER`. Every existing `VERCEL` test stays.
   - **Check:** `npm run check`. Commit `feat(RD.2): treat RENDER=true as deployed (§8.6)`.
 
-- [ ] **RD.3 Production server** (§8.5, §8.8; design steps 1 and 8)
+- [x] **RD.3 Production server** (§8.5, §8.8; design steps 1 and 8)
   - **Files:** create `server/app.ts` (`createApp`), `server/static.ts`, `server/headers.ts`, `server/client-ip.ts`, `server/index.ts` (entry), and `server/*.test.ts`. Create `api/_data/routes/health.ts` (+ `health.test.ts`) and register it first in `createDataRoutes`. In `package.json`: `"start": "node server/index.ts"`, `"engines": { "node": "24.x" }`.
   - **Produces (binding):**
     - `createApp(opts: { distDir: string; origin: () => string; data: Handlers; auth: Handlers }): (req: IncomingMessage, res: ServerResponse) => Promise<void>`, where `type Handlers = Partial<Record<'GET'|'HEAD'|'POST'|'PUT'|'PATCH'|'DELETE', (r: Request) => Promise<Response>>>`. `server/index.ts` passes the two entry modules (static imports), `origin: () => serverEnv().authUrl`, `distDir: <repo>/dist`, and listens on `Number(process.env.PORT ?? 3000)` at `0.0.0.0`.
@@ -447,7 +447,7 @@ Found in a security review before publishing. Each fix is its own commit; SPEC �
     - `health.test.ts`: 200 without a cookie, and the route's deps are never called.
   - **Check:** `npm run check`. Then a local production smoke run against the Docker database: `npm run build`, then `npm start` with `PORT=4173` and `BETTER_AUTH_URL=http://localhost:4173`, **without** `RENDER` (a deployed run requires https, which localhost lacks). Open `/welcome`, sign up with `local-invite`, see the feed, and refresh on `/people`. Then run `RENDER=true npm start` with no other variables and confirm that it exits at the first API request with the `ConfigError` naming `DATABASE_URL`. Record it in the report. Commit `feat(RD.3): production Node server for Render (§8.5, §8.8)`.
 
-- [ ] **RD.4 Render blueprint, Vercel removal, docs** (§8.8; design steps 3, 4, 6, 7)
+- [x] **RD.4 Render blueprint, Vercel removal, docs** (§8.8; design steps 3, 4, 6, 7)
   - **Files:** create `render.yaml`. Delete `vercel.json` and `scripts/vercel-config.test.ts` (its assertions now live in `server/headers`/`app` tests). Update `api/_lib/entries.test.ts` (keep the two-entry rule and explain that it now guards the server's static imports; remove the "Hobby 12" wording but keep the limit as a sanity cap). Also `api/data/index.ts` and `api/auth/index.ts` comments, `api/_data/router.ts` comments (the `__path` shape stays supported and is tested, but is no longer used in production), `.env.example`, `README.md`, `.gitignore` (`.env.production.local` stays ignored), `CLAUDE.md` (the api/ line, Secrets, Commands `npm start`), SPEC §8.2, §8.6, §8.8, §11 and §13, and this PLAN: M9.5's Files line (`server/headers.ts` instead of `vercel.json`) and M10's owner checkpoint (Render + Neon steps below).
   - **`render.yaml` (binding):** one `web` service, `runtime: node`, `plan: free`, `branch: phase-1` (the owner may change it), `buildCommand: npm ci --include=dev && npx vite build`, `startCommand: npm start`, `healthCheckPath: /api/data/health`, `autoDeploy: true`, and `envVars` for `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `INVITE_CODE`, `ADMIN_EMAILS`, `GITHUB_TOKEN`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, each `sync: false`. No values in git. Region: the same as the Neon project (the owner picks; `frankfurt` default).
   - **Test:** `scripts/render-config.test.ts` parses `render.yaml` with a minimal line reader (no YAML dependency; the file stays flat) and asserts the start command, build command, health path, `plan: free`, and that every variable is `sync: false` with no `value:`.
