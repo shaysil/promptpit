@@ -645,7 +645,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Tests:** 1600×900 → 480×270; 300×200 stays; animated GIF → still WebP (`pages === 1`); handler with fake S3: `thumbs/x.webp` no call; `media/x` tagged `attached` writes `thumbs/x.webp` tagged `attached`; retry idempotent; missing `lambda/thumbnails/node_modules/sharp` **fails** with "run npm run lambda:install".
   - **Check:** `npm run lambda:install`, `npm run deps:check`, `npm run check`, `npm run lambda:build` (zip < 30 MB, contains `node_modules/@img/sharp-linux-arm64`). Commit `feat(IM.12): thumbnail Lambda with its own vetted lockfile (IM-spec Thumbnail Lambda)`.
 
-- [ ] **IM.13 Device image pipeline** (needs IM.3)
+- [x] **IM.13 Device image pipeline** (needs IM.3)
   - **Files:** `src/lib/image/{process.ts,process.worker.ts,crop.ts}`, `process.test.ts`, `tests/e2e/image-pipeline.spec.ts`, fixtures `tests/e2e/fixtures/images/` (rotated JPEG with GPS EXIF, 4000×3000 PNG, 2.5 MB animated GIF, 1-frame GIF, `.heic`, 16 MB JPEG).
   - **Produces:** `processImage(file, kind, crop?): Promise<ProcessedImage = { blob; mime; width; height }>`; throws `ImageError` `code: 'unsupported'|'too_large_input'|'gif_too_large'|'too_large_output'`; Worker when `OffscreenCanvas` exists; `CropBox = { x, y, size }` (source px); `clampCrop(box, w, h, zoom)`.
   - **Tests:** jsdom: HEIC → `unsupported`, 16 MB → `too_large_input`, 2.5 MB animated GIF → `gif_too_large`; `clampCrop` keeps the box inside. Playwright (both projects): rotated JPEG → WebP width < height, ≤ 1600, no `EXIF`/`XMP ` chunk; PNG → 1600×1200 ≤ 1.5*MB; 1-frame GIF → WebP; small animated GIF byte-identical; avatar crop 256×256.
