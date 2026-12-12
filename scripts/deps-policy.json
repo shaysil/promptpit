@@ -8,6 +8,11 @@
   },
   "allowedNonRegistrySpecs": {},
   "reviewed": {
+    "@axe-core/playwright": {
+      "repo": "github.com/dequelabs/axe-core-npm",
+      "reviewedAt": "2026-12-12",
+      "reviewedVersion": "4.14.1"
+    },
     "@base-ui/react": {
       "repo": "github.com/mui/base-ui",
       "reviewedAt": "2026-11-29",
