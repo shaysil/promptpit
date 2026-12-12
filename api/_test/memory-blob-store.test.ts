@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeBlobStoreContract, buildUploadForm } from '../_lib/blob-store.contract.ts'
-import { MEDIA_CACHE_CONTROL, mediaKey } from '../../shared/rules/media.ts'
+import { MEDIA_CACHE_CONTROL, mediaKey, uploadKey } from '../../shared/rules/media.ts'
 import { MemoryBlobStore } from './memory-blob-store.ts'
 
 describeBlobStoreContract('MemoryBlobStore', () => {
@@ -11,6 +11,7 @@ describeBlobStoreContract('MemoryBlobStore', () => {
     stateOf: async (key) => store.stateOf(key),
     cacheControlOf: async (key) => store.cacheControlOf(key),
     fullKey: (key) => key,
+    tagAttempts: () => store.tagAttempts(),
   }
 })
 
@@ -18,7 +19,7 @@ describe('MemoryBlobStore specifics', () => {
   it('refuses a POST to another URL, with no policy, with no file and after the policy expired', async () => {
     let now = new Date('2026-12-09T12:00:00Z')
     const store = new MemoryBlobStore({ now: () => now })
-    const target = await store.presignUpload({ key: mediaKey('m1'), mime: 'image/webp', maxBytes: 10 })
+    const target = await store.presignUpload({ key: uploadKey('m1'), mime: 'image/webp', maxBytes: 10 })
     const body = new Uint8Array(5)
     expect((await store.post('https://elsewhere.test/', buildUploadForm(target, body))).status).toBe(404)
     expect((await store.post(target.url, buildUploadForm(target, body, { Policy: null }))).status).toBe(403)
@@ -31,8 +32,8 @@ describe('MemoryBlobStore specifics', () => {
     expect(store.keys()).toEqual([])
     now = new Date(now.getTime() - 60_000)
     expect((await store.post(target.url, buildUploadForm(target, body))).status).toBe(204)
-    expect(store.keys()).toEqual([mediaKey('m1')])
-    expect(store.cacheControlOf(mediaKey('m1'))).toBe(MEDIA_CACHE_CONTROL)
+    expect(store.keys()).toEqual([uploadKey('m1')])
+    expect(store.cacheControlOf(uploadKey('m1'))).toBe(MEDIA_CACHE_CONTROL)
   })
 
   it('keeps its own copy of the bytes', async () => {

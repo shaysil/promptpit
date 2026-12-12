@@ -137,6 +137,8 @@ export const media = pgTable(
     sha256: text('sha256'),
     status: text('status').notNull().default('pending'), // 'pending' until the object is checked, then 'ready'
     thumb: text('thumb').notNull().default('unknown'), // 'unknown' | 'ready' | 'none'
+    // While `thumb` is 'unknown': when `complete` confirmed the object (the thumbnail clock starts there, not at the ticket).
+    // Once it is 'ready' or 'none': when that was decided. A look that finds nothing new leaves it alone.
     thumbCheckedAt: ts('thumb_checked_at'),
     createdAt: createdAt(),
     attachedAt: ts('attached_at'), // null = unattached (swept after 24 h)

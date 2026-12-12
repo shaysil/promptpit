@@ -21,7 +21,8 @@ export interface RouteDeps {
   /** Reads a page's preview in place of the network (tests, PLAN M7.2); production fetches the page. Receives the pasted address. */
   /**
    * Where image bytes live (IM-spec Constraints). A thunk like the others: production never builds the S3 store at boot, and
-   * with no S3 configuration an upload answers `uploads_paused` (IM.9 wires the routes); route tests pass a `MemoryBlobStore`.
+   * with no S3 configuration an upload answers `uploads_paused` (`routes/media.ts`); route tests pass a `MemoryBlobStore`.
+   * When absent, the store is built from the server environment on first use.
    */
   blobs?: () => BlobStore
   linkPreview?: (url: string) => Promise<LinkPreviewResponse>

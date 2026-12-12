@@ -223,17 +223,19 @@ describe('builders', () => {
 
   it('builds the lifecycle rules: expire-all only on -test, never a transition or versioning rule', () => {
     const ids = (role: string) => lifecycleConfig(role).Rules.map((r: { ID: string }) => r.ID)
-    expect(ids('prod')).toEqual(['expire-unattached', 'abort-multipart'])
-    expect(ids('dev')).toEqual(['expire-unattached', 'abort-multipart'])
-    expect(ids('test')).toEqual(['expire-unattached', 'abort-multipart', 'expire-all'])
+    expect(ids('prod')).toEqual(['expire-unattached', 'expire-uploads', 'abort-multipart'])
+    expect(ids('dev')).toEqual(['expire-unattached', 'expire-uploads', 'abort-multipart'])
+    expect(ids('test')).toEqual(['expire-unattached', 'expire-uploads', 'abort-multipart', 'expire-all'])
     const rules = lifecycleConfig('test').Rules
     expect(rules[0]).toMatchObject({
       Status: 'Enabled',
       Filter: { Tag: { Key: 'state', Value: 'unattached' } },
       Expiration: { Days: 1 },
     })
-    expect(rules[1]).toMatchObject({ AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } })
-    expect(rules[2]).toMatchObject({ Filter: { Prefix: '' }, Expiration: { Days: 1 } })
+    // The staging prefix: whatever the browser POSTed and `complete` did not move expires after a day, tagged or not.
+    expect(rules[1]).toEqual({ ID: 'expire-uploads', Status: 'Enabled', Filter: { Prefix: 'uploads/' }, Expiration: { Days: 1 } })
+    expect(rules[2]).toMatchObject({ AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } })
+    expect(rules[3]).toMatchObject({ Filter: { Prefix: '' }, Expiration: { Days: 1 } })
     expect(JSON.stringify(rules)).not.toMatch(/Noncurrent|Transition/)
   })
 
@@ -269,6 +271,8 @@ describe('builders', () => {
     expect(arns.length).toBeGreaterThan(0)
     expect(arns).toContain('arn:aws:s3:::promptpit-abc-dev/media/*')
     expect(arns).toContain('arn:aws:s3:::promptpit-abc-dev/thumbs/*')
+    expect(arns).toContain('arn:aws:s3:::promptpit-abc-dev/uploads/*')
+    expect(arns).toContain('arn:aws:s3:::promptpit-abc-test/uploads/*')
     expect(arns).toContain('arn:aws:s3:::promptpit-abc-test/test/*')
     expect(arns).toContain('arn:aws:s3:::promptpit-abc-test')
     for (const arn of arns) expect(arn).toMatch(/^arn:aws:s3:::promptpit-abc-(dev|test)(\/|$)/)
@@ -278,7 +282,12 @@ describe('builders', () => {
 
   it('gives the app user only the production bucket', () => {
     const arns = arnsOf(userPolicy(bucketPlan(prod())))
-    expect(arns).toEqual(expect.arrayContaining(['arn:aws:s3:::promptpit-abc/media/*', 'arn:aws:s3:::promptpit-abc/thumbs/*', 'arn:aws:s3:::promptpit-abc']))
+    expect(arns).toEqual(expect.arrayContaining([
+        'arn:aws:s3:::promptpit-abc/media/*',
+        'arn:aws:s3:::promptpit-abc/thumbs/*',
+        'arn:aws:s3:::promptpit-abc/uploads/*',
+        'arn:aws:s3:::promptpit-abc',
+      ]))
     for (const arn of arns) {
       expect(arn).toMatch(/^arn:aws:s3:::promptpit-abc(\/|$)/)
       expect(arn).not.toMatch(/-dev|-test/)
@@ -303,8 +312,9 @@ describe('builders', () => {
     expect(lists).toHaveLength(2)
     const test = lists.find((s: { Resource: string }) => s.Resource === 'arn:aws:s3:::promptpit-abc-test')
     const devStatement = lists.find((s: { Resource: string }) => s.Resource === 'arn:aws:s3:::promptpit-abc-dev')
-    expect(test.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*', 'test/*'])
-    expect(devStatement.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*'])
+    expect(test.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*', 'uploads/*', 'test/*'])
+    // uploads/* too: without ListBucket on a key's prefix S3 answers 403, not 404, for a missing key (the staging check needs the 404).
+    expect(devStatement.Condition.StringLike['s3:prefix']).toEqual(['media/*', 'thumbs/*', 'uploads/*'])
   })
 })
 
@@ -914,6 +924,46 @@ describe('verify', () => {
     expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
     expect(stdout.some((l) => /^FAIL .*abort-multipart/.test(l))).toBe(true)
     expect(stdout.some((l) => /^FAIL .*expire-all/.test(l))).toBe(true)
+  })
+
+  it('prints FAIL for the staging rule when expire-uploads is missing, has the wrong prefix or the wrong days', async () => {
+    const without = (role: string) => lifecycleConfig(role).Rules.filter((r: { ID: string }) => r.ID !== 'expire-uploads')
+    for (const rules of [
+      without('dev'),
+      lifecycleConfig('dev').Rules.map((r: { ID: string }) => (r.ID === 'expire-uploads' ? { ...r, Filter: { Prefix: '' } } : r)),
+      lifecycleConfig('dev').Rules.map((r: { ID: string }) => (r.ID === 'expire-uploads' ? { ...r, Expiration: { Days: 7 } } : r)),
+    ]) {
+      stdout.length = 0
+      const handlers = { ...verified(), 's3api get-bucket-lifecycle-configuration': () => ({ Rules: rules }) }
+      expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
+      expect(stdout.some((l) => /^FAIL .*expire-uploads/.test(l))).toBe(true)
+    }
+  })
+
+  it('prints FAIL when the ListBucket prefix condition lacks uploads/*', async () => {
+    const policy = userPolicy(bucketPlan(dev()))
+    const trimmed = {
+      ...policy,
+      Statement: policy.Statement.map((s: { Condition?: { StringLike: { 's3:prefix': string[] } } }) =>
+        s.Condition ? { ...s, Condition: { StringLike: { 's3:prefix': s.Condition.StringLike['s3:prefix'].filter((p) => p !== 'uploads/*') } } } : s,
+      ),
+    }
+    const handlers = { ...verified(), 'iam get-user-policy': () => ({ PolicyDocument: trimmed }) }
+    expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
+    expect(stdout.some((l) => /^FAIL .*policy/.test(l))).toBe(true)
+  })
+
+  it('prints FAIL when the user policy has no uploads/ resource', async () => {
+    const policy = userPolicy(bucketPlan(dev()))
+    const trimmed = {
+      ...policy,
+      Statement: policy.Statement.map((s: { Resource: string | string[] }) =>
+        Array.isArray(s.Resource) ? { ...s, Resource: s.Resource.filter((r) => !r.includes('/uploads/')) } : s,
+      ),
+    }
+    const handlers = { ...verified(), 'iam get-user-policy': () => ({ PolicyDocument: trimmed }) }
+    expect(await runSetup(verifyOptions(), deps(handlers))).toBe(1)
+    expect(stdout.some((l) => /^FAIL .*policy/.test(l))).toBe(true)
   })
 
   it('prints FAIL when the policy, the key, the budget or the env bucket is wrong', async () => {

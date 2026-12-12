@@ -19,6 +19,10 @@ export type DataErrorReason =
   | 'handle_taken'
   | 'bad_origin'
   | 'timeout'
+  // Images (IM.9): the person's 40 MB or the shared caps, uploads switched off or full, an upload that failed its checks.
+  | 'quota_exceeded'
+  | 'uploads_paused'
+  | 'media_invalid'
 
 /** The one error type the data layer throws. The UI maps `code` (and `reason`) to an i18n message. */
 export class DataError extends Error {

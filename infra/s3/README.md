@@ -7,3 +7,4 @@
 - Logs come from the AWS managed policy `AWSLambdaBasicExecutionRole`, which IM.23 attaches to the role. The file has no logs actions.
 - IM.23 applies the file in step 6 of `npm run aws:setup`. Nobody runs it by hand.
 - The bucket lifecycle, CORS and the app and dev user policies are not here. They are in `scripts/aws-setup-lib.mjs` (AWS.1).
+- The bucket notification stays `s3:ObjectCreated:*` on prefix `media/`: an upload reaches `media/<id>` by the server's `CopyObject` from the staging key `uploads/<id>`, which fires `ObjectCreated:Copy`. Do not narrow it to `Put` or `Post`.

@@ -7,20 +7,35 @@ import { S3BlobStore } from './s3.ts'
 export type BlobState = 'attached' | 'unattached'
 
 export interface BlobStore {
-  /** A presigned POST for one new object. The storage server enforces the type, the size range and the `unattached` tag. */
+  /**
+   * A presigned POST for one new object, at the staging key `uploads/<id>` (and nowhere else). The storage server enforces
+   * the type, the size range and the `unattached` tag. The browser may POST again with the same form until it expires, so
+   * nothing under `uploads/` is trusted: `copyIfMatch` moves a checked object to `media/<id>`.
+   */
   presignUpload(i: { key: string; mime: MediaMime; maxBytes: number }): Promise<{ url: string; fields: Record<string, string> }>
   /** A signed GET URL, stable for a week (see `signingWindow`). Pure computation, no network call. */
   signedGetUrl(key: string, now: Date): Promise<string>
-  /** Size and type of an object, or `null` when it does not exist. */
-  head(key: string): Promise<{ bytes: number; contentType: string } | null>
+  /** Size, type and ETag (the exact value the store reports, quotes included) of an object, or `null` when it does not exist. The ETag changes when the bytes do. */
+  head(key: string): Promise<{ bytes: number; contentType: string; etag: string } | null>
+  /**
+   * Copies `from` to `to` only if `from` still has this ETag (S3 `CopySourceIfMatch`), keeping its tags, type and cache header.
+   * `true` when copied; `false` when the ETag changed or `from` does not exist (nothing is written).
+   */
+  copyIfMatch(from: string, to: string, etag: string): Promise<boolean>
   /** The first `n` bytes of an object (fewer for a short one, none for a missing one). */
   readHead(key: string, n: number): Promise<Uint8Array>
-  /** Sets the `state` tag of each object. A missing key is ignored. */
+  /**
+   * Sets the `state` tag of each object. A missing key is ignored. ORDER RULE: every original (`media/…`) is tagged, and
+   * that is awaited, before any thumbnail (`thumbs/…`), whatever the order of `keys`. The thumbnail Lambda copies the
+   * original's tag onto a thumbnail it writes, and it may write one just after this call skipped it as missing; tagging
+   * the original first means the Lambda's re-read of the original sees the new state, or this call tags the thumbnail
+   * once it exists. Implementations must keep the rule.
+   */
   setStateTag(keys: string[], state: BlobState): Promise<void>
   /** Deletes the objects. A missing key is ignored. */
   delete(keys: string[]): Promise<void>
-  /** One page of the objects under `media/` or `thumbs/`. `next` is the cursor of the next page. */
-  list(prefix: 'media/' | 'thumbs/', cursor?: string): Promise<{ items: { key: string; bytes: number }[]; next?: string }>
+  /** One page of the objects under `media/`, `thumbs/` or the staging prefix `uploads/`. `next` is the cursor of the next page. */
+  list(prefix: 'media/' | 'thumbs/' | 'uploads/', cursor?: string): Promise<{ items: { key: string; bytes: number }[]; next?: string }>
   /** The whole object (export and seed), or `null` when it does not exist. */
   read(key: string): Promise<{ body: Uint8Array; contentType: string } | null>
   /** Writes an object directly (seed and export; uploads go through `presignUpload`). */

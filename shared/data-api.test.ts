@@ -11,6 +11,7 @@ import {
   feedQueryParamsSchema,
   pageQueryParamsSchema,
   PASSWORD_MAX,
+  uploadRequestSchema,
 } from './data-api.ts'
 
 describe('data-api', () => {
@@ -98,5 +99,30 @@ describe('data-api', () => {
     expect(adminPasswordBodySchema.safeParse({ newPassword: 'x'.repeat(PASSWORD_MAX + 1) }).success).toBe(false)
     expect(adminPasswordBodySchema.safeParse({ newPassword: '12345678', userId: 'x' }).success).toBe(false)
     expect(adminPasswordBodySchema.safeParse({}).success).toBe(false)
+  })
+})
+
+describe('media wire (IM.9)', () => {
+  it('builds the media paths', () => {
+    expect(DATA_ROUTES.mediaUploads()).toBe('/api/data/media/uploads')
+    expect(DATA_ROUTES.mediaComplete('m 1')).toBe('/api/data/media/m%201/complete')
+    expect(DATA_ROUTES.media('m1')).toBe('/api/data/media/m1')
+    expect(DATA_ROUTES.media('m1', 'thumb')).toBe('/api/data/media/m1?v=thumb')
+  })
+
+  it('checks the upload request shape (the limits are checkUpload, on the server)', () => {
+    const ok = { kind: 'post', mime: 'image/webp', bytes: 1000, width: 800, height: 600 }
+    expect(uploadRequestSchema.parse(ok)).toEqual(ok)
+    for (const bad of [
+      { ...ok, kind: 'banner' },
+      { ...ok, mime: 'image/png' },
+      { ...ok, mime: 'image/svg+xml' },
+      { ...ok, bytes: 0 },
+      { ...ok, bytes: 1.5 },
+      { ...ok, width: '800' },
+      { ...ok, extra: 1 },
+    ]) {
+      expect(uploadRequestSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+    }
   })
 })

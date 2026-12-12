@@ -53,6 +53,12 @@ export const MEDIA_CACHE_CONTROL = 'private, max-age=31536000, immutable'
 
 /** Bucket key of the uploaded WebP or GIF. */
 export const mediaKey = (id: string): string => `media/${id}`
+/**
+ * Bucket key the browser POSTs to (the staging key). `complete` checks the object here and then copies it to `media/<id>`
+ * only if it is still the object it checked, so a reused presigned POST can never change what `media/<id>` holds.
+ * Never served; the bucket expires it after a day.
+ */
+export const uploadKey = (id: string): string => `uploads/${id}`
 /** Bucket key of the thumbnail the Lambda makes. */
 export const thumbKey = (id: string): string => `thumbs/${id}.webp`
 
@@ -212,10 +218,9 @@ export function checkUpload(u: {
   const sideOk =
     u.kind === 'avatar'
       ? u.width === MEDIA_LIMITS.avatarSide && u.height === MEDIA_LIMITS.avatarSide
-      : isSize(u.width) &&
-        isSize(u.height) &&
-        // The 1600 px side limit is for WebP; an animated GIF is kept as it is (IM-spec §1) and has only the 2 MB limit.
-        (u.mime === 'image/gif' || (u.width <= MEDIA_LIMITS.maxSide && u.height <= MEDIA_LIMITS.maxSide))
+      : // The IM-spec names no size for a GIF, so it gets the post limit too: without one, a 65535 x 65535 GIF of a few
+        // hundred bytes would pass and cost every viewer's browser gigabytes to decode.
+        isSize(u.width) && isSize(u.height) && u.width <= MEDIA_LIMITS.maxSide && u.height <= MEDIA_LIMITS.maxSide
   if (!sideOk) return 'bad_dimensions'
   return u.bytes > limitFor(u.kind, u.mime) ? 'too_large' : null
 }

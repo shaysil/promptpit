@@ -1,6 +1,7 @@
 // `S3BlobStore`: the BlobStore on a private AWS S3 bucket (IM-spec Constraints, "Upload", "Reading"). Server-only.
 // Only `*.s3.test.ts` call AWS in tests (free-tier rule); everything else uses `MemoryBlobStore`.
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -41,8 +42,8 @@ const isMissing = (e: unknown): boolean => {
   return name === 'NoSuchKey' || name === 'NotFound'
 }
 
-/** The keys this store writes: `media/<id>` or `thumbs/<id>`. No `${filename}` template, no `starts-with` room. */
-export const UPLOAD_KEY = /^(media|thumbs)\/[A-Za-z0-9-]+$/
+/** The keys a browser may POST to: the staging key `uploads/<id>`. No `${filename}` template, no `starts-with` room. */
+export const UPLOAD_KEY = /^uploads\/[A-Za-z0-9-]+$/
 
 export class S3BlobStore implements BlobStore {
   private readonly client: S3Client
@@ -53,14 +54,22 @@ export class S3BlobStore implements BlobStore {
   constructor(o: S3BlobStoreOptions) {
     // A test never writes to the dev or production bucket (also checked by api/_test/guard.ts).
     if (process.env.VITEST && !o.bucket.endsWith('-test')) throw new ConfigError('S3_BUCKET must be a -test bucket under tests')
-    this.client = new S3Client({ region: o.region, credentials: o.credentials })
+    // Bounded, because `complete` holds a database connection and a row lock across these calls: a hung S3 must fail in
+    // seconds, not hang the pool. Per call: 3 s to connect, 5 s for the whole request (`throwOnRequestTimeout`: without it
+    // the handler only warns), 2 attempts. The SDK default is no timeout and 3 attempts.
+    this.client = new S3Client({
+      region: o.region,
+      credentials: o.credentials,
+      maxAttempts: 2,
+      requestHandler: { connectionTimeout: 3000, requestTimeout: 5000, throwOnRequestTimeout: true },
+    })
     this.bucket = o.bucket
     this.prefix = o.keyPrefix ?? ''
     this.pageSize = o.pageSize ?? 1000
   }
 
   async presignUpload(i: { key: string; mime: MediaMime; maxBytes: number }): Promise<{ url: string; fields: Record<string, string> }> {
-    if (!UPLOAD_KEY.test(i.key)) throw new Error('presignUpload: the key must look like media/<id>')
+    if (!UPLOAD_KEY.test(i.key)) throw new Error('presignUpload: the key must look like uploads/<id>')
     const tagging = stateTaggingXml('unattached')
     return createPresignedPost(this.client, {
       Bucket: this.bucket,
@@ -81,10 +90,10 @@ export class S3BlobStore implements BlobStore {
     return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucket, Key: this.prefix + key }), { expiresIn, signingDate })
   }
 
-  async head(key: string): Promise<{ bytes: number; contentType: string } | null> {
+  async head(key: string): Promise<{ bytes: number; contentType: string; etag: string } | null> {
     try {
       const out = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: this.prefix + key }))
-      return { bytes: out.ContentLength ?? 0, contentType: out.ContentType ?? '' }
+      return { bytes: out.ContentLength ?? 0, contentType: out.ContentType ?? '', etag: out.ETag ?? '' }
     } catch (e) {
       if (isMissing(e)) return null
       throw e
@@ -103,19 +112,47 @@ export class S3BlobStore implements BlobStore {
     }
   }
 
-  async setStateTag(keys: string[], state: BlobState): Promise<void> {
-    for (let at = 0; at < keys.length; at += TAG_PARALLEL) {
-      await Promise.all(
-        keys.slice(at, at + TAG_PARALLEL).map(async (key) => {
-          try {
-            await this.client.send(
-              new PutObjectTaggingCommand({ Bucket: this.bucket, Key: this.prefix + key, Tagging: { TagSet: [{ Key: 'state', Value: state }] } }),
-            )
-          } catch (e) {
-            if (!isMissing(e)) throw e
-          }
+  async copyIfMatch(from: string, to: string, etag: string): Promise<boolean> {
+    if (etag === '') return false
+    try {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket: this.bucket,
+          Key: this.prefix + to,
+          // Keys here are `[A-Za-z0-9/.-]`, so they need no escaping in the source.
+          CopySource: `${this.bucket}/${this.prefix}${from}`,
+          CopySourceIfMatch: etag,
+          // Type and cache header are copied (the default); the tags too, so the copy is `unattached` until it is attached.
+          TaggingDirective: 'COPY',
+          MetadataDirective: 'COPY',
         }),
       )
+      return true
+    } catch (e) {
+      // 412: the source changed since `head`. NoSuchKey: it is gone. Both are "not copied", nothing was written.
+      const name = (e as { name?: string }).name
+      if (name === 'PreconditionFailed' || (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 412 || isMissing(e)) return false
+      throw e
+    }
+  }
+
+  async setStateTag(keys: string[], state: BlobState): Promise<void> {
+    // Originals first, awaited, then thumbnails (the order rule on `BlobStore.setStateTag`).
+    const isThumb = (key: string) => key.startsWith('thumbs/')
+    for (const phase of [keys.filter((k) => !isThumb(k)), keys.filter(isThumb)]) {
+      for (let at = 0; at < phase.length; at += TAG_PARALLEL) {
+        await Promise.all(
+          phase.slice(at, at + TAG_PARALLEL).map(async (key) => {
+            try {
+              await this.client.send(
+                new PutObjectTaggingCommand({ Bucket: this.bucket, Key: this.prefix + key, Tagging: { TagSet: [{ Key: 'state', Value: state }] } }),
+              )
+            } catch (e) {
+              if (!isMissing(e)) throw e
+            }
+          }),
+        )
+      }
     }
   }
 
@@ -131,7 +168,7 @@ export class S3BlobStore implements BlobStore {
     }
   }
 
-  async list(prefix: 'media/' | 'thumbs/', cursor?: string): Promise<{ items: { key: string; bytes: number }[]; next?: string }> {
+  async list(prefix: 'media/' | 'thumbs/' | 'uploads/', cursor?: string): Promise<{ items: { key: string; bytes: number }[]; next?: string }> {
     const out = await this.client.send(
       new ListObjectsV2Command({ Bucket: this.bucket, Prefix: this.prefix + prefix, MaxKeys: this.pageSize, ContinuationToken: cursor }),
     )

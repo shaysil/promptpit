@@ -69,6 +69,9 @@ describe('apiErrorSchema', () => {
   it('accepts an envelope with and without a reason and rejects an unknown code', () => {
     expect(apiErrorSchema.safeParse({ error: { code: 'conflict', message: 'x' } }).success).toBe(true)
     expect(apiErrorSchema.safeParse({ error: { code: 'conflict', message: 'x', reason: 'timeout' } }).success).toBe(true)
+    for (const reason of ['quota_exceeded', 'uploads_paused', 'media_invalid']) {
+      expect(apiErrorSchema.safeParse({ error: { code: 'conflict', message: 'x', reason } }).success, reason).toBe(true)
+    }
     expect(apiErrorSchema.safeParse({ error: { code: 'nope', message: 'x' } }).success).toBe(false)
   })
 })

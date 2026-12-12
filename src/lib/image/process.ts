@@ -5,7 +5,8 @@
 //   input > 15 MB                       -> ImageError 'too_large_input'
 //   not JPEG, PNG, WebP or GIF (magic bytes, so HEIC too)
 //     or the browser cannot decode it   -> ImageError 'unsupported'
-//   GIF with 2 or more frames (post)    -> kept byte for byte; over 2 MB -> 'gif_too_large'. No side limit.
+//   GIF with 2 or more frames (post)    -> kept byte for byte; over 2 MB -> 'gif_too_large';
+//                                        a side over 1600 px (the server's limit too) -> 'gif_too_wide'.
 //   everything else (a still image, a 1-frame GIF, the first frame of an APNG or animated WebP, an avatar)
 //                                       -> upright WebP, longest side <= 1600 px (never upscaled), quality 0.82, then
 //                                          0.6 once if over 1.5 MB, else 'too_large_output'. EXIF, GPS and XMP are gone.
@@ -89,6 +90,8 @@ export async function processImage(file: Blob, kind: MediaKind, crop?: CropBox):
     // kept as it is: no encoder is needed, and nothing is stripped.
     if (countGifFrames(await readBytes(file)) >= 2) {
       if (file.size > MEDIA_LIMITS.gifMaxBytes) throw new ImageError('gif_too_large')
+      // The same side limit as a WebP (`checkUpload` on the server): a GIF is not resized, so it is refused instead.
+      if (sniffed.width > MEDIA_LIMITS.maxSide || sniffed.height > MEDIA_LIMITS.maxSide) throw new ImageError('gif_too_wide')
       return {
         blob: file.slice(0, file.size, 'image/gif'),
         mime: 'image/gif',
