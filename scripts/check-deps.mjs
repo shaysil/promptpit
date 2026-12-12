@@ -55,22 +55,29 @@ const directOf = (dir) => {
 const allDirect = new Set(PROJECTS.flatMap((p) => Object.keys(directOf(p.dir))))
 
 // ---- 1. Registry configuration -------------------------------------------------------
+// Once per project, run in that folder: npm reads the folder's own .npmrc, so a `registry=` line in
+// lambda/thumbnails/.npmrc is seen here and not hidden by the root config.
 {
   const problems = []
-  const reg = npm(['config', 'get', 'registry']).stdout.trim()
-  if (reg.replace(/\/?$/, '/') !== REGISTRY) problems.push(`npm registry is "${reg}", expected ${REGISTRY}`)
-  const list = npm(['config', 'list', '--json'])
-  try {
-    const cfg = JSON.parse(list.stdout)
-    for (const [k, v] of Object.entries(cfg)) {
-      if (k.endsWith(':registry') && String(v).replace(/\/?$/, '/') !== REGISTRY) {
-        problems.push(`scoped registry override ${k}=${v}`)
+  const info = []
+  for (const { dir, label } of PROJECTS) {
+    const cwd = path.join(root, dir)
+    const reg = npm(['config', 'get', 'registry'], cwd).stdout.trim()
+    if (reg.replace(/\/?$/, '/') !== REGISTRY) problems.push(`npm registry is "${reg}", expected ${REGISTRY}${label}`)
+    const list = npm(['config', 'list', '--json'], cwd)
+    try {
+      const cfg = JSON.parse(list.stdout)
+      for (const [k, v] of Object.entries(cfg)) {
+        if (k.endsWith(':registry') && String(v).replace(/\/?$/, '/') !== REGISTRY) {
+          problems.push(`scoped registry override ${k}=${v}${label}`)
+        }
       }
+    } catch {
+      problems.push(`could not read \`npm config list --json\`${label}`)
     }
-  } catch {
-    problems.push('could not read `npm config list --json`')
+    info.push(`registry${label}: ${reg}`)
   }
-  report('Registry is the official npm registry', problems, [`registry: ${reg}`])
+  report('Registry is the official npm registry', problems, info)
 }
 
 // ---- 1b. Install scripts are disabled (owner decision 2026-11-29) -------------------------

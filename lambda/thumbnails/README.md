@@ -1,6 +1,6 @@
 # Thumbnail Lambda
 
-S3 `ObjectCreated:*` on `media/` makes `thumbs/<mediaId>.webp` (480 px wide, never upscaled, WebP quality 80, the first frame of a GIF). The thumbnail gets the same `Cache-Control` and the same `state` tag as the original. Keys outside `media/` (so our own `thumbs/` output) do nothing, so it cannot loop. A retry writes the same key again. Spec: `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, "Thumbnail Lambda".
+S3 `ObjectCreated:*` on `media/` makes `thumbs/<mediaId>.webp` (480 px wide, never upscaled, WebP quality 80, the first frame of a GIF). The thumbnail gets the same `Cache-Control` and the same `state` tag as the original. If the app changes the original's `state` while the Lambda works (S3 skips tagging a key that does not exist yet), the handler reads the tag again after the Put and re-tags the thumbnail. An original with no `state` tag gets a warning in the log and a thumbnail with no tag: lifecycle never expires it, and `media:orphans` finds it. Keys outside `media/` (so our own `thumbs/` output) do nothing, so it cannot loop. A retry writes the same key again. Spec: `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, "Thumbnail Lambda".
 
 This folder is the only place that decodes images. It has its own `package.json` and `package-lock.json` and imports nothing from the app. `MEDIA_CACHE_CONTROL` in `index.mjs` is a copy of the one in `shared/rules/media.ts`; `thumbnail.test.ts` checks that they are equal.
 
@@ -9,6 +9,7 @@ This folder is the only place that decodes images. It has its own `package.json`
 | `thumbnail.mjs` | `makeThumbnail(buf, mime)` returns `{ body, width, height }`. Loads `sharp` on first use. |
 | `index.mjs` | `handler(event, deps?)`. `deps.s3` replaces the S3 client in tests. |
 | `build.mjs` | Makes `dist/thumbnails.zip`. |
+| `zip-rules.mjs` | The packages the zip must hold and the ones it must not (used by `build.mjs`, tested). Not in the zip. |
 | `*.d.mts` | Types for the plain-JS files, so the root typecheck needs no installed `sharp`. |
 | `fixtures/` | Test images, made by `fixtures/make-fixtures.mjs`. |
 
@@ -28,7 +29,7 @@ npm run lambda:build
 aws lambda update-function-code --function-name <name> --zip-file fileb://lambda/thumbnails/dist/thumbnails.zip
 ```
 
-`lambda:build` copies the sources to a temporary folder, runs `npm ci --omit=dev --os=linux --cpu=arm64 --libc=glibc --ignore-scripts` there (so the zip holds the linux-arm64 `sharp` binary and its libvips, not this machine's), zips it with the system tool (`tar -a` on Windows, `zip` elsewhere) and checks the zip: under 30 MB, the arm64 packages present, no other platform's binary. It needs the network.
+`lambda:build` copies the sources to a temporary folder, runs `npm ci --omit=dev --os=linux --cpu=arm64 --libc=glibc --ignore-scripts` there (so the zip holds the linux-arm64 `sharp` binary and its libvips, not this machine's), then runs `npm audit signatures` in that folder and stops the build when it fails. This is the only signature check of `@img/sharp-linux-arm64` and `@img/sharp-libvips-linux-arm64`: `npm run deps:check` installs for this machine, so it never sees them. The lockfile lists `@img/sharp-wasm32` with no os or cpu limit, so the build deletes that folder before it zips (sharp uses it only when no native binary loads). The build zips with the system tool (`tar -a` on Windows, `zip` elsewhere) and checks the zip against `zip-rules.mjs`: under 30 MB, the arm64 packages present, and no `@img/sharp-*` or `@img/sharp-libvips-*` folder of any other platform (x64, wasm32, darwin, win32, musl). It needs the network.
 
 Lambda settings (set by `npm run aws:setup`, IM.23): Node.js current LTS, architecture `arm64`, 512 MB, 15 s timeout, in the bucket's region. The role is `infra/s3/iam-lambda-policy.json`: `GetObject` and `GetObjectTagging` on `media/*`, `PutObject` and `PutObjectTagging` on `thumbs/*`, and CloudWatch logs. The handler uses nothing else.
 
