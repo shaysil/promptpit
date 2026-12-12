@@ -76,7 +76,10 @@ async function run(page: Page, source: Source, kind: 'post' | 'avatar', crop?: {
         if (out.mime === 'image/webp') {
           const bitmap = await createImageBitmap(out.blob)
           result.bitmap = [bitmap.width, bitmap.height]
-          const probe = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+          const surface = document.createElement('canvas') // not OffscreenCanvas: one test removes it
+          surface.width = bitmap.width
+          surface.height = bitmap.height
+          const probe = surface.getContext('2d')!
           probe.drawImage(bitmap, 0, 0)
           result.topLeft = [...probe.getImageData(20, 20, 1, 1).data]
           result.topRight = [...probe.getImageData(bitmap.width - 20, 20, 1, 1).data]
@@ -194,5 +197,28 @@ test.describe('device image pipeline', () => {
     const centred = await run(page, bytes('rotated-gps.jpg'), 'avatar')
     expect(centred).toMatchObject({ ok: true, width: 256, height: 256, bitmap: [256, 256] })
     expect(webpChunks(Buffer.from(centred.b64!, 'base64'))).not.toContain('EXIF')
+  })
+
+  test('a file with a JPEG signature and garbage bytes is unsupported, answered from inside the worker', async ({ page }) => {
+    const garbage = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.alloc(2000, 0x5a)])
+    const out = await run(page, { from: 'bytes', b64: garbage.toString('base64'), name: 'broken.jpg' }, 'post')
+    expect(out).toMatchObject({ ok: false, code: 'unsupported' })
+  })
+})
+
+test.describe('device image pipeline without OffscreenCanvas', () => {
+  test('falls back to the main thread and a <canvas>, with the same result', async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas
+    })
+    const workers: string[] = []
+    page.on('worker', (worker) => workers.push(worker.url()))
+    await page.goto('/')
+    expect(await page.evaluate(() => typeof OffscreenCanvas)).toBe('undefined')
+    const out = await run(page, bytes('rotated-gps.jpg'), 'post')
+    expect(out.ok, JSON.stringify(out.code)).toBe(true)
+    expect(out).toMatchObject({ mime: 'image/webp', width: 400, height: 600 })
+    expect(webpChunks(Buffer.from(out.b64!, 'base64'))).not.toContain('EXIF')
+    expect(workers.some((url) => url.includes('process.worker'))).toBe(false)
   })
 })
