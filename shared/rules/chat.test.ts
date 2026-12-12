@@ -9,6 +9,7 @@ import {
   directKey,
   messageHasContent,
   nextOwner,
+  PREVIEW_MAX,
   previewOf,
   unreadIn,
   visibleIn,
@@ -72,6 +73,9 @@ describe('visibleIn (membership periods)', () => {
     expect(visibleIn(periods, t)).toBe(expected)
   })
 
+  it('a null leftAt (from the database) is an open period', () => {
+    expect(visibleIn([{ joinedAt: J1, leftAt: null }], '2099-01-01T00:00:00.000Z')).toBe(true)
+  })
   it('an open period (no leftAt) shows everything from joinedAt on', () => {
     const open: Period[] = [{ joinedAt: J1 }]
     expect(visibleIn(open, '2099-01-01T00:00:00.000Z')).toBe(true)
@@ -139,8 +143,18 @@ describe('canEdit', () => {
   it('refuses another person, even inside the window', () => {
     expect(canEdit(m, 'other', t0)).toBe('not_author')
   })
-  it('refuses nobody-authored system lines as not_author', () => {
+  it('refuses a system line as not_author', () => {
+    expect(canEdit({ createdAt: created, system: { kind: 'left', actorId: 'me' } }, 'me', t0)).toBe('not_author')
+    expect(canEdit({ authorId: 'me', createdAt: created, system: { kind: 'left', actorId: 'me' } }, 'me', t0)).toBe(
+      'not_author',
+    )
+  })
+  it('refuses a message whose author account is gone (author_id null) as not_author', () => {
+    expect(canEdit({ authorId: null, createdAt: created }, 'me', t0)).toBe('not_author')
     expect(canEdit({ createdAt: created }, 'me', t0)).toBe('not_author')
+  })
+  it('puts deleted before edit_window', () => {
+    expect(canEdit({ ...m, deletedAt: created }, 'me', t0 + 10_000_000)).toBe('deleted')
   })
   it('refuses a deleted message', () => {
     expect(canEdit({ ...m, deletedAt: created }, 'me', t0)).toBe('deleted')
@@ -160,6 +174,9 @@ describe('countsTowardLimit', () => {
   })
   it('does not count a blocked member', () => {
     expect(countsTowardLimit({ blocked: true })).toBe(false)
+  })
+  it('counts a member whose leftAt is a database null', () => {
+    expect(countsTowardLimit({ leftAt: null })).toBe(true)
   })
   it('does not count a member who left', () => {
     expect(countsTowardLimit({ leftAt: '2026-12-02T10:00:00.000Z' })).toBe(false)
@@ -195,8 +212,18 @@ describe('canAddMember', () => {
   it('allows the 20th', () => {
     expect(canAddMember({ ...base, activeCount: 19 })).toBeNull()
   })
-  it('does not leak a block or a full group to a non-friend', () => {
+  it('names a missing friendship first', () => {
     expect(canAddMember({ ...base, targetId: 'x', activeCount: 20, targetBlocked: true })).toBe('not_friends')
+  })
+
+  it('names already_member before blocked', () => {
+    expect(canAddMember({ ...base, targetActive: true, targetBlocked: true })).toBe('already_member')
+  })
+  it('names blocked before group_full', () => {
+    expect(canAddMember({ ...base, targetBlocked: true, activeCount: 20 })).toBe('blocked')
+  })
+  it('names already_member before group_full', () => {
+    expect(canAddMember({ ...base, targetActive: true, activeCount: 20 })).toBe('already_member')
   })
 
   describe('with a blocked member in the group', () => {
@@ -244,7 +271,34 @@ describe('nextOwner', () => {
     ])
     expect(r?.id).toBe('c')
   })
-  it('returns undefined when nobody is left', () => {
+  it('with only blocked members left, falls back to the earliest of them (the group is not deleted)', () => {
+    const r = nextOwner([
+      { id: 'b', joinedAt: '2026-12-03T10:00:00.000Z', blocked: true },
+      { id: 'a', joinedAt: '2026-12-02T10:00:00.000Z', blocked: true },
+      { id: 'x', joinedAt: '2026-12-01T10:00:00.000Z', leftAt: '2026-12-02T00:00:00.000Z', blocked: true },
+    ])
+    expect(r?.id).toBe('a')
+  })
+  it('prefers a later unblocked member over an earlier blocked one', () => {
+    const r = nextOwner([
+      { id: 'a', joinedAt: '2026-12-01T10:00:00.000Z', blocked: true },
+      { id: 'b', joinedAt: '2026-12-09T10:00:00.000Z' },
+    ])
+    expect(r?.id).toBe('b')
+  })
+  it('treats a database null leftAt as active', () => {
+    expect(nextOwner([{ id: 'a', joinedAt: '2026-12-01T10:00:00.000Z', leftAt: null }])?.id).toBe('a')
+  })
+  it('skips a member whose joinedAt is unreadable', () => {
+    const r = nextOwner([
+      { id: 'a', joinedAt: 'garbage' },
+      { id: 'b', joinedAt: '2026-12-09T10:00:00.000Z' },
+    ])
+    expect(r?.id).toBe('b')
+    expect(nextOwner([{ id: 'a', joinedAt: 'garbage' }])).toBeUndefined()
+  })
+  it('returns undefined when nobody is active', () => {
+    expect(nextOwner([{ id: 'a', joinedAt: '2026-12-01T10:00:00.000Z', leftAt: '2026-12-02T10:00:00.000Z' }])).toBeUndefined()
     expect(nextOwner([])).toBeUndefined()
   })
   it('does not change its input', () => {
@@ -258,7 +312,7 @@ describe('nextOwner', () => {
 })
 
 describe('unreadIn', () => {
-  const msg = (id: string, authorId: string | undefined, extra: object = {}) => ({ id, authorId, ...extra })
+  const msg = (id: string, authorId: string | null | undefined, extra: object = {}) => ({ id, authorId, ...extra })
 
   it('counts messages after the last read id', () => {
     const ms = [msg('01', 'o'), msg('02', 'o'), msg('03', 'o')]
@@ -273,8 +327,18 @@ describe('unreadIn', () => {
   it('ignores deleted messages', () => {
     expect(unreadIn([msg('01', 'o', { deletedAt: 'x' }), msg('02', 'o')], 'me')).toBe(1)
   })
-  it('ignores system lines', () => {
-    expect(unreadIn([msg('01', undefined), msg('02', 'o')], 'me')).toBe(1)
+  it('ignores system lines, whoever the actor is', () => {
+    const system = { kind: 'added', actorId: 'o' }
+    expect(unreadIn([msg('01', undefined, { system }), msg('03', 'o', { system }), msg('02', 'o')], 'me')).toBe(1)
+  })
+  it('counts a message from a deleted account (author_id null): it is not a system line', () => {
+    expect(unreadIn([msg('01', null), msg('02', undefined)], 'me')).toBe(2)
+  })
+  it('after a rejoin, a caller passes the last read id of the NEW period row (or nothing) over only the visible messages', () => {
+    // Period 1 messages 01-03 were read (last read 03). The gap holds 04-05 and the new period starts at 06.
+    // The caller filters with visibleIn, so the gap is not in the list and 04-05 never turn up as unread.
+    const visible = [msg('01', 'o'), msg('02', 'o'), msg('03', 'o'), msg('06', 'o'), msg('07', 'o')]
+    expect(unreadIn(visible, 'me', '03')).toBe(2)
   })
   it('does not count the last read message itself', () => {
     expect(unreadIn([msg('02', 'o')], 'me', '02')).toBe(0)
@@ -351,7 +415,34 @@ describe('previewOf', () => {
   it('says Message deleted for a deleted message, whatever it held', () => {
     expect(previewOf({ body: 'secret', deletedAt: 'x' }, handleOf)).toEqual({ key: 'chat.preview.deleted' })
   })
-  it('gives a system line its own key', () => {
-    expect(previewOf({ system: { kind: 'left' } }, handleOf)).toEqual({ key: 'chat.preview.system' })
+  it('gives a system line its own key and carries the whole system object for the UI', () => {
+    const system = { kind: 'added' as const, actorId: 'a', targetIds: ['b', 'c'], name: 'Project X' }
+    expect(previewOf({ system }, handleOf)).toEqual({ key: 'chat.preview.system', system })
+  })
+  it('puts code before a shared post', () => {
+    expect(previewOf({ code: { text: 'x' }, sharedPostId: 'p' }, handleOf)).toEqual({ key: 'chat.preview.code' })
+  })
+  it('deleted wins over a system line and over content', () => {
+    expect(previewOf({ deletedAt: 'x', system: { kind: 'left', actorId: 'a' } }, handleOf)).toEqual({
+      key: 'chat.preview.deleted',
+    })
+  })
+  it('cuts long text at 140 characters with an ellipsis, counting code points', () => {
+    const r = previewOf({ body: 'x'.repeat(500) }, handleOf)
+    expect(r.key).toBe('chat.preview.text')
+    expect(Array.from(r.text ?? '')).toHaveLength(PREVIEW_MAX + 1)
+    expect(r.text?.endsWith('…')).toBe(true)
+    const emoji = previewOf({ body: '😀'.repeat(500) }, handleOf)
+    expect(emoji.text).toBe('😀'.repeat(PREVIEW_MAX) + '…')
+  })
+  it('leaves text of exactly 140 characters alone', () => {
+    const body = 'y'.repeat(PREVIEW_MAX)
+    expect(previewOf({ body }, handleOf)).toEqual({ key: 'chat.preview.text', text: body })
+  })
+  it('cuts the displayed text, so a mention token is never cut in half', () => {
+    const body = `${'z'.repeat(PREVIEW_MAX - 2)} <@${OMAR}> tail`
+    const r = previewOf({ body }, handleOf)
+    expect(r.text?.includes('<')).toBe(false)
+    expect(r.text).toBe(`${'z'.repeat(PREVIEW_MAX - 2)} @…`)
   })
 })
