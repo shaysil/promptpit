@@ -1,5 +1,5 @@
 // Builds the tiny image fixtures of shared/rules/media.test.ts as bytes. Pure (no Node APIs), so the test can use it
-// in the server and the browser typecheck. `write-fixtures.ts` writes the same bytes to the files in this folder.
+// in the server and the browser typecheck. `scripts/write-media-fixtures.ts` writes the same bytes to the files in this folder.
 // These are headers with minimal payloads, enough for sniffing; most are not decodable images.
 
 const text = (s: string): number[] => [...s].map((c) => c.charCodeAt(0))
@@ -50,6 +50,11 @@ const netscape = [0x21, 0xff, 0x0b, ...text('NETSCAPE2.0'), 0x03, 0x01, 0x00, 0x
 export const gifAnimated = (w = 40, h = 30): Uint8Array => join(gifHeader(w, h), netscape, gce, frame, gce, frame, [0x3b])
 /** Two frames without the looping extension: only the second image descriptor says it is animated. */
 export const gifTwoFramesNoLoop = (w = 40, h = 30): Uint8Array => join(gifHeader(w, h), gce, frame, gce, frame, [0x3b])
+/** A GIF header and screen descriptor on JPEG bytes (a polyglot): no GIF block follows. */
+export const gifOnJpeg = (): Uint8Array => join(text('GIF89a'), le(40, 2), le(30, 2), [0, 0, 0], [...jpeg(50, 40)])
+/** A GIF with a 256-entry global color table: the first block lies at byte 781, past a 64-byte head. */
+export const gifBigTable = (w = 40, h = 30): Uint8Array =>
+  join([...text('GIF89a'), ...le(w, 2), ...le(h, 2), 0xf7, 0, 0], new Array<number>(768).fill(7), netscape, gce, frame, gce, frame, [0x3b])
 export const gifSingle = (w = 40, h = 30): Uint8Array => join(gifHeader(w, h), gce, frame, [0x3b])
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
@@ -90,12 +95,12 @@ export const jpeg = (w = 50, h = 40): Uint8Array =>
   )
 /** SOI and an APP1 (EXIF) segment longer than the head, so the start-of-frame lies beyond 64 bytes. */
 export const jpegLongExif = (): Uint8Array =>
-  join([0xff, 0xd8], [0xff, 0xe1, 0x01, 0x00, ...text('Exif'), 0, 0], new Array<number>(250).fill(0), [...jpeg(50, 40).slice(2)])
+  join([0xff, 0xd8], [0xff, 0xe1, 0x01, 0x00, ...text('Exif'), 0, 0], new Array<number>(248).fill(0) /* APP1 length 0x0100 = 2 + 'Exif\0\0' 6 + 248 */, [...jpeg(50, 40).slice(2)])
 
 export const svg = (): Uint8Array => join(text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><script>alert(1)</script></svg>'))
 export const html = (): Uint8Array => join(text('<!doctype html><html><body><script>alert(1)</script></body></html>'))
 
-/** File name -> bytes, for `write-fixtures.ts` and its test. */
+/** File name -> bytes, for `scripts/write-media-fixtures.ts` and its test. */
 export const FIXTURES: Record<string, Uint8Array> = {
   'webp-vp8.webp': webpVp8(),
   'webp-vp8l.webp': webpVp8l(),
@@ -106,6 +111,8 @@ export const FIXTURES: Record<string, Uint8Array> = {
   'animated.gif': gifAnimated(),
   'two-frames-no-loop.gif': gifTwoFramesNoLoop(),
   'single-frame.gif': gifSingle(),
+  'gif-header-on-jpeg.gif': gifOnJpeg(),
+  'big-color-table.gif': gifBigTable(),
   'image.png': png(),
   'animated.png': apng(),
   'image.jpg': jpeg(),

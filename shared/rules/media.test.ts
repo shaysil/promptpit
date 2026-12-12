@@ -57,6 +57,25 @@ describe('sniffImage: WebP', () => {
   it('reads the canvas of an animated VP8X and says it is animated', () => {
     expect(sniffImage(head(fx.webpVp8xAnimated(40, 30)))).toEqual({ format: 'webp', width: 40, height: 30, animated: true })
   })
+  it('keeps only the 14 bits of a lossy size (the top 2 bits are the scale)', () => {
+    const scaled = fx.webpVp8(30, 20).slice()
+    scaled[27] = (scaled[27] ?? 0) | 0xc0
+    scaled[29] = (scaled[29] ?? 0) | 0x40
+    expect(sniffImage(head(scaled))).toMatchObject({ width: 30, height: 20 })
+  })
+  it('reads a 24-bit VP8X canvas', () => {
+    expect(sniffImage(head(fx.webpVp8x(70_000, 1)))).toMatchObject({ width: 70_000, height: 1 })
+    expect(sniffImage(head(fx.webpVp8x(16_777_216, 16_777_216)))).toMatchObject({ width: 16_777_216, height: 16_777_216 })
+  })
+  it('refuses a cut header: no missing byte is read as 0', () => {
+    const lossless = fx.webpVp8l(31, 21)
+    expect(sniffImage(lossless.slice(0, 21))).toBeNull() // RIFF....WEBPVP8L....\x2f
+    expect(sniffImage(lossless.slice(0, 24))).toBeNull()
+    expect(sniffImage(lossless.slice(0, 25))).toMatchObject({ width: 31, height: 21 })
+    const lossy = fx.webpVp8(30, 20)
+    expect(sniffImage(lossy.slice(0, 29))).toBeNull()
+    expect(sniffImage(lossy.slice(0, 30))).toMatchObject({ width: 30, height: 20 })
+  })
   it('refuses RIFF/WEBP with no valid chunk', () => {
     expect(sniffImage(fx.riffWebpTen())).toBeNull()
     expect(sniffImage(head(fx.riffHtml()))).toBeNull()
@@ -80,6 +99,27 @@ describe('sniffImage: GIF', () => {
   it('says a one-frame GIF is not animated', () => {
     expect(sniffImage(head(fx.gifSingle(40, 30)))).toEqual({ format: 'gif', width: 40, height: 30, animated: false })
   })
+  it('refuses a GIF header put on JPEG bytes', () => {
+    expect(sniffImage(head(fx.gifOnJpeg()))).toBeNull()
+  })
+  it('refuses a GIF cut inside its 13-byte header', () => {
+    expect(sniffImage(fx.gifSingle().slice(0, 11))).toBeNull()
+    expect(sniffImage(fx.gifSingle().slice(0, 12))).toBeNull()
+    expect(sniffImage(fx.gifSingle().slice(0, 13))).toMatchObject({ format: 'gif', width: 40, height: 30 })
+  })
+  it('refuses a trailer or an unknown byte where a block should start', () => {
+    const trailerOnly = fx.gifSingle().slice(0, 13 + 6 + 1) // 13-byte header, 6-byte color table, then the first block byte
+    trailerOnly[19] = 0x3b
+    expect(sniffImage(trailerOnly)).toBeNull()
+    const unknown = fx.gifSingle().slice(0, 13 + 6 + 1)
+    unknown[19] = 0x10
+    expect(sniffImage(unknown)).toBeNull()
+  })
+  it('accepts a GIF whose first block lies past the head (large global color table) and says animated: false', () => {
+    const big = fx.gifBigTable(40, 30)
+    expect(sniffImage(head(big))).toEqual({ format: 'gif', width: 40, height: 30, animated: false })
+    expect(sniffImage(big.slice(0, 900))).toMatchObject({ animated: true }) // seen with a longer head
+  })
   it('accepts GIF87a and refuses a zero-size or cut header', () => {
     const old = fx.gifSingle().slice()
     old[4] = '7'.charCodeAt(0)
@@ -99,6 +139,10 @@ describe('sniffImage: other formats and refusals', () => {
   })
   it('says a JPEG is a JPEG when its frame header lies beyond the head (size 0 x 0)', () => {
     expect(sniffImage(head(fx.jpegLongExif()))).toEqual({ format: 'jpeg', width: 0, height: 0, animated: false })
+  })
+  it('returns the 0 x 0 JPEG when the frame header is cut off by the end of the head', () => {
+    const cut = fx.jpeg(50, 40).slice(0, 2 + 18 + 6) // the SOF marker and length are there, its sizes are not
+    expect(sniffImage(cut)).toEqual({ format: 'jpeg', width: 0, height: 0, animated: false })
   })
   it.each([
     ['SVG', fx.svg()],
@@ -136,7 +180,16 @@ describe('checkUpload (IM-spec "Upload, check and read" steps 1 and 3)', () => {
   it('refuses a side over 1600 px', () => {
     expect(checkUpload({ ...post, width: 1601 })).toBe('bad_dimensions')
     expect(checkUpload({ ...post, height: 1601 })).toBe('bad_dimensions')
-    expect(checkUpload({ ...post, mime: 'image/gif', width: 1601 })).toBe('bad_dimensions')
+  })
+  it('does not limit the sides of a GIF (kept as it is, 2 MB at most)', () => {
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 2000, height: 500 })).toBeNull()
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 0, height: 500 })).toBe('bad_dimensions')
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 2 * MB + 1, width: 2000, height: 500 })).toBe('too_large')
+  })
+  it('refuses a PNG-sized width (0xFFFFFFFF) as bad_dimensions', () => {
+    const huge = sniffImage(head(fx.png(0xffffffff, 1)))
+    expect(huge).toMatchObject({ format: 'png', width: 0xffffffff })
+    expect(checkUpload({ ...post, width: huge?.width ?? 0 })).toBe('bad_dimensions')
   })
   it('refuses a side that is not a whole number of at least 1', () => {
     for (const bad of [0, -5, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {

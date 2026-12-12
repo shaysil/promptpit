@@ -18,6 +18,8 @@ magic-byte sniffing, **not** decodable images (except the 1 x 1 GIF frames).
 | `animated.gif` | GIF89a, 40 x 30 screen, NETSCAPE loop extension, two frames |
 | `two-frames-no-loop.gif` | two image descriptors, no loop extension |
 | `single-frame.gif` | one frame |
+| `gif-header-on-jpeg.gif` | a GIF header and screen descriptor followed by JPEG bytes (polyglot, refused) |
+| `big-color-table.gif` | animated GIF with a 256-entry global color table: the loop extension lies past the 64-byte head, so `animated` reads `false` |
 | `image.png` / `animated.png` | PNG 64 x 48 (valid IHDR CRC) / the same with an `acTL` chunk (APNG) |
 | `image.jpg` / `long-exif.jpg` | JPEG 50 x 40 / one whose EXIF segment pushes the frame header past 64 bytes |
 | `image.svg`, `page.html` | text that must never be taken for an image |

@@ -41,6 +41,10 @@ export type SniffedImage = {
   format: 'webp' | 'gif' | 'png' | 'jpeg'
   width: number
   height: number
+  /**
+   * WebP and PNG: read from the header. GIF: a best-effort guess from the 64-byte head; `false` is not proof of one
+   * frame, so callers must not refuse a GIF because of it.
+   */
   animated: boolean
 }
 
@@ -78,12 +82,13 @@ function sniffWebp(head: Uint8Array): SniffedImage | null {
   if (!ascii(head, 0, 'RIFF') || !ascii(head, 8, 'WEBP')) return null
   if (ascii(head, 12, 'VP8 ')) {
     // Chunk data at 20: 3-byte frame tag, start code 9d 01 2a, then two 14-bit sizes (the top 2 bits are the scale).
+    if (head.length < 30) return null
     if (u8(head, 23) !== 0x9d || u8(head, 24) !== 0x01 || u8(head, 25) !== 0x2a) return null
     return found('webp', u16le(head, 26) & 0x3fff, u16le(head, 28) & 0x3fff, false)
   }
   if (ascii(head, 12, 'VP8L')) {
     // Chunk data at 20: signature 0x2f, then 14 bits of width-1 and 14 bits of height-1.
-    if (u8(head, 20) !== 0x2f) return null
+    if (head.length < 25 || u8(head, 20) !== 0x2f) return null
     const bits = u32le(head, 21)
     return found('webp', (bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1, false)
   }
@@ -103,16 +108,20 @@ function skipSubBlocks(head: Uint8Array, start: number): number {
 }
 
 /**
- * GIF logical screen (width, height). `animated` is read from what the head holds: a looping application
- * extension (NETSCAPE2.0 or ANIMEXTS1.0), or a second image descriptor. A head that ends first (a large global
- * color table pushes the extension past 64 bytes) reads as not animated.
+ * GIF logical screen (width, height), accepted only when the head holds the 13-byte header and the first block
+ * after the global color table is a real GIF block (extension 0x21 or image descriptor 0x2c). That refuses a GIF
+ * header put on other bytes (a polyglot). A global color table big enough to push the first block past the head
+ * cannot be checked, and is accepted.
+ *
+ * `animated` is a best-effort guess from what the head holds (a looping application extension, NETSCAPE2.0 or
+ * ANIMEXTS1.0, or a second image descriptor). `false` is not proof of one frame.
  */
 function sniffGif(head: Uint8Array): SniffedImage | null {
   if (!ascii(head, 0, 'GIF87a') && !ascii(head, 0, 'GIF89a')) return null
   const width = u16le(head, 6)
   const height = u16le(head, 8)
   const packed = u8(head, 10)
-  if (packed < 0) return null
+  if (head.length < 13 || packed < 0) return null
   let at = 13 + (packed & 0x80 ? 3 * 2 ** ((packed & 0x07) + 1) : 0)
   let frames = 0
   let animated = false
@@ -128,7 +137,8 @@ function sniffGif(head: Uint8Array): SniffedImage | null {
       animated = frames >= 2
       const local = u8(head, at + 9)
       at = skipSubBlocks(head, at + 10 + (local > 0 && local & 0x80 ? 3 * 2 ** ((local & 0x07) + 1) : 0) + 1)
-    } else break // trailer (0x3b) or not a GIF block
+    } else if (block === 0x3b && frames > 0) break // trailer after a frame
+    else return null // trailer before any frame, or not a GIF block
   }
   return found('gif', width, height, animated)
 }
@@ -151,7 +161,10 @@ function sniffJpeg(head: Uint8Array): SniffedImage | null {
       continue
     }
     const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc
-    if (isFrame) return found('jpeg', u16be(head, at + 7), u16be(head, at + 5), false)
+    if (isFrame) {
+      if (at + 9 > head.length) break // the frame header is cut off by the end of the head
+      return found('jpeg', u16be(head, at + 7), u16be(head, at + 5), false)
+    }
     at += 2 + u16be(head, at + 2)
   }
   return { format: 'jpeg', width: 0, height: 0, animated: false }
@@ -159,6 +172,7 @@ function sniffJpeg(head: Uint8Array): SniffedImage | null {
 
 /**
  * What the first bytes of an object are, by magic bytes only (never by the declared type or a file name).
+ * `animated` is only a guess for a GIF (see `SniffedImage.animated`).
  * `null` for anything that is not WebP, GIF, PNG or JPEG, and for a header that is too short or has a zero size.
  * JPEG dimensions are 0 when the start-of-frame marker lies beyond the head: only WebP and GIF are stored, so a
  * JPEG is only ever refused.
@@ -198,7 +212,10 @@ export function checkUpload(u: {
   const sideOk =
     u.kind === 'avatar'
       ? u.width === MEDIA_LIMITS.avatarSide && u.height === MEDIA_LIMITS.avatarSide
-      : isSize(u.width) && isSize(u.height) && u.width <= MEDIA_LIMITS.maxSide && u.height <= MEDIA_LIMITS.maxSide
+      : isSize(u.width) &&
+        isSize(u.height) &&
+        // The 1600 px side limit is for WebP; an animated GIF is kept as it is (IM-spec §1) and has only the 2 MB limit.
+        (u.mime === 'image/gif' || (u.width <= MEDIA_LIMITS.maxSide && u.height <= MEDIA_LIMITS.maxSide))
   if (!sideOk) return 'bad_dimensions'
   return u.bytes > limitFor(u.kind, u.mime) ? 'too_large' : null
 }
