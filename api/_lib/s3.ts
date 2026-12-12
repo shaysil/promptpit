@@ -54,7 +54,15 @@ export class S3BlobStore implements BlobStore {
   constructor(o: S3BlobStoreOptions) {
     // A test never writes to the dev or production bucket (also checked by api/_test/guard.ts).
     if (process.env.VITEST && !o.bucket.endsWith('-test')) throw new ConfigError('S3_BUCKET must be a -test bucket under tests')
-    this.client = new S3Client({ region: o.region, credentials: o.credentials })
+    // Bounded, because `complete` holds a database connection and a row lock across these calls: a hung S3 must fail in
+    // seconds, not hang the pool. Per call: 3 s to connect, 5 s for the whole request (`throwOnRequestTimeout`: without it
+    // the handler only warns), 2 attempts. The SDK default is no timeout and 3 attempts.
+    this.client = new S3Client({
+      region: o.region,
+      credentials: o.credentials,
+      maxAttempts: 2,
+      requestHandler: { connectionTimeout: 3000, requestTimeout: 5000, throwOnRequestTimeout: true },
+    })
     this.bucket = o.bucket
     this.prefix = o.keyPrefix ?? ''
     this.pageSize = o.pageSize ?? 1000

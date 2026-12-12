@@ -151,3 +151,16 @@ describe('S3BlobStore.setStateTag order (offline, with a stubbed client)', () =>
     expect(events.filter((e) => e.startsWith('start'))).toHaveLength(4)
   })
 })
+
+describe('S3BlobStore client limits', () => {
+  it('bounds the connection, the request and the retries, so a hung S3 cannot hold a database lock for long', async () => {
+    type Handler = { configProvider: Promise<Record<string, unknown>> } // smithy resolves its options lazily, on a first request
+    const client = (store as unknown as { client: { config: { requestHandler: Handler; maxAttempts(): Promise<number> } } }).client
+    expect(await client.config.requestHandler.configProvider).toMatchObject({
+      connectionTimeout: 3000,
+      requestTimeout: 5000,
+      throwOnRequestTimeout: true,
+    })
+    expect(await client.config.maxAttempts()).toBe(2)
+  })
+})

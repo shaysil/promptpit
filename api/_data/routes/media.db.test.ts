@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { DATA_ROUTES, type MediaWire, type UploadRequest, type UploadTicketWire } from '../../../shared/data-api.ts'
 import { MB, MEDIA_LIMITS, mediaKey, thumbKey, uploadKey } from '../../../shared/rules/media.ts'
 import * as fx from '../../../shared/rules/__fixtures__/media/build.ts'
+import type { Tx } from '../../_db/client.ts'
 import { media, mediaUploads } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person, type Reply } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
@@ -255,7 +256,12 @@ describe('POST /media/:id/complete', () => {
     }
     try {
       const first = complete(a, t.mediaId)
-      await inCopy
+      await Promise.race([
+        inCopy,
+        first.then(() => {
+          throw new Error('the first call did not reach the copy')
+        }),
+      ])
       const second = complete(a, t.mediaId) // waits for the row lock
       await new Promise((resolve) => setTimeout(resolve, 200))
       expect((await send(t, new Uint8Array([...fx.webpVp8x(40, 30), 9, 9, 9]))).status).toBe(204) // the form is used again
@@ -288,6 +294,26 @@ describe('POST /media/:id/complete', () => {
     expect(app.blobs.keys()).toEqual([])
     expect(await rowOf(t.mediaId)).toBeUndefined()
   })
+
+  it('a complete that cannot get the row lock within 3 s answers a retryable conflict and changes nothing', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    let outcome: Reply<MediaWire> | undefined
+    let took = 0
+    await db().transaction(async (tx) => {
+      await tx.select().from(media).where(eq(media.id, t.mediaId)).for('update') // another call holds the row
+      const started = Date.now()
+      outcome = await complete(a, t.mediaId)
+      took = Date.now() - started
+    })
+    expect(outcome!.status).toBe(409)
+    expect(outcome!.error).toMatchObject({ code: 'conflict' })
+    expect(outcome!.error!.message).toMatch(/try again/i)
+    expect(took).toBeGreaterThanOrEqual(2900)
+    expect(took).toBeLessThan(8000)
+    // Nothing changed: the retry, with the lock free, completes.
+    expect(app.blobs.keys()).toEqual([uploadKey(t.mediaId)])
+    expect((await complete(a, t.mediaId)).status).toBe(200)
+  }, 20_000)
 
   it('a ready row is not checked again: a second complete changes no object', async () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))
@@ -549,7 +575,7 @@ describe('quota, rate and the shared caps', () => {
 })
 
 describe('GET /media/:id', () => {
-  it('shows a pending or unattached image only to its owner, and an attached one to every member', async () => {
+  it('shows a ready but unattached image only to its owner, and an attached one to every member', async () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))
     expect((await complete(a, t.mediaId)).status).toBe(200)
     expect((await get(b, t.mediaId)).status).toBe(404)
@@ -765,6 +791,33 @@ describe('DELETE /media/:id', () => {
     expect(await rowOf(t.mediaId)).toBeUndefined()
     expect(app.blobs.keys()).toEqual([])
     expect((await as(a)('DELETE', DATA_ROUTES.media(t.mediaId))).status).toBe(404)
+  })
+
+  it('answers not_found when the row vanished and conflict when it got attached between the read and the delete', async () => {
+    // The DELETE waits on a row lock held by this test's transaction; what the row is when the lock goes decides the answer.
+    const raced = async (during: (tx: Tx) => Promise<void>, id: string) => {
+      let pending: Promise<Reply> | undefined
+      await db().transaction(async (tx) => {
+        await tx.select().from(media).where(eq(media.id, id)).for('update')
+        pending = as(a)('DELETE', DATA_ROUTES.media(id))
+        await new Promise((resolve) => setTimeout(resolve, 300)) // the call has read the row and waits at the delete
+        await during(tx)
+      })
+      return pending!
+    }
+    const attachedMeanwhile = await uploaded(a, fx.webpVp8x(40, 30))
+    const attached = await raced(async (tx) => {
+      await tx.update(media).set({ attachedAt: new Date() }).where(eq(media.id, attachedMeanwhile.mediaId))
+    }, attachedMeanwhile.mediaId)
+    expect(attached.status).toBe(409)
+    expect(await rowOf(attachedMeanwhile.mediaId)).toBeDefined()
+    expect(app.blobs.keys()).toEqual([uploadKey(attachedMeanwhile.mediaId)])
+
+    const goneMeanwhile = await uploaded(a, fx.webpVp8x(41, 30), { width: 41 })
+    const gone = await raced(async (tx) => {
+      await tx.delete(media).where(eq(media.id, goneMeanwhile.mediaId))
+    }, goneMeanwhile.mediaId)
+    expect(gone.status).toBe(404)
   })
 
   it('answers not_found to someone else and leaves the row and object', async () => {

@@ -49,6 +49,16 @@ export function nextThumbState(m: { thumb: ThumbState; readyAt: Date }, now: Dat
 const lastThumbLook = new Map<string, number>()
 const THUMB_LOOKS_MAX = 5000
 
+/** Postgres 55P03 `lock_not_available` (Drizzle wraps the driver error in `cause`): a `lock_timeout` ran out. */
+function isLockTimeout(error: unknown): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    if ((current as { code?: unknown }).code === '55P03') return true
+    current = (current as { cause?: unknown }).cause
+  }
+  return false
+}
+
 const paused = (message: string) => new DataError('conflict', message, 'uploads_paused')
 const invalidMedia = (message: string) => new DataError('invalid', message, 'media_invalid')
 
@@ -173,7 +183,10 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
      * One `complete` per id runs at a time: the whole call holds a row lock (`FOR UPDATE`, released at commit, so it is
      * safe under PgBouncer), and a call that gets the lock after another finds the row ready and returns it. Without that,
      * two calls with a re-POST between them could copy twice and replace a ready image, or reset its tag. The lock is held
-     * across a few S3 calls (head, a 64-byte read, copy, delete): about a second at most, on one person's own row.
+     * across up to 4 S3 calls (head, a 64-byte read, copy, delete): normally well under a second. Each S3 call is bounded
+     * (3 s to connect, 5 s per request, 2 attempts: 16 s at worst), so a holder lets go within about a minute even if S3
+     * hangs. A caller that waits for the lock gives up after 3 s (`lock_timeout`) with a retryable `conflict`, so waiters
+     * never pile up on the pool.
      *
      * If the copy worked and marking the row did not, a retry finds the staging object gone and `media/<id>` there, and
      * checks that object the same way before it marks the row ready.
@@ -200,38 +213,45 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
       }
 
       type Outcome = { done: MediaWire } | { refused: string } | { notArrived: true }
-      const outcome = await db.transaction(async (tx): Promise<Outcome> => {
-        const [row] = await tx.select().from(media).where(eq(media.id, id)).for('update')
-        if (!row || row.ownerId !== me.userId) throw new DataError('not_found', 'Image not found')
-        if (row.status === 'ready') return { done: wire(row) }
+      const outcome = await db
+        .transaction(async (tx): Promise<Outcome> => {
+          await tx.execute(sql`SET LOCAL lock_timeout = '3s'`) // ends with the transaction, so it is safe behind a pooler
+          const [row] = await tx.select().from(media).where(eq(media.id, id)).for('update')
+          if (!row || row.ownerId !== me.userId) throw new DataError('not_found', 'Image not found')
+          if (row.status === 'ready') return { done: wire(row) }
 
-        /** Deletes the row (the objects go after the commit). */
-        const refuse = async (message: string): Promise<Outcome> => {
-          await tx.delete(media).where(eq(media.id, id))
-          return { refused: message }
-        }
-        const markReady = async (bytes: number): Promise<Outcome> => {
-          const [ready] = await tx
-            .update(media)
-            .set({ status: 'ready', bytes, thumbCheckedAt: now() })
-            .where(eq(media.id, id))
-            .returning()
-          return { done: wire(ready ?? row) }
-        }
+          /** Deletes the row (the objects go after the commit). */
+          const refuse = async (message: string): Promise<Outcome> => {
+            await tx.delete(media).where(eq(media.id, id))
+            return { refused: message }
+          }
+          const markReady = async (bytes: number): Promise<Outcome> => {
+            const [ready] = await tx
+              .update(media)
+              .set({ status: 'ready', bytes, thumbCheckedAt: now() })
+              .where(eq(media.id, id))
+              .returning()
+            return { done: wire(ready ?? row) }
+          }
 
-        const head = await store.head(staging)
-        if (!head) {
-          // A copy that worked and a row update that did not: what is in `media/<id>` is checked again, never trusted.
-          const copied = await store.head(final)
-          if (!copied) return { notArrived: true }
-          return (await matches(row, final, copied)) ? markReady(copied.bytes) : refuse('This file is not a valid image and was refused.')
-        }
-        if (!(await matches(row, staging, head))) return refuse('This file is not a valid image and was refused.')
-        // Only the object that was checked is copied: a changed ETag (the POST was used again) or a vanished object is a refusal.
-        if (!(await store.copyIfMatch(staging, final, head.etag))) return refuse('The file changed while it was being checked and was refused.')
-        await deleteObjects(store, [staging])
-        return markReady(head.bytes)
-      })
+          const head = await store.head(staging)
+          if (!head) {
+            // A copy that worked and a row update that did not: what is in `media/<id>` is checked again, never trusted.
+            const copied = await store.head(final)
+            if (!copied) return { notArrived: true }
+            return (await matches(row, final, copied)) ? markReady(copied.bytes) : refuse('This file is not a valid image and was refused.')
+          }
+          if (!(await matches(row, staging, head))) return refuse('This file is not a valid image and was refused.')
+          // Only the object that was checked is copied: a changed ETag (the POST was used again) or a vanished object is a refusal.
+          if (!(await store.copyIfMatch(staging, final, head.etag))) return refuse('The file changed while it was being checked and was refused.')
+          await deleteObjects(store, [staging])
+          return markReady(head.bytes)
+        })
+        .catch((error: unknown) => {
+          // Another `complete` of this image holds the row for longer than 3 s: not an error of the image, try again.
+          if (isLockTimeout(error)) throw new DataError('conflict', 'This image is being checked right now. Try again in a moment.')
+          throw error
+        })
 
       if ('done' in outcome) return outcome.done
       if ('refused' in outcome) {
@@ -303,7 +323,12 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
         .delete(media)
         .where(and(eq(media.id, id), isNull(media.attachedAt)))
         .returning({ id: media.id })
-      if (gone.length === 0) throw new DataError('conflict', 'This image is in use. Remove it from its post first.')
+      if (gone.length === 0) {
+        // Something changed the row between the read and the delete (or while the delete waited for a lock): look again.
+        const [current] = await db.select({ id: media.id }).from(media).where(eq(media.id, id))
+        if (!current) throw new DataError('not_found', 'Image not found')
+        throw new DataError('conflict', 'This image is in use. Remove it from its post first.')
+      }
       lastThumbLook.delete(id)
       await deleteObjects(blobs, [uploadKey(id), mediaKey(id), thumbKey(id)])
     },
