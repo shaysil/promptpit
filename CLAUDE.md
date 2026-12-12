@@ -21,7 +21,7 @@ Write all chat replies to the user in ASD-STE100 Simplified Technical English. T
 | `npm run dev:e2e` | Vite in `e2e` mode on :5174 (`.env.e2e`: the local `promptpit_e2e` database; GitHub, embed-check and link-preview answered from server fixtures, `PP_GITHUB_FIXTURES=1`, refused when deployed). One e2e run at a time: every run resets that one database |
 | `npm run typecheck` | `tsc -b` (TypeScript 7) |
 | `npm run lint` | oxlint (`.oxlintrc.json`) |
-| `npm run test` | Vitest, three projects: `web` (jsdom, `src/**`), `server` (node, no Docker: `api/**`, `shared/**`, `vite/**`, `scripts/**`) and `db` (needs the container: `api/**/*.db.test.ts`, `scripts/db-*.test.ts`). `npx vitest run --project server` runs without Docker |
+| `npm run test` | Vitest, three projects: `web` (jsdom, `src/**`), `server` (node, no Docker: `api/**`, `shared/**`, `vite/**`, `scripts/**`) and `db` (needs the container: `api/**/*.db.test.ts`, `scripts/db-*.test.ts`). `npx vitest run --project server` runs without Docker (it includes `lambda/**/*.test.ts`, so it needs `npm run lambda:install` once) |
 | `npm run db:up` / `db:down` | start / stop the local Postgres container (`docker compose`, service `db`) |
 | `npm run db:check` | fails with "start Docker: docker compose up -d db" when the container is down |
 | `npm run db:generate` | drizzle-kit: write the next `drizzle/NNNN_*.sql` (+ `meta/`) from `api/_db/schema.ts` |
@@ -31,7 +31,9 @@ Write all chat replies to the user in ASD-STE100 Simplified Technical English. T
 | `npm run check` | db:check + typecheck + lint + test. Fast, never modifies files. Run constantly. |
 | `npm run e2e` | Playwright, Chromium, `phone` 390×844 and `desktop` 1280×800 projects |
 | `npm run build` | production build |
-| `npm run deps:check` | supply-chain check of every npm package (registry, hashes, signatures, audit, reviewed direct deps) |
+| `npm run deps:check` | supply-chain check of every npm package (registry, hashes, signatures, audit, reviewed direct deps), for the root and `lambda/thumbnails/` lockfiles |
+| `npm run lambda:install` | install the thumbnail Lambda's own packages (`sharp`, `@aws-sdk/client-s3`) into `lambda/thumbnails/node_modules` (git-ignored). **Run it once in every new clone or worktree:** without it `npm run check`, the `server` project and `deps:check` fail |
+| `npm run lambda:build` | zip the thumbnail Lambda for AWS (Linux arm64 binaries) into `lambda/thumbnails/dist/thumbnails.zip`; the AWS setup uploads it |
 | `npm run verify` | check + deps:check + e2e + build: the milestone gate |
 
 A single test file: `npx vitest run src/path/to/file.test.ts`. A single e2e spec: `npx playwright test tests/e2e/x.spec.ts --project=phone`.
