@@ -657,7 +657,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Tests:** progress 0→1 with MSW-faked bucket and routes; bucket 403 rejects `upload_failed` and never calls `complete`; `urlFor('x','thumb') === '/api/data/media/x?v=thumb'`; draft with 1 swept id → `expired: true`; no `XMLHttpRequest` outside `src/data/` (architecture test).
   - **Check:** `npm run check`. Commit `feat(IM.14): MediaRepo, uploads with progress, draft media ids (IM-spec Client)`.
 
-- [ ] **IM.15 Mentions on the server** (needs IM.4, IM.8)
+- [x] **IM.15 Mentions on the server** (needs IM.4, IM.8)
   - **Files:** `api/_data/repos/{posts,comments,events,mentions,prefs}.ts`, `api/_data/routes/{posts,comments,prefs}.ts`, `shared/rules/notifications.ts`, tests in `posts.db.test.ts`, `comments.db.test.ts`, `notifications.db.test.ts`.
   - **Produces:** `syncMentions(tx, source: { type: 'post'|'comment'; id; postId; authorId }, stored, now): Promise<string>` (invalid tokens → plain text: unknown id or past the 10th; writes `mentions`; `notify` added ids with `type: 'mention'` and `commentId`; deletes **unread** mention alerts of removed ids); limits use `displayLength`; `groupKeyFor('mention')` → `undefined`; a comment mentioning the post author gives that author only `mention`, no `comment`.
   - **Tests:** 2 mentions → 2 alerts; self-mention none; `prefs.mention=false` none; nonexistent `<@01ARZ3NDEKTSV4RRFFQ69G5FAV>` plain text, no row; 11 tokens keep 10; 4,990 chars + 12-char handle refused (5,002); edit adding B alerts B only; removing A deletes A's unread alert, keeps a read one; deleting the comment removes its mention alerts; post author mentioned in a comment gets 1 alert of type `mention`.
