@@ -7,7 +7,9 @@
 import { ConfigError, isLocalDbUrl } from '../_lib/env.ts'
 
 /**
- * Throws when `DATABASE_URL` is set to a non-local database; otherwise removes `VERCEL`, `RENDER` and `PP_ALLOW_REMOTE_DB`
+ * Throws when `DATABASE_URL` is set to a non-local database, or when `S3_BUCKET` is set to anything but a `-test` bucket
+ * (IM-spec Constraints: a test never writes to the dev or production bucket; the `s3` project sets `S3_BUCKET` to the
+ * `-test` bucket). Otherwise removes `VERCEL`, `RENDER` and `PP_ALLOW_REMOTE_DB`
  * so no code under test can take the "deployed" or "opted in to remote" branches. The message never contains the URL.
  */
 export function guardTestEnv(env: Record<string, string | undefined> = process.env): void {
@@ -16,6 +18,10 @@ export function guardTestEnv(env: Record<string, string | undefined> = process.e
     throw new ConfigError(
       'DATABASE_URL is set to a non-local database. Tests only run against the local container, whatever PP_ALLOW_REMOTE_DB says. Unset DATABASE_URL for test runs.',
     )
+  }
+  const bucket = env.S3_BUCKET?.trim()
+  if (bucket && !bucket.endsWith('-test')) {
+    throw new ConfigError('S3_BUCKET must be a -test bucket under tests. Tests never use the dev or production bucket.')
   }
   delete env.VERCEL
   delete env.RENDER

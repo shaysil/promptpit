@@ -34,6 +34,11 @@ const VARIABLES = [
   'GITHUB_CLIENT_SECRET',
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
+  // Image storage on S3 (IM.7): set all four or none; a deployed server with none runs with uploads paused.
+  'AWS_REGION',
+  'S3_BUCKET',
+  'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY',
 ]
 
 describe('render.yaml', () => {

@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { blobBrowserOrigin, createBlobStore } from './blob-store.ts'
 import { ConfigError, isLocalDbUrl, LOCAL_DB_URL, serverEnv } from './env.ts'
 
 const NEON = 'postgres://u:secretpw@ep-x.neon.tech/db'
+// The four S3 variables of a deployed server, with a production bucket name (all four or none; none means uploads paused).
+const PROD_S3 = { AWS_REGION: 'eu-north-1', S3_BUCKET: 'promptpit-x', AWS_ACCESS_KEY_ID: 'AKIAFAKE', AWS_SECRET_ACCESS_KEY: 'fake-secret-value' }
 
 describe('isLocalDbUrl', () => {
   it.each([
@@ -164,7 +167,7 @@ describe('serverEnv when deployed (VERCEL=1)', () => {
   })
 
   it('requires BETTER_AUTH_URL, as an https origin (Better Auth must never infer it from the Host header)', () => {
-    const base = { VERCEL: '1', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32) }
+    const base = { VERCEL: '1', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), ...PROD_S3 }
     expect(() => serverEnv(base)).toThrow('BETTER_AUTH_URL is not set')
     expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'http://app.test' })).toThrow('BETTER_AUTH_URL must be https when deployed')
     expect(() => serverEnv({ ...base, BETTER_AUTH_URL: 'not a url' })).toThrow('absolute http(s) URL')
@@ -177,6 +180,7 @@ describe('serverEnv when deployed (VERCEL=1)', () => {
       DATABASE_URL: NEON,
       BETTER_AUTH_SECRET: 's'.repeat(32),
       BETTER_AUTH_URL: 'https://app.test',
+      ...PROD_S3,
     })
     expect(env.deployed).toBe(true)
     expect(env.devTools).toBe(false)
@@ -189,6 +193,7 @@ describe('serverEnv when deployed (VERCEL=1)', () => {
       DATABASE_URL: LOCAL_DB_URL,
       BETTER_AUTH_SECRET: 's'.repeat(32),
       BETTER_AUTH_URL: 'https://app.test',
+      ...PROD_S3,
     })
     expect(env.inviteCode).toBeUndefined()
     expect(env.devTools).toBe(false)
@@ -201,6 +206,7 @@ describe('serverEnv on Render', () => {
     DATABASE_URL: NEON,
     BETTER_AUTH_SECRET: 's'.repeat(32),
     BETTER_AUTH_URL: 'https://app.test',
+    ...PROD_S3,
   }
 
   it('is deployed: no dev defaults, no dev tools', () => {
@@ -239,7 +245,7 @@ describe('serverEnv on Render', () => {
 })
 
 describe('PP_GITHUB_FIXTURES (PLAN M6.5: e2e answers GitHub from the recorded fixtures)', () => {
-  const deployed = { RENDER: 'true', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://app.test' }
+  const deployed = { RENDER: 'true', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://app.test', ...PROD_S3 }
 
   it('is off by default and on with 1 when not deployed', () => {
     expect(serverEnv({}).githubFixtures).toBe(false)
@@ -251,5 +257,83 @@ describe('PP_GITHUB_FIXTURES (PLAN M6.5: e2e answers GitHub from the recorded fi
   it('refuses to start a deployed server with it set', () => {
     expect(() => serverEnv({ ...deployed, PP_GITHUB_FIXTURES: '1' })).toThrow(ConfigError)
     expect(() => serverEnv({ ...deployed, VERCEL: '1', RENDER: undefined, PP_GITHUB_FIXTURES: '1' })).toThrow('PP_GITHUB_FIXTURES')
+  })
+})
+
+describe('serverEnv image storage (S3)', () => {
+  const dev = { AWS_REGION: 'eu-north-1', S3_BUCKET: 'promptpit-x-dev', AWS_ACCESS_KEY_ID: 'AKIAFAKE', AWS_SECRET_ACCESS_KEY: 'fake-secret-value' }
+  const deployed = { RENDER: 'true', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://app.test', ...PROD_S3 }
+
+  /** The message of the error `fn` throws; fails the test when nothing is thrown. */
+  const messageOf = (fn: () => unknown): string => {
+    try {
+      fn()
+    } catch (e) {
+      expect(e).toBeInstanceOf(ConfigError)
+      return (e as Error).message
+    }
+    throw new Error('did not throw')
+  }
+
+  it('is undefined when the four variables are unset and the server is not deployed', () => {
+    const env = serverEnv({})
+    expect(env.s3).toBeUndefined()
+    expect(env.blobStore).toBe('s3')
+  })
+
+  it('reads the four variables, and S3_TEST_BUCKET when it is set', () => {
+    expect(serverEnv(dev).s3).toEqual({ region: 'eu-north-1', bucket: 'promptpit-x-dev', testBucket: undefined, accessKeyId: 'AKIAFAKE', secretAccessKey: 'fake-secret-value' })
+    expect(serverEnv({ ...dev, S3_TEST_BUCKET: 'promptpit-x-test' }).s3?.testBucket).toBe('promptpit-x-test')
+  })
+
+  it.each(['AWS_REGION', 'S3_BUCKET', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'])('when %s is missing it throws naming it, deployed or not', (name) => {
+    expect(() => serverEnv({ ...dev, [name]: undefined })).toThrow(`${name} is not set`)
+    expect(() => serverEnv({ ...deployed, [name]: undefined })).toThrow(`${name} is not set`)
+    expect(() => serverEnv({ ...dev, [name]: '  ' })).toThrow(`${name} is not set`)
+  })
+
+  it('a deployed server with none of the four variables starts with S3 off (uploads paused)', () => {
+    const { AWS_REGION: _r, S3_BUCKET: _b, AWS_ACCESS_KEY_ID: _k, AWS_SECRET_ACCESS_KEY: _s, ...noS3 } = deployed
+    const env = serverEnv(noS3)
+    expect(env.deployed).toBe(true)
+    expect(env.s3).toBeUndefined()
+    expect(blobBrowserOrigin(env)).toBeUndefined()
+    expect(() => createBlobStore(env)).toThrow(ConfigError)
+  })
+
+  it('a deployed server with only some of the four variables throws, naming the missing one', () => {
+    const base = { RENDER: 'true', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://app.test' }
+    expect(() => serverEnv({ ...base, AWS_REGION: 'eu-north-1', AWS_ACCESS_KEY_ID: 'a', AWS_SECRET_ACCESS_KEY: 'b' })).toThrow('S3_BUCKET is not set')
+    expect(() => serverEnv({ ...base, S3_BUCKET: 'promptpit-x' })).toThrow('AWS_REGION is not set')
+  })
+
+  it('a deployed server refuses a -dev or -test bucket; a local one refuses any other name', () => {
+    expect(() => serverEnv({ ...deployed, S3_BUCKET: 'promptpit-x-dev' })).toThrow('S3_BUCKET')
+    expect(() => serverEnv({ ...deployed, S3_BUCKET: 'promptpit-x-test' })).toThrow('S3_BUCKET')
+    expect(serverEnv(deployed).s3?.bucket).toBe('promptpit-x')
+    expect(() => serverEnv({ ...dev, S3_BUCKET: 'promptpit-x' })).toThrow('S3_BUCKET')
+    expect(serverEnv({ ...dev, S3_BUCKET: 'promptpit-x-test' }).s3?.bucket).toBe('promptpit-x-test')
+  })
+
+  it('refuses an S3_TEST_BUCKET that is not a -test bucket', () => {
+    expect(() => serverEnv({ ...dev, S3_TEST_BUCKET: 'promptpit-x' })).toThrow('S3_TEST_BUCKET')
+  })
+
+  it('refuses a BLOB_STORE other than s3 or db', () => {
+    expect(serverEnv({ ...dev, BLOB_STORE: 'db' }).blobStore).toBe('db')
+    expect(() => serverEnv({ ...dev, BLOB_STORE: 'minio' })).toThrow('BLOB_STORE')
+  })
+
+  it('never puts a value in an error message', () => {
+    const messages = [
+      messageOf(() => serverEnv({ ...deployed, S3_BUCKET: 'promptpit-x-dev' })),
+      messageOf(() => serverEnv({ ...dev, S3_BUCKET: 'promptpit-secretname' })),
+      messageOf(() => serverEnv({ ...dev, S3_TEST_BUCKET: 'promptpit-secretname' })),
+      messageOf(() => serverEnv({ ...dev, AWS_SECRET_ACCESS_KEY: undefined })),
+      messageOf(() => serverEnv({ ...dev, BLOB_STORE: 'secretname' })),
+    ]
+    for (const message of messages) {
+      expect(message).not.toMatch(/secretname|fake-secret-value|AKIAFAKE|promptpit-x/)
+    }
   })
 })
