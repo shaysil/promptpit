@@ -223,6 +223,11 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "4.23.1"
     },
+    "sharp": {
+      "repo": "github.com/lovell/sharp",
+      "reviewedAt": "2026-12-12",
+      "reviewedVersion": "0.35.6"
+    },
     "shiki": {
       "repo": "github.com/shikijs/shiki",
       "reviewedAt": "2026-12-12",

@@ -32,6 +32,7 @@
     "playwright.pwa.config.ts",
     "pwa-assets.config.ts",
     "api",
+    "lambda",
     "scripts",
     "server",
     "shared",

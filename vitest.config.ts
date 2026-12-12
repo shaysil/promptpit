@@ -52,7 +52,7 @@ export default mergeConfig(
           test: {
             name: 'server',
             environment: 'node',
-            include: ['api/**/*.test.ts', 'shared/**/*.test.ts', 'vite/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts'],
+            include: ['api/**/*.test.ts', 'shared/**/*.test.ts', 'vite/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts', 'lambda/**/*.test.ts'],
             exclude: [...configDefaults.exclude, ...DB_TESTS, ...S3_TESTS],
             setupFiles: ['./api/_test/setup.ts'],
           },

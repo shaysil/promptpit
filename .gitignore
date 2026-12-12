@@ -23,3 +23,7 @@ dist-ssr/
 
 .playwright-mcp/
 .neon
+
+# Thumbnail Lambda (IM.12): its own node_modules (npm run lambda:install) and the zip npm run lambda:build makes
+lambda/thumbnails/node_modules/
+lambda/thumbnails/dist/

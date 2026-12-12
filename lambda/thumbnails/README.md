@@ -1,0 +1,37 @@
+# Thumbnail Lambda
+
+S3 `ObjectCreated:*` on `media/` makes `thumbs/<mediaId>.webp` (480 px wide, never upscaled, WebP quality 80, the first frame of a GIF). The thumbnail gets the same `Cache-Control` and the same `state` tag as the original. Keys outside `media/` (so our own `thumbs/` output) do nothing, so it cannot loop. A retry writes the same key again. Spec: `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, "Thumbnail Lambda".
+
+This folder is the only place that decodes images. It has its own `package.json` and `package-lock.json` and imports nothing from the app. `MEDIA_CACHE_CONTROL` in `index.mjs` is a copy of the one in `shared/rules/media.ts`; `thumbnail.test.ts` checks that they are equal.
+
+| File | What it is |
+|---|---|
+| `thumbnail.mjs` | `makeThumbnail(buf, mime)` returns `{ body, width, height }`. Loads `sharp` on first use. |
+| `index.mjs` | `handler(event, deps?)`. `deps.s3` replaces the S3 client in tests. |
+| `build.mjs` | Makes `dist/thumbnails.zip`. |
+| `*.d.mts` | Types for the plain-JS files, so the root typecheck needs no installed `sharp`. |
+| `fixtures/` | Test images, made by `fixtures/make-fixtures.mjs`. |
+
+## Install and test
+
+```
+npm run lambda:install     # npm ci --ignore-scripts --prefix lambda/thumbnails
+npx vitest run --project server lambda/thumbnails
+```
+
+The tests need the install. Without `lambda/thumbnails/node_modules/sharp` they fail with "run npm run lambda:install"; they never skip.
+
+## Build and deploy (owner)
+
+```
+npm run lambda:build
+aws lambda update-function-code --function-name <name> --zip-file fileb://lambda/thumbnails/dist/thumbnails.zip
+```
+
+`lambda:build` copies the sources to a temporary folder, runs `npm ci --omit=dev --os=linux --cpu=arm64 --libc=glibc --ignore-scripts` there (so the zip holds the linux-arm64 `sharp` binary and its libvips, not this machine's), zips it with the system tool (`tar -a` on Windows, `zip` elsewhere) and checks the zip: under 30 MB, the arm64 packages present, no other platform's binary. It needs the network.
+
+Lambda settings (set by `npm run aws:setup`, IM.23): Node.js current LTS, architecture `arm64`, 512 MB, 15 s timeout, in the bucket's region. The role is `infra/s3/iam-lambda-policy.json`: `GetObject` and `GetObjectTagging` on `media/*`, `PutObject` and `PutObjectTagging` on `thumbs/*`, and CloudWatch logs. The handler uses nothing else.
+
+## Dependencies
+
+`sharp` and `@aws-sdk/client-s3` are pinned to exact versions. `npm run deps:check` checks this lockfile as well (registry, sha512, install scripts, reviewed direct dependencies, signatures, audit). To upgrade, change the version in `package.json`, run `npm install --ignore-scripts --prefix lambda/thumbnails`, vet it with the `dependency-check` skill, update `scripts/deps-policy.json`, and run `npm run lambda:build`.
