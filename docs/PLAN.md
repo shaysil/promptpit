@@ -560,7 +560,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Then check on the real `-test` bucket and record in Notes "IM.1 S3 behaviour":** a presigned POST is refused for an oversize body, a wrong type and a missing tagging field; the object has `state=unattached`; `PutObjectTagging` changes it; a presigned GET signed at Monday 00:00 works; a GET signed 50 min in the future is refused or not (recorded; IM.7's rule never signs in the future either way).
   - Commit `docs(IM.1): record the AWS dev bucket checks (IM-spec Dev buckets)`.
 
-- [ ] **IM.2 Vet the AWS SDK packages** (IM-spec Constraints)
+- [x] **IM.2 Vet the AWS SDK packages** (IM-spec Constraints)
   - **Files:** `package.json`, `package-lock.json`, `scripts/deps-policy.json`.
   - **Produces:** exact-pinned `@aws-sdk/client-s3`, `@aws-sdk/s3-presigned-post`, `@aws-sdk/s3-request-presigner` at one shared version in `dependencies`, each with a `reviewed` entry (`repo: github.com/aws/aws-sdk-js-v3`). `allowedInstallScripts` unchanged.
   - **Tests:** `src/architecture.test.ts`: nothing under `src/` imports `@aws-sdk/` or names `AWS_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `S3_BUCKET`, `S3_TEST_BUCKET`.
