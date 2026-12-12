@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { RuntimeCaching } from 'workbox-build'
 import { describe, expect, it } from 'vitest'
-import { manifest, pwaOptions } from './pwa-options.ts'
+import { chunkFileNames, manifest, pwaOptions } from './pwa-options.ts'
 
 const root = (file: string) => fileURLToPath(new URL(`../${file}`, import.meta.url))
 
@@ -91,11 +91,28 @@ describe('service worker (§6.13)', () => {
 
   it('caches no GitHub answer either: the proxy routes are /api/data/github/*, NetworkOnly (the server’s private max-age lets the browser cache)', () => {
     expect(ruleFor('/api/data/github/repo?owner=a&repo=b')?.handler).toBe('NetworkOnly')
-    expect(pwaOptions.workbox!.runtimeCaching!.map((r) => r.options?.cacheName).filter(Boolean)).toEqual([])
+    expect(pwaOptions.workbox!.runtimeCaching!.map((r) => r.options?.cacheName).filter(Boolean)).toEqual(['shiki'])
   })
 
   it('leaves everything else alone', () => {
     expect(ruleFor('/assets/index.js')).toBeUndefined()
     expect(ruleFor('/api/link-preview?url=x')).toBeUndefined()
+  })
+})
+
+describe('Shiki stays out of the precache (§6.5.4: loaded only when the code viewer opens)', () => {
+  it('puts every chunk with Shiki code under assets/shiki/, and other chunks under assets/', () => {
+    const shikiChunk = { moduleIds: ['C:\\app\\node_modules\\@shikijs\\langs\\dist\\tsx.mjs'] }
+    const shikiCore = { moduleIds: ['/app/node_modules/shiki/dist/core.mjs', '/app/src/features/github/highlight.ts'] }
+    const appChunk = { moduleIds: ['/app/src/features/github/CodeViewer.tsx', '/app/node_modules/dompurify/dist/purify.es.mjs'] }
+    expect(chunkFileNames(shikiChunk)).toBe('assets/shiki/[name]-[hash].js')
+    expect(chunkFileNames(shikiCore)).toBe('assets/shiki/[name]-[hash].js')
+    expect(chunkFileNames(appChunk)).toBe('assets/[name]-[hash].js')
+  })
+
+  it('leaves assets/shiki/ out of the precache and caches it at run time, cache first', () => {
+    expect(pwaOptions.workbox!.globIgnores).toContain('assets/shiki/**')
+    expect(ruleFor('/assets/shiki/tsx-abc123.js')?.handler).toBe('CacheFirst')
+    expect(ruleFor('/assets/index-abc123.js')).toBeUndefined()
   })
 })

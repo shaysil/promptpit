@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { apiDevPlugin } from './vite/api-dev-plugin.ts'
-import { pwaOptions } from './vite/pwa-options.ts'
+import { chunkFileNames, pwaOptions } from './vite/pwa-options.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -12,6 +12,7 @@ export default defineConfig({
   // The PWA plugin builds the manifest and service worker (vite/pwa-options.ts); under serve it only stubs its
   // `virtual:pwa-register/*` modules, so dev and e2e mode run without a service worker. Vitest gets a stub module instead.
   plugins: [react(), tailwindcss(), ...(process.env.VITEST ? [] : [VitePWA(pwaOptions), apiDevPlugin()])],
+  build: { rolldownOptions: { output: { chunkFileNames } } },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
