@@ -16,8 +16,11 @@ export function StartingUp() {
   return <LoadingScreen />
 }
 
-/** The guard for every signed-in screen (SPEC §6.1, §6.2). It reacts when the session turns null mid-use. */
-export function RequireSession({ children }: { children: ReactNode }) {
+/**
+ * The guard for every signed-in screen (SPEC §6.1, §6.2). It reacts when the session turns null mid-use. `whileLoading`
+ * renders next to the loading screen, for work that should start with the session read (the first feed page).
+ */
+export function RequireSession({ children, whileLoading }: { children: ReactNode; whileLoading?: ReactNode }) {
   const { data, status, refetch } = useSession()
   const location = useLocation()
   const signedIn = Boolean(data)
@@ -34,7 +37,14 @@ export function RequireSession({ children }: { children: ReactNode }) {
   const wasIn = known === undefined ? wasSignedIn() : Boolean(known?.onboarded)
   if (status === 'offline') return wasIn ? children : <OfflineNotice />
   if (status === 'error') return <SessionError onRetry={refetch} />
-  if (data === undefined) return <LoadingScreen />
+  if (data === undefined) {
+    return (
+      <>
+        {whileLoading}
+        <LoadingScreen />
+      </>
+    )
+  }
 
   const here = location.pathname + location.search
   if (data === null) return <Navigate replace to={isSigningOut() ? '/welcome' : withNext('/welcome', here)} />

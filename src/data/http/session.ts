@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { DATA_ROUTES, type SessionInfo } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { SessionRepo } from '../repos'
-import { rememberSession } from '../session-hint'
+import { lastSignedInId, rememberSession } from '../session-hint'
 import type { User } from '../types'
 import type { Call } from './context'
 import { STALE_MS, keys } from './keys'
@@ -59,12 +59,27 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
 
   const fetchSession = async (): Promise<SessionInfo | null> => {
     const started = epoch
-    // get-session first: it is the call that extends the cookie's lifetime.
+    // get-session first: it is the call that extends the cookie's lifetime. On a device that last saw someone signed in,
+    // /me goes out at the same time instead of after it (SPEC §10.2); its answer counts only when get-session agrees.
+    // Settled at once, so a failure while get-session is still out is never left unhandled.
+    const meNow =
+      lastSignedInId() !== undefined
+        ? data('GET', DATA_ROUTES.me(), wire.sessionInfo).then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error }),
+          )
+        : undefined
     const signedIn = await auth('GET', '/api/auth/get-session', wire.authSession)
     let info: SessionInfo | null = null
     if (signedIn) {
       try {
-        info = await data('GET', DATA_ROUTES.me(), wire.sessionInfo)
+        if (meNow) {
+          const answer = await meNow
+          if ('error' in answer) throw answer.error
+          info = answer.value
+        } else {
+          info = await data('GET', DATA_ROUTES.me(), wire.sessionInfo)
+        }
       } catch (error) {
         if (!(error instanceof DataError && error.code === 'unauthenticated')) throw error
       }

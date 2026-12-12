@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import { InitFailureFallback } from './InitFailureFallback.tsx'
 import { initI18n, initialLanguage } from './i18n'
+import { armFirstContentGate } from './lib/first-content'
 
 /**
  * Starts the app. English is bundled and Hebrew is its own chunk, loaded by init when it is the language, so the
@@ -11,6 +12,8 @@ import { initI18n, initialLanguage } from './i18n'
  * rather than leave a blank page or an app whose strings are all empty.
  */
 export async function bootstrap(container: HTMLElement): Promise<void> {
+  // Code prefetches and the side columns' reads wait for the first feed page (SPEC §10.2).
+  armFirstContentGate()
   try {
     await initI18n(initialLanguage())
   } catch (error) {

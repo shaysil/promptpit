@@ -1,5 +1,5 @@
 // The Toaster mounts on the first toast, not before (SPEC §10.2), and the toast shows.
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
@@ -14,6 +14,10 @@ describe('ToasterHost', () => {
         <ToasterHost />
       </ThemeProvider>,
     )
+    await act(async () => {
+      // Let the effects and any load that was going to start do so, then look.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
     expect(container.querySelector('section')).toBeNull()
     toast.success('Saved for the test')
     expect(await screen.findByText('Saved for the test')).toBeInTheDocument()

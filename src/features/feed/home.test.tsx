@@ -184,7 +184,8 @@ describe('the feed', () => {
     await loaded()
     await waitFor(() => expect(shown()).toEqual(['p1', 'n1', 'app', 'lib']))
     expect(feedList()).toHaveClass('flex', 'flex-col', 'gap-3', 'max-sm:gap-2', 'max-sm:-mx-2.5')
-    expect(seen.find((s) => s.path.startsWith(PATHS.feed))!.path).toContain('limit=10')
+    // The feed's own read (the side read of "Live this week" is a projects page of 50).
+    expect(seen.find((s) => s.path.startsWith(PATHS.feed) && s.path.includes('filter=all'))!.path).toContain('limit=10')
   })
 
   it('takes the authors from the feed page, with no request per author', async () => {

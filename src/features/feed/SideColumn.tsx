@@ -14,6 +14,7 @@ import { DataError, useCurrentUser, useData, useLiveThisWeek, useSuggestions } f
 import type { User } from '@/data/types'
 import { useAuthor } from '@/features/post-card/useAuthor'
 import { isolate } from '@/lib/bidi'
+import { useFirstContentShown } from '@/lib/first-content'
 import { openExternal } from '@/lib/openExternal'
 import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
@@ -176,8 +177,10 @@ function Cohort({ people }: { people: User[] }) {
 /** The inline-end column (NETWORK §5): each card is hidden when empty, and so is the column. */
 export function SideColumn() {
   const { t } = useTranslation()
-  const live = useLiveThisWeek().data?.slice(0, LIVE_ROWS) ?? []
-  const people = useSuggestions(SUGGESTED).data ?? []
+  // After the first feed page (src/lib/first-content.ts).
+  const shown = useFirstContentShown()
+  const live = useLiveThisWeek({ enabled: shown }).data?.slice(0, LIVE_ROWS) ?? []
+  const people = useSuggestions(SUGGESTED, { enabled: shown }).data ?? []
   const welcome = useShowNewMemberCard()
   if (!welcome && !live.length && !people.length) return null
   return (

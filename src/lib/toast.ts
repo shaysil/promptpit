@@ -38,12 +38,25 @@ function run(kind: Kind, module: Sonner, message: string, data?: ExternalToast):
   return data === undefined ? call(message) : call(message, data)
 }
 
+/** Calls made before sonner arrived, in order. A failed load keeps them; the next load that works shows them. */
+const queued: ((module: Sonner) => void)[] = []
+const QUEUE_MAX = 20
+
+function flush(module: Sonner): void {
+  for (const call of queued.splice(0)) call(module)
+}
+
+function later(call: (module: Sonner) => void): void {
+  queued.push(call)
+  if (queued.length > QUEUE_MAX) queued.shift()
+  loadToasts().then(flush, () => undefined)
+}
+
 function show(kind: Kind, message: string, data?: ExternalToast): string | number {
   want()
   if (sonner) return run(kind, sonner, message, data)
   const id = data?.id ?? `pp-toast-${++counter}`
-  // A load that fails loses this toast only; the next call loads again.
-  loadToasts().then((module) => run(kind, module, message, { ...data, id }), () => undefined)
+  later((module) => void run(kind, module, message, { ...data, id }))
   return id
 }
 
@@ -52,6 +65,6 @@ export const toast = Object.assign((message: string, data?: ExternalToast) => sh
   error: (message: string, data?: ExternalToast) => show('error', message, data),
   dismiss: (id?: string | number): void => {
     if (sonner) void sonner.toast.dismiss(id)
-    else loadToasts().then((module) => void module.toast.dismiss(id), () => undefined)
+    else later((module) => void module.toast.dismiss(id))
   },
 })

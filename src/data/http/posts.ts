@@ -1,6 +1,7 @@
 import { DATA_ROUTES, type FeedPageWire } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { PostsRepo } from '../repos'
+import { lastSignedInId } from '../session-hint'
 import type { FeedPage, Post } from '../types'
 import { orUndefined, type HttpContext } from './context'
 import { dropPost, keys, patchPost } from './keys'
@@ -56,7 +57,9 @@ export function createPosts(ctx: HttpContext): PostsRepo {
 
   return {
     async feed(viewerId, q) {
-      await ctx.me(viewerId)
+      // The member this device last saw signed in reads at once, without waiting for the session read: the route
+      // answers for the cookie's owner whoever is named here, and the screen shows nothing until the session is known.
+      if (viewerId !== lastSignedInId()) await ctx.me(viewerId)
       return page(DATA_ROUTES.feed(q))
     },
     byAuthor: (authorId, limit, before, filter) => page(DATA_ROUTES.userPosts(authorId, { limit, before, filter })),

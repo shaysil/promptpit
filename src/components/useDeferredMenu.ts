@@ -1,5 +1,6 @@
-import { useEffect, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useState, type ComponentType, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { prefetch, whenIdle } from '@/lib/deferred'
 import { toast } from '@/lib/toast'
 import { useDeferredModule } from '@/lib/useDeferred'
@@ -8,13 +9,17 @@ import { hintFromClick, hintFromKey, type MenuOpenHint } from './menu-open'
 /**
  * The plain button of a menu that loads on first touch (SPEC §10.2). Until the menu's module has arrived the button
  * stays where it is (keeping focus) and is `aria-busy` once pressed; then `Popup` is set and the caller renders it, with
- * `hint` for where focus goes. If the module cannot load, the button is plain again and a toast says so; the next press
+ * `hint` for where focus goes. A press still waiting is dropped when the page changes, on Escape, or when focus moves on. If the module cannot load, the button is plain again and a toast says so; the next press
  * tries again. The code is also fetched when the page is idle and when the button is touched or focused.
  */
 export function useDeferredMenu<P>(load: () => Promise<{ default: ComponentType<P> }>) {
   const { t } = useTranslation()
   const [hint, setHint] = useState<MenuOpenHint>()
-  const { module, loading, request } = useDeferredModule(load, () => toast.error(t('common.actionFailed')))
+  const { module, loading, request, cancel } = useDeferredModule(load, () => toast.error(t('common.actionFailed')))
+  // A press that is still waiting for the code is dropped when the person goes elsewhere: another page, Escape, or focus
+  // on another element. The menu then does not open late, over something else.
+  const { key } = useLocation()
+  useEffect(cancel, [key, cancel])
   useEffect(() => whenIdle(() => prefetch(load)), [load])
   const open = (next: MenuOpenHint) => {
     setHint(next)
@@ -27,7 +32,14 @@ export function useDeferredMenu<P>(load: () => Promise<{ default: ComponentType<
     onPointerEnter: () => prefetch(load),
     onFocus: () => prefetch(load),
     onPointerDown: () => prefetch(load),
+    onBlur: (event: FocusEvent) => {
+      if (loading && event.relatedTarget) cancel()
+    },
     onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (loading) cancel()
+        return
+      }
       const key = hintFromKey(event)
       if (!key) return
       event.preventDefault()

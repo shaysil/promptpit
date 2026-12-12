@@ -11,6 +11,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { lastSignedInId } from './session-hint'
+import { markFirstContent } from '@/lib/first-content'
 import {
   EmbedCheckSchema,
   LinkPreviewSchema,
@@ -210,6 +212,10 @@ export function useFeed(tab: FeedTab, filter: FeedFilter): PagedState {
   const state = usePages(keys.feed(tab, filter), (me, before) =>
     data.posts.feed(me, { tab, filter, limit: FEED_PAGE_SIZE, before }),
   )
+  // The first page, or the reason there is none, is on screen: what waited for it may start (src/lib/first-content.ts).
+  useEffect(() => {
+    if (state.status !== 'loading') markFirstContent()
+  }, [state.status])
   const me = useCurrentUser()?.id
   useQuery({
     ...READ,
@@ -236,6 +242,28 @@ export function useFeed(tab: FeedTab, filter: FeedFilter): PagedState {
   return state
 }
 
+/**
+ * Starts the first feed page while the session is still being read (SPEC §10.2). It runs for the member this device last
+ * saw signed in (src/data/session-hint.ts), because the feed route authorizes by the cookie and the page fills the
+ * same cache the feed screen reads, so the two requests go out together instead of one after the other. With no hint
+ * (a first visit, a signed-out device) it does nothing. A 401 is the usual "no session" and signs out as it always does.
+ */
+export function usePrefetchFeed(tab: FeedTab, filter: FeedFilter): void {
+  const data = useData()
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const viewer = lastSignedInId()
+    if (!viewer) return
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: keys.feed(tab, filter),
+      queryFn: ({ pageParam }) => data.posts.feed(viewer, { tab, filter, limit: FEED_PAGE_SIZE, before: pageParam }),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: (last: FeedPage) => (last.hasMore ? (last.nextCursor ?? undefined) : undefined),
+      staleTime: STALE_MS,
+    })
+  }, [data, queryClient, tab, filter])
+}
+
 const LIVE_DAYS = 7
 /** A bound on one read: 500 projects in a week is far beyond a cohort. */
 const LIVE_PAGES_MAX = 10
@@ -244,9 +272,11 @@ const LIVE_PAGES_MAX = 10
  * "Live this week" (SPEC §6.3): the cohort's posts of the last 7 days whose repo has a live URL, newest first, one per
  * repo. The week can run past one page of projects, so it reads on until a page reaches back beyond it.
  */
-export function useLiveThisWeek(): DataState<LiveTileEntry[]> {
+export function useLiveThisWeek(opts: { enabled?: boolean } = {}): DataState<LiveTileEntry[]> {
   const data = useData()
-  return useRead(keys.live, async (me) => {
+  return useRead(
+    keys.live,
+    async (me) => {
     const now = new Date()
     const since = now.getTime() - LIVE_DAYS * 86_400_000
     const posts: Post[] = []
@@ -259,7 +289,9 @@ export function useLiveThisWeek(): DataState<LiveTileEntry[]> {
       before = page.nextCursor
     }
     return liveTiles(posts, now, { days: LIVE_DAYS, max: Infinity })
-  })
+    },
+    { enabled: opts.enabled },
+  )
 }
 
 /** `userId` undefined waits, with no request. */
@@ -339,7 +371,7 @@ export function useFriendState(otherId: string): DataState<FriendState> {
 
 export function useFriends(userId: string): DataState<User[]> {
   const data = useData()
-  return useRead(keys.friends(userId), () => data.friends.friendsOf(userId))
+  return useRead(keys.friends(userId), () => data.friends.friendsOf(userId), { enabled: userId !== '' })
 }
 
 /**
@@ -378,9 +410,9 @@ export function useIncomingRequests(): DataState<IncomingRequest[]> {
   )
 }
 
-export function useSuggestions(limit: number): DataState<User[]> {
+export function useSuggestions(limit: number, opts: { enabled?: boolean } = {}): DataState<User[]> {
   const data = useData()
-  return useRead(keys.suggestions(limit), (me) => data.friends.suggestions(me, limit))
+  return useRead(keys.suggestions(limit), (me) => data.friends.suggestions(me, limit), { enabled: opts.enabled })
 }
 
 /**

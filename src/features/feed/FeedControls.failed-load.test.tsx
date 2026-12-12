@@ -3,7 +3,9 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToasterHost } from '@/components/ToasterHost'
+import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
 import { FeedControls } from './FeedControls'
 
@@ -16,17 +18,29 @@ vi.mock('./FilterMenuPopup', async (importOriginal) => {
 beforeAll(async () => {
   await initI18n('en')
 })
+beforeEach(() => {
+  state.fail = true
+})
+
+function open() {
+  render(
+    <ThemeProvider>
+      <RouterProvider router={createMemoryRouter([{ path: '/', element: <FeedControls tab="everyone" filter="all" /> }])} />
+      <ToasterHost />
+    </ThemeProvider>,
+  )
+  return screen.getByRole('button', { name: /Filter/i })
+}
 
 describe('FeedControls when the menu chunk fails to load', () => {
-  it('stays a plain button, not busy, and the next press loads the menu', async () => {
-    render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FeedControls tab="everyone" filter="all" /> }])} />)
-    const button = screen.getByRole('button', { name: /Filter/i })
+  it('stays a plain button, says so in a toast, and the next press loads the menu', async () => {
+    const button = open()
     await userEvent.click(button)
-    await vi.waitFor(() => expect(button).not.toHaveAttribute('aria-busy'))
+    expect(await screen.findByText('Something went wrong. Try again.')).toBeInTheDocument()
+    expect(button).not.toHaveAttribute('aria-busy')
     expect(screen.getByRole('button', { name: /Filter/i })).toBe(button)
     expect(screen.queryByRole('menu')).toBeNull()
     state.fail = false
-    vi.resetModules()
     await userEvent.click(button)
     expect(await screen.findByRole('menu')).toBeInTheDocument()
   })

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { EllipsisIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { canDeletePost, canEditPost } from '@shared/rules/permissions.ts'
 import { useOverlay } from '@/app/overlay'
 import { Button } from '@/components/ui/button'
@@ -44,6 +45,13 @@ function PostMenuButton({
     setConfirming(false)
     toast.error(t('common.actionFailed'))
   })
+  // A Delete still waiting for the dialog's code is dropped when the page changes: the dialog does not open late.
+  const { key } = useLocation()
+  useEffect(() => {
+    confirm.cancel()
+    setConfirming(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
   // With the menu there, the Delete dialog is fetched too, so Delete does not wait for it.
   useEffect(() => {
     if (Popup) prefetch(loadConfirm)

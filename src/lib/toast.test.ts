@@ -55,3 +55,27 @@ describe('toast before sonner has loaded', () => {
     expect(seen).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('toast when sonner fails to load', () => {
+  it('keeps the calls and shows them, in order, after the next load that works', async () => {
+    vi.resetModules()
+    const sonner = await import('sonner')
+    // The first import of sonner from the app's toast fails, the next works.
+    const shown: string[] = []
+    vi.spyOn(sonner.toast, 'error').mockImplementation((message) => (shown.push(String(message)), 'x'))
+    vi.spyOn(sonner.toast, 'success').mockImplementation((message) => (shown.push(String(message)), 'x'))
+    let failures = 1
+    vi.doMock('sonner', () => {
+      if (failures-- > 0) throw new Error('chunk')
+      return sonner
+    })
+    vi.resetModules()
+    const mine = await import('./toast')
+    mine.toast.error('first')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(shown).toEqual([]) // The load failed: the call is kept, not dropped.
+    mine.toast.success('second')
+    await vi.waitFor(() => expect(shown).toEqual(['first', 'second']))
+    vi.doUnmock('sonner')
+  })
+})

@@ -893,3 +893,55 @@ describe('the device’s session hint (§6.13)', () => {
     expect(hint()).toBeNull()
   })
 })
+
+describe('the first load on a device that last saw someone signed in (SPEC §10.2)', () => {
+  const HINT = 'pp.signedIn'
+
+  it('asks /me at the same time as get-session, so the two answers cost one round trip', async () => {
+    localStorage.setItem(HINT, 'me')
+    const authReply = held(() => HttpResponse.json({ user: { id: 'me' }, session: {} }))
+    server.use(http.get('*/api/auth/get-session', authReply.resolver))
+    const read = layer.session.current()
+    await vi.waitFor(() => expect(seen.map((s) => s.path).sort()).toEqual(['/api/auth/get-session', '/api/data/me']))
+    authReply.release()
+    expect(await read).toEqual(INFO)
+  })
+
+  it('without the hint /me still waits for get-session', async () => {
+    const authReply = held(() => HttpResponse.json({ user: { id: 'me' }, session: {} }))
+    server.use(http.get('*/api/auth/get-session', authReply.resolver))
+    const read = layer.session.current()
+    await vi.waitFor(() => expect(seen.map((s) => s.path)).toEqual(['/api/auth/get-session']))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(seen.map((s) => s.path)).toEqual(['/api/auth/get-session'])
+    authReply.release()
+    await read
+  })
+
+  it('signed out after all: the answer is nobody, whatever /me said', async () => {
+    localStorage.setItem(HINT, 'me')
+    server.use(
+      http.get('*/api/auth/get-session', () => HttpResponse.json(null)),
+      http.get('*/api/data/me', () => failure(401, 'unauthenticated')),
+    )
+    expect(await layer.session.current()).toBeNull()
+  })
+
+  it('the feed for that person goes out without waiting for the session', async () => {
+    localStorage.setItem(HINT, 'me')
+    const authReply = held(() => HttpResponse.json({ user: { id: 'me' }, session: {} }))
+    server.use(
+      http.get('*/api/auth/get-session', authReply.resolver),
+      http.get('*/api/data/feed', () => data(page([post('p1')]) as never)),
+    )
+    const feed = await layer.posts.feed('me', { tab: 'everyone', filter: 'all', limit: 10 })
+    expect(feed.items.map((p) => p.id)).toEqual(['p1'])
+    expect(seen.map((s) => s.path)).not.toContain('/api/data/me')
+    authReply.release()
+  })
+
+  it('another person is still refused before any request', async () => {
+    localStorage.setItem(HINT, 'me')
+    await expect(layer.posts.feed('u2', { tab: 'everyone', filter: 'all', limit: 10 })).rejects.toMatchObject({ code: 'forbidden' })
+  })
+})

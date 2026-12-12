@@ -5,6 +5,7 @@ import { textDirection } from '@shared/rules/direction.ts'
 import { Avatar } from '@/components/Avatar'
 import { Card } from '@/components/ui/card'
 import { useCurrentUser, useFriends, usePostCounts } from '@/data'
+import { useFirstContentShown } from '@/lib/first-content'
 import { useUiDir } from '@/lib/useUiDir'
 
 /** The inline-start column (NETWORK §5): who you are, and how much of it is on your profile. */
@@ -12,8 +13,10 @@ export function ProfileSummary() {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const me = useCurrentUser()
-  const counts = usePostCounts(me?.id).data
-  const friends = useFriends(me?.id ?? '').data
+  // After the first feed page (src/lib/first-content.ts).
+  const id = useFirstContentShown() ? me?.id : undefined
+  const counts = usePostCounts(id).data
+  const friends = useFriends(id ?? '').data
   if (!me) return null
 
   const profile = `/u/${encodeURIComponent(me.handle)}`

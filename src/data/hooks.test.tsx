@@ -19,6 +19,7 @@ import {
   useUnreadCount,
   useUser,
   useUserByHandle,
+  usePrefetchFeed,
 } from './hooks'
 import { createHttpDataLayer } from './http/layer'
 import { DataProvider } from './provider'
@@ -492,5 +493,38 @@ describe('accounts', () => {
     await delay(20)
     expect(result.current.accounts.data).toBeUndefined()
     expect(count('GET', '/api/data/admin/accounts')).toBe(0)
+  })
+})
+
+describe('usePrefetchFeed (SPEC §10.2)', () => {
+  const FEED = '/api/data/feed'
+
+  it('asks for the first page while the session is still being read, and the feed then finds it cached', async () => {
+    localStorage.setItem('pp.signedIn', 'me')
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.get('*/api/auth/get-session', async () => {
+        await gate
+        return HttpResponse.json({ user: { id: 'me' }, session: {} })
+      }),
+      http.get(`*${FEED}`, () => data(page([post('p1')], { authors: { me: ME } }) as never)),
+    )
+    renderHook(() => usePrefetchFeed('everyone', 'all'), { wrapper })
+    await waitFor(() => expect(seen.some((s) => s.path.startsWith(FEED))).toBe(true))
+    expect(seen.map((s) => s.path)).not.toContain('/api/data/me')
+    const { result } = renderHook(() => ({ session: useSession(), feed: useFeed('everyone', 'all') }), { wrapper })
+    expect(result.current.feed.status).toBe('loading') // Behind the session: nothing shows before it is known.
+    release()
+    await waitFor(() => expect(result.current.feed.status).toBe('ready'))
+    expect(result.current.feed.data?.map((p) => p.id)).toEqual(['p1'])
+    expect(seen.filter((s) => s.path.startsWith(FEED))).toHaveLength(1)
+    localStorage.clear()
+  })
+
+  it('does nothing on a device with no signed-in member', async () => {
+    renderHook(() => usePrefetchFeed('everyone', 'all'), { wrapper })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(seen).toEqual([])
   })
 })

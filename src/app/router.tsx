@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { Outlet, createBrowserRouter, type RouteObject } from 'react-router'
 import { RequireSession, StartingUp } from '@/features/auth-ui/RequireSession'
 import { SignedOutOnly } from '@/features/auth-ui/SignedOutOnly'
+import { FeedPrefetch } from '@/features/feed/FeedPrefetch'
 import { HOME_HANDLE } from '@/features/feed/home-handle'
 import { HomePage } from '@/features/feed/HomePage'
 import { RootLayout } from './RootLayout'
@@ -61,7 +62,7 @@ export const routes: RouteObject[] = [
       },
       {
         element: (
-          <RequireSession>
+          <RequireSession whileLoading={<FeedPrefetch />}>
             <AppLayout />
           </RequireSession>
         ),

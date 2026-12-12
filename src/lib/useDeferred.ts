@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 /**
  * Loads a module on request (SPEC §10.2): `request()` starts it, `module` is set when it has arrived. When the load
@@ -25,5 +25,7 @@ export function useDeferredModule<T>(load: () => Promise<T>, onError?: () => voi
     // `onError` is read when the load fails, not a trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, module, load])
-  return { module: module?.value, loading: wanted && !module, request: () => setWanted(true) }
+  const request = useCallback(() => setWanted(true), [])
+  const cancel = useCallback(() => setWanted(false), [])
+  return { module: module?.value, loading: wanted && !module, request, cancel }
 }

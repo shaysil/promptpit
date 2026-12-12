@@ -449,7 +449,7 @@ describe('the page columns (NETWORK 2)', () => {
       'main',
       'side-column',
     ])
-    expect(grid.children[0]).toContainElement(screen.getByRole('complementary', { name: 'Your profile' }))
+    expect(grid.children[0]).toContainElement(await screen.findByRole('complementary', { name: 'Your profile' }))
     // Nothing is live and there is nobody to suggest, so the side column has nothing in it.
     expect(grid.children[2]).toBeEmptyDOMElement()
     expect(screen.getByRole('main').parentElement).toBe(grid)
