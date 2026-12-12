@@ -2052,7 +2052,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Files:** `tests/e2e/a11y.spec.ts` (dep @axe-core/playwright), `scripts/check-bundle.mjs` (`npm run size`, added to `verify`), lazy route and overlay imports, explicit image dimensions, and audit fixes.
   - **Behavior:**
     - Lazy-loaded: CodeViewer + Shiki, LiveViewer, and the auth screens (signed-in users never load them).
-    - **Size budget:** the JS the feed route loads must be ≤ 200 KB gzip, or `size` fails.
+    - **Size budget:** the JS the feed route loads must be ≤ 225 KB gzip, or `size` fails (owner decision 2026-12-12, SPEC §13.1; was 200 KB).
     - **Lighthouse:** one mobile run against `preview:e2e`, recorded in the Notes. Targets: Performance ≥ 90, Accessibility ≥ 95, Best Practices ≥ 95, installable. Check free RAM first; if it's under 1.5 GB, skip the run and tell the owner.
   - **Tests:**
     - axe finds no serious or critical violations on: welcome, create account, onboarding, feed, post detail, People, profile, Alerts, Settings, the composer and the code viewer, each in `en` and `he`, light and dark.
