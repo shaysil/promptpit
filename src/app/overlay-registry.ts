@@ -9,4 +9,6 @@ export const overlayRegistry: Partial<
   compose: lazy(() => import('@/features/composer/ComposerDialog').then((m) => ({ default: m.ComposerDialog }))),
   edit: lazy(() => import('@/features/post-card/EditPostDialog').then((m) => ({ default: m.EditPostDialog }))),
   likers: lazy(() => import('@/features/engagement/LikersDialog').then((m) => ({ default: m.LikersDialog }))),
+  // The viewer, and the highlighter it loads, are fetched only when it opens (SPEC §6.5.4).
+  code: lazy(() => import('@/features/github/CodeViewer').then((m) => ({ default: m.CodeViewer }))),
 }

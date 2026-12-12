@@ -1,6 +1,7 @@
 // The Posts tab (NETWORK §6): the Projects card, then the person's posts as post cards.
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useOverlay } from '@/app/overlay'
 import type { Post, RepoRef } from '@shared/domain/types.ts'
 import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { Card } from '@/components/ui/card'
@@ -13,20 +14,27 @@ import { cn } from '@/lib/utils'
 import { BLEED } from './styles'
 import { useAnchor } from './useAnchor'
 
+/** A repository and the post it came from (the code viewer opens on that post). */
+interface Project {
+  repo: RepoRef
+  postId: string
+}
+
 /** One card per repository: the newest post about it wins. */
-function reposOf(posts: Post[]): RepoRef[] {
-  const found = new Map<string, RepoRef>()
+function reposOf(posts: Post[]): Project[] {
+  const found = new Map<string, Project>()
   for (const post of posts) {
     const repo = 'repo' in post ? post.repo : undefined
     if (!repo) continue
     const key = `${repo.owner}/${repo.name}`.toLowerCase()
-    if (!found.has(key)) found.set(key, repo)
+    if (!found.has(key)) found.set(key, { repo, postId: post.id })
   }
   return [...found.values()]
 }
 
-function ProjectsCard({ repos }: { repos: RepoRef[] }) {
+function ProjectsCard({ repos }: { repos: Project[] }) {
   const { t } = useTranslation()
+  const { open } = useOverlay()
   const titleId = useId()
   const ref = useAnchor<HTMLDivElement>('projects')
   return (
@@ -41,15 +49,15 @@ function ProjectsCard({ repos }: { repos: RepoRef[] }) {
         {t('profile.projects')}
       </h2>
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {repos.map((repo) => (
+        {repos.map(({ repo, postId }) => (
           <li key={`${repo.owner}/${repo.name}`} className="flex min-w-0 flex-col">
-            {/* Live (M6.5): GitHub's answer, no refresh here (no one post owns the card). The viewers come with M6.6/M6.7. */}
+            {/* Live (M6.5): GitHub's answer, no refresh here (no one post owns the card). The live viewer comes with M6.7. */}
             <RepoCard
               mode="live"
               repo={repo}
               compact
               className="flex-1"
-              onViewCode={() => openExternal(repo.url)}
+              onViewCode={() => open({ view: 'code', postId })}
               onOpenLive={openExternal}
             />
           </li>

@@ -180,3 +180,107 @@
     opacity: 0 !important;
   }
 }
+
+/* The code viewer's source (SPEC §6.5.4): Shiki's `<pre><code>` with one `.line` per line, numbered in a gutter that
+   copying leaves out. The block is LTR in both languages; it scrolls sideways inside itself, never the page. */
+.code-lines pre {
+  margin: 0;
+  padding: 12px 0;
+  overflow-x: auto;
+  background-color: var(--panel);
+}
+.code-lines code {
+  counter-reset: line;
+  display: block;
+  min-width: max-content;
+}
+.code-lines .line {
+  padding-inline-end: 16px;
+}
+.code-lines .line::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  min-width: var(--gutter, 3ch);
+  margin-inline: 12px 16px;
+  text-align: end;
+  color: var(--muted);
+  user-select: none;
+}
+
+/* A README as GitHub renders it, in the app's type roles and tokens. Code inside stays LTR and scrolls in its block. */
+.readme-html {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.readme-html > * + * {
+  margin-top: 12px;
+}
+.readme-html :is(h1, h2) {
+  font-size: 18px;
+  font-weight: 600;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  margin-top: 20px;
+}
+.readme-html :is(h3, h4, h5, h6) {
+  font-size: 16px;
+  font-weight: 600;
+  margin-top: 16px;
+}
+.readme-html a {
+  color: var(--brand-text);
+  text-decoration: underline;
+}
+.readme-html :is(ul, ol) {
+  padding-inline-start: 20px;
+}
+.readme-html ul {
+  list-style: disc;
+}
+.readme-html ol {
+  list-style: decimal;
+}
+.readme-html img {
+  display: inline;
+  max-width: 100%;
+  height: auto;
+}
+.readme-html :is(code, pre) {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.readme-html :not(pre) > code {
+  padding: 1px 4px;
+  background-color: var(--surface);
+}
+.readme-html pre {
+  direction: ltr;
+  text-align: start;
+  overflow-x: auto;
+  padding: 12px;
+  border-radius: var(--radius-panel);
+  background-color: var(--surface);
+}
+.readme-html blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--line-strong);
+  color: var(--muted);
+}
+.readme-html table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.readme-html :is(th, td) {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  text-align: start;
+}
+.readme-html hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}

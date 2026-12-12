@@ -427,6 +427,23 @@
     "unavailable": "Preview unavailable",
     "rateLimited": "GitHub previews are busy right now. Try again in a few minutes."
   },
+  "code": {
+    "description": "The repository's files and README.",
+    "files": "Files",
+    "showFiles": "Show files",
+    "readme": "README",
+    "branch": "Branch {{branch}}",
+    "loading": "Loading the code",
+    "loadingFile": "Loading the file",
+    "loadingFolder": "Loading the folder",
+    "empty": "This repository is empty",
+    "noReadme": "This repository has no README. Choose a file to see its code.",
+    "tooLarge": "Too large to preview here",
+    "viewSource": "View source",
+    "fileMissing": "This file is no longer in the repository.",
+    "folderError": "This folder didn't load.",
+    "noRepo": "This post has no repository to show."
+  },
   "time": {
     "now": "now",
     "minutes": "{{n}} min",

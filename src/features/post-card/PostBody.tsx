@@ -19,12 +19,28 @@ const OutputMarkdown = lazy(() =>
   })),
 )
 
-const viewCode = (repo: RepoRef) => () => openExternal(repo.url)
+const viewOnGitHub = (repo: RepoRef) => () => openExternal(repo.url)
 const openLive = (url: string) => openExternal(url)
 
-/** `live`: an attached repo is read from GitHub and a stale stored snapshot refreshed (PLAN M6.5). */
-export function PostBody({ post, full = false, now, live = false }: { post: Post; full?: boolean; now?: Date; live?: boolean }) {
+/**
+ * `live`: an attached repo is read from GitHub and a stale stored snapshot refreshed (PLAN M6.5). `onViewCode` opens the
+ * code viewer (M6.6); without it View code opens the repo on GitHub.
+ */
+export function PostBody({
+  post,
+  full = false,
+  now,
+  live = false,
+  onViewCode,
+}: {
+  post: Post
+  full?: boolean
+  now?: Date
+  live?: boolean
+  onViewCode?: () => void
+}) {
   const mode = live ? 'live' : 'static'
+  const viewCode = (repo: RepoRef) => onViewCode ?? viewOnGitHub(repo)
   switch (post.type) {
     case 'text':
       return null
