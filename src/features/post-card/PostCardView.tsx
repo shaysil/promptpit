@@ -31,6 +31,8 @@ interface PostCardViewProps {
   now?: Date
   /** A repo is read from GitHub and its stale snapshot refreshed (PLAN M6.5); without it the stored repo is shown. */
   live?: boolean
+  /** View code on a repo: opens the code viewer; without it the repo opens on GitHub. */
+  onViewCode?: () => void
   className?: string
 }
 
@@ -52,6 +54,7 @@ export function PostCardView({
   children,
   now,
   live = false,
+  onViewCode,
   className,
 }: PostCardViewProps) {
   const { t } = useTranslation()
@@ -71,7 +74,7 @@ export function PostCardView({
       <div className="flex flex-col gap-3 px-4 pt-4 pb-1">
         <PostHeader post={post} author={author} menu={menu} now={now} />
         {post.caption ? <Caption text={post.caption} /> : null}
-        <PostBody post={post} full={full} now={now} live={live} />
+        <PostBody post={post} full={full} now={now} live={live} onViewCode={onViewCode} />
       </div>
       {hasCounts ? (
         <div data-slot="counts-row" className="flex min-h-11 items-center justify-between gap-3 px-4">
