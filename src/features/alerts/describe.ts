@@ -17,6 +17,8 @@ export function describeNotification(
   ctx: { requestStatus?: FriendRequest['status'] },
 ): { key: string; values: Record<string, string | number> } {
   const [a = '', b = ''] = actors.map((actor) => isolate(actor.displayName))
+  // A `mention` alert reads like a comment until its own copy lands (IM.20); nothing creates one before that.
+  if (n.type === 'mention') return { key: 'alerts.comment.single', values: { a } }
   if (n.type === 'like' || n.type === 'comment') {
     if (n.actorIds.length > 2) return { key: `alerts.${n.type}.many`, values: { a, count: n.actorIds.length - 1 } }
     if (n.actorIds.length === 2) return { key: `alerts.${n.type}.pair`, values: { a, b } }

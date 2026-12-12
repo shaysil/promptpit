@@ -26,7 +26,7 @@ import { createHttpDataLayer } from './layer'
 import type { HttpSession } from './session'
 
 const REQUEST = { id: 'r1', fromId: 'me', toId: 'u2', status: 'pending', createdAt: '2026-01-01T00:00:00.000Z' }
-const PREFS = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true }
+const PREFS = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true }
 
 let queryClient: QueryClient
 let layer: DataLayer

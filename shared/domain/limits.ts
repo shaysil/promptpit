@@ -1,5 +1,5 @@
 // Content limits (SPEC §6.4.1, §6.9, §13.2). One source of truth for the schemas, the server and the
-// composer. There are no uploads (§6.4.1), so there are no byte, edge or image-count limits.
+// composer. The image limits (bytes, edges, count, alt text) are MEDIA_LIMITS in ../rules/media.ts (IM-spec §1, §3).
 
 export const LIMITS = {
   caption: 5000,

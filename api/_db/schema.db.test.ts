@@ -4,7 +4,21 @@ import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createTestDb, resetTestDb } from '../_test/db.ts'
 import { befriend, makePost, makeUser } from '../_test/factories.ts'
-import { comments, friendRequests, friendships, likes, notifications, posts, profiles, user } from './schema.ts'
+import {
+  alertPrefs,
+  comments,
+  friendRequests,
+  friendships,
+  likes,
+  media,
+  mediaUploads,
+  mentions,
+  notifications,
+  postImages,
+  posts,
+  profiles,
+  user,
+} from './schema.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle
@@ -198,7 +212,7 @@ describe('posts, comments and likes', () => {
     const base = { authorId: a.id, type: 'text', body: {} }
     expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p1', likeCount: -1 }))).toBe(CHECK)
     expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p2', commentCount: -1 }))).toBe(CHECK)
-    expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p3', type: 'image' }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p3', type: 'poke' }))).toBe(CHECK)
     expect(await pgCode(handle.db.insert(posts).values({ ...base, id: 'p4' }))).toBeUndefined()
   })
 
@@ -247,5 +261,162 @@ describe('profiles', () => {
     expect(await pgCode(handle.db.update(profiles).set({ locale: 'fr' }).where(sql`${profiles.userId} = ${a.id}`))).toBe(CHECK)
     await handle.db.delete(user).where(sql`${user.id} = ${a.id}`)
     expect(await count('profiles')).toBe(0)
+  })
+})
+
+describe('media, post_images, mentions (IM.8)', () => {
+  const mediaRow = (id: string, ownerId: string, over: Partial<typeof media.$inferInsert> = {}) => ({
+    id,
+    ownerId,
+    kind: 'post',
+    mime: 'image/webp',
+    width: 800,
+    height: 600,
+    bytes: 1000,
+    ...over,
+  })
+
+  it('accepts an image post type and a mention alert type, and defaults the new columns', async () => {
+    const a = await makeUser(handle.db)
+    await handle.db.insert(posts).values({ id: 'p1', authorId: a.id, type: 'image', body: {} })
+    await handle.db.insert(media).values(mediaRow('m1', a.id))
+    const [m] = await handle.db.select().from(media)
+    expect(m).toMatchObject({ status: 'pending', thumb: 'unknown', sha256: null, attachedAt: null, thumbCheckedAt: null, isSeed: false })
+    await handle.db.insert(notifications).values({ id: 'n1', recipientId: a.id, type: 'mention', actorIds: [] })
+    await handle.db.insert(alertPrefs).values({ userId: a.id })
+    const [prefs] = await handle.db.select().from(alertPrefs)
+    expect(prefs.mention).toBe(true)
+  })
+
+  it('refuses a media row with an unknown kind, mime, status or thumb state, or a size below 1', async () => {
+    const a = await makeUser(handle.db)
+    const bad = (over: Partial<typeof media.$inferInsert>, id: string) => pgCode(handle.db.insert(media).values(mediaRow(id, a.id, over)))
+    expect(await bad({ kind: 'banner' }, 'k')).toBe(CHECK)
+    expect(await bad({ mime: 'image/png' }, 'mi')).toBe(CHECK)
+    expect(await bad({ status: 'done' }, 's')).toBe(CHECK)
+    expect(await bad({ thumb: 'maybe' }, 't')).toBe(CHECK)
+    expect(await bad({ width: 0 }, 'w')).toBe(CHECK)
+    expect(await bad({ height: 0 }, 'h')).toBe(CHECK)
+    expect(await bad({ bytes: 0 }, 'b')).toBe(CHECK)
+    expect(await bad({}, 'ok')).toBeUndefined()
+  })
+
+  it('deletes a person\'s media with the person, and indexes it by (owner_id, attached_at)', async () => {
+    const a = await makeUser(handle.db)
+    await handle.db.insert(media).values(mediaRow('m1', a.id))
+    const res = await handle.db.execute(sql`select indexdef from pg_indexes where indexname = 'media_owner_attached_idx'`)
+    expect(res.rows).toEqual([{ indexdef: expect.stringMatching(/ON public\.media USING btree \(owner_id, attached_at\)$/) }])
+    await handle.db.delete(user).where(eq(user.id, a.id))
+    expect(await count('media')).toBe(0)
+  })
+
+  describe('post_images', () => {
+    const attach = (postId: string, mediaId: string, position: number, alt?: string) =>
+      handle.db.insert(postImages).values({ postId, mediaId, position, alt })
+
+    it('cascades from the post, and leaves the media row for the repo to delete', async () => {
+      const a = await makeUser(handle.db)
+      const post = await makePost(handle.db, a.id)
+      await handle.db.insert(media).values([mediaRow('m1', a.id), mediaRow('m2', a.id)])
+      await attach(post.id, 'm1', 0, 'A chart')
+      await attach(post.id, 'm2', 1)
+      expect(await count('post_images')).toBe(2)
+      await handle.db.delete(posts).where(eq(posts.id, post.id))
+      expect(await count('post_images')).toBe(0)
+      expect(await count('media')).toBe(2)
+    })
+
+    it('accepts positions 0 to 3 and refuses 4 and -1', async () => {
+      const a = await makeUser(handle.db)
+      const post = await makePost(handle.db, a.id)
+      await handle.db.insert(media).values([0, 1, 2, 3, 4, 5].map((i) => mediaRow(`m${i}`, a.id)))
+      for (const i of [0, 1, 2, 3]) expect(await pgCode(attach(post.id, `m${i}`, i))).toBeUndefined()
+      expect(await pgCode(attach(post.id, 'm4', 4))).toBe(CHECK)
+      expect(await pgCode(attach(post.id, 'm5', -1))).toBe(CHECK)
+    })
+
+    it('refuses a repeated position on one post and one media on two posts', async () => {
+      const a = await makeUser(handle.db)
+      const p1 = await makePost(handle.db, a.id)
+      const p2 = await makePost(handle.db, a.id)
+      await handle.db.insert(media).values([mediaRow('m1', a.id), mediaRow('m2', a.id)])
+      await attach(p1.id, 'm1', 0)
+      expect(await pgCode(attach(p1.id, 'm2', 0))).toBe(UNIQUE)
+      expect(await pgCode(attach(p2.id, 'm1', 0))).toBe(UNIQUE)
+      expect(await pgCode(attach(p1.id, 'nope', 1))).toBe(FK)
+    })
+
+    it('refuses a description over 500 characters (code points) and keeps one of exactly 500', async () => {
+      const a = await makeUser(handle.db)
+      const post = await makePost(handle.db, a.id)
+      await handle.db.insert(media).values([mediaRow('m1', a.id), mediaRow('m2', a.id)])
+      expect(await pgCode(attach(post.id, 'm1', 0, '😀'.repeat(501)))).toBe(CHECK)
+      expect(await pgCode(attach(post.id, 'm2', 1, '😀'.repeat(500)))).toBeUndefined()
+    })
+
+    it('goes away with the author in one delete (posts, post_images and media together)', async () => {
+      const a = await makeUser(handle.db)
+      const post = await makePost(handle.db, a.id)
+      await handle.db.insert(media).values(mediaRow('m1', a.id))
+      await attach(post.id, 'm1', 0)
+      await handle.db.delete(user).where(eq(user.id, a.id))
+      expect(await count('post_images')).toBe(0)
+      expect(await count('media')).toBe(0)
+    })
+  })
+
+  describe('mentions', () => {
+    it('keeps one row per (source_type, source_id, user_id), refuses another source type, and goes with the person', async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      const row = { sourceType: 'post', sourceId: 'p1', userId: b.id }
+      await handle.db.insert(mentions).values(row)
+      expect(await pgCode(handle.db.insert(mentions).values(row))).toBe(UNIQUE)
+      expect(await pgCode(handle.db.insert(mentions).values({ ...row, sourceType: 'comment' }))).toBeUndefined()
+      expect(await pgCode(handle.db.insert(mentions).values({ ...row, sourceType: 'bio' }))).toBe(CHECK)
+      expect(await pgCode(handle.db.insert(mentions).values({ ...row, userId: 'nope' }))).toBe(FK)
+      await handle.db.insert(mentions).values({ ...row, userId: a.id })
+      await handle.db.delete(user).where(eq(user.id, b.id))
+      expect(await count('mentions')).toBe(1)
+    })
+  })
+
+  describe('profiles.avatar_media_id', () => {
+    it('is set to null when the media row is deleted, and refuses an unknown media id', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(media).values(mediaRow('m1', a.id, { kind: 'avatar', width: 256, height: 256 }))
+      await handle.db.update(profiles).set({ avatarMediaId: 'm1' }).where(eq(profiles.userId, a.id))
+      expect(await pgCode(handle.db.update(profiles).set({ avatarMediaId: 'nope' }).where(eq(profiles.userId, a.id)))).toBe(FK)
+      await handle.db.delete(media).where(eq(media.id, 'm1'))
+      const [p] = await handle.db.select().from(profiles).where(eq(profiles.userId, a.id))
+      expect(p.avatarMediaId).toBeNull()
+      expect(await count('profiles')).toBe(1)
+    })
+  })
+
+  describe('media_uploads', () => {
+    it('logs an upload per person and keeps the row when the media row is deleted', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(media).values(mediaRow('m1', a.id))
+      await handle.db.insert(mediaUploads).values({ id: 'm1', userId: a.id })
+      await handle.db.delete(media).where(eq(media.id, 'm1'))
+      const [log] = await handle.db.select().from(mediaUploads)
+      expect(log).toMatchObject({ id: 'm1', userId: a.id })
+      expect(log.createdAt).toBeInstanceOf(Date)
+      const res = await handle.db.execute(sql`select indexdef from pg_indexes where indexname = 'media_uploads_created_at_idx'`)
+      expect(res.rows).toHaveLength(1)
+    })
+  })
+
+  describe('notifications.comment_id', () => {
+    it('is deleted with the comment it points at', async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      const post = await makePost(handle.db, a.id)
+      await handle.db.insert(comments).values({ id: 'c1', postId: post.id, authorId: b.id, body: 'hi @a' })
+      await handle.db.insert(notifications).values({ id: 'n1', recipientId: a.id, type: 'mention', actorIds: [b.id], postId: post.id, commentId: 'c1' })
+      await handle.db.delete(comments).where(eq(comments.id, 'c1'))
+      expect(await count('notifications')).toBe(0)
+    })
   })
 })

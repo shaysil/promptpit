@@ -11,6 +11,7 @@ import type { PostAuthor } from './types'
 
 /** What the post is, for "Shared a ...": a link post with a GitHub repo is a project. */
 function kindOf(post: Post): 'text' | 'prompt' | 'project' | 'video' | 'link' {
+  if (post.type === 'image') return 'text' // until the image card lands (IM.16)
   return post.type === 'link' && post.repo ? 'project' : post.type
 }
 

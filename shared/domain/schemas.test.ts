@@ -8,6 +8,7 @@ import {
   handleSchema,
   linkPreviewSchema,
   newPostInputSchema,
+  postImagesSchema,
   postPatchSchema,
   profilePatchSchema,
 } from './schemas.ts'
@@ -749,5 +750,33 @@ describe('feedQuerySchema', () => {
     expect(feedQuerySchema.safeParse({ ...base, before: '' }).success).toBe(false)
     expect(feedQuerySchema.safeParse({ ...base, before: 'a'.repeat(301) }).success).toBe(false)
     expect(feedQuerySchema.safeParse({ ...base, page: 2 }).success).toBe(false)
+  })
+})
+
+describe('postImagesSchema (IM.8)', () => {
+  const imgs = (n: number) => Array.from({ length: n }, (_, i) => ({ mediaId: `m${i}` }))
+
+  it('accepts 1 to 4 images in order and keeps an alt text trimmed', () => {
+    for (const n of [1, 2, 3, 4]) expect(postImagesSchema.safeParse(imgs(n)).success).toBe(true)
+    expect(postImagesSchema.parse([{ mediaId: 'a', alt: '  A chart  ' }, { mediaId: 'b' }])).toEqual([{ mediaId: 'a', alt: 'A chart' }, { mediaId: 'b' }])
+  })
+
+  it('drops an empty alt, and refuses none, five, a repeated id, an unknown key or a missing id', () => {
+    expect(postImagesSchema.parse([{ mediaId: 'a', alt: '   ' }])).toEqual([{ mediaId: 'a' }])
+    expect(postImagesSchema.safeParse([]).success).toBe(false)
+    expect(postImagesSchema.safeParse(imgs(5)).success).toBe(false)
+    expect(postImagesSchema.safeParse([{ mediaId: 'a' }, { mediaId: 'a' }]).success).toBe(false)
+    expect(postImagesSchema.safeParse([{ mediaId: 'a', url: 'https://x.test/a.png' }]).success).toBe(false)
+    expect(postImagesSchema.safeParse([{ alt: 'x' }]).success).toBe(false)
+  })
+
+  it('counts the alt in code points: 500 emoji pass, 501 fail', () => {
+    expect(postImagesSchema.safeParse([{ mediaId: 'a', alt: emoji(500) }]).success).toBe(true)
+    expect(postImagesSchema.safeParse([{ mediaId: 'a', alt: emoji(501) }]).success).toBe(false)
+  })
+
+  it('does not make the post routes accept images before IM.10 (the new post schema still refuses them)', () => {
+    expect(ok({ type: 'image', images: [{ mediaId: 'a' }] })).toBe(false)
+    expect(ok({ type: 'prompt', prompt: 'p', images: [{ mediaId: 'a' }] })).toBe(false)
   })
 })

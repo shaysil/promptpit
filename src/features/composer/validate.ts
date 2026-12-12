@@ -69,7 +69,7 @@ export function issueError(type: PostType, path: readonly PropertyKey[]): [Field
     return type === 'link' ? ['url', 'composer.error.url'] : ['repo', 'composer.error.repo']
   }
   if (head === 'caption' || head === 'prompt' || head === 'model' || head === 'output') return [head, 'composer.error.invalid']
-  const primary: Record<PostType, FieldName> = { text: 'caption', video: 'video', link: 'url', prompt: 'prompt' }
+  const primary: Record<PostType, FieldName> = { text: 'caption', image: 'caption', video: 'video', link: 'url', prompt: 'prompt' }
   return [primary[type], 'composer.error.invalid']
 }
 

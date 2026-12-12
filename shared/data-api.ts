@@ -156,6 +156,7 @@ export const alertPrefsPatchSchema: z.ZodType<Partial<Omit<AlertPrefs, 'userId'>
   friend_request: z.boolean().optional(),
   friend_accept: z.boolean().optional(),
   friend_post: z.boolean().optional(),
+  mention: z.boolean().optional(),
 })
 
 // Demo tools (M2.12, SPEC §6.11): local development only. Their paths are not in DATA_ROUTES, so a production build
