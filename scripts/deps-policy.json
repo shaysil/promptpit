@@ -98,6 +98,11 @@
       "reviewedAt": "2026-11-29",
       "reviewedVersion": "19.3.0"
     },
+    "@types/ws": {
+      "repo": "github.com/definitelytyped/definitelytyped",
+      "reviewedAt": "2026-12-12",
+      "reviewedVersion": "8.18.2"
+    },
     "@vite-pwa/assets-generator": {
       "repo": "github.com/vite-pwa/assets-generator",
       "reviewedAt": "2026-12-11",
@@ -292,6 +297,11 @@
       "repo": "github.com/googlechrome/workbox",
       "reviewedAt": "2026-12-11",
       "reviewedVersion": "7.4.1"
+    },
+    "ws": {
+      "repo": "github.com/websockets/ws",
+      "reviewedAt": "2026-12-12",
+      "reviewedVersion": "8.23.2"
     },
     "zod": {
       "repo": "github.com/colinhacks/zod",

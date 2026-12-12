@@ -10,6 +10,18 @@ const raw = import.meta.glob<string>(['/src/**/*.{ts,tsx,js,jsx,mjs,css}', '/sha
   eager: true,
 })
 
+// The server-side trees, read the same way, for the `ws` rules only (RC.1). Kept apart from `raw` so the browser rules above
+// do not start scanning api/. Plus the manifests the dependency assertions read.
+const rawServer = import.meta.glob<string>(
+  ['/api/**/*.{ts,mjs}', '/server/**/*.{ts,mjs}', '/vite/**/*.{ts,mjs}', '/scripts/**/*.{ts,mjs}'],
+  { query: '?raw', import: 'default', eager: true },
+)
+const manifests = import.meta.glob<string>(['/package.json', '/package-lock.json', '/scripts/deps-policy.json'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+
 interface Rule {
   name: string
   /** Applies to files (root-relative paths) for which this returns true. */
@@ -177,8 +189,58 @@ function findSrcServerViolations(files: Record<string, string>): string[] {
   return out.sort()
 }
 
+// RC.1 (RC-spec Constraints): `ws` is the one server-side WebSocket library. Only server/realtime.ts and tests import it;
+// src/ never does. The browser WebSocket is built in exactly one place, src/data/realtime.ts.
+const WS_SERVER_FILE = 'server/realtime.ts'
+const WS_CLIENT_FILE = 'src/data/realtime.ts'
+const isTestFile = (file: string) => /\.test\.[cm]?[jt]sx?$/.test(file) || file.startsWith('tests/')
+const WS_NEW = /\bnew\s+(?:(?:window|globalThis|self)\s*\.\s*)?WebSocket\s*\(/
+
+function isWsSpecifier(specifier: string): boolean {
+  return specifier === 'ws' || specifier.startsWith('ws/') || specifier === '@types/ws' || specifier.startsWith('@types/ws/')
+}
+
+/** `file: 'specifier'` for every `ws` import that is not allowed where it stands. */
+function findWsImportViolations(files: Record<string, string>): string[] {
+  const out: string[] = []
+  for (const [file, text] of Object.entries(files)) {
+    if (file === THIS_FILE || file === WS_SERVER_FILE || isTestFile(file)) continue
+    for (const match of text.matchAll(SPECIFIER)) {
+      const specifier = match[1] ?? ''
+      if (isWsSpecifier(specifier)) out.push(`${file}: '${specifier}'`)
+    }
+  }
+  return out.sort()
+}
+
+/** Browser files (src/, shared/) that construct a WebSocket anywhere but src/data/realtime.ts. */
+function findBrowserSocketViolations(files: Record<string, string>): string[] {
+  return Object.entries(files)
+    .filter(
+      ([file, text]) =>
+        (file.startsWith('src/') || file.startsWith('shared/')) &&
+        file !== THIS_FILE &&
+        file !== WS_CLIENT_FILE &&
+        WS_NEW.test(text),
+    )
+    .map(([file]) => file)
+    .sort()
+}
+
+/** Every key of the lockfile's `packages` map that installs one of the two optional native add-ons of `ws`. */
+function findNativeAddons(lockText: string): string[] {
+  const lock = JSON.parse(lockText) as { packages?: Record<string, unknown> }
+  return Object.keys(lock.packages ?? {}).filter((key) => /(?:^|\/)(?:bufferutil|utf-8-validate)$/.test(key))
+}
+
+const EXACT_VERSION = /^\d+\.\d+\.\d+$/
+
 const sources: Record<string, string> = Object.fromEntries(
   Object.entries(raw).map(([path, text]) => [path.replace(/^\//, ''), text]),
+)
+
+const serverSources: Record<string, string> = Object.fromEntries(
+  Object.entries(rawServer).map(([path, text]) => [path.replace(/^\//, ''), text]),
 )
 
 describe('architecture', () => {
@@ -486,6 +548,148 @@ const t = process.env.GITHUB_TOKEN + process.env.S3_BUCKET`,
             'api/a.ts': `import { readFileSync } from 'node:fs'`,
           }),
         ).toEqual([])
+      })
+    })
+  })
+
+  describe('ws (RC.1)', () => {
+    const all = { ...sources, ...serverSources }
+    const manifest = (name: string) => manifests[`/${name}`] ?? ''
+
+    it('scans the server tree', () => {
+      expect(Object.keys(serverSources).length).toBeGreaterThan(20)
+      for (const file of ['server/index.ts', 'api/_lib/http.ts']) {
+        expect(serverSources, file).toHaveProperty([file])
+      }
+    })
+
+    it("only server/realtime.ts and tests import 'ws' (never src/, shared/, api/, vite/, scripts/)", () => {
+      const violations = findWsImportViolations(all)
+      expect(
+        violations,
+        `Rule broken: 'ws' is imported only by server/realtime.ts and tests\nOffending imports:\n  ${violations.join('\n  ')}`,
+      ).toEqual([])
+    })
+
+    it('only src/data/realtime.ts constructs a browser WebSocket', () => {
+      const violations = findBrowserSocketViolations(all)
+      expect(
+        violations,
+        `Rule broken: new WebSocket( only in src/data/realtime.ts\nOffending files:\n  ${violations.join('\n  ')}`,
+      ).toEqual([])
+    })
+
+    it('the lockfile installs neither bufferutil nor utf-8-validate', () => {
+      expect(manifest('package-lock.json')).toContain('"node_modules/ws"')
+      expect(findNativeAddons(manifest('package-lock.json'))).toEqual([])
+    })
+
+    it('ws is a direct dependency and @types/ws a dev dependency, both pinned exactly', () => {
+      const pkg = JSON.parse(manifest('package.json')) as {
+        dependencies?: Record<string, string>
+        devDependencies?: Record<string, string>
+      }
+      expect(pkg.dependencies?.ws).toMatch(EXACT_VERSION)
+      expect(pkg.devDependencies?.['@types/ws']).toMatch(EXACT_VERSION)
+      expect(pkg.dependencies).not.toHaveProperty('@types/ws')
+      expect(pkg.devDependencies).not.toHaveProperty('ws')
+      for (const addon of ['bufferutil', 'utf-8-validate']) {
+        expect(pkg.dependencies).not.toHaveProperty(addon)
+        expect(pkg.devDependencies).not.toHaveProperty(addon)
+      }
+    })
+
+    it('both packages are reviewed in scripts/deps-policy.json at the installed version', () => {
+      const pkg = JSON.parse(manifest('package.json')) as {
+        dependencies?: Record<string, string>
+        devDependencies?: Record<string, string>
+      }
+      const policy = JSON.parse(manifest('scripts/deps-policy.json')) as {
+        allowedInstallScripts: Record<string, string>
+        reviewed: Record<string, { repo: string; reviewedVersion: string }>
+      }
+      expect(policy.reviewed.ws?.repo).toBe('github.com/websockets/ws')
+      expect(policy.reviewed.ws?.reviewedVersion).toBe(pkg.dependencies?.ws)
+      expect(policy.reviewed['@types/ws']?.repo).toBe('github.com/definitelytyped/definitelytyped')
+      expect(policy.reviewed['@types/ws']?.reviewedVersion).toBe(pkg.devDependencies?.['@types/ws'])
+      // Neither package, nor an add-on, may run an install script.
+      for (const name of ['ws', '@types/ws', 'bufferutil', 'utf-8-validate']) {
+        expect(policy.allowedInstallScripts, name).not.toHaveProperty(name)
+      }
+    })
+
+    describe('the ws rules do catch violations', () => {
+      it('flags a ws import anywhere but server/realtime.ts and tests, in every import form', () => {
+        expect(
+          findWsImportViolations({
+            'src/a.ts': `import { WebSocket } from 'ws'`,
+            'src/b.ts': `import type { WebSocket } from "ws"`,
+            'src/c.ts': `const ws = await import('ws')`,
+            'api/d.ts': `import { WebSocketServer } from 'ws'`,
+            'server/index.ts': `import WebSocket from 'ws'`,
+            'api/_data/e.ts': `const { WebSocketServer } = require('ws')`,
+            'shared/f.ts': `import wrapper from 'ws/wrapper.mjs'`,
+            'vite/g.ts': `import type { WebSocketServer } from '@types/ws'`,
+            'api/h.ts': `import {\n  WebSocketServer,\n} from 'ws'`,
+          }),
+        ).toEqual([
+          `api/_data/e.ts: 'ws'`,
+          `api/d.ts: 'ws'`,
+          `api/h.ts: 'ws'`,
+          `server/index.ts: 'ws'`,
+          `shared/f.ts: 'ws/wrapper.mjs'`,
+          `src/a.ts: 'ws'`,
+          `src/b.ts: 'ws'`,
+          `src/c.ts: 'ws'`,
+          `vite/g.ts: '@types/ws'`,
+        ])
+      })
+
+      it('allows server/realtime.ts, tests and lookalike specifiers', () => {
+        expect(
+          findWsImportViolations({
+            'server/realtime.ts': `import { WebSocketServer } from 'ws'`,
+            'server/realtime.test.ts': `import { WebSocket } from 'ws'`,
+            'api/_data/chat.test.ts': `vi.mock('ws', () => ({}))`,
+            'tests/e2e/x.spec.ts': `import { WebSocket } from 'ws'`,
+            'src/architecture.test.ts': `import { WebSocket } from 'ws'`,
+            'src/a.ts': `import { x } from 'ws-lookalike'\nimport { y } from './ws.ts'\nimport { z } from '@/lib/ws'\nimport w from 'wsl'`,
+            'api/b.ts': `const ws = 'ws'\nconst text = "see the ws package"`,
+          }),
+        ).toEqual([])
+      })
+
+      it('flags new WebSocket( in browser code outside src/data/realtime.ts only', () => {
+        expect(
+          findBrowserSocketViolations({
+            'src/a.ts': `const s = new WebSocket(url)`,
+            'src/features/b.tsx': `const s = new  WebSocket (url, ['v1'])`,
+            'src/c.ts': `const s = new window.WebSocket(url)`,
+            'src/d.ts': `const s = new globalThis.WebSocket(url)`,
+            'shared/e.ts': `const s = new WebSocket(url)`,
+            'src/data/realtime.ts': `const s = new WebSocket(url)`,
+            'src/data/realtime.test.ts': `const s = new FakeWebSocket(url)\nvi.stubGlobal('WebSocket', Fake)`,
+            'src/f.ts': `class WebSocketLike {}\nconst s = new WebSocketLike()\ntype T = WebSocket`,
+            'server/realtime.test.ts': `const s = new WebSocket(url)`,
+            'src/architecture.test.ts': `new WebSocket(`,
+          }),
+        ).toEqual(['shared/e.ts', 'src/a.ts', 'src/c.ts', 'src/d.ts', 'src/features/b.tsx'])
+      })
+
+      it('finds an add-on at any depth of the lockfile and ignores the optional peer declaration', () => {
+        const lock = (keys: string[], peers = '') =>
+          JSON.stringify({
+            packages: {
+              '': {},
+              'node_modules/ws': { version: '8.23.2', ...(peers ? { peerDependencies: { [peers]: '^4' } } : {}) },
+              ...Object.fromEntries(keys.map((k) => [k, { version: '1.0.0' }])),
+            },
+          })
+        expect(findNativeAddons(lock([], 'bufferutil'))).toEqual([])
+        expect(findNativeAddons(lock(['node_modules/bufferutil']))).toEqual(['node_modules/bufferutil'])
+        expect(findNativeAddons(lock(['node_modules/utf-8-validate']))).toEqual(['node_modules/utf-8-validate'])
+        expect(findNativeAddons(lock(['node_modules/ws/node_modules/bufferutil']))).toHaveLength(1)
+        expect(findNativeAddons(lock(['node_modules/bufferutil-lookalike', 'node_modules/@x/utf-8-validate-x']))).toEqual([])
       })
     })
   })
