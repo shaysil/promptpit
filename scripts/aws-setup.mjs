@@ -1,10 +1,13 @@
 // `npm run aws:setup -- --dev --bucket promptpit-<suffix> --email <address> [--apply | --verify]` (PLAN AWS.1).
 // Dry run by default. Drives the AWS CLI v2 with the owner's own profile. All logic is in aws-setup-lib.mjs.
+// It also deploys the thumbnail Lambda (PLAN IM.23): run `npm run lambda:build` first.
 import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
   createNodeFs,
   createSpawnRunner,
   findAwsCli,
+  LAMBDA_ZIP,
   parseArgs,
   probeCommand,
   runSetup,
@@ -36,6 +39,7 @@ if (command === null) {
 process.exitCode = await runSetup(options, {
   aws: createSpawnRunner(command),
   fs: createNodeFs({ cwd: process.cwd() }),
+  lambdaZip: resolve(process.cwd(), LAMBDA_ZIP),
   now: new Date(),
   stdout: (line) => console.log(line),
   stderr: (line) => console.error(line),
