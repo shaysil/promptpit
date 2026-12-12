@@ -42,7 +42,7 @@ const isMissing = (e: unknown): boolean => {
 }
 
 /** The keys this store writes: `media/<id>` or `thumbs/<id>`. No `${filename}` template, no `starts-with` room. */
-const UPLOAD_KEY = /^(media|thumbs)\/[A-Za-z0-9-]+$/
+export const UPLOAD_KEY = /^(media|thumbs)\/[A-Za-z0-9-]+$/
 
 export class S3BlobStore implements BlobStore {
   private readonly client: S3Client
