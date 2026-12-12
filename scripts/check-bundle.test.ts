@@ -84,6 +84,21 @@ describe('measureFeedRoute', () => {
     expect(measure(dir).files).toHaveLength(1)
   })
 
+  it('lists the Hebrew strings and the side columns as not counted', () => {
+    build(
+      {
+        'index.html': { file: 'assets/e.js', isEntry: true, dynamicImports: ['src/i18n/he.json'] },
+        'src/i18n/he.json': { file: 'assets/he-x.js', isDynamicEntry: true },
+        'src/features/feed/SideColumn.tsx': { file: 'assets/Side-y.js', isDynamicEntry: true },
+        'src/other.tsx': { file: 'assets/o.js', isDynamicEntry: true },
+      },
+      { 'assets/e.js': 'e', 'assets/he-x.js': noise(7, 3000), 'assets/Side-y.js': 's', 'assets/o.js': 'o' },
+    )
+    const result = measureFeedRoute(dir) as Measure & { extras: { label: string; file: string }[] }
+    expect(result.files).toHaveLength(1)
+    expect(result.extras.map((e) => e.file).sort()).toEqual(['assets/Side-y.js', 'assets/he-x.js'])
+  })
+
   it('throws when there is no manifest or no entry', () => {
     expect(() => measure(dir)).toThrow(/manifest/)
     build({ 'x.js': { file: 'assets/x.js' } }, { 'assets/x.js': 'x' })
@@ -92,8 +107,8 @@ describe('measureFeedRoute', () => {
 })
 
 describe('check-bundle script', () => {
-  it('has a 200 KB budget', () => {
-    expect(BUDGET_BYTES).toBe(200 * 1024)
+  it('has a 225 KB budget (owner decision 2026-12-12)', () => {
+    expect(BUDGET_BYTES).toBe(225 * 1024)
   })
 
   const run = () => spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' })
@@ -106,7 +121,7 @@ describe('check-bundle script', () => {
   })
 
   it('fails over the budget', () => {
-    build({ 'index.html': { file: 'assets/e.js', isEntry: true } }, { 'assets/e.js': noise(6, 400_000) })
+    build({ 'index.html': { file: 'assets/e.js', isEntry: true } }, { 'assets/e.js': noise(6, 450_000) })
     const r = run()
     expect(r.status).toBe(1)
     expect(r.stderr).toMatch(/FAILED/)

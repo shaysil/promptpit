@@ -3,14 +3,19 @@
 // as `npm run size` after `vite build` (which writes `.vite/manifest.json`, `build.manifest` in vite.config.ts).
 // It measures the JS the feed route loads before it can run: the HTML entry chunk and everything that chunk imports
 // statically, each file gzipped (level 9) and summed. Lazy chunks (dynamic `import()`: the other routes, the overlays, Shiki)
-// are not counted, and neither are CSS, fonts and images. Exit 0 = within the budget, 1 = over it or no build.
+// are not counted, and neither are CSS, fonts and images. Two lazy parts that a first load can still fetch are not in
+// the sum either, and the output lists them as "not counted": the Hebrew strings (a Hebrew first paint loads them
+// before it renders) and the home side columns (from 1120 px). Exit 0 = within the budget, 1 = over it or no build.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
-/** "About 200 KB gzip or less of JS for the initial feed route" (SPEC §10.2). KB = 1024 bytes. */
-export const BUDGET_BYTES = 200 * 1024
+/**
+ * The budget for the JS of the initial feed route. SPEC §10.2 said "about 200 KB gzip"; owner decision 2026-12-12: 225 KB,
+ * because the floor is about 205 KB (react-dom, react-router, zod, i18next). KB = 1024 bytes.
+ */
+export const BUDGET_BYTES = 225 * 1024
 
 /** The entry chunk and its static imports, with the gzip size of each file; throws when there is no manifest or entry. */
 export function measureFeedRoute(dir) {
@@ -37,7 +42,20 @@ export function measureFeedRoute(dir) {
     .filter((file) => typeof file === 'string' && file.endsWith('.js'))
     .map((file) => ({ file, gzip: gzipSync(readFileSync(path.join(dir, file)), { level: 9 }).length }))
     .sort((a, b) => b.gzip - a.gzip)
-  return { files, total: files.reduce((sum, f) => sum + f.gzip, 0) }
+  return { files, total: files.reduce((sum, f) => sum + f.gzip, 0), extras: extraChunks(dir, manifest) }
+}
+
+/** Lazy chunks that the first load of some people fetches at once, with their gzip size (see the header). */
+function extraChunks(dir, manifest) {
+  const wanted = [
+    { label: 'Hebrew strings', test: (key) => /(^|\/)he\.json$/.test(key) },
+    { label: 'home side column', test: (key) => /features\/feed\/(SideColumn|ProfileSummary)\.tsx$/.test(key) },
+  ]
+  return Object.entries(manifest).flatMap(([key, chunk]) => {
+    const hit = wanted.find((w) => w.test(key))
+    if (!hit || typeof chunk.file !== 'string' || !chunk.file.endsWith('.js')) return []
+    return [{ label: hit.label, file: chunk.file, gzip: gzipSync(readFileSync(path.join(dir, chunk.file)), { level: 9 }).length }]
+  })
 }
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`
@@ -53,6 +71,7 @@ function main() {
     process.exit(1)
   }
   for (const { file, gzip } of result.files) console.log(`  ${kb(gzip).padStart(9)}  ${file}`)
+  for (const { label, file, gzip } of result.extras) console.log(`  ${kb(gzip).padStart(9)}  ${file} (not counted: ${label})`)
   const line = `feed route JS ${kb(result.total)} gzip, budget ${kb(BUDGET_BYTES)}`
   if (result.total > BUDGET_BYTES) {
     console.error(`check-bundle: FAILED, ${line} (${kb(result.total - BUDGET_BYTES)} over)`)
