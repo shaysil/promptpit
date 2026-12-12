@@ -19,6 +19,8 @@ const S3_PROJECT: TestProjectConfiguration = {
     name: 's3',
     environment: 'node',
     include: S3_TESTS,
+    // Agent worktrees hold copies of the same files.
+    exclude: [...configDefaults.exclude, '.claude/**'],
     testTimeout: 30_000,
     hookTimeout: 60_000,
     setupFiles: ['./api/_test/s3-setup.ts'],

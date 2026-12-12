@@ -139,7 +139,10 @@ describe('S3BlobStore on the -test bucket', () => {
     expect(mine.map((i) => i.key).sort()).toEqual(ids.map(mediaKey).sort())
     expect(mine.every((i) => i.bytes === 3)).toBe(true)
     expect(pages).toBeGreaterThanOrEqual(3)
-    expect((await store.list('thumbs/')).items).toEqual([{ key: thumbKey('l1'), bytes: 4 }])
+    // One prefix at a time: thumbs/ lists only thumbnails (earlier tests in this file left their own there too).
+    const thumbs = (await store.list('thumbs/')).items
+    expect(thumbs.every((i) => i.key.startsWith('thumbs/'))).toBe(true)
+    expect(thumbs.filter((i) => i.key === thumbKey('l1'))).toEqual([{ key: thumbKey('l1'), bytes: 4 }])
   })
 
   it('a signed GET URL works now, from the Monday signing date, and is the same on a second call', async () => {
