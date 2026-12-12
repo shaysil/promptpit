@@ -162,7 +162,8 @@
     "friendRequest": "{{a}} sent you a friend request",
     "nowFriends": "You and {{a}} are now friends",
     "friendAccept": "{{a}} accepted your friend request",
-    "friendPost": "{{a}} shared a new post"
+    "friendPost": "{{a}} shared a new post",
+    "mentionFallback": "{{a}} mentioned you"
   },
   "feed": {
     "title": "Feed",

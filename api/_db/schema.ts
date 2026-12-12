@@ -243,10 +243,11 @@ export const postImages = pgTable(
     postId: text('post_id')
       .notNull()
       .references(() => posts.id, { onDelete: 'cascade' }),
-    // No cascade: the repo deletes the media row (and its objects) in the same transaction as the post.
+    // Cascades from the media row too: deleting a person removes their posts and their media in one statement, and
+    // Postgres fires those two cascades in no fixed order, so a NO ACTION check here could fail.
     mediaId: text('media_id')
       .notNull()
-      .references(() => media.id),
+      .references(() => media.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
     alt: text('alt'),
   },

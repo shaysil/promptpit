@@ -314,7 +314,7 @@ describe('media, post_images, mentions (IM.8)', () => {
     const attach = (postId: string, mediaId: string, position: number, alt?: string) =>
       handle.db.insert(postImages).values({ postId, mediaId, position, alt })
 
-    it('cascades from the post, and leaves the media row for the repo to delete', async () => {
+    it('cascades from the post, and leaves the media row (the repo deletes it and its objects)', async () => {
       const a = await makeUser(handle.db)
       const post = await makePost(handle.db, a.id)
       await handle.db.insert(media).values([mediaRow('m1', a.id), mediaRow('m2', a.id)])
@@ -324,6 +324,18 @@ describe('media, post_images, mentions (IM.8)', () => {
       await handle.db.delete(posts).where(eq(posts.id, post.id))
       expect(await count('post_images')).toBe(0)
       expect(await count('media')).toBe(2)
+    })
+
+    it('cascades from the media row, whatever the order of other cascades', async () => {
+      const a = await makeUser(handle.db)
+      const post = await makePost(handle.db, a.id)
+      await handle.db.insert(media).values([mediaRow('m1', a.id), mediaRow('m2', a.id)])
+      await attach(post.id, 'm1', 0)
+      await attach(post.id, 'm2', 1)
+      await handle.db.delete(media).where(eq(media.id, 'm1'))
+      const rows = await handle.db.select().from(postImages)
+      expect(rows.map((r) => r.mediaId)).toEqual(['m2'])
+      expect(await count('posts')).toBe(1)
     })
 
     it('accepts positions 0 to 3 and refuses 4 and -1', async () => {

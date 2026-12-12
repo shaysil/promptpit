@@ -171,7 +171,8 @@
     "friendRequest": "בקשת חברות מאת {{a}}",
     "nowFriends": "יש עכשיו חברות בינך לבין {{a}}",
     "friendAccept": "בקשת החברות שלך אושרה על ידי {{a}}",
-    "friendPost": "פוסט חדש מאת {{a}}"
+    "friendPost": "פוסט חדש מאת {{a}}",
+    "mentionFallback": "הוזכרת על ידי {{a}}"
   },
   "feed": {
     "title": "פיד",
