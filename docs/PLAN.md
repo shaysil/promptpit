@@ -1884,7 +1884,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
     - **Rate-limited → the busy message plus an Open on GitHub link. Missing → "Preview unavailable".**
     - Detection with a `pages` fixture hides the author-URL field; with a `none` fixture it shows it.
     - With MSW running, a `GET /api/data/feed` still reaches the server (no handler matched it).
-- [ ] **M6.6 Code viewer** (§6.5.4; Review focus 4)
+- [x] **M6.6 Code viewer** (§6.5.4; Review focus 4)
   - **Files:** `src/features/github/{CodeViewer,FileTree,FileView,ReadmeView,highlight}.tsx|ts` (CodeViewer registers the overlay `code`; RepoCard **View code** opens `{view:'code', postId}`), tests. e2e: `tests/e2e/github.spec.ts`. Deps: shiki, dompurify.
   - **Produces:**
     ```ts
