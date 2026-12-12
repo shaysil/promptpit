@@ -578,11 +578,12 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Tests:** round trip with 3 mentions in Hebrew; `mentionTrigger('name@ma',7)` and `('שלום@x',6)` → `null`; `('hi @om',6)` → `{ start: 3, query: 'om' }`; `('(@a',3)` matches; typing inside `@omar` drops it, before it shifts it; `searchKey('שָׁלוֹם') === searchKey('שלום')`; `displayText` current handle and `@unknown`; Hebrew sentence with an English handle token → `rtl`.
   - **Check:** `npm run check`. Commit `feat(IM.4): mention token, trigger and edit rules (IM-spec §4)`.
 
-- [ ] **IM.5 Bucket configuration as files** (IM-spec §3, IAM, Local S3)
+- [x] **IM.5 Bucket configuration as files** (IM-spec §3, IAM, Local S3)
   - **Files:** `infra/s3/{lifecycle,cors,iam-app-policy,iam-lambda-policy}.json`, `infra/s3/README.md` (`aws s3api` commands), `scripts/infra-s3.test.ts`.
   - **Produces:** lifecycle rule `ID: "expire-unattached"`, `Enabled`, `Filter.Tag = { Key: "state", Value: "unattached" }`, `Expiration.Days: 1`, plus a second rule on prefix `media/` with `AbortIncompleteMultipartUpload.DaysAfterInitiation: 1`; CORS `AllowedMethods: ["POST"]`, `AllowedOrigins` only `https://<service>.onrender.com`, `AllowedHeaders: ["*"]`, `MaxAgeSeconds: 3000`; IAM exactly the IM-spec actions/resources with `<bucket>`.
   - **Tests:** tag filter `state=unattached`, days 1, no unfiltered rule; CORS no `GET`/`PUT`/`*` method, no `*` origin; app policy no `s3:*`, no `Resource: "*"`, `ListBucket` with `s3:prefix` condition `media/` and `thumbs/`; Lambda policy `PutObject` only on `thumbs/*`.
   - **Check:** `npm run check`. Commit `feat(IM.5): S3 lifecycle, CORS and IAM policies as tested files (IM-spec §3)`.
+  - Notes (2026-12-12): reduced scope per "Reconciled with AWS.1": only `infra/s3/iam-lambda-policy.json` (+ `infra/s3/README.md`, `scripts/infra-s3-lib.mjs` `renderLambdaPolicy`, `scripts/infra-s3.test.ts`); the lifecycle, CORS and app/dev policies stay in `scripts/aws-setup-lib.mjs`. Merged ba7a9fb.
 
 - [ ] **IM.6 MemoryBlobStore, the `s3` test project and bucket guards** (IM-spec Constraints; needs IM.2, IM.7 interface)
   - **Files:** `api/_test/memory-blob-store.ts`, `api/_lib/blob-store.contract.ts` (shared contract suite), `api/_test/memory-blob-store.test.ts`, `api/_lib/s3.s3.test.ts`, `vitest.config.ts` (new project `s3`: `include: ['**/*.s3.test.ts']`, excluded from `server` and `db`), `package.json` (`test:s3` = `vitest run --project s3`; `verify` adds `npm run test:s3`), `api/_test/s3-setup.ts` (run prefix `test/<runId>/`, teardown deletes it), `api/_test/guard.ts` (+ test), `api/_lib/env.ts` (+ test), `.env.example`, `CLAUDE.md` (Commands: `test:s3`; Local database section: no S3 container; AWS dev keys in `.env.local`).
