@@ -469,7 +469,13 @@ async function gatherState(ctx, plan, account, envText) {
     } else if (head.code === '301') {
       throw new SetupError(`Bucket ${name} is in another region than ${options.region}. Pass --region <its region>.`)
     } else if (head.code === '404' || head.code === 'NoSuchBucket' || head.code === 'NotFound') buckets[name] = 'new'
-    else if (head.code === '403' || head.code === 'AccessDenied') throw new SetupError('That bucket name is taken. Choose another suffix.')
+    else if (head.code === '403' || head.code === 'AccessDenied') {
+      throw new SetupError(
+        `No access to bucket ${name} (403). Another account owns that name, so choose another suffix. ` +
+          `Or a service control policy blocks S3 in ${options.region} (for example an AWS Project that allows one region only): ` +
+          'pass --region <the allowed region>, or use a profile of the account that owns the bucket.',
+      )
+    }
     else throw stepFailed(`head-bucket ${name}`, head)
   }
   const user = await ctx.run(global('iam', 'get-user', '--user-name', plan.user))

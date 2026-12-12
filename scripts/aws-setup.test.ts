@@ -604,10 +604,15 @@ describe('apply', () => {
     expect(keys()).not.toContain('s3api put-public-access-block')
   })
 
-  it('stops when head-bucket says the bucket belongs to someone else', async () => {
+  it('stops on a 403 from head-bucket and names the other causes (another account, SCP region limit)', async () => {
     const handlers = { ...emptyAccount(), 's3api head-bucket': () => fail('403', 'HeadBucket') }
     expect(await runSetup(applyDev(), deps(handlers))).toBe(1)
-    expect(stderr.join('\n')).toContain('That bucket name is taken. Choose another suffix.')
+    const err = stderr.join('\n')
+    expect(err).toContain('No access to bucket promptpit-abc-dev (403).')
+    expect(err).toContain('Another account owns that name')
+    expect(err).toContain('--region')
+    expect(err).toContain('service control policy')
+    expect(err).not.toContain('That bucket name is taken')
   })
 
   it('stops a failing call with the AWS error code and the step name, exit 1', async () => {
