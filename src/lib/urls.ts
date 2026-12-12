@@ -1,15 +1,9 @@
 // URL rules for rendering posts (SPEC §6.4.1, §6.4.3). Pure; the schemas validate what is stored, and the checks of
 // what is an address and which host a video may have are the schemas' own (shared/domain/schemas.ts).
-import { isHttpUrl as isValidUrl, isVideoHost } from '@shared/domain/schemas.ts'
+import { isHttpUrl as isValidUrl } from '@shared/domain/schemas.ts'
 
 export { parseGitHubRepoUrl } from '@shared/rules/github.ts'
-
-export interface VideoRef {
-  source: 'youtube' | 'vimeo'
-  id: string
-  /** The key of an unlisted Vimeo video. */
-  hash?: string
-}
+export { parseVideoUrl, type VideoRef } from '@shared/rules/video.ts'
 
 function parse(value: string): URL | null {
   try {
@@ -28,30 +22,6 @@ export function isHttpUrl(value: string): boolean {
 
 export function hostOf(url: string): string {
   return parse(url)?.host.replace(/^www\./, '') ?? url
-}
-
-export function parseVideoUrl(value: string): VideoRef | null {
-  const url = parse(value)
-  if (!url) return null
-  const parts = url.pathname.split('/').filter(Boolean)
-  if (isVideoHost('youtube', value)) {
-    const id =
-      url.hostname === 'youtu.be'
-        ? parts[0]
-        : parts[0] === 'watch'
-          ? url.searchParams.get('v')
-          : ['shorts', 'live', 'embed'].includes(parts[0] ?? '')
-            ? parts[1]
-            : undefined
-    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? { source: 'youtube', id } : null
-  }
-  if (isVideoHost('vimeo', value)) {
-    const [id, next] = parts[0] === 'video' ? parts.slice(1) : parts
-    if (!id || !/^\d+$/.test(id)) return null
-    const hash = next ?? url.searchParams.get('h') ?? undefined
-    return { source: 'vimeo', id, ...(hash && /^[A-Za-z0-9]+$/.test(hash) ? { hash } : {}) }
-  }
-  return null
 }
 
 export const youtubeEmbedUrl = (id: string): string => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}`

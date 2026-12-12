@@ -115,15 +115,18 @@ const repoRef = z
 /** A GitHub repo reference as the client sends it (`PUT /posts/:id/repo`); the url is rewritten to its canonical form. */
 export const repoRefSchema: z.ZodType<RepoRef> = repoRef
 
-/** The link preview as stored on a post and returned by `/api/link-preview` (SPEC §8.4, §8.5). */
+/** An address of a stored link preview: valid, and short enough to keep (SPEC §6.6). */
+const previewUrl = httpUrl.superRefine(maxChars(LIMITS.linkUrl))
+
+/** The link preview as stored on a post and returned by `/api/link-preview` (SPEC §8.4, §8.5); every text is bounded. */
 export const linkPreviewSchema = z.strictObject({
-  url: httpUrl,
-  title: z.string().optional(),
-  description: z.string().optional(),
-  image: httpUrl.optional(),
-  siteName: z.string().optional(),
-  favicon: httpUrl.optional(),
-  fetchedAt: z.string(),
+  url: previewUrl,
+  title: z.string().superRefine(maxChars(LIMITS.linkTitle)).optional(),
+  description: z.string().superRefine(maxChars(LIMITS.linkDescription)).optional(),
+  image: previewUrl.optional(),
+  siteName: z.string().superRefine(maxChars(LIMITS.linkSiteName)).optional(),
+  favicon: previewUrl.optional(),
+  fetchedAt: z.iso.datetime(),
 })
 
 /** The hosts a pasted video address may have, per provider (no port is allowed on any of them). */

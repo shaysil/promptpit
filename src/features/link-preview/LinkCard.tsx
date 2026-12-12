@@ -3,6 +3,7 @@ import type { LinkPreview } from '@shared/domain/types.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { hostOf } from '@/lib/urls'
 import { useUiDir } from '@/lib/useUiDir'
+import { cn } from '@/lib/utils'
 
 /** An image from its own address (nothing is copied); it disappears when it does not load. */
 function RemoteImage({ src, width, height, className }: { src: string; width: number; height: number; className: string }) {
@@ -26,7 +27,7 @@ function RemoteImage({ src, width, height, className }: { src: string; width: nu
  * A link (SPEC §6.6): the stored preview as a card, or without one a plain row with the domain. It always goes to the
  * post's own URL, whatever the preview says.
  */
-export function LinkCard({ url, preview }: { url: string; preview?: LinkPreview }) {
+export function LinkCard({ url, preview, className }: { url: string; preview?: LinkPreview; className?: string }) {
   const uiDir = useUiDir()
   return (
     <a
@@ -34,7 +35,7 @@ export function LinkCard({ url, preview }: { url: string; preview?: LinkPreview 
       target="_blank"
       rel="noopener noreferrer"
       data-slot="link-card"
-      className="flex min-h-11 min-w-0 flex-col overflow-hidden rounded-panel bg-surface text-ink"
+      className={cn('flex min-h-11 min-w-0 flex-col overflow-hidden rounded-panel bg-surface text-ink', className)}
     >
       {preview?.image ? <RemoteImage src={preview.image} width={600} height={315} className="aspect-[600/315] h-auto w-full object-cover" /> : null}
       <span className="flex min-w-0 flex-col gap-1 p-3">

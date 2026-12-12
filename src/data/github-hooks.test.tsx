@@ -1,4 +1,4 @@
-// The proxy-route hooks (PLAN M6.5, SPEC §6.5): GitHub, embed check. msw serves the routes; nothing reaches the network.
+// The proxy-route hooks (PLAN M6.5, M7.2, SPEC §6.5, §6.6): GitHub, embed check, link preview. msw serves the routes; nothing reaches the network.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { http } from 'msw/http'
@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { RepoInfo } from '@shared/api.ts'
 import { ApiClientError } from './api-client'
-import { useEmbedCheck, useReadme, useRepoFile, useRepoInfo, useRepoTree } from './hooks'
+import { useEmbedCheck, useLinkPreview, useReadme, useRepoFile, useRepoInfo, useRepoTree } from './hooks'
 import { data, failure, record, server, type Seen } from './http/test-server'
 
 const INFO: RepoInfo = {
@@ -129,6 +129,24 @@ describe('the code and live-site hooks', () => {
     const { result } = render(() => useEmbedCheck('https://nextjs.org'))
     await waitFor(() => expect(result.current.data?.embeddable).toBe(false))
     expect(paths('/api/data/embed-check')).toEqual(['/api/data/embed-check?url=https%3A%2F%2Fnextjs.org'])
+  })
+
+  it('useLinkPreview waits for a URL, reads the preview once per address and does not retry a refusal', async () => {
+    const preview = { url: 'https://site.test/a', title: 'A page', fetchedAt: '2026-12-12T10:00:00.000Z' }
+    server.use(http.get('*/api/data/link-preview', () => data(preview)))
+    const idle = render(() => useLinkPreview(undefined))
+    expect(idle.result.current.fetchStatus).toBe('idle')
+    const first = render(() => useLinkPreview('https://site.test/a'))
+    await waitFor(() => expect(first.result.current.data).toEqual(preview))
+    // Another composer or card for the same address reads the cache.
+    const second = render(() => useLinkPreview('https://site.test/a'))
+    expect(second.result.current.data).toEqual(preview)
+    expect(paths('/api/data/link-preview')).toEqual(['/api/data/link-preview?url=https%3A%2F%2Fsite.test%2Fa'])
+
+    server.use(http.get('*/api/data/link-preview', () => failure(400, 'blocked_url')))
+    const blocked = render(() => useLinkPreview('http://127.0.0.1/'))
+    await waitFor(() => expect(blocked.result.current.error?.code).toBe('blocked_url'))
+    expect(paths('/api/data/link-preview')).toHaveLength(2)
   })
 
   it('a reply that does not fit the schema is server_error', async () => {

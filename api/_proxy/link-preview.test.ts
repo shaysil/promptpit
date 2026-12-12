@@ -205,6 +205,8 @@ describe('GET /api/data/link-preview', () => {
     'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
     'https://youtu.be/dQw4w9WgXcQ',
     'https://vimeo.com/76979871',
+    'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    'https://player.vimeo.com/video/76979871',
   ])('answers 400 invalid_input for %s (it has its own card), without a request', async (url) => {
     const log = countRequests()
     const response = await setup().preview(url)
@@ -213,6 +215,14 @@ describe('GET /api/data/link-preview', () => {
     expect((await errorOf(response)).code).toBe('invalid_input')
     expect(log.urls).toEqual([])
   })
+
+  it.each(['https://www.youtube.com/@channel', 'https://www.youtube.com/playlist?list=PL1', 'https://vimeo.com/channels/staffpicks'])(
+    'previews %s: a video host address that is not a video has no player',
+    async (url) => {
+      msw.use(http.get(url, () => new HttpResponse(OG_PAGE, { headers: HTML })))
+      expect((await setup().preview(url)).status).toBe(200)
+    },
+  )
 
   it('still previews a GitHub page that is not a repository', async () => {
     msw.use(http.get('https://github.com/features/copilot', () => new HttpResponse(OG_PAGE, { headers: HTML })))

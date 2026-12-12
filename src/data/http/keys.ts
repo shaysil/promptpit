@@ -55,6 +55,7 @@ export const keys = {
     ['github', 'file', owner.toLowerCase(), repo.toLowerCase(), ref, path] as const,
   githubReadme: (owner: string, repo: string) => ['github', 'readme', owner.toLowerCase(), repo.toLowerCase()] as const,
   embedCheck: (url: string) => ['embedCheck', url] as const,
+  linkPreview: (url: string) => ['linkPreview', url] as const,
 }
 
 const postLists = [keys.feeds, keys.userPostsAll]

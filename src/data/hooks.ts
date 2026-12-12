@@ -13,11 +13,13 @@ import {
 import { useEffect } from 'react'
 import {
   EmbedCheckSchema,
+  LinkPreviewSchema,
   ReadmeSchema,
   RepoFileSchema,
   RepoInfoSchema,
   RepoTreeSchema,
   type EmbedCheck,
+  type LinkPreviewResponse,
   type Readme,
   type RepoFile,
   type RepoInfo,
@@ -514,6 +516,21 @@ export function useEmbedCheck(url: string | undefined): UseQueryResult<EmbedChec
     ...PROXY,
     queryKey: keys.embedCheck(url ?? ''),
     queryFn: ({ signal }) => getJson(DATA_ROUTES.embedCheck(url!), EmbedCheckSchema, { signal }),
+    staleTime: 60 * MINUTE,
+    enabled: url !== undefined && url !== '',
+  })
+}
+
+/**
+ * The preview card of a link that is not a repository or a video (SPEC §6.6), read from the page by the server. Used by
+ * the composer; feeds render the stored snapshot and never call this. Nothing is sent until there is a URL. A day is the
+ * server's cache time.
+ */
+export function useLinkPreview(url: string | undefined): UseQueryResult<LinkPreviewResponse, ApiClientError> {
+  return useQuery<LinkPreviewResponse, ApiClientError>({
+    ...PROXY,
+    queryKey: keys.linkPreview(url ?? ''),
+    queryFn: ({ signal }) => getJson(DATA_ROUTES.linkPreview(url!), LinkPreviewSchema, { signal }),
     staleTime: 60 * MINUTE,
     enabled: url !== undefined && url !== '',
   })

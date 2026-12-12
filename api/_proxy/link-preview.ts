@@ -8,8 +8,9 @@
 // built from the hostname.
 import { z } from 'zod'
 import type { LinkPreviewResponse } from '../../shared/api.ts'
-import { httpUrl, isVideoHost } from '../../shared/domain/schemas.ts'
+import { httpUrl } from '../../shared/domain/schemas.ts'
 import { parseGitHubRepoUrl } from '../../shared/rules/github.ts'
+import { parseVideoUrl } from '../../shared/rules/video.ts'
 import { requireSession } from '../_auth/session.ts'
 import { createCachedLoader } from '../_lib/cache.ts'
 import { apiError, InvalidInputError, json, parseQuery } from '../_lib/http.ts'
@@ -38,8 +39,7 @@ const normalizedFits = (value: string): boolean => {
 const querySchema = z.object({ url: httpUrl.refine(normalizedFits, { message: 'invalid_url' }) })
 
 /** GitHub repositories and YouTube/Vimeo videos have their own cards (SPEC §6.4, §6.5, §6.6). */
-const hasOwnCard = (url: string): boolean =>
-  parseGitHubRepoUrl(url) !== null || isVideoHost('youtube', url) || isVideoHost('vimeo', url)
+const hasOwnCard = (url: string): boolean => parseGitHubRepoUrl(url) !== null || parseVideoUrl(url) !== null
 
 /** The page did not give a usable answer (network, timeout, redirects, a non-2xx status, unusable content). Not cached. */
 class UpstreamError extends Error {}

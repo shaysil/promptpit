@@ -79,6 +79,19 @@ describe('GET /api/data/link-preview with PP_GITHUB_FIXTURES=1', () => {
     expect(Number.isNaN(Date.parse(body.fetchedAt))).toBe(false)
   })
 
+  it('answers the two sample sites with a full card, each valid for a post to store', async () => {
+    const english = LinkPreviewSchema.parse(await dataOf(await linkPreview('https://articles.example.com/prompt-patterns')))
+    expect(english).toMatchObject({
+      url: 'https://articles.example.com/prompt-patterns',
+      title: 'Ten prompt patterns that work',
+      siteName: 'Example Articles',
+      image: 'https://articles.example.com/cover.png',
+    })
+    const hebrew = LinkPreviewSchema.parse(await dataOf(await linkPreview('https://maamar.example.com/')))
+    expect(hebrew).toMatchObject({ title: 'עשרה דפוסי פרומפט שעובדים', siteName: 'מאמרים לדוגמה' })
+    expect(hebrew.image).toBeUndefined()
+  })
+
   it('still refuses a GitHub repo (it has its own card)', async () => {
     expect((await linkPreview('https://github.com/octocat/Hello-World')).status).toBe(400)
   })

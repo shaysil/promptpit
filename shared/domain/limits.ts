@@ -19,6 +19,11 @@ export const LIMITS = {
   repoDescription: 500,
   repoLanguage: 60,
   repoBranch: 255,
+  /** The link preview a client may store on a Link post (`LinkPreview`, SPEC §6.6); the fetch cuts to the same sizes. */
+  linkTitle: 300,
+  linkDescription: 500,
+  linkSiteName: 100,
+  linkUrl: 2048,
 } as const
 
 /** Handles that would shadow a route (`/u/me`, `/settings`, ...) or look official. */

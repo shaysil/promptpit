@@ -98,4 +98,9 @@ describe('the browser mocks', () => {
     const preview = await getJson(DATA_ROUTES.linkPreview('https://example.com/a'), linkPreviewSchema)
     expect(preview).toMatchObject({ url: 'https://example.com/a', title: 'example.com' })
   })
+
+  it('answers the sample sites with a full card', async () => {
+    const preview = await getJson(DATA_ROUTES.linkPreview('https://articles.example.com/x'), linkPreviewSchema)
+    expect(preview).toMatchObject({ url: 'https://articles.example.com/x', title: 'Ten prompt patterns that work', siteName: 'Example Articles' })
+  })
 })

@@ -294,6 +294,20 @@ describe('link posts', () => {
       expect(link({ favicon: bad }), bad).toBe(false)
     }
   })
+  it('bounds every preview text and address, in code points, and wants an ISO fetchedAt', () => {
+    const preview = (extra: object) => ({ url: 'https://a.co', fetchedAt: '2026-01-01T00:00:00Z', ...extra })
+    const link = (extra: object) => ok({ type: 'link', url: 'https://a.co', preview: preview(extra) })
+    const long = (n: number) => `https://a.co/${x(n - 'https://a.co/'.length)}`
+    expect(link({ title: emoji(LIMITS.linkTitle), description: he(LIMITS.linkDescription), siteName: x(LIMITS.linkSiteName) })).toBe(true)
+    expect(link({ title: emoji(LIMITS.linkTitle + 1) })).toBe(false)
+    expect(link({ description: x(LIMITS.linkDescription + 1) })).toBe(false)
+    expect(link({ siteName: x(LIMITS.linkSiteName + 1) })).toBe(false)
+    expect(link({ image: long(LIMITS.linkUrl), favicon: long(LIMITS.linkUrl) })).toBe(true)
+    expect(link({ image: long(LIMITS.linkUrl + 1) })).toBe(false)
+    expect(link({ favicon: long(LIMITS.linkUrl + 1) })).toBe(false)
+    expect(ok({ type: 'link', url: 'https://a.co', preview: { url: long(LIMITS.linkUrl + 1), fetchedAt: '2026-01-01T00:00:00Z' } })).toBe(false)
+    expect(link({ fetchedAt: 'yesterday' })).toBe(false)
+  })
   it('repo owner and name are restricted', () => {
     const link = (owner: string, name: string) =>
       ok({ type: 'link', url: 'https://github.com/o/r', repo: { owner, name, url: `https://github.com/${owner}/${name}` } })
@@ -566,6 +580,10 @@ describe('LIMITS', () => {
       repoDescription: 500,
       repoLanguage: 60,
       repoBranch: 255,
+      linkTitle: 300,
+      linkDescription: 500,
+      linkSiteName: 100,
+      linkUrl: 2048,
     })
     expect(RESERVED_HANDLES).toEqual(['me', 'admin', 'api', 'settings', 'welcome', 'onboarding'])
   })

@@ -7,7 +7,7 @@ import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import type { EmbedCheck, Readme, RepoFile, RepoInfo, RepoTree } from '@shared/api.ts'
 import { DATA_ROUTES } from '@shared/data-api.ts'
-import type { LinkPreview } from '@shared/domain/types.ts'
+import { samplePreview } from '@shared/link-fixtures.ts'
 
 export interface RepoFixture {
   repo: RepoInfo
@@ -104,7 +104,7 @@ export const handlers = [
     }
     return HttpResponse.json({ data: { embeddable: false, reason: 'unreachable' } satisfies EmbedCheck }, { headers: NO_STORE })
   }),
-  // A preview made from the address alone, so a link card has a title without fetching the page.
+  // The sample sites (shared/link-fixtures.ts), else a preview made from the host name alone.
   http.get(ROUTE.linkPreview, ({ request }) => {
     const raw = new URL(request.url).searchParams.get('url') ?? ''
     let url: URL
@@ -113,7 +113,6 @@ export const handlers = [
     } catch {
       return failure(400, 'invalid_input', 'Invalid url')
     }
-    const preview: LinkPreview = { url: raw, title: url.hostname, siteName: url.hostname, fetchedAt: new Date().toISOString() }
-    return data(preview)
+    return data(samplePreview(url.href))
   }),
 ]

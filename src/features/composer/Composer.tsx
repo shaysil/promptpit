@@ -59,7 +59,7 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
       {state.type === 'video' ? <VideoField {...on('video')} /> : null}
       {state.type === 'link' ? (
         <>
-          <LinkField {...on('url')} />
+          <LinkField {...on('url')} onPreview={composer.setLinkPreview} />
           <RepoField
             value={field('url')}
             onChange={(value) => setField('url', value)}

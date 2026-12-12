@@ -33,6 +33,33 @@ describe('link posts', () => {
   })
 })
 
+describe('the link preview', () => {
+  const preview = { url: 'https://site.test/a?x=1', title: 'A page', fetchedAt: '2026-12-12T10:00:00.000Z' }
+  const typed = (url: string) => state('link', '', { url })
+
+  it('is stored on a link post when it was fetched for the address typed now (the address is read as the server read it)', () => {
+    expect(buildInput(typed('https://site.test/a?x=1'), { preview })).toEqual({ type: 'link', url: 'https://site.test/a?x=1', preview })
+    expect(buildInput(typed('  HTTPS://SITE.test/a?x=1 '), { preview })).toMatchObject({ preview })
+  })
+
+  it('is left out when it belongs to another address, when there is none, and for a repository or a video', () => {
+    expect(buildInput(typed('https://site.test/b'), { preview })).toEqual({ type: 'link', url: 'https://site.test/b' })
+    expect(buildInput(typed('https://site.test/a?x=1'), { preview: null })).toEqual({ type: 'link', url: 'https://site.test/a?x=1' })
+    expect(buildInput(typed('https://github.com/a/b'), { preview: { ...preview, url: 'https://github.com/a/b' } })).not.toHaveProperty('preview')
+    const video = 'https://youtu.be/dQw4w9WgXcQ'
+    expect(buildInput(typed(video), { preview: { ...preview, url: video } })).not.toHaveProperty('preview')
+  })
+
+  it('is never stored on another type of post', () => {
+    expect(buildInput(state('text', 'Hi', { url: 'https://site.test/a?x=1' }), { preview })).toEqual({ type: 'text', caption: 'Hi' })
+  })
+
+  it('never blocks Post: a preview the schema refuses is dropped, the link still posts', () => {
+    const tooLong = { ...preview, title: 'x'.repeat(301) }
+    expect(buildInput(typed('https://site.test/a?x=1'), { preview: tooLong })).toEqual({ type: 'link', url: 'https://site.test/a?x=1' })
+  })
+})
+
 describe('the live site', () => {
   it('is only checked while the link names a repository', () => {
     // No repository in the Link field: the stale live site is not sent and does not block the post.

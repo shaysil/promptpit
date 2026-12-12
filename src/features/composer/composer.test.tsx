@@ -498,6 +498,99 @@ describe('prompt posts', () => {
   })
 })
 
+describe('link previews (SPEC §6.6)', () => {
+  const SITE = 'https://articles.example.com/prompt-patterns'
+  const previews = () => seen.filter((r) => r.path.startsWith(PATHS.linkPreview)).map((r) => r.path)
+  const linkField = () => screen.getByRole('textbox', { name: en.composer.link.label })
+  const CARD = { timeout: 3000 }
+
+  it('shows the site card 400 ms after typing stops, and posting stores it with its fetch time', async () => {
+    mount('link')
+    await ready()
+    await pasteInto(linkField(), SITE)
+    // Nothing is asked while the address is still being typed.
+    expect(previews()).toEqual([])
+    const card = await screen.findByRole('link', { name: /Ten prompt patterns that work/ }, CARD)
+    expect(card).toHaveAttribute('href', SITE)
+    expect(within(card).getByText('Example Articles')).toBeInTheDocument()
+    expect(previews()).toEqual([`${PATHS.linkPreview}?url=${encodeURIComponent(SITE)}`])
+    await waitFor(() => expect(postButton()).toBeEnabled())
+    await userEvent.click(postButton())
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(creates()[0]!.body).toEqual({
+      type: 'link',
+      url: SITE,
+      preview: expect.objectContaining({
+        url: SITE,
+        title: 'Ten prompt patterns that work',
+        siteName: 'Example Articles',
+        fetchedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      }),
+    })
+  })
+
+  it('shows a skeleton while the page is read', async () => {
+    server.use(http.get(`*${PATHS.linkPreview}`, async () => (await delay(300), HttpResponse.json({ data: { url: SITE, title: 'Slow page', fetchedAt: '2026-12-12T10:00:00.000Z' } }))))
+    mount('link')
+    await ready()
+    await pasteInto(linkField(), SITE)
+    expect(await screen.findByText(en.composer.link.loading, {}, CARD)).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Slow page/ }, CARD)).toBeInTheDocument()
+    expect(screen.queryByText(en.composer.link.loading)).toBeNull()
+  })
+
+  it('stores nothing for an address other than the one previewed', async () => {
+    mount('link')
+    await ready()
+    await pasteInto(linkField(), SITE)
+    await screen.findByRole('link', { name: /Ten prompt patterns that work/ }, CARD)
+    await userEvent.type(linkField(), 'x')
+    await waitFor(() => expect(postButton()).toBeEnabled())
+    await userEvent.click(postButton())
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(creates()[0]!.body).toEqual({ type: 'link', url: `${SITE}x` })
+  })
+
+  it('falls back to a plain row with the domain when the page cannot be read, and still posts', async () => {
+    server.use(http.get(`*${PATHS.linkPreview}`, () => failure(502, 'upstream_error')))
+    mount('link')
+    await ready()
+    await pasteInto(linkField(), 'https://gone.example/page')
+    const row = await screen.findByRole('link', { name: /gone\.example/ }, { timeout: 5000 })
+    expect(row).toHaveAttribute('href', 'https://gone.example/page')
+    await waitFor(() => expect(postButton()).toBeEnabled())
+    await userEvent.click(postButton())
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(creates()[0]!.body).toEqual({ type: 'link', url: 'https://gone.example/page' })
+  })
+
+  it('offline, shows the plain row and says there is no preview', async () => {
+    mount('link')
+    await ready()
+    onlineManager.setOnline(false)
+    await pasteInto(linkField(), SITE)
+    expect(await screen.findByText(en.composer.link.offline, {}, CARD)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /articles\.example\.com/ })).toHaveAttribute('href', SITE)
+    expect(previews()).toEqual([])
+  })
+
+  it('previews a YouTube link as a player and asks the server for nothing', async () => {
+    mount('link')
+    await ready()
+    await pasteInto(linkField(), YOUTUBE)
+    expect(await screen.findByRole('button', { name: /Play YouTube video/ }, CARD)).toBeInTheDocument()
+    expect(previews()).toEqual([])
+  })
+
+  it('leaves a GitHub repository to the repository card', async () => {
+    mount('link')
+    await ready()
+    await pasteInto(linkField(), 'https://github.com/mdn/dom-examples')
+    await screen.findByRole('group', { name: 'mdn/dom-examples' }, { timeout: 2000 })
+    expect(previews()).toEqual([])
+  })
+})
+
 describe('draft handling', () => {
   it('is restored after the composer unmounts and mounts again', async () => {
     const view = mount('prompt')

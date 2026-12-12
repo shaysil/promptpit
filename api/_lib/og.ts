@@ -7,11 +7,17 @@ import rehypeParse from 'rehype-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { LinkPreviewSchema } from '../../shared/api.ts'
+import { LIMITS } from '../../shared/domain/limits.ts'
 import { isHttpUrl } from '../../shared/domain/schemas.ts'
 import type { LinkPreview } from '../../shared/domain/types.ts'
 
 /** Longest kept text, in code points, and the longest kept URL. */
-export const PREVIEW_LIMITS = { title: 300, description: 500, siteName: 100, url: 2048 } as const
+export const PREVIEW_LIMITS = {
+  title: LIMITS.linkTitle,
+  description: LIMITS.linkDescription,
+  siteName: LIMITS.linkSiteName,
+  url: LIMITS.linkUrl,
+} as const
 
 /** What the page says about itself: the first non-empty value of each meta key, the title and the icon links. */
 interface HeadFacts {

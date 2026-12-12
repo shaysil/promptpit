@@ -6,6 +6,7 @@
 // `fixture/missing` and any other repo (404). A file is a short text for any blob of the recorded tree.
 import { readdirSync, readFileSync } from 'node:fs'
 import type { EmbedCheck, LinkPreviewResponse } from '../../shared/api.ts'
+import { samplePreview } from '../../shared/link-fixtures.ts'
 import { SEED_REPOS } from '../_db/seed/repos.ts'
 import { GitHubError, type GitHubClient, type GitHubRepoJson, type GitHubTreeJson } from './github.ts'
 import { defaultPagesUrl } from './live-url.ts'
@@ -119,8 +120,7 @@ export function fixtureEmbedCheck(target: string): EmbedCheck {
   return { embeddable: false, reason: 'unreachable' }
 }
 
-/** The link preview (§6.6) from the address alone, so a link card has a title with nothing fetched. */
+/** The link preview (§6.6) from the sample sites (shared/link-fixtures.ts), else from the host name alone: nothing is fetched. */
 export function fixtureLinkPreview(url: string, now: Date = new Date()): LinkPreviewResponse {
-  const { hostname } = new URL(url)
-  return { url, title: hostname, siteName: hostname, fetchedAt: now.toISOString() }
+  return samplePreview(url, now)
 }

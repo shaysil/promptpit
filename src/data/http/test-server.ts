@@ -133,6 +133,7 @@ export const PATHS = {
   userPosts: '/api/data/users/:id/posts',
   feed: '/api/data/feed',
   posts: '/api/data/posts',
+  linkPreview: '/api/data/link-preview',
   models: '/api/data/models',
   postLike: '/api/data/posts/:id/like',
   post: '/api/data/posts/:id',

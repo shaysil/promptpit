@@ -307,7 +307,9 @@
       "label": "YouTube or Vimeo link"
     },
     "link": {
-      "label": "Link"
+      "label": "Link",
+      "loading": "Loading the preview",
+      "offline": "No preview while you're offline. The link posts as it is."
     },
     "prompt": {
       "label": "Prompt",
