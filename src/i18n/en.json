@@ -444,6 +444,20 @@
     "folderError": "This folder didn't load.",
     "noRepo": "This post has no repository to show."
   },
+  "live": {
+    "title": "Live app",
+    "description": "The project's live app, shown inside PromptPit.",
+    "frameTitle": "Live app: {{name}}",
+    "loading": "Loading the live app",
+    "checking": "Checking the site",
+    "reload": "Reload",
+    "openInNewTab": "Open in new tab",
+    "fullScreen": "Full screen",
+    "exitFullScreen": "Exit full screen",
+    "blocked": "This site doesn't allow previews inside PromptPit",
+    "unreachable": "PromptPit couldn't check this site, so it isn't previewed here.",
+    "noLive": "This post has no live app to show."
+  },
   "time": {
     "now": "now",
     "minutes": "{{n}} min",

@@ -65,6 +65,7 @@ export function PostCard({ post, full, onComment, onDeleted, children, className
       menu={<PostMenu post={post} onDeleted={onDeleted} />}
       live
       onViewCode={() => open({ view: 'code', postId: post.id })}
+      onOpenLive={() => open({ view: 'live', postId: post.id })}
       className={className}
     >
       {children}

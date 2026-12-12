@@ -9,7 +9,6 @@ import { useUserPosts, useUserProjects, type PagedState } from '@/data'
 import { FeedSkeleton, LoadMore } from '@/features/feed/FeedParts'
 import { RepoCard } from '@/features/github/RepoCard'
 import { PostCard } from '@/features/post-card/PostCard'
-import { openExternal } from '@/lib/openExternal'
 import { cn } from '@/lib/utils'
 import { BLEED } from './styles'
 import { useAnchor } from './useAnchor'
@@ -51,14 +50,14 @@ function ProjectsCard({ repos }: { repos: Project[] }) {
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {repos.map(({ repo, postId }) => (
           <li key={`${repo.owner}/${repo.name}`} className="flex min-w-0 flex-col">
-            {/* Live (M6.5): GitHub's answer, no refresh here (no one post owns the card). The live viewer comes with M6.7. */}
+            {/* Live (M6.5): GitHub's answer, no refresh here (no one post owns the card). */}
             <RepoCard
               mode="live"
               repo={repo}
               compact
               className="flex-1"
               onViewCode={() => open({ view: 'code', postId })}
-              onOpenLive={openExternal}
+              onOpenLive={() => open({ view: 'live', postId })}
             />
           </li>
         ))}

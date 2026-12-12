@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { post } from '@/data/http/test-server'
 import type { Post } from '@/data/types'
 import { initI18n } from '@/i18n'
@@ -100,6 +100,21 @@ describe('PostBody', () => {
     render(<PostBody post={link('https://github.com/o/app', { repo: { owner: 'o', name: 'app', url: 'https://github.com/o/app' } })} />)
     expect(screen.getByRole('group', { name: 'o/app' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open live app' })).toBeNull()
+  })
+
+  it('Open live app opens the live-app viewer when the card has one, else the site in a new tab', async () => {
+    const user = userEvent.setup()
+    const live = link('https://github.com/o/app', { repo: { owner: 'o', name: 'app', url: 'https://github.com/o/app', liveUrl: 'https://app.example/' } })
+    const onOpenLive = vi.fn()
+    const { unmount } = render(<PostBody post={live} onOpenLive={onOpenLive} />)
+    await user.click(screen.getByRole('button', { name: 'Open live app' }))
+    expect(onOpenLive).toHaveBeenCalledOnce()
+    unmount()
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    render(<PostBody post={live} />)
+    await user.click(screen.getByRole('button', { name: 'Open live app' }))
+    expect(open).toHaveBeenCalledWith('https://app.example/', '_blank', 'noopener,noreferrer')
+    open.mockRestore()
   })
 
   it('shows a preview card, or a plain row with the domain, both to the post URL', () => {

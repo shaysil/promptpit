@@ -33,6 +33,8 @@ interface PostCardViewProps {
   live?: boolean
   /** View code on a repo: opens the code viewer; without it the repo opens on GitHub. */
   onViewCode?: () => void
+  /** Open live app on a repo: opens the live-app viewer; without it the site opens in a new tab. */
+  onOpenLive?: () => void
   className?: string
 }
 
@@ -55,6 +57,7 @@ export function PostCardView({
   now,
   live = false,
   onViewCode,
+  onOpenLive,
   className,
 }: PostCardViewProps) {
   const { t } = useTranslation()
@@ -74,7 +77,7 @@ export function PostCardView({
       <div className="flex flex-col gap-3 px-4 pt-4 pb-1">
         <PostHeader post={post} author={author} menu={menu} now={now} />
         {post.caption ? <Caption text={post.caption} /> : null}
-        <PostBody post={post} full={full} now={now} live={live} onViewCode={onViewCode} />
+        <PostBody post={post} full={full} now={now} live={live} onViewCode={onViewCode} onOpenLive={onOpenLive} />
       </div>
       {hasCounts ? (
         <div data-slot="counts-row" className="flex min-h-11 items-center justify-between gap-3 px-4">
