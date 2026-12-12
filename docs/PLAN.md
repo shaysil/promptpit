@@ -529,6 +529,8 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 - **IM.23** becomes "extend `npm run aws:setup` with the Lambda": role `promptpit-thumbnails-role`, function `promptpit-thumbnails` from `lambda/thumbnails/dist/thumbnails.zip`, log retention 3 days, `add-permission` and the `ObjectCreated:*` trigger on prefix `media/` of the production and `-dev` buckets, plus `--verify` checks for them, in AWS.1's style and tests (`scripts/aws-setup-lib.mjs`, `scripts/aws-setup.test.ts`). It keeps AWS.1's free check.
 - **IM.1**'s owner steps are AWS.1's `--dev` run; the Free plan wording follows AWS.1's free check.
 
+**Owner's AWS account (2026-12-12, binding for every IM task that calls AWS):** the account is the AWS Project **"10xLesson"** (`702478677634`), CLI profile **`lesson`**. An AWS-managed SCP allows regional services **only in `eu-north-1` (Stockholm)**, so every AWS call passes `--profile lesson --region eu-north-1` (global IAM, Budgets and Free Tier calls keep `us-east-1`). A read-only `iam simulate-principal-policy` with `aws:RequestedRegion` showed `lambda:CreateFunction`, `lambda:AddPermission`, `logs:PutRetentionPolicy`, `s3:PutBucketNotification`, `iam:CreateRole` and `iam:PassRole` **allowed in `eu-north-1` and denied in `eu-central-1`**. Buckets: `promptpit-k7q2x-dev` and `promptpit-k7q2x-test` (exist, set up and verified by AWS.1); production will be `promptpit-k7q2x`. The design's "default `eu-central-1`" therefore reads `eu-north-1` for this owner: the CSP bucket origin is `https://<bucket>.s3.eu-north-1.amazonaws.com`, the Lambda runs in `eu-north-1`, and the Render service stays in Frankfurt (Render has no Stockholm region). IM.26 records this in SPEC.
+
 **Global constraints (IM):**
 - **AWS free tier only (owner rule, wins over everything):** the account stays on the **Free plan, never upgraded to Paid**. Only S3 plus one Lambda with basic logs (retention 3 days). No CloudFront, NAT, VPC, KMS (SSE-S3 only) or other CloudWatch features. The owner sets up a **zero-spend AWS Budget** and a **month-5 reminder** to move the files.
 - **Limits (binding; MB = 1,048,576 bytes):** post image longest side **1600 px**, never upscaled; still images re-encoded as **WebP ≤ 1.5 MB** (quality ≈ 0.82, one lower-quality retry, then refused); input ≤ **15 MB**; animated **GIF ≤ 2 MB**, kept as is; **avatar 256 × 256 WebP**; **40 MB per person** (sum of `media.bytes`; thumbnails and seed don't count); **4 GB total**; **400 uploads a month** for the whole cohort (UTC calendar month); 1–4 images per post; alt ≤ 500; **≤ 10 mentions** per text; presigned POST valid 10 min; upload rate 30 per 10 min per person; unattached rows swept after 24 h; lifecycle expiry of `state=unattached` objects after 1 day; Lambda 512 MB / 15 s / 480 px WebP q≈0.8.
@@ -553,7 +555,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 - Serial: IM.10 → IM.11 → IM.14 → IM.16 → IM.17 → IM.18 → IM.19 → IM.20 → IM.21 → IM.22. IM.23 (script) can pair with any UI task after IM.12; IM.23a (owner) after RD.5. IM.24 ∥ IM.25 after IM.11. IM.26 last.
 
 - [ ] **IM.1 Owner checkpoint (early): AWS dev and test buckets** (IM-spec "Development and test buckets"; needs IM.23)
-  - **Owner steps:** create the AWS account on the **Free plan** (never upgrade); install the AWS CLI v2 and run `! aws configure`; run `! npm run aws:setup -- --dev --bucket promptpit-<suffix> --email <you>` (dry run), then with `--apply`, then `--verify`. The script writes the dev user's keys and bucket names into `.env.local` only.
+  - **Owner steps: done 2026-12-12** through AWS.1 (`--dev --bucket promptpit-k7q2x --profile lesson --region eu-north-1`, `--verify` 22 `ok`; see AWS.1 "Owner run"). `.env.local` holds `AWS_REGION=eu-north-1`, `S3_BUCKET`, `S3_TEST_BUCKET` and the `promptpit-dev` keys. Only the orchestrator's real-bucket checks below remain; they run after IM.7, with those keys (never printed).
   - **Orchestrator:** while waiting, continue with tasks that need no S3 (IM.3, IM.4, IM.8, IM.13, IM.15, IM.19, IM.20).
   - **Then check on the real `-test` bucket and record in Notes "IM.1 S3 behaviour":** a presigned POST is refused for an oversize body, a wrong type and a missing tagging field; the object has `state=unattached`; `PutObjectTagging` changes it; a presigned GET signed at Monday 00:00 works; a GET signed 50 min in the future is refused or not (recorded; IM.7's rule never signs in the future either way).
   - Commit `docs(IM.1): record the AWS dev bucket checks (IM-spec Dev buckets)`.
@@ -702,6 +704,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Check:** `npm run verify`, ui-verifier phone/desktop × light/dark × en/he. Commit `test(IM.22): e2e for images, mentions and avatars (IM-spec Testing)`.
 
 - [ ] **IM.23 AWS setup script: `npm run aws:setup`** (IM-spec Constraints, §3, IAM, Thumbnail Lambda; needs IM.5, IM.12) *(owner request 2026-12-11: a task that sets up the S3 bucket on AWS)*
+  - **Superseded in part (2026-12-12):** AWS.1 already built steps 1–5 and 7 (free check, budget, buckets, CORS, lifecycle, IAM users and keys, verify) in `scripts/aws-setup-lib.mjs`. IM.23 now only **adds step 6, the Lambda**, plus its `--verify` checks and tests, to that script (see "Reconciled with AWS.1" above); the file list and step list below are kept for reference only. The Lambda goes in the run's `--region` (for this owner `eu-north-1`, where the SCP allows it), and the `-dev` bucket gets the trigger in the `--dev` run. The default `--region` stays `eu-central-1`; the owner always passes `--profile lesson --region eu-north-1`.
   - **Files:** `scripts/aws-setup.mjs`, `scripts/aws-setup/{plan.mjs,runner.mjs}`, `scripts/aws-setup.test.ts`, `package.json` (`aws:setup`), `infra/s3/README.md` (how to run it), `infra/s3/budget.json` (zero-spend budget), `.gitignore` (nothing new; `.env.production.local` is already ignored).
   - **How it works:** a cross-platform Node script that drives the **AWS CLI v2** (`aws`, installed by the owner) with the owner's own profile (`--profile`, default `default`). No new npm dependency. **Dry run by default:** it prints each step and the `aws` command it would run (with no secret values). `--apply` runs them. `--verify` only checks the live state. Every step is **idempotent**: it reads the current state first and skips a step that is already done, so a second `--apply` changes nothing.
   - **Produces (binding):** `planSteps(opts: { bucket: string; region: string; origin: string; email: string; lambdaZip: string; accountId: string }): Step[]` (pure) and `runSteps(steps, runner: (args: string[]) => Promise<{ code: number; stdout: string }>, mode: 'dry'|'apply'|'verify')`. Steps, in this order:
@@ -725,11 +728,11 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 
 - [ ] **IM.23a Owner checkpoint: run the AWS setup** (secrets never pass through chat; needs IM.23 and RD.5)
   - **Owner steps:**
-    1. Create the AWS account on the **Free plan**. **Never press "Upgrade to Paid".**
-    2. Install the AWS CLI v2. Run `! aws configure` (or `! aws login`) with your own admin credentials.
-    3. Set a calendar reminder at **month 5** of the account: "run IM.25 media:export".
+    1. (Done 2026-12-12) The account is the AWS Project "10xLesson" on the Free plan until 2027-06-11, CLI profile `lesson`. **Never press "Upgrade to Paid".**
+    2. (Done) AWS CLI v2 installed and `aws configure --profile lesson` run.
+    3. Set a calendar reminder at **month 5** of the account (about 2027-05-11): "run IM.25 media:export".
     4. `! npm run lambda:build`.
-    5. `! npm run aws:setup -- --bucket promptpit-<suffix> --origin https://<service>.onrender.com --email <you>` (dry run). Read the steps.
+    5. `! npm run aws:setup -- --bucket promptpit-k7q2x --origin https://<service>.onrender.com --email <you> --profile lesson --region eu-north-1` (dry run). Read the steps. In the AWS console, first create the bucket `promptpit-k7q2x` in `eu-north-1` if the script's `create-bucket` is refused.
     6. Run the same command with `--apply`, then with `--verify`.
     7. Copy the four values from `.env.production.local` into the Render dashboard. Then `! npm run db:seed -- --remote`.
   - **Smoke (orchestrator):**
