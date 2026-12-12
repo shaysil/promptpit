@@ -146,7 +146,7 @@ function findSharedViolations(files: Record<string, string>): string[] {
 // src/ ships to the browser, so it must not reach the server's world: api/ (even by relative path), pg, drizzle-orm
 // or a server-only secret. Specifiers are found with the same SPECIFIER pattern as above. This file is exempt: it
 // spells the forbidden strings out.
-const SERVER_ENV = /\bprocess\.env\b|\b(?:GITHUB_TOKEN|DATABASE_URL(?:_UNPOOLED)?|BETTER_AUTH_SECRET|DEV_AUTH_SECRET|INVITE_CODE|ADMIN_EMAILS|(?:GITHUB|GOOGLE)_CLIENT_(?:ID|SECRET))\b/
+const SERVER_ENV = /\bprocess\.env\b|\b(?:GITHUB_TOKEN|DATABASE_URL(?:_UNPOOLED)?|BETTER_AUTH_SECRET|DEV_AUTH_SECRET|INVITE_CODE|ADMIN_EMAILS|(?:GITHUB|GOOGLE)_CLIENT_(?:ID|SECRET)|AWS_SECRET_ACCESS_KEY|AWS_ACCESS_KEY_ID|S3_(?:TEST_)?BUCKET)\b/
 
 function serverSpecifier(file: string, specifier: string): boolean {
   if (specifier.startsWith('.')) {
@@ -159,7 +159,7 @@ function serverSpecifier(file: string, specifier: string): boolean {
   }
   if (specifier.startsWith('api/') || specifier.includes('/api/_')) return true
   const pkg = specifier.split('/')[0] ?? ''
-  return pkg === 'pg' || pkg === 'drizzle-orm'
+  return pkg === 'pg' || pkg === 'drizzle-orm' || pkg === '@aws-sdk'
 }
 
 /** `file: 'specifier'` or `file: process.env.X` for every server-side reference in the src/ files of `files`. */
@@ -218,11 +218,11 @@ describe('architecture', () => {
     ).toEqual([])
   })
 
-  it('src/ imports nothing from api/, pg or drizzle-orm and reads no server secret', () => {
+  it('src/ imports nothing from api/, pg, drizzle-orm or @aws-sdk and reads no server secret', () => {
     const violations = findSrcServerViolations(sources)
     expect(
       violations,
-      `Rule broken: src/ is browser code (no api/, pg, drizzle-orm, server env variables)\nOffending references:\n  ${violations.join('\n  ')}`,
+      `Rule broken: src/ is browser code (no api/, pg, drizzle-orm, @aws-sdk, server env variables)\nOffending references:\n  ${violations.join('\n  ')}`,
     ).toEqual([])
   })
 
@@ -418,6 +418,14 @@ import x from 'cnn'`,
         ['src/a.ts', `const id = 'GOOGLE_CLIENT_ID'`],
         ['src/a.ts', `const s = import.meta.env.GOOGLE_CLIENT_SECRET`],
         ['src/a.ts', `import {\n  x,\n} from '../api/_lib/env.ts'`],
+        ['src/a.ts', `import { S3Client } from '@aws-sdk/client-s3'`],
+        ['src/a.ts', `import { createPresignedPost } from "@aws-sdk/s3-presigned-post"`],
+        ['src/a.ts', `const p = await import('@aws-sdk/s3-request-presigner')`],
+        ['src/a.test.ts', `vi.mock('@aws-sdk/client-s3')`],
+        ['src/a.ts', `const k = process.env.AWS_SECRET_ACCESS_KEY`],
+        ['src/a.ts', `const k = import.meta.env.AWS_ACCESS_KEY_ID`],
+        ['src/a.ts', `const b = process.env.S3_BUCKET`],
+        ['src/a.ts', `const b = 'S3_TEST_BUCKET'`],
       ])('flags %s: %s', (file, text) => {
         expect(findSrcServerViolations({ [file]: text })).toHaveLength(1)
       })
@@ -430,14 +438,18 @@ import { y } from '../lib/api-client.ts'
 import { z } from '@/lib/api'`,
             'src/b.ts': `import { a } from 'pgn-parser'
 import { b } from 'drizzle-orm-lookalike'
-import { c } from 'pg-promise'`,
+import { c } from 'pg-promise'
+import { d } from 'aws-sdk-lookalike'
+import { e } from '@aws/other'
+const f = 'S3_BUCKET_URL_PREFIX'`,
             'src/c.ts': `const m = import.meta.env.MODE
 const body = { inviteCode: 'x', databaseUrl: 'y' }`,
             'src/architecture.test.ts': `import { Pool } from 'pg'`,
             'shared/a.ts': `import { Pool } from 'pg'
 const t = process.env.GITHUB_TOKEN`,
             'api/a.ts': `import { Pool } from 'pg'
-const t = process.env.GITHUB_TOKEN`,
+import { S3Client } from '@aws-sdk/client-s3'
+const t = process.env.GITHUB_TOKEN + process.env.S3_BUCKET`,
           }),
         ).toEqual([])
       })

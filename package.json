@@ -32,6 +32,9 @@
     "e2e:pwa": "playwright test -c playwright.pwa.config.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1189.0",
+    "@aws-sdk/s3-presigned-post": "3.1189.0",
+    "@aws-sdk/s3-request-presigner": "3.1189.0",
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/rubik": "5.3.1",
     "@fontsource/dm-mono": "5.3.1",

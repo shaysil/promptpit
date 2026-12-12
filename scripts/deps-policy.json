@@ -8,6 +8,21 @@
   },
   "allowedNonRegistrySpecs": {},
   "reviewed": {
+    "@aws-sdk/client-s3": {
+      "repo": "github.com/aws/aws-sdk-js-v3",
+      "reviewedAt": "2026-12-12",
+      "reviewedVersion": "3.1189.0"
+    },
+    "@aws-sdk/s3-presigned-post": {
+      "repo": "github.com/aws/aws-sdk-js-v3",
+      "reviewedAt": "2026-12-12",
+      "reviewedVersion": "3.1189.0"
+    },
+    "@aws-sdk/s3-request-presigner": {
+      "repo": "github.com/aws/aws-sdk-js-v3",
+      "reviewedAt": "2026-12-12",
+      "reviewedVersion": "3.1189.0"
+    },
     "@axe-core/playwright": {
       "repo": "github.com/dequelabs/axe-core-npm",
       "reviewedAt": "2026-12-12",
