@@ -1,13 +1,29 @@
-import { configDefaults, defineConfig, mergeConfig } from 'vitest/config'
+import { configDefaults, defineConfig, mergeConfig, type TestProjectConfiguration } from 'vitest/config'
 import viteConfig from './vite.config.ts'
 
-// Three projects. maxWorkers is capped at 2 for this low-memory machine.
+// Four projects. maxWorkers is capped at 2 for this low-memory machine.
 // - web: jsdom, src/**.
 // - server: node tests that need no Docker (api/_lib, shared/, vite/, non-database scripts and api tests).
 // - db: tests that need the Postgres container. Selected by name, so a new database test can't land in `server` by
 //   accident: `api/**/*.db.test.ts` and `scripts/db-*.test.ts`. Only this project runs the globalSetup that builds the
 //   per-run template database, and only it gets the raised timeouts.
 const DB_TESTS = ['api/**/*.db.test.ts', 'scripts/db-*.test.ts']
+// Live S3 tests (they call AWS): only the `s3` project runs them, through `npm run test:s3`.
+const S3_TESTS = ['**/*.s3.test.ts']
+// The `s3` project exists only when `npm run test:s3` (scripts/test-s3.mjs) sets PP_S3_TESTS=1, so a plain `vitest run`
+// (`npm run check`) never lists it and never calls AWS. No MSW in its setup: MSW's unhandled-request error would print
+// signed URLs and POST bodies.
+const S3_PROJECT: TestProjectConfiguration = {
+  extends: true,
+  test: {
+    name: 's3',
+    environment: 'node',
+    include: S3_TESTS,
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+    setupFiles: ['./api/_test/s3-setup.ts'],
+  },
+}
 
 export default mergeConfig(
   viteConfig,
@@ -15,6 +31,7 @@ export default mergeConfig(
     test: {
       maxWorkers: 2,
       projects: [
+        ...(process.env.PP_S3_TESTS === '1' ? [S3_PROJECT] : []),
         {
           extends: true,
           test: {
@@ -34,7 +51,7 @@ export default mergeConfig(
             name: 'server',
             environment: 'node',
             include: ['api/**/*.test.ts', 'shared/**/*.test.ts', 'vite/**/*.test.ts', 'server/**/*.test.ts', 'scripts/**/*.test.ts'],
-            exclude: [...configDefaults.exclude, ...DB_TESTS],
+            exclude: [...configDefaults.exclude, ...DB_TESTS, ...S3_TESTS],
             setupFiles: ['./api/_test/setup.ts'],
           },
         },

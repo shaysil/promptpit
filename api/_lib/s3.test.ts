@@ -2,6 +2,7 @@
 // (which call AWS) are in s3.s3.test.ts.
 import { describe, expect, it } from 'vitest'
 import { MEDIA_CACHE_CONTROL } from '../../shared/rules/media.ts'
+import { ConfigError } from './env.ts'
 import { S3BlobStore, stateTaggingXml } from './s3.ts'
 
 const store = new S3BlobStore({
@@ -53,5 +54,34 @@ describe('stateTaggingXml', () => {
   it('is the tagging XML S3 reads', () => {
     expect(stateTaggingXml('unattached')).toBe(TAGGING)
     expect(stateTaggingXml('attached')).toContain('<Value>attached</Value>')
+  })
+})
+
+describe('S3BlobStore guards', () => {
+  const credentials = { accessKeyId: 'AKIAFAKE', secretAccessKey: 'fake' }
+
+  it.each(['promptpit-x', 'promptpit-x-dev'])('refuses bucket %s under tests, without naming it', (bucket) => {
+    const make = () => new S3BlobStore({ region: 'eu-north-1', bucket, credentials })
+    expect(make).toThrow(ConfigError)
+    expect(make).toThrow('S3_BUCKET must be a -test bucket under tests')
+    expect(make).not.toThrow(bucket)
+  })
+
+  it.each(['media/abc-123', 'media/ABC', 'thumbs/abc'])('presigns the key %s', async (key) => {
+    await expect(store.presignUpload({ key, mime: 'image/webp', maxBytes: 10 })).resolves.toBeDefined()
+  })
+
+  it.each([
+    'media/${filename}',
+    'media/',
+    'media/a/b',
+    'media/a.webp',
+    '../media/a',
+    'test/run1/media/a',
+    'other/a',
+    'media/a b',
+    '',
+  ])('refuses the key %j', async (key) => {
+    await expect(store.presignUpload({ key, mime: 'image/webp', maxBytes: 10 })).rejects.toThrow('presignUpload')
   })
 })

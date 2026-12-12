@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { blobBrowserOrigin, createBlobStore } from './blob-store.ts'
 import { ConfigError, isLocalDbUrl, LOCAL_DB_URL, serverEnv } from './env.ts'
 
 const NEON = 'postgres://u:secretpw@ep-x.neon.tech/db'
-// A deployed server needs image storage (IM-spec Constraints): the four S3 variables with a production bucket name.
+// The four S3 variables of a deployed server, with a production bucket name (all four or none; none means uploads paused).
 const PROD_S3 = { AWS_REGION: 'eu-north-1', S3_BUCKET: 'promptpit-x', AWS_ACCESS_KEY_ID: 'AKIAFAKE', AWS_SECRET_ACCESS_KEY: 'fake-secret-value' }
 
 describe('isLocalDbUrl', () => {
@@ -291,10 +292,19 @@ describe('serverEnv image storage (S3)', () => {
     expect(() => serverEnv({ ...dev, [name]: '  ' })).toThrow(`${name} is not set`)
   })
 
-  it('a deployed server with no S3 variables throws, naming the first one', () => {
+  it('a deployed server with none of the four variables starts with S3 off (uploads paused)', () => {
     const { AWS_REGION: _r, S3_BUCKET: _b, AWS_ACCESS_KEY_ID: _k, AWS_SECRET_ACCESS_KEY: _s, ...noS3 } = deployed
-    expect(() => serverEnv(noS3)).toThrow('AWS_REGION is not set')
-    expect(() => serverEnv({ RENDER: 'true', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://app.test', AWS_REGION: 'eu-north-1', AWS_ACCESS_KEY_ID: 'a', AWS_SECRET_ACCESS_KEY: 'b' })).toThrow('S3_BUCKET is not set')
+    const env = serverEnv(noS3)
+    expect(env.deployed).toBe(true)
+    expect(env.s3).toBeUndefined()
+    expect(blobBrowserOrigin(env)).toBeUndefined()
+    expect(() => createBlobStore(env)).toThrow(ConfigError)
+  })
+
+  it('a deployed server with only some of the four variables throws, naming the missing one', () => {
+    const base = { RENDER: 'true', DATABASE_URL: NEON, BETTER_AUTH_SECRET: 's'.repeat(32), BETTER_AUTH_URL: 'https://app.test' }
+    expect(() => serverEnv({ ...base, AWS_REGION: 'eu-north-1', AWS_ACCESS_KEY_ID: 'a', AWS_SECRET_ACCESS_KEY: 'b' })).toThrow('S3_BUCKET is not set')
+    expect(() => serverEnv({ ...base, S3_BUCKET: 'promptpit-x' })).toThrow('AWS_REGION is not set')
   })
 
   it('a deployed server refuses a -dev or -test bucket; a local one refuses any other name', () => {

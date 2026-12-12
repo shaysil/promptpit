@@ -11,6 +11,7 @@ import {
 } from '@aws-sdk/client-s3'
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import { ConfigError } from './env.ts'
 import { MEDIA_CACHE_CONTROL, MEDIA_LIMITS, type MediaMime } from '../../shared/rules/media.ts'
 import { signingWindow, type BlobState, type BlobStore } from './blob-store.ts'
 
@@ -31,10 +32,17 @@ const TAG_PARALLEL = 10
 export const stateTaggingXml = (state: BlobState): string =>
   `<Tagging><TagSet><Tag><Key>state</Key><Value>${state}</Value></Tag></TagSet></Tagging>`
 
+/**
+ * The object does not exist. By error name only: a bare 404 can also be `NoSuchBucket`, and a 403 (no permission, or no
+ * `s3:ListBucket` so S3 hides a missing key) is never "missing". Both must throw.
+ */
 const isMissing = (e: unknown): boolean => {
-  const error = e as { name?: string; $metadata?: { httpStatusCode?: number } }
-  return error.name === 'NoSuchKey' || error.name === 'NotFound' || error.$metadata?.httpStatusCode === 404
+  const name = (e as { name?: string }).name
+  return name === 'NoSuchKey' || name === 'NotFound'
 }
+
+/** The keys this store writes: `media/<id>` or `thumbs/<id>`. No `${filename}` template, no `starts-with` room. */
+const UPLOAD_KEY = /^(media|thumbs)\/[A-Za-z0-9-]+$/
 
 export class S3BlobStore implements BlobStore {
   private readonly client: S3Client
@@ -43,6 +51,8 @@ export class S3BlobStore implements BlobStore {
   private readonly pageSize: number
 
   constructor(o: S3BlobStoreOptions) {
+    // A test never writes to the dev or production bucket (also checked by api/_test/guard.ts).
+    if (process.env.VITEST && !o.bucket.endsWith('-test')) throw new ConfigError('S3_BUCKET must be a -test bucket under tests')
     this.client = new S3Client({ region: o.region, credentials: o.credentials })
     this.bucket = o.bucket
     this.prefix = o.keyPrefix ?? ''
@@ -50,6 +60,7 @@ export class S3BlobStore implements BlobStore {
   }
 
   async presignUpload(i: { key: string; mime: MediaMime; maxBytes: number }): Promise<{ url: string; fields: Record<string, string> }> {
+    if (!UPLOAD_KEY.test(i.key)) throw new Error('presignUpload: the key must look like media/<id>')
     const tagging = stateTaggingXml('unattached')
     return createPresignedPost(this.client, {
       Bucket: this.bucket,

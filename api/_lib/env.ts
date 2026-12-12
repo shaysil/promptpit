@@ -38,7 +38,7 @@ export class ConfigError extends Error {
   }
 }
 
-/** Image storage on AWS S3 (IM-spec Constraints). All four variables, or none when not deployed. */
+/** Image storage on AWS S3 (IM-spec Constraints). All four variables or none; a partly set group is an error. */
 export interface S3Config {
   region: string
   bucket: string
@@ -67,8 +67,8 @@ export interface ServerEnv {
    */
   githubFixtures: boolean
   /**
-   * `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. `undefined` when all four are unset and
-   * the server is not deployed: images then answer `uploads_paused` and the rest of the app works.
+   * `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. `undefined` when all four are unset, deployed or
+   * not (the first deploy runs before the production AWS setup): images then answer `uploads_paused` and the rest of the app works.
    */
   s3: S3Config | undefined
   /** `BLOB_STORE`: where image bytes live. `s3` (default) or `db` (the Neon second store, IM.24). */
@@ -98,8 +98,8 @@ const S3_VARIABLES = ['AWS_REGION', 'S3_BUCKET', 'AWS_ACCESS_KEY_ID', 'AWS_SECRE
 function readS3(source: Source, deployed: boolean): S3Config | undefined {
   const values = S3_VARIABLES.map((name) => read(source, name))
   const missing = S3_VARIABLES.find((_, i) => values[i] === undefined)
-  // Not deployed and nothing set: image storage is off. A partly set group is a mistake, so it is named, never guessed.
-  if (!deployed && values.every((value) => value === undefined)) return undefined
+  // Nothing set (also on a deployed server): image storage is off. A partly set group is a mistake, so it is named, never guessed.
+  if (values.every((value) => value === undefined)) return undefined
   if (missing !== undefined) throw new ConfigError(`${missing} is not set`)
   const [region, bucket, accessKeyId, secretAccessKey] = values as [string, string, string, string]
   const testBucket = read(source, 'S3_TEST_BUCKET')

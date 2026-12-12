@@ -27,6 +27,7 @@
     "db:unseed": "node scripts/db-unseed.mjs",
     "db:reset": "node scripts/db-reset.mjs",
     "aws:setup": "node scripts/aws-setup.mjs",
+    "test:s3": "node scripts/test-s3.mjs",
     "pwa:assets": "pwa-assets-generator",
     "preview:e2e": "vite build && node server/index.ts",
     "e2e:pwa": "playwright test -c playwright.pwa.config.ts"

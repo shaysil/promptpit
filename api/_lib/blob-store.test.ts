@@ -86,7 +86,7 @@ describe('signedGetUrl', () => {
 })
 
 describe('createBlobStore and blobBrowserOrigin', () => {
-  const s3Vars = { AWS_REGION: 'eu-north-1', S3_BUCKET: 'promptpit-x-dev', AWS_ACCESS_KEY_ID: 'AKIAFAKE', AWS_SECRET_ACCESS_KEY: 'fake' }
+  const s3Vars = { AWS_REGION: 'eu-north-1', S3_BUCKET: 'promptpit-x-test', AWS_ACCESS_KEY_ID: 'AKIAFAKE', AWS_SECRET_ACCESS_KEY: 'fake' }
 
   it('builds an S3BlobStore from the S3 settings', () => {
     expect(createBlobStore(serverEnv(s3Vars))).toBeInstanceOf(S3BlobStore)
@@ -99,7 +99,7 @@ describe('createBlobStore and blobBrowserOrigin', () => {
   })
 
   it('gives the bucket origin for the CSP, or nothing without a bucket', () => {
-    expect(blobBrowserOrigin(serverEnv(s3Vars))).toBe('https://promptpit-x-dev.s3.eu-north-1.amazonaws.com')
+    expect(blobBrowserOrigin(serverEnv(s3Vars))).toBe('https://promptpit-x-test.s3.eu-north-1.amazonaws.com')
     expect(blobBrowserOrigin(serverEnv({}))).toBeUndefined()
   })
 })

@@ -1,12 +1,11 @@
 // Live S3BlobStore tests on the `-test` bucket (IM.7; PLAN IM Review focus 1 and 3). They are the only tests that call AWS.
 //
-// They need AWS_REGION, S3_TEST_BUCKET, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (the `promptpit-dev` keys that
-// `npm run aws:setup -- --dev` writes to .env.local). Without them the whole file is skipped, so `npm run check` stays
-// free of AWS calls. Every key lives under `test/<runId>/` and the run deletes it afterwards.
+// Run with `npm run test:s3` (scripts/test-s3.mjs): it loads AWS_REGION, S3_TEST_BUCKET and the `promptpit-dev` keys
+// from .env.local and runs the `s3` Vitest project, which has no MSW (a signed URL or POST body must never reach a
+// test log). Without them this file fails: run `npm run aws:setup -- --dev`. Every key lives under `test/<runId>/`
+// and the run deletes it afterwards.
 //
-// Run (until IM.6 adds `npm run test:s3`; `S3_BUCKET=` empty so the test guard sees no dev bucket, and Node does not
-// replace a variable that is already set):
-//   S3_BUCKET= node --env-file=.env.local node_modules/vitest/vitest.mjs run --project server api/_lib/s3.s3.test.ts
+// Never put a signed URL, a POST field or a credential in an assertion message: compare with `===` and `toBe(true)`.
 import { randomUUID } from 'node:crypto'
 import { GetObjectTaggingCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -16,7 +15,14 @@ import { S3BlobStore } from './s3.ts'
 const { AWS_REGION: region, S3_TEST_BUCKET: bucket, AWS_ACCESS_KEY_ID: accessKeyId, AWS_SECRET_ACCESS_KEY: secretAccessKey } = process.env
 const live = Boolean(region && bucket && accessKeyId && secretAccessKey)
 
-describe.skipIf(!live)('S3BlobStore on the -test bucket', () => {
+if (!live) {
+  describe('S3BlobStore on the -test bucket (no AWS test environment)', () => {
+    it('needs AWS_REGION, S3_TEST_BUCKET and the dev keys', () => {
+      throw new Error('The S3 test environment is not set. Run `npm run aws:setup -- --dev`, then `npm run test:s3`.')
+    })
+  })
+} else {
+describe('S3BlobStore on the -test bucket', () => {
   const runId = randomUUID().slice(0, 8)
   const keyPrefix = `test/${runId}/`
   const credentials = { accessKeyId: accessKeyId as string, secretAccessKey: secretAccessKey as string }
@@ -68,6 +74,7 @@ describe.skipIf(!live)('S3BlobStore on the -test bucket', () => {
       ['too big', await post(target, bytes(11))],
       ['empty', await post(target, bytes(0))],
       ['other type', await post(target, bytes(10), { 'Content-Type': 'image/png' })],
+      ['no type', await post(target, bytes(10), { 'Content-Type': null })],
       ['no tagging', await post(target, bytes(10), { tagging: null })],
       ['attached tag', await post(target, bytes(10), { tagging: '<Tagging><TagSet><Tag><Key>state</Key><Value>attached</Value></Tag></TagSet></Tagging>' })],
       ['other key', await post(target, bytes(10), { key: `${keyPrefix}${mediaKey('elsewhere')}` })],
@@ -141,12 +148,15 @@ describe.skipIf(!live)('S3BlobStore on the -test bucket', () => {
     await store.put(key, body, 'image/webp', 'attached')
     const now = new Date()
     const url = await store.signedGetUrl(key, now)
-    expect(await store.signedGetUrl(key, new Date(now.getTime() + 1000))).toBe(url)
+    const url2 = await store.signedGetUrl(key, new Date(now.getTime() + 1000))
+    expect(url2 === url).toBe(true)
     const res = await fetch(url)
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('image/webp')
     expect(res.headers.get('cache-control')).toBe(MEDIA_CACHE_CONTROL)
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
-    expect((await fetch(url.replace(/X-Amz-Signature=[0-9a-f]+/, 'X-Amz-Signature=0'.padEnd(80, '0')))).status).toBe(403)
+    const tampered = await fetch(url.replace(/X-Amz-Signature=[0-9a-f]+/, `X-Amz-Signature=${'0'.repeat(64)}`))
+    expect(tampered.status).toBe(403)
   })
 })
+}
