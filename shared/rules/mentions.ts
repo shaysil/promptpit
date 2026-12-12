@@ -25,6 +25,8 @@ const ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/
 // A character that makes an @ part of a word (an email address, `שלום@x`): letters, digits and combining marks (niqqud).
 const WORD_END = /[\p{L}\p{N}\p{M}]$/u
 const WORD_START = /^[\p{L}\p{N}\p{M}]/u
+const MARK = /^\p{M}$/u
+const BASE_WORD = /^[\p{L}\p{N}]$/u
 const QUERY = /^[\p{L}\p{N}\p{M}_-]*$/u
 
 /**
@@ -38,8 +40,9 @@ export function mentionIds(stored: string): string[] {
 
 /**
  * Stored form from displayed text and its ranges. Ranges may come in any order; one that is empty, out of bounds,
- * overlapping an earlier one or carrying something that is not an id is left as plain text. The server still checks
- * every token against the members, so a hand-typed `<@real-id>` is only as powerful as the id is real.
+ * overlapping an earlier one or carrying something that is not an id is left as plain text. Text outside the ranges is
+ * copied as it is: a hand-typed `<@REAL_ID>` (a valid ULID) becomes a real token. That is accepted; the server checks
+ * every token against the members (and `capMentions` the limit), so it is only as powerful as the id is real.
  */
 export function serialize(text: string, ranges: readonly MentionRange[]): string {
   const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end)
@@ -85,17 +88,27 @@ export function displayLength(stored: string, handleOf: HandleOf): number {
 
 /**
  * The mention being typed at `caret`: the nearest `@` before it, when it sits at the start of the text or after
- * whitespace or punctuation (never after a letter, digit or combining mark, so `name@mail.com` and `שלום@x` stay plain)
- * and only handle-like characters follow it. `start` is the offset of the `@`, `query` the text after it up to the caret.
+ * whitespace, punctuation or an emoji (never after a letter or digit, so `name@mail.com` and `שלום@x` stay plain) and
+ * only handle-like characters follow it. Combining marks after the character before the `@` are skipped: niqqud
+ * belongs to its letter (still a word), a variation selector (`❤️`) to its emoji (not a word). `start` is the offset
+ * of the `@`, `query` the text after it up to the caret. With `ranges` (the editor's mentions), an `@` that starts
+ * one of them is an existing mention, not a new trigger, so it returns `null`.
  */
-export function mentionTrigger(text: string, caret: number): { start: number; query: string } | null {
+export function mentionTrigger(
+  text: string,
+  caret: number,
+  ranges: readonly MentionRange[] = [],
+): { start: number; query: string } | null {
   const end = Math.min(caret, text.length)
   if (end <= 0) return null
   const start = text.lastIndexOf('@', end - 1)
   if (start === -1) return null
   const query = text.slice(start + 1, end)
   if (!QUERY.test(query)) return null
-  if (start > 0 && WORD_END.test(text.slice(Math.max(0, start - 2), start))) return null
+  if (ranges.some((r) => r.start === start)) return null
+  const before = Array.from(text.slice(Math.max(0, start - 32), start))
+  while (before.length > 0 && MARK.test(before[before.length - 1])) before.pop()
+  if (before.length > 0 && BASE_WORD.test(before[before.length - 1])) return null
   return { start, query }
 }
 
@@ -108,12 +121,23 @@ const isLow = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff
  * editing inside `@omar` turns it back into plain text. A range before the edit stays, one after it shifts. At the
  * edges: typing a space or punctuation next to a mention keeps it, typing a letter or digit glued to it drops it (it
  * would read as another handle). Returns new objects.
+ *
+ * The span is a guess when the same character repeats (typing `@` before an existing `@omar` looks like typing it after).
+ * Pass `caret`, the caret offset in `nextText` after the edit (`selectionEnd` in the input handler): the edit cannot
+ * start after `caret` minus the characters it added, which settles the guess. Without it the guess is unchanged.
  */
-export function rebaseRanges(prevText: string, ranges: readonly MentionRange[], nextText: string): MentionRange[] {
+export function rebaseRanges(
+  prevText: string,
+  ranges: readonly MentionRange[],
+  nextText: string,
+  caret?: number,
+): MentionRange[] {
   if (prevText === nextText) return ranges.map((r) => ({ ...r }))
   const shortest = Math.min(prevText.length, nextText.length)
   let from = 0
   while (from < shortest && prevText[from] === nextText[from]) from++
+  const delta = nextText.length - prevText.length
+  if (caret !== undefined && Number.isFinite(caret)) from = Math.min(from, Math.max(0, caret - Math.max(delta, 0)))
   // Never split a surrogate pair: back off to the start of a half-matched one.
   if (from > 0 && isHigh(prevText.charCodeAt(from - 1))) from--
   let tail = 0
@@ -121,7 +145,6 @@ export function rebaseRanges(prevText: string, ranges: readonly MentionRange[], 
   if (tail > 0 && isLow(prevText.charCodeAt(prevText.length - tail))) tail--
   const to = prevText.length - tail // the edit replaced prevText[from, to)
   const inserted = nextText.slice(from, nextText.length - tail)
-  const delta = nextText.length - prevText.length
   const out: MentionRange[] = []
   for (const r of ranges) {
     if (r.end <= from) {
@@ -148,4 +171,20 @@ export function diffMentions(before: string, after: string): { added: string[]; 
 /** Key for searching people by name or handle: no combining marks (niqqud, accents), lower case. Compare with `startsWith`/`includes`. */
 export function searchKey(s: string): string {
   return s.normalize('NFD').replace(/\p{Mn}/gu, '').toLocaleLowerCase('en')
+}
+
+/**
+ * Enforces MAX_MENTIONS on stored text (the server, before it saves): keeps the first 10 tokens whose person
+ * `isMember` accepts, and rewrites every other token to plain `@handle` (or `@unknown` when `handleOf` does not know
+ * the id), so a dropped token never reaches the stored text. A repeat of a person counts as another mention.
+ */
+export function capMentions(stored: string, isMember: (userId: string) => boolean, handleOf: HandleOf): string {
+  let kept = 0
+  return stored.replace(MENTION_TOKEN_RE, (token, id: string) => {
+    if (kept < MAX_MENTIONS && isMember(id)) {
+      kept++
+      return token
+    }
+    return `@${handleOf(id) ?? UNKNOWN_HANDLE}`
+  })
 }

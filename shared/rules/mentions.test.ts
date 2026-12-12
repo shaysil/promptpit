@@ -3,6 +3,7 @@ import { LIMITS } from '../domain/limits.ts'
 import {
   MAX_MENTIONS,
   MENTION_TOKEN_RE,
+  capMentions,
   deserialize,
   diffMentions,
   displayLength,
@@ -288,5 +289,136 @@ describe('searchKey', () => {
   })
   it('lets a prefix of the key find the key', () => {
     expect(searchKey('שלומי כהן').startsWith(searchKey('שָׁלוֹ'))).toBe(true)
+  })
+})
+
+describe('rebaseRanges with the caret', () => {
+  const omar: MentionRange[] = [{ start: 3, end: 8, userId: OMAR }]
+  it('keeps and shifts a mention when an @ is typed right before it', () => {
+    expect(rebaseRanges('hi @omar', omar, 'hi @@omar')).toEqual([]) // the guess without a caret is wrong...
+    expect(rebaseRanges('hi @omar', omar, 'hi @@omar', 4)).toEqual([{ start: 4, end: 9, userId: OMAR }]) // ...the caret settles it
+  })
+  it('keeps and shifts a mention when a plain @ before it is deleted', () => {
+    const two: MentionRange[] = [{ start: 4, end: 9, userId: OMAR }]
+    expect(rebaseRanges('hi @@omar', two, 'hi @omar')).toEqual([])
+    expect(rebaseRanges('hi @@omar', two, 'hi @omar', 3)).toEqual(omar)
+  })
+  it('still drops a mention that is edited inside, and gives the same result as without a caret elsewhere', () => {
+    const prev = 'hi @omar and @noa'
+    const both: MentionRange[] = [
+      { start: 3, end: 8, userId: OMAR },
+      { start: 13, end: 17, userId: NOA },
+    ]
+    expect(rebaseRanges(prev, both, 'hi @omxar and @noa', 7)).toEqual([{ start: 14, end: 18, userId: NOA }])
+    expect(rebaseRanges(prev, both, 'oh hi @omar and @noa', 3)).toEqual(rebaseRanges(prev, both, 'oh hi @omar and @noa'))
+    expect(rebaseRanges(prev, both, 'hi @omar and very @noa', 18)).toEqual(rebaseRanges(prev, both, 'hi @omar and very @noa'))
+  })
+  it('ignores a caret that is not a number, and a caret past the end', () => {
+    expect(rebaseRanges('hi @omar', omar, 'hi @omar x', Number.NaN)).toEqual(omar)
+    expect(rebaseRanges('hi @omar', omar, 'hi @omar x', 999)).toEqual(omar)
+  })
+  it('clamps the start of the edit at the start of the text', () => {
+    expect(rebaseRanges('@omar', [{ start: 0, end: 5, userId: OMAR }], '@@omar', 0)).toEqual([{ start: 1, end: 6, userId: OMAR }])
+  })
+})
+
+describe('rebaseRanges around surrogate pairs', () => {
+  const GRIN = '\u{1F600}'
+  const BEAM = '\u{1F601}'
+  const BOLD_A = '\u{1D400}' // 𝐀, a letter outside the BMP
+  it('drops a mention when a letter outside the BMP is typed right after it', () => {
+    expect(rebaseRanges('@omar', [{ start: 0, end: 5, userId: OMAR }], `@omar${BOLD_A}`)).toEqual([])
+  })
+  it('keeps a mention when an emoji next to it is replaced by another emoji (they share a high half)', () => {
+    const after: MentionRange[] = [{ start: 0, end: 5, userId: OMAR }]
+    expect(rebaseRanges(`@omar${GRIN}`, after, `@omar${BEAM}`)).toEqual(after)
+    const before: MentionRange[] = [{ start: 2, end: 7, userId: OMAR }]
+    expect(rebaseRanges(`${GRIN}@omar`, before, `${BEAM}@omar`)).toEqual(before)
+  })
+  it('does not split a pair when the characters share only the low half', () => {
+    // U+1F600 and U+1FA00 end with the same low surrogate. The edit is the whole emoji, a letter before @omar drops it.
+    const r: MentionRange[] = [{ start: 2, end: 7, userId: OMAR }]
+    expect(rebaseRanges(`${GRIN}@omar`, r, `\u{1D600}@omar`)).toEqual([]) // a letter now sits before the @
+    expect(rebaseRanges(`${GRIN}@omar`, r, '\u{1FA00}@omar')).toEqual(r) // another emoji: the mention stays
+  })
+  it('drops a mention when a combining mark is typed right after it', () => {
+    expect(rebaseRanges('@omar', [{ start: 0, end: 5, userId: OMAR }], '@omar\u0301')).toEqual([])
+  })
+})
+
+describe('mentionTrigger after emoji and with ranges', () => {
+  it('opens after an emoji that carries a variation selector', () => {
+    expect(mentionTrigger('❤️@a', 4)).toEqual({ start: 2, query: 'a' })
+    expect(mentionTrigger('hi ❤️@a', 7)).toEqual({ start: 5, query: 'a' })
+  })
+  it('stays closed after a letter or digit that carries combining marks', () => {
+    expect(mentionTrigger('שָׁלוֹם@x', 9)).toBeNull()
+    expect(mentionTrigger('é@x', 3)).toBeNull()
+    expect(mentionTrigger('e\u0301@x', 4)).toBeNull() // e + combining acute
+    expect(mentionTrigger('7\u20E3@x', 4)).toBeNull() // a digit with an enclosing keycap mark
+  })
+  it('opens after a mark with no base character', () => {
+    expect(mentionTrigger('\u0301@x', 3)).toEqual({ start: 1, query: 'x' })
+  })
+  it('ignores an @ that starts an existing mention', () => {
+    const ranges: MentionRange[] = [{ start: 3, end: 8, userId: OMAR }]
+    expect(mentionTrigger('hi @omar', 8)).toEqual({ start: 3, query: 'omar' })
+    expect(mentionTrigger('hi @omar', 8, ranges)).toBeNull()
+    expect(mentionTrigger('hi @omar', 5, ranges)).toBeNull()
+  })
+  it('opens for a new @ next to an existing mention', () => {
+    const ranges: MentionRange[] = [{ start: 0, end: 5, userId: OMAR }]
+    expect(mentionTrigger('@omar @no', 9, ranges)).toEqual({ start: 6, query: 'no' })
+  })
+})
+
+describe('serialize with hand-typed tokens', () => {
+  it('turns a hand-typed <@REAL_ID> outside the ranges into a real token (the server checks the member)', () => {
+    const text = `look ${tok(NOA)} and @omar`
+    const at = text.lastIndexOf('@omar')
+    expect(serialize(text, [{ start: at, end: at + 5, userId: OMAR }])).toBe(`look ${tok(NOA)} and ${tok(OMAR)}`)
+    expect(mentionIds(serialize(`look ${tok(NOA)}`, []))).toEqual([NOA])
+  })
+})
+
+describe('capMentions', () => {
+  const ids = Array.from({ length: 12 }, (_, i) => `01ARZ3NDEKTSV4RRFFQ69G5F${String(i).padStart(2, '0')}`)
+  const all = (): boolean => true
+  const named = (id: string): string | undefined => (ids.includes(id) ? `u${ids.indexOf(id)}` : handles[id])
+  it('keeps the first 10 tokens of 11 and writes the 11th as plain @handle', () => {
+    const stored = ids.slice(0, 11).map(tok).join(' ')
+    const out = capMentions(stored, all, named)
+    expect(mentionIds(out)).toEqual(ids.slice(0, 10))
+    expect(out.endsWith(' @u10')).toBe(true)
+    expect(out).not.toContain(tok(ids[10]))
+  })
+  it('leaves text with 10 or fewer valid tokens as it is', () => {
+    const stored = `hi ${tok(OMAR)}, ${tok(NOA)} <@bogus> ${tok(OMAR)}`
+    expect(capMentions(stored, all, named)).toBe(stored)
+    expect(capMentions('plain', all, named)).toBe('plain')
+  })
+  it('rewrites a token of a non-member or an unknown id to plain text without using up the limit', () => {
+    const stored = [tok(ids[0]), tok(ids[1]), ...ids.slice(2, 12).map(tok)].join(' ')
+    const out = capMentions(stored, (id) => id !== ids[0], (id) => (id === ids[1] ? undefined : named(id)))
+    // ids[0] is not a member: plain @u0, and it takes no slot. ids[1] to ids[10] keep their tokens. ids[11] is past the 10th.
+    expect(out.startsWith('@u0 ')).toBe(true)
+    expect(mentionIds(out)).toHaveLength(10)
+    expect(mentionIds(out)).not.toContain(ids[0])
+    expect(out).not.toContain(tok(ids[11]))
+    expect(out.endsWith(' @u11')).toBe(true)
+  })
+  it('writes @unknown for a dropped id that has no handle', () => {
+    expect(capMentions(`a ${tok(OMAR)} b`, () => false, () => undefined)).toBe('a @unknown b')
+  })
+  it('counts a repeated person as another mention', () => {
+    const out = capMentions(Array.from({ length: 11 }, () => tok(OMAR)).join(''), all, handleOf)
+    expect(mentionIds(out)).toHaveLength(MAX_MENTIONS)
+    expect(out.endsWith('@omar')).toBe(true)
+  })
+  it('never leaves a dropped token behind, and a second pass changes nothing', () => {
+    const stored = ids.map(tok).join(' ')
+    const once = capMentions(stored, all, named)
+    expect(mentionIds(once)).toHaveLength(MAX_MENTIONS)
+    expect(capMentions(once, all, named)).toBe(once)
   })
 })
