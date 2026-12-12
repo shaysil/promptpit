@@ -1,6 +1,7 @@
 import type { Auth } from '../../_auth/auth.ts'
 import type { LinkPreviewResponse } from '../../../shared/api.ts'
 import type { Db } from '../../_db/client.ts'
+import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { ServerEnv } from '../../_lib/env.ts'
 
 /**
@@ -18,5 +19,10 @@ export interface RouteDeps {
   /** Answer GitHub from the recorded fixtures (`PP_GITHUB_FIXTURES`, M6.5); production reads it from `serverEnv()`. */
   githubFixtures?: () => boolean
   /** Reads a page's preview in place of the network (tests, PLAN M7.2); production fetches the page. Receives the pasted address. */
+  /**
+   * Where image bytes live (IM-spec Constraints). A thunk like the others: production never builds the S3 store at boot, and
+   * with no S3 configuration an upload answers `uploads_paused` (IM.9 wires the routes); route tests pass a `MemoryBlobStore`.
+   */
+  blobs?: () => BlobStore
   linkPreview?: (url: string) => Promise<LinkPreviewResponse>
 }

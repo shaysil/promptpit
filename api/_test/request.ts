@@ -9,6 +9,7 @@ import { serverEnv, type ServerEnv } from '../_lib/env.ts'
 import type { RouteDeps } from '../_data/routes/deps.ts'
 import { createDataRoutes } from '../_data/routes/index.ts'
 import { createRouter } from '../_data/router.ts'
+import { MemoryBlobStore } from './memory-blob-store.ts'
 
 export const TEST_ORIGIN = 'http://localhost:5173'
 
@@ -41,6 +42,8 @@ export interface SignUp {
 
 export interface TestApp {
   auth: Auth
+  /** The blob store the routes use: in memory, one per app. */
+  blobs: MemoryBlobStore
   env: ServerEnv
   /** The `api/auth` handler. */
   authFetch(path: string, call?: Call): Promise<Response>
@@ -67,15 +70,17 @@ export function cookieOf(response: Response): string {
 
 export function createTestApp(
   db: Db,
-  opts: { env?: Partial<ServerEnv>; now?: () => Date; linkPreview?: RouteDeps['linkPreview'] } = {},
+  opts: { env?: Partial<ServerEnv>; now?: () => Date; linkPreview?: RouteDeps['linkPreview']; blobs?: MemoryBlobStore } = {},
 ): TestApp {
   const env = testEnv(opts.env)
   const auth = createAuth({ db, env, ...(opts.now ? { now: opts.now } : {}) })
+  const blobs = opts.blobs ?? new MemoryBlobStore()
   const trusted = trustedOriginsFor(env)
   const authHandler = createAuthHandler({ auth: () => auth, db: () => db, trustedOrigins: () => trusted })
   // The GitHub token comes from the test env (unset unless a test passes one), never from process.env.
   const dataRouter = createRouter(
     createDataRoutes({ db: () => db, auth: () => auth, env: () => env, githubToken: () => env.githubToken,
+      blobs: () => blobs,
       // A link post reads its page's preview; tests never reach the network, so by default no page answers.
       linkPreview:
         opts.linkPreview ??
@@ -104,6 +109,7 @@ export function createTestApp(
 
   const app: TestApp = {
     auth,
+    blobs,
     env,
     authFetch: (path, call) => authHandler(build(path, call)),
     dataFetch: (path, call) => dataRouter(build(path, call)),
