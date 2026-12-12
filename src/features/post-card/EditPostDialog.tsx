@@ -1,7 +1,7 @@
 // The edit overlay (SPEC §6.4.4): the caption and the type's text fields of your own post. The post type can't change.
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { canEditPost } from '@shared/rules/permissions.ts'
 import type { OverlayState } from '@/app/overlay'
 import { ErrorState, OfflineState } from '@/components/DataStates'

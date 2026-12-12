@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Toaster } from '@/components/ui/sonner'
+import { ToasterHost } from '@/components/ToasterHost'
 import { DataProvider } from '@/data'
 import { ThemeProvider } from '@/design/theme'
 import { UpdateToast } from '@/features/pwa/UpdateToast'
@@ -13,7 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <DataProvider>
         <ThemeProvider>
           {children}
-          <Toaster />
+          <ToasterHost />
           <UpdateToast />
         </ThemeProvider>
       </DataProvider>

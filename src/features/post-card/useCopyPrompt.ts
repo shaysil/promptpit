@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 
 /** How long Copy reads "Copied" (SPEC §6.4.3, §7.5). */
 export const COPIED_MS = 2000

@@ -26,6 +26,7 @@ beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
   await Promise.all([
+    import('@/app/layouts/ProfileMenuPopup'),
     import('@/features/auth-ui/WelcomePage'),
     import('@/features/people/PeoplePage'),
     import('@/features/alerts/AlertsPage'),
@@ -122,7 +123,8 @@ describe.each([
     expect(within(nav()).queryByRole('link', { name: 'Profile' })).toBeNull()
     await userEvent.click(trigger)
     const popup = await screen.findByRole('menu')
-    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    // The plain button gave way to the menu's own trigger (it loads on the first touch, SPEC §10.2).
+    expect(await profileItem()).toHaveAttribute('aria-expanded', 'true')
     expect(url()).toBe('/people')
     // Away from the screen edge it sits on, lined up with the item's inline-end.
     expect(popup).toHaveAttribute('data-side', side)
@@ -182,13 +184,13 @@ describe.each([
       }),
     )
     open(width)
-    const trigger = await openMenu()
+    await openMenu()
     await userEvent.click(item('Sign out'))
     await waitFor(() => expect(item('Sign out')).toHaveAttribute('aria-disabled', 'true'))
     await userEvent.click(item('Sign out'), { pointerEventsCheck: 0 })
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(menu()).toBeNull())
-    await userEvent.click(trigger)
+    await userEvent.click(await profileItem())
     await screen.findByRole('menu')
     expect(item('Sign out')).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(item('Sign out'), { pointerEventsCheck: 0 })
@@ -225,11 +227,12 @@ describe.each([
     trigger.focus()
     await userEvent.keyboard(keys)
     await waitFor(() => expect(item(focused)).toHaveFocus())
-    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(await profileItem()).toHaveAttribute('aria-expanded', 'true')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(menu()).toBeNull())
-    expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    await waitFor(() => expect(trigger).toHaveFocus())
+    const after = await profileItem()
+    expect(after).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(after).toHaveFocus())
   })
 
   it.each([

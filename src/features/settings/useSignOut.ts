@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { useData } from '@/data'
 import { authErrorKey } from '@/features/auth-ui/auth-error'
 import { clearSigningOut, markSigningOut } from '@/features/auth-ui/sign-out-intent'

@@ -19,6 +19,7 @@ import UiGallery, { ThemeAndLanguage } from './UiGallery'
 
 beforeAll(async () => {
   await initI18n('en')
+  await i18n.loadLanguages('he') // Hebrew loads on demand (src/i18n/index.ts); the gallery shows both languages.
 })
 
 afterEach(async () => {

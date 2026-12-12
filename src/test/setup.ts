@@ -2,9 +2,13 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+import { loadToasts } from '@/lib/toast'
 
 // findBy* and waitFor wait up to 3 s (default 1 s): a cold worker under load loads lazy modules slowly. Passing tests are not slower.
 configure({ asyncUtilTimeout: 3000 })
+
+// Sonner loads on the first toast in the app (src/lib/toast.ts). Loaded here, a toast in a test shows at once.
+await loadToasts()
 
 afterEach(() => {
   cleanup()

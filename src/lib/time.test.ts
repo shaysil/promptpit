@@ -7,6 +7,7 @@ const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toIS
 
 beforeAll(async () => {
   await initI18n('en')
+  await i18n.loadLanguages('he') // Hebrew is loaded on demand (src/i18n/index.ts); these tests read it by name.
 })
 
 describe('shortAgo', () => {

@@ -9,26 +9,26 @@ import {
   DropdownMenuLinkItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { focusMenuItem, type MenuOpenHint } from '@/components/menu-open'
 import { useSignOut } from '@/features/settings/useSignOut'
-import { cn } from '@/lib/utils'
-import { MyAvatar } from './MyAvatar'
 import { NAV_ITEMS } from './nav-config'
-import { ActiveBar, BOTTOM_ITEM_ACTIVE_CLASS, BOTTOM_ITEM_CLASS, TOP_ITEM_ACTIVE_CLASS, TOP_ITEM_CLASS, type NavVariant } from './NavItem'
+import type { NavVariant } from './NavItem'
+import { ProfileTriggerContent, profileTriggerClass } from './ProfileTrigger'
 
 const PROFILE = NAV_ITEMS.find((item) => item.id === 'profile')!
 
 /**
- * The Profile item of both bars (SPEC §6.1): it looks like its neighbours, with the avatar for an icon, and opens a
- * menu with My profile, Settings and Sign out. Like the other menus it adds no history entry; the bar outlives the
- * page, so the menu closes when the location changes (Back).
+ * The menu of the Profile item (SPEC §6.1), with its trigger: My profile, Settings and Sign out. Like the other menus it
+ * adds no history entry; the bar outlives the page, so the menu closes when the location changes (Back). It loads on the
+ * first touch of the item (ProfileMenu.tsx, SPEC §10.2), so it starts open.
  */
-export function ProfileMenu({ variant }: { variant: NavVariant }) {
+export default function ProfileMenuPopup({ variant, hint }: { variant: NavVariant; hint?: MenuOpenHint }) {
   const { t } = useTranslation()
   const { key } = useLocation()
   const active = useMatch({ path: PROFILE.to, end: false }) !== null
   // Held here, not in the menu: closing and reopening it must not free the item while the request is out.
   const { signOut, pending } = useSignOut()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   const [shownAt, setShownAt] = useState(key)
   if (shownAt !== key) {
     setShownAt(key)
@@ -37,20 +37,12 @@ export function ProfileMenu({ variant }: { variant: NavVariant }) {
   const bottom = variant === 'bottom'
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={setOpen} onOpenChangeComplete={(done) => done && focusMenuItem(hint)}>
       <DropdownMenuTrigger
         aria-current={active ? 'page' : undefined}
-        className={
-          bottom
-            ? cn(BOTTOM_ITEM_CLASS, 'w-full', active && BOTTOM_ITEM_ACTIVE_CLASS)
-            : cn(TOP_ITEM_CLASS, active && TOP_ITEM_ACTIVE_CLASS)
-        }
+        className={profileTriggerClass(variant, active)}
       >
-        <span className="inline-flex h-7 items-center justify-center">
-          <MyAvatar size={28} />
-        </span>
-        <span data-slot="nav-label">{t('nav.profile')}</span>
-        {!bottom && active ? <ActiveBar /> : null}
+        <ProfileTriggerContent variant={variant} active={active} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side={bottom ? 'top' : 'bottom'} align="end" className="w-auto min-w-44">
         <DropdownMenuLinkItem closeOnClick className="min-h-11" render={<Link to={PROFILE.to} />}>

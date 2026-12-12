@@ -155,8 +155,11 @@ describe('breakpoints', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const bar = screen.getByRole('banner')
     // The home side columns are landmarks of their own, only from 1120 px (the side column is empty here).
-    expect(screen.queryAllByRole('complementary').map((a) => a.getAttribute('aria-label'))).toEqual(
-      width >= 1120 ? ['Your profile'] : [],
+    // The profile summary loads on demand, so it is waited for.
+    await waitFor(() =>
+      expect(screen.queryAllByRole('complementary').map((a) => a.getAttribute('aria-label'))).toEqual(
+        width >= 1120 ? ['Your profile'] : [],
+      ),
     )
     expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
     // Phones: the tab bar below, and the top bar has the logo only. From 640 px the five items are in the top bar.

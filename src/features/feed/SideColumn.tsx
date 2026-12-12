@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } fr
 import { ChevronRightIcon, PlayIcon, UserPlusIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { avatarSrc, tintFor } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import type { LiveTileEntry } from '@shared/rules/feed.ts'

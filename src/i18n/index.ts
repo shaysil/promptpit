@@ -1,9 +1,10 @@
-// i18next setup (SPEC §9). Resources are bundled statically; there is no HTTP backend.
-import i18n from 'i18next'
+// i18next setup (SPEC §9). There is no HTTP backend. English is bundled with the app: it is the fallback language and the
+// default. Hebrew is its own chunk, loaded by the small backend below when Hebrew is the language, so a person who reads
+// English does not download it (SPEC §10.2).
+import i18n, { type BackendModule } from 'i18next'
 import { initReactI18next, setDefaults } from 'react-i18next'
 import { readUiPrefs, writeUiPrefs, type Lang } from '@/data/ui-prefs'
 import en from './en.json'
-import he from './he.json'
 
 export type { Lang }
 
@@ -27,9 +28,23 @@ function applyDocument(lang: Lang): void {
   root.dir = dirFor(lang)
 }
 
+/** Loads the Hebrew strings on demand (i18next asks for a language that `resources` does not hold). */
+const hebrewBackend: BackendModule = {
+  type: 'backend',
+  init() {},
+  read(language, _namespace, callback) {
+    if (language !== 'he') return callback(null, {})
+    import('./he.json').then(
+      (module) => callback(null, module.default),
+      (error: unknown) => callback(error instanceof Error ? error : new Error('he.json failed to load'), false),
+    )
+  },
+}
+
 // Register the React binding once per i18n instance, outside the retryable init, so a failed init
 // that is retried (or an HMR reload of this module) never adds it twice.
 if (!i18n.modules.external.includes(initReactI18next)) i18n.use(initReactI18next)
+if (!i18n.modules.backend) i18n.use(hebrewBackend)
 
 // The app has no top-level <Suspense>. With react-i18next's default (useSuspense: true) a component
 // that calls useTranslation after a failed init throws a promise and the page stays blank. Set it
@@ -61,7 +76,8 @@ export async function initI18n(lang: Lang): Promise<void> {
     // init(lng) triggers languageChanged, which applies <html lang dir>.
     initPromise = i18n
       .init({
-        resources: { en: { translation: en }, he: { translation: he } },
+        resources: { en: { translation: en } },
+        partialBundledLanguages: true,
         supportedLngs: ['en', 'he'],
         lng: lang,
         fallbackLng: 'en',

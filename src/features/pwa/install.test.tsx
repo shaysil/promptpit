@@ -19,6 +19,8 @@ const IPHONE =
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36'
 
 beforeAll(async () => {
+  // The sheet's code loads on demand and reads `navigator.platform`: load it before a test stubs the navigator.
+  await import('@/features/pwa/IosInstallSheetView')
   await initI18n('en')
 })
 beforeEach(() => {
@@ -135,7 +137,7 @@ describe('IosInstallSheet', () => {
     stubUa(IPHONE, 5)
     stubStandalone(false)
     const first = renderWith(<IosInstallSheet />)
-    const sheet = screen.getByRole('dialog', { name: en.pwa.install.title })
+    const sheet = await screen.findByRole('dialog', { name: en.pwa.install.title })
     expect(within(sheet).getByText(en.pwa.install.steps.ios['1'])).toBeInTheDocument()
     expect(within(sheet).getByText(en.pwa.install.steps.ios['2'])).toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: en.pwa.install.gotIt }))

@@ -4,17 +4,16 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useData } from '@/data'
 import { InstallSteps } from './InstallSteps'
-import { currentPlatform, isStandalone } from './platform'
 
 /**
- * The one-time install sheet on iPhone and iPad (SPEC §6.13): "Install PromptPit: tap Share, then Add to Home Screen".
+ * The sheet of IosInstallSheet, which loads it only where it shows. The one-time install sheet on iPhone and iPad (SPEC §6.13): "Install PromptPit: tap Share, then Add to Home Screen".
  * iOS has no install-prompt API, so this only shows in Safari (not standalone) until it is closed once; Got it, the
  * close button and a tap outside all count as closing it. The same steps are in Settings.
  */
-export function IosInstallSheet() {
+export default function IosInstallSheetView() {
   const { t } = useTranslation()
   const { prefs } = useData()
-  const [open, setOpen] = useState(() => currentPlatform() === 'ios' && !isStandalone() && !prefs.getUi().iosSheetDismissed)
+  const [open, setOpen] = useState(true)
 
   const close = () => {
     prefs.setUi({ iosSheetDismissed: true })

@@ -7,6 +7,7 @@ import { describeNotification } from './describe'
 
 beforeAll(async () => {
   await initI18n('en')
+  await i18n.loadLanguages('he') // Hebrew is loaded on demand (src/i18n/index.ts); these tests read it by name.
 })
 
 const alert = (type: Notification['type'], actorIds: string[]): Notification => ({

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
 /** Checks for a new version this often while the app stays open (an installed app can run for days). */
