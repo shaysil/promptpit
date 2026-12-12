@@ -15,7 +15,12 @@ const listeners = new Set<() => void>()
 
 /** Loads sonner, and keeps it for the calls that come after. */
 export function loadToasts(): Promise<Sonner> {
-  return load().then((module) => (sonner = module))
+  // Whoever loads it, the calls kept from an earlier failed load are shown now.
+  return load().then((module) => {
+    sonner = module
+    flush(module)
+    return module
+  })
 }
 
 /** True from the first toast on: the Toaster (ToasterHost) mounts then. */
@@ -39,17 +44,22 @@ function run(kind: Kind, module: Sonner, message: string, data?: ExternalToast):
 }
 
 /** Calls made before sonner arrived, in order. A failed load keeps them; the next load that works shows them. */
-const queued: ((module: Sonner) => void)[] = []
+const queued: { at: number; dismiss: boolean; call: (module: Sonner) => void }[] = []
 const QUEUE_MAX = 20
+/** A toast older than this is not shown late: it said something about a moment that has passed. Dismissals are kept. */
+export const QUEUE_MAX_AGE_MS = 10_000
 
 function flush(module: Sonner): void {
-  for (const call of queued.splice(0)) call(module)
+  const now = Date.now()
+  for (const entry of queued.splice(0)) {
+    if (entry.dismiss || now - entry.at <= QUEUE_MAX_AGE_MS) entry.call(module)
+  }
 }
 
-function later(call: (module: Sonner) => void): void {
-  queued.push(call)
+function later(call: (module: Sonner) => void, dismiss = false): void {
+  queued.push({ at: Date.now(), dismiss, call })
   if (queued.length > QUEUE_MAX) queued.shift()
-  loadToasts().then(flush, () => undefined)
+  loadToasts().catch(() => undefined)
 }
 
 function show(kind: Kind, message: string, data?: ExternalToast): string | number {
@@ -65,6 +75,6 @@ export const toast = Object.assign((message: string, data?: ExternalToast) => sh
   error: (message: string, data?: ExternalToast) => show('error', message, data),
   dismiss: (id?: string | number): void => {
     if (sonner) void sonner.toast.dismiss(id)
-    else later((module) => void module.toast.dismiss(id))
+    else later((module) => void module.toast.dismiss(id), true)
   },
 })

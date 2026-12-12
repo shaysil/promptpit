@@ -944,4 +944,26 @@ describe('the first load on a device that last saw someone signed in (SPEC §10.
     localStorage.setItem(HINT, 'me')
     await expect(layer.posts.feed('u2', { tab: 'everyone', filter: 'all', limit: 10 })).rejects.toMatchObject({ code: 'forbidden' })
   })
+
+  it('nobody is signed in after all: what the early feed read cached is dropped', async () => {
+    localStorage.setItem(HINT, 'me')
+    queryClient.setQueryData(keys.feed('everyone', 'all'), { pages: [page([post('p1')])], pageParams: [undefined] })
+    server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)))
+    expect(await layer.session.current()).toBeNull()
+    expect(queryClient.getQueryData(keys.feed('everyone', 'all'))).toBeUndefined()
+  })
+
+  it('someone else is signed in (another tab switched): the remembered person\'s feed is dropped', async () => {
+    localStorage.setItem(HINT, 'u2')
+    queryClient.setQueryData(keys.feed('everyone', 'all'), { pages: [page([post('p1')])], pageParams: [undefined] })
+    expect(await layer.session.current()).toEqual(INFO) // The session answers for `me`, not the remembered `u2`.
+    expect(queryClient.getQueryData(keys.feed('everyone', 'all'))).toBeUndefined()
+  })
+
+  it('the remembered person is signed in: their cached feed stays', async () => {
+    localStorage.setItem(HINT, 'me')
+    queryClient.setQueryData(keys.feed('everyone', 'all'), { pages: [page([post('p1')])], pageParams: [undefined] })
+    expect(await layer.session.current()).toEqual(INFO)
+    expect(queryClient.getQueryData(keys.feed('everyone', 'all'))).toBeDefined()
+  })
 })

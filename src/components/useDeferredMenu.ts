@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type FocusEvent, type PointerEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { prefetch, whenIdle } from '@/lib/deferred'
@@ -21,6 +21,16 @@ export function useDeferredMenu<P>(load: () => Promise<{ default: ComponentType<
   const { key } = useLocation()
   useEffect(cancel, [key, cancel])
   useEffect(() => whenIdle(() => prefetch(load)), [load])
+  // A tap or click anywhere else while the press waits drops it (a phone has no blur for a tap on empty space).
+  const button = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!loading) return
+    const away = (event: Event) => {
+      if (!button.current?.contains(event.target as Node)) cancel()
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [loading, cancel])
   const open = (next: MenuOpenHint) => {
     setHint(next)
     request()
@@ -31,7 +41,10 @@ export function useDeferredMenu<P>(load: () => Promise<{ default: ComponentType<
     'aria-busy': loading || undefined,
     onPointerEnter: () => prefetch(load),
     onFocus: () => prefetch(load),
-    onPointerDown: () => prefetch(load),
+    onPointerDown: (event: PointerEvent) => {
+      button.current = event.currentTarget as Element
+      prefetch(load)
+    },
     onBlur: (event: FocusEvent) => {
       if (loading && event.relatedTarget) cancel()
     },

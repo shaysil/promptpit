@@ -62,8 +62,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     // get-session first: it is the call that extends the cookie's lifetime. On a device that last saw someone signed in,
     // /me goes out at the same time instead of after it (SPEC §10.2); its answer counts only when get-session agrees.
     // Settled at once, so a failure while get-session is still out is never left unhandled.
+    const hinted = lastSignedInId()
     const meNow =
-      lastSignedInId() !== undefined
+      hinted !== undefined
         ? data('GET', DATA_ROUTES.me(), wire.sessionInfo).then(
             (value) => ({ value }),
             (error: unknown) => ({ error }),
@@ -85,6 +86,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
       }
     }
     if (started !== epoch) return value ?? null
+    // Reads that went out ahead of this answer (the first feed page) were made for the hinted person. If nobody, or
+    // someone else, is signed in after all, what they cached is not this person's.
+    if (value === undefined && hinted !== undefined && info?.user.id !== hinted) clearData()
     // A re-read can find that the cookie now belongs to someone else, or to nobody (another tab, an expiry).
     if (value !== undefined && value?.user.id !== info?.user.id) reset(info)
     else put(info)

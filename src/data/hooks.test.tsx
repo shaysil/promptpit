@@ -498,6 +498,7 @@ describe('accounts', () => {
 
 describe('usePrefetchFeed (SPEC §10.2)', () => {
   const FEED = '/api/data/feed'
+  afterEach(() => localStorage.clear())
 
   it('asks for the first page while the session is still being read, and the feed then finds it cached', async () => {
     localStorage.setItem('pp.signedIn', 'me')
@@ -519,7 +520,6 @@ describe('usePrefetchFeed (SPEC §10.2)', () => {
     await waitFor(() => expect(result.current.feed.status).toBe('ready'))
     expect(result.current.feed.data?.map((p) => p.id)).toEqual(['p1'])
     expect(seen.filter((s) => s.path.startsWith(FEED))).toHaveLength(1)
-    localStorage.clear()
   })
 
   it('does nothing on a device with no signed-in member', async () => {

@@ -2,14 +2,13 @@ import { ChevronRightIcon, PlayIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useLiveThisWeek } from '@/data'
-import { useFirstContentShown } from '@/lib/first-content'
 import { homeHref } from './params'
 
 /** "Live this week" in one line, below 1120 px (NETWORK §3): opens the projects filter; absent when nothing is live. */
 export function LiveRow() {
   const { t } = useTranslation()
-  // After the first feed page: the projects read is a page of 50 and is not what the person came for.
-  const count = useLiveThisWeek({ enabled: useFirstContentShown() }).data?.length
+  // Not held for the first feed page: this row sits above the posts, so arriving after them would push the feed down.
+  const count = useLiveThisWeek().data?.length
   if (!count) return null
   return (
     <Link
