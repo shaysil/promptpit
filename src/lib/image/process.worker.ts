@@ -3,14 +3,14 @@
 import { render, type RenderJob, type Rendered } from './render.ts'
 import { ImageError, type ImageErrorCode } from './types.ts'
 
-export type WorkerAnswer = ({ ok: true } & Rendered) | { ok: false; code: ImageErrorCode | null }
+export type WorkerAnswer = ({ ok: true } & Rendered) | { ok: false; code: ImageErrorCode }
 
 self.onmessage = async (event: MessageEvent<RenderJob>) => {
   let answer: WorkerAnswer
   try {
     answer = { ok: true, ...(await render(event.data)) }
   } catch (error) {
-    answer = { ok: false, code: error instanceof ImageError ? error.code : null }
+    answer = { ok: false, code: error instanceof ImageError ? error.code : 'encode_failed' }
   }
   self.postMessage(answer)
 }

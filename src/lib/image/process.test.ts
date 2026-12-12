@@ -1,5 +1,5 @@
 import { MEDIA_LIMITS, MB } from '@shared/rules/media.ts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import animatedGifUrl from '../../../tests/e2e/fixtures/images/animated.gif?inline'
 import oneFrameGifUrl from '../../../tests/e2e/fixtures/images/one-frame.gif?inline'
 import { centerCrop, clampCrop } from './crop.ts'
@@ -58,10 +58,18 @@ describe('processImage refusals', () => {
     }
   })
 
-  it('refuses a file over 15 MB before it reads it', async () => {
+  it('refuses a file over 15 MB before it reads any byte of it', async () => {
     const big = new Uint8Array(16 * MB)
     big.set([0xff, 0xd8, 0xff, 0xe0])
-    expect(await code(processImage(new File([big], 'big.jpg', { type: 'image/jpeg' }), 'post'))).toBe('too_large_input')
+    const file = new File([big], 'big.jpg', { type: 'image/jpeg' })
+    const slice = vi.spyOn(file, 'slice')
+    const arrayBuffer = vi.spyOn(file, 'arrayBuffer')
+    const readAs = vi.spyOn(FileReader.prototype, 'readAsArrayBuffer')
+    expect(await code(processImage(file, 'post'))).toBe('too_large_input')
+    expect(slice).not.toHaveBeenCalled()
+    expect(arrayBuffer).not.toHaveBeenCalled()
+    expect(readAs).not.toHaveBeenCalled()
+    readAs.mockRestore()
   })
 
   it('refuses an animated GIF over 2 MB', async () => {
@@ -154,9 +162,10 @@ describe('scaling and the output limit', () => {
     expect(tried).toEqual([0.82])
   })
 
-  it('refuses after the retry, and when the browser does not encode WebP', async () => {
+  it('refuses after the retry, when the browser does not encode WebP, and when the encode fails', async () => {
     expect(await code(encodeUnderLimit(async () => webp(2 * MB)))).toBe('too_large_output')
-    expect(await code(encodeUnderLimit(async () => new Blob([new Uint8Array(5)], { type: 'image/png' })))).toBe('unsupported')
-    expect(await code(encodeUnderLimit(async () => null))).toBe('unsupported')
+    expect(await code(encodeUnderLimit(async () => new Blob([new Uint8Array(5)], { type: 'image/png' })))).toBe('no_webp_encoder')
+    expect(await code(encodeUnderLimit(async () => null))).toBe('no_webp_encoder')
+    expect(await code(encodeUnderLimit(async () => Promise.reject(new Error('x'))))).toBe('encode_failed')
   })
 })
