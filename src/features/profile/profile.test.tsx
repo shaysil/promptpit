@@ -291,6 +291,16 @@ describe('Posts tab', () => {
     expect(seen.some((s) => s.path === DATA_ROUTES.userPosts('u2', { limit: 50, filter: 'projects' }))).toBe(true)
   })
 
+  it('View code on a project opens the code viewer for the newest post about it', async () => {
+    const user = userEvent.setup()
+    const router = open()
+    await loadedPosts()
+    const lib = await within(projectsCard()!).findByRole('group', { name: 'o/lib' })
+    await user.click(within(lib).getByRole('button', { name: en.repo.viewCode }))
+    expect(router.state.location.pathname).toBe('/u/omar')
+    expect(router.state.location.search).toBe('?view=code&post=p-lib')
+  })
+
   it('shows a repo posted twice once', async () => {
     projects = [project('new', 'app', 'https://app.example'), project('old', 'app')]
     open()

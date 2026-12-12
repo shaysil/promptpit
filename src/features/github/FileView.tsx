@@ -87,7 +87,8 @@ export function FileView({ owner, repo, repoUrl, gitRef, path }: FileViewProps) 
 
 /**
  * The code, numbered: plain at once, then Shiki's colours when the highlighter (loaded with this view, not before) has
- * them. Shiki escapes the code, so its HTML carries no markup from the file.
+ * them. Shiki escapes the code, so its HTML carries no markup from the file. The block is a region named by the path,
+ * and its `<pre>` takes focus so a keyboard can scroll it sideways (§10.1).
  */
 function CodeBlock({ code, path }: { code: string; path: string }) {
   const { resolved } = useTheme()
@@ -113,11 +114,12 @@ function CodeBlock({ code, path }: { code: string; path: string }) {
   const frame = 'code-lines overflow-hidden rounded-panel border border-line font-mono text-code'
 
   if (html && html.code === code && html.path === path && html.theme === resolved) {
-    return <div dir="ltr" data-slot="code" data-highlighted="" style={gutter} className={frame} dangerouslySetInnerHTML={{ __html: html.html }} />
+    return <div role="region" aria-label={path} dir="ltr" data-slot="code" data-highlighted="" style={gutter} className={frame} dangerouslySetInnerHTML={{ __html: html.html }} />
   }
   return (
-    <div dir="ltr" data-slot="code" style={gutter} className={frame}>
-      <pre className="bg-panel text-ink">
+    <div role="region" aria-label={path} dir="ltr" data-slot="code" style={gutter} className={frame}>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable block must be reachable by keyboard */}
+      <pre tabIndex={0} className="bg-panel text-ink">
         <code>
           {lines.map((line, i) => (
             <span key={i} className="line">

@@ -20,7 +20,7 @@ export function OpenOnGitHub({ href, iconOnlyOnPhone = false, className }: { hre
       aria-label={iconOnlyOnPhone ? t('repo.openOnGitHub') : undefined}
       className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), iconOnlyOnPhone && 'max-sm:w-[34px] max-sm:px-0', className)}
     >
-      <ExternalLinkIcon aria-hidden className="rtl:-scale-x-100" />
+      <ExternalLinkIcon aria-hidden />
       <span className={cn(iconOnlyOnPhone && 'max-sm:sr-only')}>{t('repo.openOnGitHub')}</span>
     </a>
   )

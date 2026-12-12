@@ -93,12 +93,14 @@ function loadLanguage(core: HighlighterCore, lang: ViewerLanguage): Promise<void
   return done
 }
 
-/** The code sits on the viewer's own surface (`--panel`) in both themes, not on the theme's background. */
+/**
+ * The code sits on the viewer's own surface (`--panel`) in both themes, not on the theme's background. Shiki's
+ * `tabindex="0"` stays, so a keyboard can scroll a wide block (§10.1).
+ */
 const panelBackground: ShikiTransformer = {
   pre(node) {
     const style = typeof node.properties.style === 'string' ? node.properties.style : ''
     node.properties.style = `${style.replace(/background-color:[^;]*;?/, '')};background-color:var(--panel)`.replace(/^;/, '')
-    delete node.properties.tabindex
   },
 }
 

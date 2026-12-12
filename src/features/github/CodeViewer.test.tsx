@@ -122,16 +122,20 @@ describe('CodeViewer', () => {
     expect(permalink).not.toHaveAttribute('target')
   })
 
-  it('removes script from the README even when the server let it through', async () => {
+  it('removes script, styles and forms from the README even when the server let them through', async () => {
     server.use(
       http.get(pathOf(DATA_ROUTES.githubReadme('o', 'r')), () =>
-        data({ html: '<p>Hi<img src="x" onerror="alert(1)"></p><script>alert(2)</script><a href="javascript:alert(3)">x</a>' }),
+        data({
+          html:
+            '<p style="position:fixed;inset:0">Hi<img src="x" onerror="alert(1)"></p><script>alert(2)</script><a href="javascript:alert(3)">x</a>' +
+            '<style>body{display:none}</style><form action="https://x.test"><input name="q"><textarea></textarea><select></select><button>Go</button></form>',
+        }),
       ),
     )
     const { dialog } = open('mdn')
     await within(dialog).findByText('Hi')
     const readme = dialog.querySelector('[data-slot="readme"]')!
-    expect(readme.innerHTML).not.toMatch(/onerror|<script|javascript:/)
+    expect(readme.innerHTML).not.toMatch(/onerror|<script|javascript:|<style|style=|<form|<input|<textarea|<select|<button/)
   })
 
   it('shows a file with Shiki colours and line numbers when it is clicked', async () => {
@@ -147,13 +151,16 @@ describe('CodeViewer', () => {
       { timeout: 10_000 },
     )
     expect(code).toHaveAttribute('dir', 'ltr')
-    expect(code.querySelector('pre.shiki')).not.toBeNull()
+    expect(code.querySelector('pre.shiki')).toHaveAttribute('tabindex', '0')
+    // A region named by the path, so a keyboard and a screen reader can find and scroll it.
+    expect(within(dialog).getByRole('region', { name: 'oxlint.config.ts' })).toBe(code)
     expect(code.querySelectorAll('.line')).toHaveLength(1)
     expect(code).toHaveTextContent('// oxlint.config.ts: mock content')
     expect(within(files()).getByRole('button', { name: 'oxlint.config.ts' })).toHaveAttribute('aria-current', 'true')
     // README brings the README back.
     await user.click(within(dialog).getByRole('button', { name: en.code.readme }))
-    expect(await within(dialog).findByRole('link', { name: 'Permalink: Vite ⚡' }).catch(() => dialog.querySelector('[data-slot="readme"]'))).toBeTruthy()
+    await waitFor(() => expect(dialog.querySelector('[data-slot="readme"]')).not.toBeNull())
+    expect(dialog.querySelector('[data-slot="code"]')).toBeNull()
   })
 
   it('renders a Markdown file, with View source showing the text', async () => {
@@ -207,6 +214,26 @@ describe('CodeViewer', () => {
   it('says a missing repo is unavailable', async () => {
     const { dialog } = open('gone')
     expect(await within(dialog).findByText(en.repo.unavailable)).toBeInTheDocument()
+  })
+
+  it('says a repo with files but no README has none, and the tree still works', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(pathOf(DATA_ROUTES.githubReadme('o', 'r')), () => data({ html: null })))
+    const { dialog } = open('vite')
+    expect(await within(dialog).findByText(en.code.noReadme)).toBeInTheDocument()
+    await user.click(await within(await tree()).findByRole('button', { name: 'LICENSE' }))
+    // The plain lines are swapped for the coloured ones, so the region is read, not a node inside it.
+    const region = await within(dialog).findByRole('region', { name: 'LICENSE' })
+    expect(region).toHaveTextContent('LICENSE: mock content')
+  })
+
+  it('numbers plain lines in a focusable block before the colours arrive', async () => {
+    const user = userEvent.setup()
+    const { dialog } = open('vite')
+    await user.click(await within(await tree()).findByRole('button', { name: 'LICENSE' }))
+    const region = await within(dialog).findByRole('region', { name: 'LICENSE' })
+    expect(region).toHaveAttribute('dir', 'ltr')
+    expect(region.querySelector('pre')).toHaveAttribute('tabindex', '0')
   })
 
   it('says a post without a repo has nothing to show', async () => {
@@ -285,7 +312,7 @@ describe('CodeViewer', () => {
       await user.click(within(dialog).getByRole('button', { name: en.code.showFiles }))
       await user.click(await within(await tree()).findByRole('button', { name: 'LICENSE' }))
       await waitFor(() => expect(screen.queryByRole('navigation', { name: en.code.files })).not.toBeInTheDocument())
-      expect(await within(dialog).findByText(/LICENSE: mock content/)).toBeInTheDocument()
+      expect(await within(dialog).findByRole('region', { name: 'LICENSE' })).toHaveTextContent('LICENSE: mock content')
     })
   })
 

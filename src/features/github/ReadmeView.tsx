@@ -37,7 +37,12 @@ function readmePurifier(): ReturnType<typeof DOMPurify> {
 
 /** The README's HTML, sanitized for the page, with its links rewritten. */
 function sanitizeReadme(html: string): string {
-  return readmePurifier().sanitize(html, { ADD_ATTR: ['target'] })
+  return readmePurifier().sanitize(html, {
+    ADD_ATTR: ['target'],
+    // No styling or forms from a README: it could restyle or overlay the app.
+    FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'],
+    FORBID_ATTR: ['style'],
+  })
 }
 
 /** An in-page link scrolls inside the README instead of changing the address (Back closes the viewer). */

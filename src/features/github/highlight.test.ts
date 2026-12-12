@@ -34,6 +34,8 @@ describe('highlight', () => {
     const html = await highlight('const a: number = 1\nexport { a }\n', 'src/a.ts', 'light')
     expect(html).toMatch(/^<pre class="shiki github-light/)
     expect(html).toContain('background-color:var(--panel)')
+    // Keyboard users can scroll a wide block (§10.1).
+    expect(html).toMatch(/^<pre [^>]*tabindex="0"/)
     expect(html.match(/class="line"/g)).toHaveLength(2)
     // Tokens are coloured spans, and the code text is escaped, never markup.
     expect(html).toMatch(/<span style="color:#[0-9A-Fa-f]{6}">const<\/span>/)
