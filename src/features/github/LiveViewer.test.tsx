@@ -15,7 +15,7 @@ import { data, PATHS, post, record, server, sessionHandlers, type Seen } from '@
 import { ThemeProvider } from '@/design/theme'
 import en from '@/i18n/en.json'
 import { initI18n } from '@/i18n'
-import { handlers } from '@/mocks/handlers'
+import { handlers, REPO_FIXTURES } from '@/mocks/handlers'
 import { LiveViewer } from './LiveViewer'
 
 const repoPost = (id: string, owner: string, name: string, extra: Partial<RepoRef> = {}): Post =>
@@ -34,6 +34,7 @@ const POSTS: Record<string, Post> = {
   plain: post('plain'),
 }
 
+const REPO_ROUTE = `*${new URL(DATA_ROUTES.githubRepo('o', 'r'), 'http://localhost').pathname}`
 const EMBED_ROUTE = `*${new URL(DATA_ROUTES.embedCheck('https://x.test/'), 'http://localhost').pathname}`
 
 let queryClient: QueryClient
@@ -76,8 +77,15 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 )
 
 function open(postId: string, onClose = vi.fn()) {
-  render(<LiveViewer overlay={{ view: 'live', postId }} onClose={onClose} />, { wrapper })
-  return { onClose, dialog: screen.getByRole('dialog') }
+  const { unmount } = render(<LiveViewer overlay={{ view: 'live', postId }} onClose={onClose} />, { wrapper })
+  return { onClose, unmount, dialog: screen.getByRole('dialog') }
+}
+
+/** A request held until `resolve()`. */
+function deferred() {
+  let resolve!: () => void
+  const promise = new Promise<void>((r) => (resolve = r))
+  return { promise, resolve }
 }
 
 const embedChecks = () => seen.filter((s) => s.path.includes('/embed-check'))
@@ -93,8 +101,76 @@ describe('LiveViewer', () => {
     expect(iframe).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
     expect(iframe).toHaveAttribute('loading', 'lazy')
     expect(iframe).toHaveAttribute('title', 'Live app: dom-examples')
-    // The embed check ran first.
     expect(embedChecks().length).toBeGreaterThan(0)
+  })
+
+  it('checks first: while the check is out there is no frame, only the checking state, and the focus stays put', async () => {
+    const user = userEvent.setup()
+    const gate = deferred()
+    server.use(
+      http.get(EMBED_ROUTE, async () => {
+        await gate.promise
+        return data({ embeddable: true, finalUrl: 'https://mdn.github.io/dom-examples/' })
+      }),
+    )
+    const { dialog } = open('mdn')
+    expect(await within(dialog).findByRole('status', { name: en.live.checking })).toBeInTheDocument()
+    expect(frame(dialog)).toBeNull()
+    const close = within(dialog).getByRole('button', { name: en.common.close })
+    await user.click(close)
+    close.focus()
+    gate.resolve()
+    await waitFor(() => expect(frame(dialog)).not.toBeNull())
+    // One toolbar for every state: the button that had the focus is the same element.
+    expect(within(dialog).getByRole('button', { name: en.common.close })).toBe(close)
+    expect(close).toHaveFocus()
+  })
+
+  it('shows the checking state, not "no live app", while GitHub is still asked for the live site', async () => {
+    const gate = deferred()
+    server.use(
+      http.get(REPO_ROUTE, async () => {
+        await gate.promise
+        return data(REPO_FIXTURES.get('mdn/dom-examples')!.repo)
+      }),
+    )
+    const { dialog } = open('mdn')
+    expect(await within(dialog).findByRole('status', { name: en.live.checking })).toBeInTheDocument()
+    expect(within(dialog).queryByText(en.live.noLive)).not.toBeInTheDocument()
+    gate.resolve()
+    await waitFor(() => expect(frame(dialog)).not.toBeNull())
+    expect(within(dialog).queryByText(en.live.noLive)).not.toBeInTheDocument()
+  })
+
+  it('keeps a loaded frame through a short offline flap', async () => {
+    const { dialog } = open('mdn')
+    await waitFor(() => expect(frame(dialog)).not.toBeNull())
+    const loaded = frame(dialog)!
+    act(() => onlineManager.setOnline(false))
+    await act(async () => {})
+    expect(frame(dialog)).toBe(loaded)
+    expect(within(dialog).queryByText(en.states.offline)).not.toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    expect(frame(dialog)).toBe(loaded)
+  })
+
+  it('an http address that stays http gets the fallback, never a frame the browser would refuse', async () => {
+    POSTS.plainHttp = repoPost('plainHttp', 'octocat', 'Hello-World', { liveUrl: 'http://plain.example/', liveUrlSource: 'author' })
+    server.use(http.get(EMBED_ROUTE, () => data({ embeddable: true, finalUrl: 'http://plain.example/' })))
+    const { dialog } = open('plainHttp')
+    expect(await within(dialog).findByText(en.live.blocked)).toBeInTheDocument()
+    expect(frame(dialog)).toBeNull()
+    expect(within(dialog).getByRole('link', { name: en.live.openInNewTab })).toHaveAttribute('href', 'http://plain.example/')
+    delete POSTS.plainHttp
+  })
+
+  it('an http address that redirects to https is framed at the https address', async () => {
+    POSTS.plainHttp = repoPost('plainHttp', 'octocat', 'Hello-World', { liveUrl: 'http://plain.example/', liveUrlSource: 'author' })
+    server.use(http.get(EMBED_ROUTE, () => data({ embeddable: true, finalUrl: 'https://plain.example/app/' })))
+    const { dialog } = open('plainHttp')
+    await waitFor(() => expect(frame(dialog)).not.toBeNull())
+    expect(frame(dialog)).toHaveAttribute('src', 'https://plain.example/app/')
+    delete POSTS.plainHttp
   })
 
   it('shows the URL (LTR) and the toolbar: Reload, Open in new tab, Full screen and Close', async () => {
@@ -180,7 +256,7 @@ describe('LiveViewer', () => {
     expect(within(dialog).getByRole('button', { name: en.common.close })).toBeInTheDocument()
   })
 
-  it('a repo with no live site, and a post with no repo, say so', async () => {
+  it('a repo with no live site says so and asks the embed check nothing', async () => {
     const first = open('none')
     expect(await within(first.dialog).findByText(en.live.noLive)).toBeInTheDocument()
     expect(frame(first.dialog)).toBeNull()
@@ -230,6 +306,82 @@ describe('LiveViewer', () => {
       await act(async () => {})
       expect(requestFullscreen).toHaveBeenCalledOnce()
       expect(dialog).toHaveAttribute('data-mode', 'full')
+    })
+
+    describe('with the browser\'s own full screen', () => {
+      const setNative = (element: Element | null) => Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => element })
+      afterEach(() => {
+        delete (document as { fullscreenElement?: unknown }).fullscreenElement
+        delete (document as { exitFullscreen?: unknown }).exitFullscreen
+      })
+      const mockNative = () => {
+        const exitFullscreen = vi.fn().mockResolvedValue(undefined)
+        ;(document as { exitFullscreen?: unknown }).exitFullscreen = exitFullscreen
+        const requestFullscreen = vi.fn(function (this: HTMLElement) {
+          setNative(this)
+          return Promise.resolve()
+        })
+        ;(HTMLElement.prototype as { requestFullscreen?: unknown }).requestFullscreen = requestFullscreen
+        return { exitFullscreen, requestFullscreen }
+      }
+
+      it('leaves the viewport mode when the browser leaves full screen (Esc)', async () => {
+        const user = userEvent.setup()
+        mockNative()
+        const { dialog } = open('mdn')
+        await waitFor(() => expect(frame(dialog)).not.toBeNull())
+        await user.click(within(dialog).getByRole('button', { name: en.live.fullScreen }))
+        await act(async () => {})
+        expect(dialog).toHaveAttribute('data-mode', 'full')
+        setNative(null)
+        act(() => void document.dispatchEvent(new Event('fullscreenchange')))
+        expect(dialog).toHaveAttribute('data-mode', 'window')
+      })
+
+      it('Exit calls document.exitFullscreen after a native entry', async () => {
+        const user = userEvent.setup()
+        const { exitFullscreen } = mockNative()
+        const { dialog } = open('mdn')
+        await waitFor(() => expect(frame(dialog)).not.toBeNull())
+        await user.click(within(dialog).getByRole('button', { name: en.live.fullScreen }))
+        await act(async () => {})
+        await user.click(within(dialog).getByRole('button', { name: en.live.exitFullScreen }))
+        expect(exitFullscreen).toHaveBeenCalledOnce()
+        expect(dialog).toHaveAttribute('data-mode', 'window')
+      })
+
+      it('closing the viewer in native full screen exits it', async () => {
+        const user = userEvent.setup()
+        const { exitFullscreen } = mockNative()
+        const { dialog, unmount } = open('mdn')
+        await waitFor(() => expect(frame(dialog)).not.toBeNull())
+        await user.click(within(dialog).getByRole('button', { name: en.live.fullScreen }))
+        await act(async () => {})
+        unmount()
+        expect(exitFullscreen).toHaveBeenCalledOnce()
+      })
+
+      it('Exit before the browser answers still leaves full screen once it does', async () => {
+        const user = userEvent.setup()
+        const { exitFullscreen } = mockNative()
+        let answer!: () => void
+        ;(HTMLElement.prototype as { requestFullscreen?: unknown }).requestFullscreen = vi.fn(function (this: HTMLElement) {
+          return new Promise<void>((resolve) => {
+            answer = () => {
+              setNative(this)
+              resolve()
+            }
+          })
+        })
+        const { dialog } = open('mdn')
+        await waitFor(() => expect(frame(dialog)).not.toBeNull())
+        await user.click(within(dialog).getByRole('button', { name: en.live.fullScreen }))
+        await user.click(within(dialog).getByRole('button', { name: en.live.exitFullScreen }))
+        expect(exitFullscreen).not.toHaveBeenCalled()
+        await act(async () => answer())
+        expect(exitFullscreen).toHaveBeenCalledOnce()
+        expect(dialog).toHaveAttribute('data-mode', 'window')
+      })
     })
   })
 })
