@@ -4,6 +4,8 @@ import {
   MAX_MENTIONS,
   MENTION_TOKEN_RE,
   capMentions,
+  cutQuote,
+  floorLength,
   deserialize,
   diffMentions,
   displayLength,
@@ -420,5 +422,38 @@ describe('capMentions', () => {
     const once = capMentions(stored, all, named)
     expect(mentionIds(once)).toHaveLength(MAX_MENTIONS)
     expect(capMentions(once, all, named)).toBe(once)
+  })
+})
+
+describe('cutQuote', () => {
+  const full = 'x'.repeat(190)
+  it('leaves a quote shorter than the cut alone, even when it ends in `<`', () => {
+    expect(cutQuote('a < b <', 200)).toBe('a < b <')
+    expect(cutQuote(`hi ${tok(OMAR)}`, 200)).toBe(`hi ${tok(OMAR)}`)
+  })
+  it('strips half a token at the cut: `<`, `<@` and an id prefix, with or without the last character', () => {
+    for (const tail of ['<', '<@', '<@01ARZ3', `<@${OMAR}`]) {
+      const quote = full + tail
+      expect(cutQuote(quote, 190)).toBe(full)
+    }
+  })
+  it('keeps a whole token at the end and tokens inside', () => {
+    const quote = 'x'.repeat(171) + tok(OMAR)
+    expect(Array.from(quote)).toHaveLength(200)
+    expect(cutQuote(quote, 200)).toBe(quote)
+    const inner = `${tok(NOA)} ${'y'.repeat(170)}`
+    expect(cutQuote(inner, 150)).toBe(inner)
+  })
+  it('counts code points, not UTF-16 units', () => {
+    const quote = '😀'.repeat(199) + '<@'
+    expect(cutQuote(quote, 200)).toBe('😀'.repeat(199))
+  })
+})
+
+describe('floorLength', () => {
+  it('counts a token as 4 characters, the shortest `@handle`, and plain text as it is', () => {
+    expect(floorLength(`hi ${tok(OMAR)}!`)).toBe(3 + 4 + 1)
+    expect(floorLength('😀😀')).toBe(2)
+    expect(floorLength(`<@bogus> ${tok(OMAR)}${tok(NOA)}`)).toBe(8 + 1 + 8)
   })
 })

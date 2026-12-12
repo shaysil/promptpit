@@ -188,3 +188,24 @@ export function capMentions(stored: string, isMember: (userId: string) => boolea
     return `@${handleOf(id) ?? UNKNOWN_HANDLE}`
   })
 }
+
+/**
+ * The shortest length `stored` can have once its tokens are shown: a token is at least `@` plus a 3-character handle.
+ * A text over a limit at this length is over it whoever is mentioned, so a schema can refuse it without a lookup; the
+ * exact check is `displayLength` (the server, after it knows the handles).
+ */
+export function floorLength(stored: string): number {
+  return charCount(stored.replace(MENTION_TOKEN_RE, '@xyz'))
+}
+
+// The end of a text cut inside a token: `<`, `<@`, or `<@` and part of an id (a whole token ends in `>`).
+const PARTIAL_TOKEN = /<(?:@[0-9A-HJKMNP-TV-Z]{0,26})?$/
+
+/**
+ * An alert quote (the first `max` characters of a caption or comment): when the text was cut, drops half a token at the
+ * end, so a quote never holds a broken token. A text shorter than `max` was not cut and stays as it is.
+ */
+export function cutQuote(quote: string, max: number): string {
+  if (charCount(quote) < max) return quote
+  return quote.replace(PARTIAL_TOKEN, '')
+}

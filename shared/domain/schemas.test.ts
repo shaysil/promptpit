@@ -780,3 +780,17 @@ describe('postImagesSchema (IM.8)', () => {
     expect(ok({ type: 'prompt', prompt: 'p', images: [{ mediaId: 'a' }] })).toBe(false)
   })
 })
+
+describe('mention tokens in captions and comments (IM-spec §4)', () => {
+  const token = '<@01ARZ3NDEKTSV4RRFFQ69G5FAV>' // 29 characters stored, at least 4 shown
+  it('counts a token as its shortest display, so a long stored token does not use up the limit', () => {
+    expect(ok({ type: 'text', caption: x(4996) + token })).toBe(true) // 5,000 at the shortest
+    expect(ok({ type: 'text', caption: x(4997) + token })).toBe(false)
+    expect(commentBodySchema.safeParse(x(1996) + token).success).toBe(true)
+    expect(commentBodySchema.safeParse(x(1997) + token).success).toBe(false)
+    expect(postPatchSchema.safeParse({ caption: x(4996) + token }).success).toBe(true)
+  })
+  it('still counts a hand-typed token that is not a token as plain text', () => {
+    expect(ok({ type: 'text', caption: x(4980) + '<@bogus>' + x(13) })).toBe(false)
+  })
+})

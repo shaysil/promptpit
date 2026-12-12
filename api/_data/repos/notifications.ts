@@ -4,12 +4,16 @@ import { and, count, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NotificationWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { FriendRequest } from '../../../shared/domain/types.ts'
+import { cutQuote } from '../../../shared/rules/mentions.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
 import { comments, friendRequests, notifications } from '../../_db/schema.ts'
 
-/** Characters of a comment that a comment alert quotes (SPEC §7.4); also what the direction rule reads (§9). */
+/**
+ * Characters of a comment that a comment alert quotes (SPEC §7.4); also what the direction rule reads (§9). The quote is
+ * the stored text (`<@USER_ID>` tokens included); `cutQuote` drops half a token the cut leaves at its end.
+ */
 const QUOTE_LENGTH = 200
 
 /**
@@ -41,11 +45,14 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date } = {
         .where(mine(me))
         .orderBy(desc(notifications.updatedAt), desc(notifications.id))
         .limit(limit)
-      return rows.map((row) => ({
-        ...toNotification(row.n),
-        ...(row.requestStatus ? { requestStatus: row.requestStatus as FriendRequest['status'] } : {}),
-        ...(row.quote ? { quote: row.quote } : {}),
-      }))
+      return rows.map((row) => {
+        const text = row.quote ? cutQuote(row.quote, QUOTE_LENGTH) : ''
+        return {
+          ...toNotification(row.n),
+          ...(row.requestStatus ? { requestStatus: row.requestStatus as FriendRequest['status'] } : {}),
+          ...(text ? { quote: text } : {}),
+        }
+      })
     },
 
     async unreadCount(me: SessionUser): Promise<number> {

@@ -22,6 +22,7 @@ import { postRow, toComment, toPost, toUser } from '../../_db/mappers.ts'
 import { comments, friendships, likes, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
 import { notifyFriendsOfPost, RATE } from './events.ts'
 import { lockPerson } from './locks.ts'
+import { applyMentions, deletePostMentions, resolveMentions, syncMentions } from './mentions.ts'
 import { selectPeople } from './people.ts'
 
 /** Most model names `usedModels` returns. */
@@ -245,8 +246,13 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           .from(posts)
           .where(and(eq(posts.authorId, me.userId), gt(posts.createdAt, since)))
         if ((recent?.n ?? 0) >= RATE.posts.max) throw new DataError('rate_limited', 'You are posting too fast. Try again in a few minutes.')
-        const [row] = await tx.insert(posts).values(postRow(me.userId, stored, at)).returning()
+        const mentioned = stored.caption ? await resolveMentions(tx, 'post', stored.caption) : undefined
+        const [row] = await tx
+          .insert(posts)
+          .values(postRow(me.userId, mentioned ? ({ ...stored, caption: mentioned.text } as NewPostInput) : stored, at))
+          .returning()
         if (!row) throw new DataError('server', 'Insert failed')
+        if (mentioned) await applyMentions(tx, { type: 'post', id: row.id, postId: row.id, authorId: me.userId }, mentioned.ids, at)
         await notifyFriendsOfPost(tx, me.userId, row.id, at)
         return toPost(row)
       })
@@ -280,7 +286,9 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
         let caption = row.caption
         if (fields.caption !== undefined) {
           if (row.type === 'text' && fields.caption.trim().length === 0) throw new DataError('invalid', 'caption_required')
-          caption = fields.caption === '' ? null : fields.caption
+          const source = { type: 'post', id, postId: id, authorId: row.authorId } as const
+          const text = await syncMentions(tx, source, fields.caption, at) // '' removes every mention
+          caption = text === '' ? null : text
         }
         if (fields.prompt !== undefined) body.prompt = fields.prompt
         for (const key of ['model', 'output'] as const) {
@@ -320,6 +328,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
       await db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         if (!canDeletePost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author or an admin can delete a post')
+        await deletePostMentions(tx, id) // `mentions.source_id` has no foreign key
         await tx.delete(posts).where(eq(posts.id, id))
       })
     },

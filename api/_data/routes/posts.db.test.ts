@@ -6,7 +6,7 @@ import { DATA_ROUTES, type FeedPageWire, type PostWire } from '../../../shared/d
 import type { Comment, NewPostInput, Post, RepoRef } from '../../../shared/domain/types.ts'
 import { encodeCursor, matchesFilter } from '../../../shared/rules/feed.ts'
 import { postRow, toPost } from '../../_db/mappers.ts'
-import { alertPrefs, comments, likes, notifications, posts } from '../../_db/schema.ts'
+import { alertPrefs, comments, likes, mentions, notifications, posts, profiles } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
 import { befriend } from '../../_test/factories.ts'
@@ -929,5 +929,119 @@ describe('link post previews', () => {
     expect((await make(a)('POST', DATA_ROUTES.posts(), { type: 'link', url: long })).status).toBe(400)
     const created = await make(a)<Stored>('POST', DATA_ROUTES.posts(), { type: 'link', url: PAGE })
     expect((await make(a)('PATCH', DATA_ROUTES.post(created.data.id), { url: long })).status).toBe(400)
+  })
+})
+
+describe('mentions in captions (IM-spec §4, §5)', () => {
+  const tok = (p: Person) => `<@${p.id}>`
+  const handleOf = async (p: Person) => (await db().select().from(profiles).where(eq(profiles.userId, p.id)))[0]!.handle
+  const mentionAlerts = (p: Person) =>
+    db()
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.recipientId, p.id), eq(notifications.type, 'mention')))
+  const mentionRows = (postId: string) => db().select().from(mentions).where(and(eq(mentions.sourceType, 'post'), eq(mentions.sourceId, postId)))
+  const make = (caption: string) => as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption })
+
+  it('two mentions make two alerts and two rows; the author of the post is the actor, no commentId, not grouped', async () => {
+    const res = await make(`hi ${tok(b)} and ${tok(c)}`)
+    expect(res.status).toBe(201)
+    expect(res.data.caption).toBe(`hi ${tok(b)} and ${tok(c)}`)
+    expect((await mentionRows(res.data.id)).map((r) => r.userId).sort()).toEqual([b.id, c.id].sort())
+    for (const p of [b, c]) {
+      const [alert, ...rest] = await mentionAlerts(p)
+      expect(rest).toHaveLength(0)
+      expect(alert).toMatchObject({ actorIds: [a.id], postId: res.data.id, commentId: null, groupKey: null, readAt: null })
+    }
+    expect(await mentionAlerts(d)).toHaveLength(0)
+  })
+
+  it('gives the same person two tokens one row and one alert; mentioning yourself writes a row and no alert', async () => {
+    const res = await make(`${tok(b)} ${tok(b)} ${tok(a)}`)
+    expect((await mentionRows(res.data.id)).map((r) => r.userId).sort()).toEqual([a.id, b.id].sort())
+    expect(await mentionAlerts(b)).toHaveLength(1)
+    expect(await mentionAlerts(a)).toHaveLength(0)
+  })
+
+  it('creates no alert when the mentioned person turned mentions off, but still stores the mention', async () => {
+    await as(b)('PATCH', DATA_ROUTES.alertPrefs(), { mention: false })
+    const res = await make(`hi ${tok(b)}`)
+    expect(await mentionAlerts(b)).toHaveLength(0)
+    expect(await mentionRows(res.data.id)).toHaveLength(1)
+    await as(b)('PATCH', DATA_ROUTES.alertPrefs(), { mention: true })
+  })
+
+  it('turns a token of a person who does not exist into plain @unknown text: no row, no alert', async () => {
+    const res = await make('hi <@01ARZ3NDEKTSV4RRFFQ69G5FAV>!')
+    expect(res.status).toBe(201)
+    expect(res.data.caption).toBe('hi @unknown!')
+    expect(await mentionRows(res.data.id)).toHaveLength(0)
+    expect(await db().select().from(notifications).where(eq(notifications.type, 'mention'))).toHaveLength(0)
+  })
+
+  it('keeps the first 10 tokens of 11 and rewrites the 11th to its plain @handle, never token-shaped', async () => {
+    const tokens = [b, c, d, b, c, d, b, c, d, b]
+    const res = await make(`${tokens.map(tok).join(' ')} ${tok(admin)}`)
+    expect(res.status).toBe(201)
+    expect(res.data.caption).toBe(`${tokens.map(tok).join(' ')} @${await handleOf(admin)}`)
+    expect(res.data.caption).not.toContain(tok(admin))
+    expect(await mentionAlerts(admin)).toHaveLength(0)
+    expect((await mentionRows(res.data.id)).map((r) => r.userId).sort()).toEqual([b.id, c.id, d.id].sort())
+  })
+
+  it('counts a mention as its @handle in the 5,000-character limit: 5,000 in, 5,002 out', async () => {
+    const at = `@${await handleOf(b)}`
+    const room = 5000 - Array.from(at).length
+    const ok = await make('x'.repeat(room) + tok(b))
+    expect(ok.status).toBe(201) // 29 + room characters stored, 5,000 shown
+    const over = await make('x'.repeat(room + 2) + tok(b))
+    expect(over.status).toBe(400)
+    expect(over.error?.code).toBe('invalid_input')
+    expect(await db().select().from(posts)).toHaveLength(1)
+  })
+
+  it('refuses a caption whose shortest possible display is already over the limit, without any lookup', async () => {
+    expect((await make('x'.repeat(5001) + tok(b))).status).toBe(400)
+  })
+
+  it('an edit that adds B alerts B only; one that removes A deletes A\'s unread alert and keeps a read one', async () => {
+    const created = await make(`hi ${tok(b)}`)
+    const id = created.data.id
+    expect(await mentionAlerts(b)).toHaveLength(1)
+    const edited = await as(a)<Post>('PATCH', DATA_ROUTES.post(id), { caption: `hi ${tok(b)} and ${tok(c)}` })
+    expect(edited.status).toBe(200)
+    expect(await mentionAlerts(b)).toHaveLength(1) // not alerted again
+    expect(await mentionAlerts(c)).toHaveLength(1)
+    // B reads the alert; C does not.
+    await db().update(notifications).set({ readAt: new Date() }).where(eq(notifications.recipientId, b.id))
+    await as(a)('PATCH', DATA_ROUTES.post(id), { caption: 'nobody' })
+    expect(await mentionAlerts(c)).toHaveLength(0) // unread: deleted
+    expect(await mentionAlerts(b)).toHaveLength(1) // read: kept
+    expect(await mentionRows(id)).toHaveLength(0)
+  })
+
+  it('an edit that clears the caption removes the mentions; an unknown id in an edit becomes @unknown', async () => {
+    const created = await make(`hi ${tok(b)}`)
+    const prompt = (await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'prompt', prompt: 'p', caption: tok(c) })).data.id
+    expect(await mentionAlerts(c)).toHaveLength(1)
+    expect((await as(a)('PATCH', DATA_ROUTES.post(prompt), { caption: '' })).status).toBe(200)
+    expect(await mentionRows(prompt)).toHaveLength(0)
+    expect(await mentionAlerts(c)).toHaveLength(0)
+    const res = await as(a)<Post>('PATCH', DATA_ROUTES.post(created.data.id), { caption: 'x <@01ARZ3NDEKTSV4RRFFQ69G5FAV>' })
+    expect(res.data.caption).toBe('x @unknown')
+    expect(await mentionAlerts(b)).toHaveLength(0)
+  })
+
+  it('deleting the post removes its mention rows and the rows of its comments, and its alerts; other posts keep theirs', async () => {
+    const doomed = await make(`hi ${tok(b)}`)
+    const kept = await make(`hi ${tok(c)}`)
+    const comment = await as(d)<Comment>('POST', DATA_ROUTES.postComments(doomed.data.id), { body: `yo ${tok(b)}` })
+    expect(await db().select().from(mentions)).toHaveLength(3)
+    await as(a)('DELETE', DATA_ROUTES.post(doomed.data.id))
+    const left = await db().select().from(mentions)
+    expect(left.map((r) => r.sourceId)).toEqual([kept.data.id])
+    expect(left.some((r) => r.sourceId === comment.data.id)).toBe(false)
+    expect(await mentionAlerts(b)).toHaveLength(0)
+    expect(await mentionAlerts(c)).toHaveLength(1)
   })
 })

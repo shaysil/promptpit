@@ -20,6 +20,7 @@
 
 import { z } from 'zod'
 import { MEDIA_LIMITS } from '../rules/media.ts'
+import { floorLength } from '../rules/mentions.ts'
 import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
 import type { FeedQuery, NewPostInput, PostImage, PostPatch, ProfilePatch, RepoRef } from './types.ts'
 
@@ -28,6 +29,19 @@ const maxChars =
   (max: number) =>
   (value: string, ctx: z.core.$RefinementCtx<string>): void => {
     if (charCount(value) > max) {
+      ctx.addIssue({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: value })
+    }
+  }
+
+/**
+ * Like `maxChars` for a text that may hold `<@USER_ID>` tokens (a caption, a comment). A mention counts as its displayed
+ * `@handle` (IM-spec §4), which only the server can look up, so this refuses what is over the limit even with the
+ * shortest handles (`floorLength`); the server's exact check (`displayLength`) follows.
+ */
+const maxDisplayChars =
+  (max: number) =>
+  (value: string, ctx: z.core.$RefinementCtx<string>): void => {
+    if (floorLength(value) > max) {
       ctx.addIssue({ code: 'too_big', origin: 'string', maximum: max, inclusive: true, input: value })
     }
   }
@@ -183,7 +197,7 @@ const embedBranch = (source: 'youtube' | 'vimeo', idPattern: RegExp) =>
 const youtubeEmbed = embedBranch('youtube', /^[A-Za-z0-9_-]{11}$/)
 const vimeoEmbed = embedBranch('vimeo', /^\d+$/)
 
-const caption = z.string().superRefine(maxChars(LIMITS.caption)).optional()
+const caption = z.string().superRefine(maxDisplayChars(LIMITS.caption)).optional()
 const promptText = z
   .string()
   .superRefine(maxChars(LIMITS.prompt))
@@ -263,7 +277,7 @@ export const postPatchSchema: z.ZodType<PostPatch> = z.strictObject({
   url: boundedUrl.optional(),
 })
 
-export const commentBodySchema = z.string().trim().min(1).superRefine(maxChars(LIMITS.comment))
+export const commentBodySchema = z.string().trim().min(1).superRefine(maxDisplayChars(LIMITS.comment))
 
 /** Trimmed and lowercased, so 'Maya' becomes 'maya'. Pass the result to the database, never the input. */
 export const handleSchema: z.ZodType<string> = z

@@ -33,6 +33,8 @@ export interface NotifyEvent {
   type: NotificationType
   actorId: string
   postId?: string
+  /** A `mention` in a comment: the comment. */
+  commentId?: string
   requestId?: string
 }
 
@@ -49,11 +51,11 @@ const unreadGroup = (recipientId: string, groupKey: string) =>
  * Creates the alert for `e`, unless it is the person's own action or they turned that type off. Like and comment alerts
  * join the recipient's unread group for the post (`addActor`: newest actor first, moved to the top); every other type
  * inserts a new row. Two writers racing to create the same group meet at the unique unread-group index: the loser's
- * insert does nothing, and it joins the winner's row on the next pass.
+ * insert does nothing, and it joins the winner's row on the next pass. Answers whether the person got (or joined) an alert.
  */
-export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<void> {
-  if (e.recipientId === e.actorId) return
-  if (!(await wantsAlert(tx, e.recipientId, e.type))) return
+export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<boolean> {
+  if (e.recipientId === e.actorId) return false
+  if (!(await wantsAlert(tx, e.recipientId, e.type))) return false
 
   const groupKey = groupKeyFor(e.type, e.postId)
   const fresh = {
@@ -63,13 +65,14 @@ export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<void> {
     actorIds: [e.actorId],
     postId: e.postId ?? null,
     requestId: e.requestId ?? null,
+    commentId: e.commentId ?? null,
     groupKey: groupKey ?? null,
     createdAt: now,
     updatedAt: now,
   }
   if (!groupKey) {
     await tx.insert(notifications).values(fresh)
-    return
+    return true
   }
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -77,7 +80,7 @@ export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<void> {
     if (row) {
       const next = addActor(toNotification(row), e.actorId, now.toISOString())
       await tx.update(notifications).set({ actorIds: next.actorIds, updatedAt: now }).where(eq(notifications.id, row.id))
-      return
+      return true
     }
     const inserted = await tx
       .insert(notifications)
@@ -88,7 +91,7 @@ export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<void> {
         where: sql`${notifications.readAt} is null and ${notifications.groupKey} is not null`,
       })
       .returning({ id: notifications.id })
-    if (inserted.length > 0) return
+    if (inserted.length > 0) return true
   }
   throw new DataError('conflict', 'Please try again')
 }

@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES } from '../../../shared/data-api.ts'
 import type { Comment, Post } from '../../../shared/domain/types.ts'
-import { alertPrefs, comments, notifications, posts } from '../../_db/schema.ts'
+import { alertPrefs, comments, mentions, notifications, posts, profiles } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
@@ -236,5 +236,110 @@ describe('DELETE /comments/:id', () => {
     const results = await Promise.all([as(b)('DELETE', DATA_ROUTES.comment(made.data.id)), as(admin)('DELETE', DATA_ROUTES.comment(made.data.id))])
     expect(results.map((r) => r.status).sort()).toEqual([204, 404])
     expect(await countOf()).toBe(1)
+  })
+})
+
+describe('mentions in comments (IM-spec §4, §5)', () => {
+  const tok = (p: Person) => `<@${p.id}>`
+  const handleOf = async (p: Person) => (await db().select().from(profiles).where(eq(profiles.userId, p.id)))[0]!.handle
+  const alertsOf = (p: Person, type: 'mention' | 'comment') =>
+    db()
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.recipientId, p.id), eq(notifications.type, type)))
+  const rowsOf = (commentId: string) => db().select().from(mentions).where(and(eq(mentions.sourceType, 'comment'), eq(mentions.sourceId, commentId)))
+
+  it('2 mentions give 2 alerts carrying the post and the comment, not grouped, and 2 rows', async () => {
+    const res = await say(b, `${tok(c)} and ${tok(d)}`)
+    expect(res.status).toBe(201)
+    for (const p of [c, d]) {
+      const [alert, ...rest] = await alertsOf(p, 'mention')
+      expect(rest).toHaveLength(0)
+      expect(alert).toMatchObject({ actorIds: [b.id], postId, commentId: res.data.id, groupKey: null })
+    }
+    expect(await rowsOf(res.data.id)).toHaveLength(2)
+    // A second comment mentioning C is a second alert (never grouped).
+    await say(b, `again ${tok(c)}`)
+    expect(await alertsOf(c, 'mention')).toHaveLength(2)
+  })
+
+  it('mentioning yourself, or someone with mentions off, gives no alert', async () => {
+    await say(b, `me ${tok(b)}`)
+    expect(await alertsOf(b, 'mention')).toHaveLength(0)
+    await as(c)('PATCH', DATA_ROUTES.alertPrefs(), { mention: false })
+    await say(b, `hey ${tok(c)}`)
+    expect(await alertsOf(c, 'mention')).toHaveLength(0)
+  })
+
+  it('the post author mentioned in a comment gets one alert, of type mention, and no comment alert', async () => {
+    const res = await say(b, `${tok(a)} look`)
+    expect(res.status).toBe(201)
+    expect(await alertsOf(a, 'mention')).toHaveLength(1)
+    expect(await commentAlerts(a.id)).toHaveLength(0)
+    // The next plain comment still alerts the author as before.
+    await say(c, 'plain')
+    expect(await commentAlerts(a.id)).toHaveLength(1)
+  })
+
+  it('the post author who turned mentions off still gets the comment alert', async () => {
+    await as(a)('PATCH', DATA_ROUTES.alertPrefs(), { mention: false })
+    await say(b, `${tok(a)} look`)
+    expect(await alertsOf(a, 'mention')).toHaveLength(0)
+    expect(await commentAlerts(a.id)).toHaveLength(1)
+  })
+
+  it('turns an unknown id into plain @unknown text with no row, and keeps the first 10 of 11 tokens', async () => {
+    const unknown = await say(b, 'hi <@01ARZ3NDEKTSV4RRFFQ69G5FAV>')
+    expect(unknown.data.body).toBe('hi @unknown')
+    expect(await rowsOf(unknown.data.id)).toHaveLength(0)
+    const eleven = [c, d, c, d, c, d, c, d, c, d, admin]
+    const res = await say(b, eleven.map(tok).join(' '))
+    expect(res.data.body).toBe(`${eleven.slice(0, 10).map(tok).join(' ')} @${await handleOf(admin)}`)
+    expect(await alertsOf(admin, 'mention')).toHaveLength(0)
+    expect(await rowsOf(res.data.id)).toHaveLength(2)
+  })
+
+  it('counts a mention as its @handle in the 2,000-character limit', async () => {
+    const at = `@${await handleOf(c)}`
+    const room = 2000 - Array.from(at).length
+    expect((await say(b, 'x'.repeat(room) + tok(c))).status).toBe(201)
+    const over = await say(b, 'x'.repeat(room + 1) + tok(c))
+    expect(over.status).toBe(400)
+    expect(over.error?.code).toBe('invalid_input')
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('an edit adding B alerts B only; removing A deletes A\'s unread alert and keeps a read one', async () => {
+    const made = await say(b, `hi ${tok(c)}`)
+    const id = made.data.id
+    const edited = await as(b)<Comment>('PATCH', DATA_ROUTES.comment(id), { body: `hi ${tok(c)} ${tok(d)}` })
+    expect(edited.status).toBe(200)
+    expect(await alertsOf(c, 'mention')).toHaveLength(1)
+    expect(await alertsOf(d, 'mention')).toHaveLength(1)
+    await db().update(notifications).set({ readAt: new Date() }).where(eq(notifications.recipientId, c.id))
+    const removed = await as(b)<Comment>('PATCH', DATA_ROUTES.comment(id), { body: 'nobody now' })
+    expect(removed.data.body).toBe('nobody now')
+    expect(await alertsOf(d, 'mention')).toHaveLength(0)
+    expect(await alertsOf(c, 'mention')).toHaveLength(1)
+    expect(await rowsOf(id)).toHaveLength(0)
+  })
+
+  it('an edit turns an unknown id into @unknown and counts the display length', async () => {
+    const made = await say(b, 'hi')
+    const edited = await as(b)<Comment>('PATCH', DATA_ROUTES.comment(made.data.id), { body: 'hi <@01ARZ3NDEKTSV4RRFFQ69G5FAV>' })
+    expect(edited.data.body).toBe('hi @unknown')
+    const at = `@${await handleOf(c)}`
+    const room = 2000 - Array.from(at).length
+    expect((await as(b)('PATCH', DATA_ROUTES.comment(made.data.id), { body: 'x'.repeat(room + 1) + tok(c) })).status).toBe(400)
+    expect((await as(b)('PATCH', DATA_ROUTES.comment(made.data.id), { body: 'x'.repeat(room) + tok(c) })).status).toBe(200)
+  })
+
+  it('deleting the comment removes its mention rows and its mention alerts, read or not', async () => {
+    const made = await say(b, `${tok(c)} ${tok(d)}`)
+    await db().update(notifications).set({ readAt: new Date() }).where(eq(notifications.recipientId, d.id))
+    expect(await db().select().from(notifications).where(eq(notifications.type, 'mention'))).toHaveLength(2)
+    expect((await as(b)('DELETE', DATA_ROUTES.comment(made.data.id))).status).toBe(204)
+    expect(await db().select().from(notifications).where(eq(notifications.type, 'mention'))).toHaveLength(0)
+    expect(await db().select().from(mentions)).toHaveLength(0)
   })
 })

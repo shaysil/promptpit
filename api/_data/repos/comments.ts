@@ -12,6 +12,7 @@ import { toComment } from '../../_db/mappers.ts'
 import { comments, posts } from '../../_db/schema.ts'
 import { notify, RATE, retract } from './events.ts'
 import { lockPerson, lockPost, recountComments } from './locks.ts'
+import { applyMentions, deleteCommentMentions, resolveMentions, syncMentions } from './mentions.ts'
 
 const parseBody = (body: string): string => {
   const parsed = commentBodySchema.safeParse(body)
@@ -37,7 +38,10 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
       return rows.reverse().map(toComment)
     },
 
-    /** Validates, rate-limits per person, inserts, recounts the post and alerts its author, in one transaction. */
+    /**
+     * Validates, rate-limits per person, inserts, recounts the post and alerts its author, in one transaction. Mentioned
+     * people get a `mention` alert; the post's author, when mentioned, gets that one and not the `comment` alert.
+     */
     async add(me: SessionUser, postId: string, body: string): Promise<Comment> {
       const text = parseBody(body)
       const at = now()
@@ -50,31 +54,37 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
           .from(comments)
           .where(and(eq(comments.authorId, me.userId), gt(comments.createdAt, since)))
         if ((recent?.n ?? 0) >= RATE.comments.max) throw new DataError('rate_limited', 'You are commenting too fast. Try again in a few minutes.')
+        const mentioned = await resolveMentions(tx, 'comment', text)
+        const id = newId()
         const [row] = await tx
           .insert(comments)
-          .values({ id: newId(), postId, authorId: me.userId, body: text, createdAt: at, isSeed: false })
+          .values({ id, postId, authorId: me.userId, body: mentioned.text, createdAt: at, isSeed: false })
           .returning()
         if (!row) throw new DataError('server', 'Insert failed')
         await recountComments(tx, postId)
-        await notify(tx, { recipientId: post.authorId, type: 'comment', actorId: me.userId, postId }, at)
+        const alerted = await applyMentions(tx, { type: 'comment', id, postId, authorId: me.userId }, mentioned.ids, at)
+        if (!alerted.has(post.authorId)) await notify(tx, { recipientId: post.authorId, type: 'comment', actorId: me.userId, postId }, at)
         return toComment(row)
       })
     },
 
-    /** Author only (not even an admin). Sets `edited_at`, unless the trimmed body is the stored one. */
+    /**
+     * Author only (not even an admin). Sets `edited_at`, unless the trimmed body is the stored one. Mentions the edit adds
+     * alert their person; mentions it removes delete the alert they have not read.
+     */
     async edit(me: SessionUser, id: string, body: string): Promise<Comment> {
       const text = parseBody(body)
-      const [row] = await db.select().from(comments).where(eq(comments.id, id))
-      if (!row) throw new DataError('not_found', 'Comment not found')
-      if (!canEditComment({ id: me.userId, role: me.role }, toComment(row))) throw new DataError('forbidden', 'Only the author can edit a comment')
-      if (text === row.body) return toComment(row)
-      const [updated] = await db
-        .update(comments)
-        .set({ body: text, editedAt: now() })
-        .where(and(eq(comments.id, id), eq(comments.authorId, me.userId)))
-        .returning()
-      if (!updated) throw new DataError('not_found', 'Comment not found')
-      return toComment(updated)
+      const at = now()
+      return db.transaction(async (tx) => {
+        const [row] = await tx.select().from(comments).where(eq(comments.id, id)).for('no key update')
+        if (!row) throw new DataError('not_found', 'Comment not found')
+        if (!canEditComment({ id: me.userId, role: me.role }, toComment(row))) throw new DataError('forbidden', 'Only the author can edit a comment')
+        const stored = await syncMentions(tx, { type: 'comment', id, postId: row.postId, authorId: row.authorId }, text, at)
+        if (stored === row.body) return toComment(row)
+        const [updated] = await tx.update(comments).set({ body: stored, editedAt: at }).where(eq(comments.id, id)).returning()
+        if (!updated) throw new DataError('not_found', 'Comment not found')
+        return toComment(updated)
+      })
     },
 
     /**
@@ -91,6 +101,7 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
         const post = await lockPost(tx, found.postId)
         const deleted = await tx.delete(comments).where(eq(comments.id, id)).returning({ id: comments.id })
         if (deleted.length === 0) throw new DataError('not_found', 'Comment not found')
+        await deleteCommentMentions(tx, id) // the mention alerts go with the comment (foreign key)
         await recountComments(tx, found.postId)
         const others = await tx
           .select({ id: comments.id })

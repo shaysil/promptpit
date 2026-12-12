@@ -23,6 +23,7 @@ describe('groupKeyFor', () => {
     expect(groupKeyFor('friend_request')).toBeUndefined()
     expect(groupKeyFor('friend_accept')).toBeUndefined()
     expect(groupKeyFor('friend_post', 'p1')).toBeUndefined()
+    expect(groupKeyFor('mention', 'p1')).toBeUndefined()
     expect(groupKeyFor('like')).toBeUndefined()
     expect(groupKeyFor('comment', '')).toBeUndefined()
   })

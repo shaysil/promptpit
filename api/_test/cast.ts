@@ -1,7 +1,7 @@
 // A small cast of signed-in people for route tests (PLAN M2.8): real accounts through Better Auth, real session cookies.
 // Sign-up hashes a password (scrypt, up to a second), so a file signs its cast up once in `beforeAll` and clears only the
 // content between tests with `clearContent`.
-import { friendRequests, friendships, notifications, posts, alertPrefs } from '../_db/schema.ts'
+import { friendRequests, friendships, mentions, notifications, posts, alertPrefs } from '../_db/schema.ts'
 import type { Db } from '../_db/client.ts'
 import { cookieOf, type Call, type TestApp } from './request.ts'
 
@@ -37,10 +37,11 @@ export async function signInAgain(app: TestApp, person: Person): Promise<string>
 /** Everything the content tests create, but not the people: posts (and their comments, likes, alerts), the rest of the alerts, friendships, requests, and every alert preference back to on. */
 export async function clearContent(db: Db): Promise<void> {
   await db.delete(posts)
+  await db.delete(mentions)
   await db.delete(notifications)
   await db.delete(friendRequests)
   await db.delete(friendships)
-  await db.update(alertPrefs).set({ like: true, comment: true, friendRequest: true, friendAccept: true, friendPost: true })
+  await db.update(alertPrefs).set({ like: true, comment: true, friendRequest: true, friendAccept: true, friendPost: true, mention: true })
 }
 
 export interface Reply<T = unknown> {

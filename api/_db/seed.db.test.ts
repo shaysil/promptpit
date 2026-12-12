@@ -4,7 +4,7 @@ import { newPostInputSchema } from '../../shared/domain/schemas.ts'
 import { createTestDb, resetTestDb } from '../_test/db.ts'
 import { befriend, makePost, makeUser } from '../_test/factories.ts'
 import { toNotification, toPost } from './mappers.ts'
-import { account, appMeta, comments, friendRequests, friendships, likes, notifications, posts, profiles, user } from './schema.ts'
+import { account, appMeta, comments, friendRequests, friendships, likes, mentions, notifications, posts, profiles, user } from './schema.ts'
 import { DEMO_USER_ID, SEED_POSTS, SEED_VERSION, SEED_USERS, seed, unseed } from './seed/index.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -191,6 +191,21 @@ describe('unseed', () => {
     expect((await handle.db.select().from(posts))[0].id).toBe(own.id)
     expect((await handle.db.select().from(likes))[0]).toMatchObject({ postId: own.id, userId: real.id })
     expect(await handle.db.select().from(appMeta).where(eq(appMeta.key, 'seed_version'))).toEqual([])
+  })
+
+  it('removes the mention rows of the posts and comments it deletes (mentions.source_id has no foreign key), and keeps the others', async () => {
+    await seed(handle.db, NOW)
+    const real = await makeUser(handle.db)
+    const own = await makePost(handle.db, real.id)
+    const seedPost = SEED_POSTS[0]
+    await handle.db.insert(comments).values({ id: 'real-comment', postId: seedPost.id, authorId: real.id, body: 'hello' })
+    await handle.db.insert(mentions).values([
+      { sourceType: 'post', sourceId: seedPost.id, userId: real.id },
+      { sourceType: 'comment', sourceId: 'real-comment', userId: real.id },
+      { sourceType: 'post', sourceId: own.id, userId: real.id },
+    ])
+    await unseed(handle.db)
+    expect(await handle.db.select().from(mentions)).toEqual([{ sourceType: 'post', sourceId: own.id, userId: real.id }])
   })
 
   it('is a no-op on a database with no seed rows, and leaves real data alone', async () => {

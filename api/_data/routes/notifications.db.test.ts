@@ -195,3 +195,41 @@ describe('alert preferences', () => {
     expect((await as(a)('PATCH', DATA_ROUTES.alertPrefs(), { like: 'no' })).status).toBe(400)
   })
 })
+
+describe('mention alerts (IM-spec §5)', () => {
+  const tok = (p: Person) => `<@${p.id}>`
+
+  it('lists a mention of a post and of a comment with their ids, newest first, never grouped', async () => {
+    const made = await as(b)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: `hi ${tok(a)}` })
+    const comment = await as(c)<Comment>('POST', DATA_ROUTES.postComments(made.data.id), { body: `cc ${tok(a)}` })
+    const mine = (await list(a)).data
+    expect(mine.map((n) => n.type)).toEqual(['mention', 'mention'])
+    expect(mine[0]).toMatchObject({ actorIds: [c.id], postId: made.data.id, commentId: comment.data.id })
+    expect(mine[1]).toMatchObject({ actorIds: [b.id], postId: made.data.id })
+    expect(mine[1]).not.toHaveProperty('commentId')
+    expect(mine[0]).not.toHaveProperty('groupKey')
+    expect(await unread(a)).toBe(2)
+  })
+
+  it('PATCH sets mention alone; off means no mention alert is created', async () => {
+    const res = await as(a)<AlertPrefs>('PATCH', DATA_ROUTES.alertPrefs(), { mention: false })
+    expect(res.data).toMatchObject({ mention: false, like: true, comment: true })
+    await as(b)('POST', DATA_ROUTES.postComments(postId), { body: `hey ${tok(a)}` })
+    expect((await list(a)).data.map((n) => n.type)).toEqual(['comment'])
+  })
+
+  it('cuts a comment alert quote at 200 characters without leaving half a token, and keeps a whole token', async () => {
+    await as(b)('POST', DATA_ROUTES.postComments(postId), { body: 'x'.repeat(190) + tok(c) })
+    let [alert] = (await list(a)).data
+    expect(alert!.quote).toBe('x'.repeat(190))
+    await as(a)('POST', DATA_ROUTES.notificationsReadAll())
+    await as(c)('POST', DATA_ROUTES.postComments(postId), { body: 'y'.repeat(169) + tok(b) + ' t' })
+    ;[alert] = (await list(a)).data
+    expect(alert!.quote).toBe('y'.repeat(169) + tok(b) + ' t')
+    await as(a)('POST', DATA_ROUTES.notificationsReadAll())
+    await as(b)('POST', DATA_ROUTES.postComments(postId), { body: 'z'.repeat(199) + tok(c) })
+    ;[alert] = (await list(a)).data
+    expect(alert!.quote).toBe('z'.repeat(199))
+    expect(alert!.quote).not.toMatch(/<@?[0-9A-Z]*$/)
+  })
+})

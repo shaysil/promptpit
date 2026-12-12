@@ -6,6 +6,7 @@
 // people (simulated activity, Act as) is recounted in the same transaction (M2.8 review).
 import { asc, eq, inArray, or } from 'drizzle-orm'
 import { recountComments, recountLikes } from '../_data/repos/locks.ts'
+import { sweepMentions } from '../_data/repos/mentions.ts'
 import type { Db } from './client.ts'
 import { appMeta, comments, friendRequests, friendships, likes, notifications, posts, profiles, user } from './schema.ts'
 import { SEED_VERSION_KEY } from './seed/version.ts'
@@ -34,6 +35,7 @@ export async function unseed(db: Db): Promise<{ deleted: number }> {
     const people = tx.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true))
     deleted += (await tx.delete(user).where(inArray(user.id, people)).returning({ id: user.id })).length
     await tx.delete(profiles).where(eq(profiles.isSeed, true)) // a seed profile whose user row was already gone
+    await sweepMentions(tx) // `mentions.source_id` has no foreign key: drop the rows of the posts and comments just deleted
     await tx.delete(appMeta).where(eq(appMeta.key, SEED_VERSION_KEY))
 
     // The touched posts that are still there, locked in id order, then recounted from their rows.
