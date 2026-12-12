@@ -181,10 +181,13 @@ describe('checkUpload (IM-spec "Upload, check and read" steps 1 and 3)', () => {
     expect(checkUpload({ ...post, width: 1601 })).toBe('bad_dimensions')
     expect(checkUpload({ ...post, height: 1601 })).toBe('bad_dimensions')
   })
-  it('does not limit the sides of a GIF (kept as it is, 2 MB at most)', () => {
-    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 2000, height: 500 })).toBeNull()
+  it('limits the sides of a GIF to 1600 px like a WebP (the spec gives GIFs no larger size), and its bytes to 2 MB', () => {
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 1600, height: 1600 })).toBeNull()
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 1601, height: 500 })).toBe('bad_dimensions')
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 500, height: 65535 })).toBe('bad_dimensions')
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 65535, height: 65535 })).toBe('bad_dimensions')
     expect(checkUpload({ ...post, mime: 'image/gif', bytes: 1 * MB, width: 0, height: 500 })).toBe('bad_dimensions')
-    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 2 * MB + 1, width: 2000, height: 500 })).toBe('too_large')
+    expect(checkUpload({ ...post, mime: 'image/gif', bytes: 2 * MB + 1, width: 1000, height: 500 })).toBe('too_large')
   })
   it('refuses a PNG-sized width (0xFFFFFFFF) as bad_dimensions', () => {
     const huge = sniffImage(head(fx.png(0xffffffff, 1)))

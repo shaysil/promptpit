@@ -212,10 +212,9 @@ export function checkUpload(u: {
   const sideOk =
     u.kind === 'avatar'
       ? u.width === MEDIA_LIMITS.avatarSide && u.height === MEDIA_LIMITS.avatarSide
-      : isSize(u.width) &&
-        isSize(u.height) &&
-        // The 1600 px side limit is for WebP; an animated GIF is kept as it is (IM-spec §1) and has only the 2 MB limit.
-        (u.mime === 'image/gif' || (u.width <= MEDIA_LIMITS.maxSide && u.height <= MEDIA_LIMITS.maxSide))
+      : // The IM-spec names no size for a GIF, so it gets the post limit too: without one, a 65535 x 65535 GIF of a few
+        // hundred bytes would pass and cost every viewer's browser gigabytes to decode.
+        isSize(u.width) && isSize(u.height) && u.width <= MEDIA_LIMITS.maxSide && u.height <= MEDIA_LIMITS.maxSide
   if (!sideOk) return 'bad_dimensions'
   return u.bytes > limitFor(u.kind, u.mime) ? 'too_large' : null
 }

@@ -106,6 +106,14 @@ describe('POST /media/uploads', () => {
     expect(await db().select().from(mediaUploads)).toHaveLength(0)
   })
 
+  it('refuses a GIF over 1600 px on a side at the ticket', async () => {
+    const r = await ticket(a, { mime: 'image/gif', width: 65535, height: 65535 })
+    expect(r.status).toBe(400)
+    expect(r.error).toMatchObject({ reason: 'media_invalid' })
+    expect((await ticket(a, { mime: 'image/gif', width: 1601, height: 10 })).status).toBe(400)
+    expect((await ticket(a, { mime: 'image/gif', width: 1600, height: 1600 })).status).toBe(200)
+  })
+
   it('refuses a body that is not valid JSON of the right shape', async () => {
     const r = await as(a)('POST', DATA_ROUTES.mediaUploads(), { kind: 'post' })
     expect(r.status).toBe(400)
@@ -175,6 +183,7 @@ describe('POST /media/:id/complete', () => {
     ['an avatar 255 x 256 in the header', () => fx.webpVp8(255, 256), { kind: 'avatar', width: 256, height: 256 }],
     ['declared 1600 x 1200, header 1601 x 1200', () => fx.webpVp8x(1601, 1200), { width: 1600, height: 1200 }],
     ['declared 1600 x 1200, header 4000 x 3000', () => fx.webpVp8x(4000, 3000), { width: 1600, height: 1200 }],
+    ['a GIF 65535 x 65535 in the header, declared 40 x 30', () => fx.gifAnimated(65535, 65535), { mime: 'image/gif' }],
     ['a WebP larger than declared', () => new Uint8Array([...fx.webpVp8x(40, 30), ...new Uint8Array(500)]), { bytes: 100 }],
   ]
   it.each(hostile)('refuses %s, leaving no object and no row', async (_name, bytes, input) => {
@@ -190,10 +199,38 @@ describe('POST /media/:id/complete', () => {
     expect(await rowOf(t.data.mediaId)).toBeUndefined()
   })
 
+  it('a refused file also loses a thumbnail the Lambda already wrote, and a throwing delete still answers 400 with the row gone', async () => {
+    const t = await uploaded(a, fx.png(40, 30))
+    await app.blobs.put(thumbKey(t.mediaId), new Uint8Array([1]), 'image/webp', 'unattached')
+    expect((await complete(a, t.mediaId)).status).toBe(400)
+    expect(app.blobs.keys()).toEqual([])
+    expect(await rowOf(t.mediaId)).toBeUndefined()
+
+    const u = await uploaded(a, fx.svg())
+    const original = app.blobs.delete.bind(app.blobs)
+    app.blobs.delete = async () => {
+      throw new Error('S3 is down')
+    }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const done = await complete(a, u.mediaId)
+      expect(done.status).toBe(400)
+      expect(done.error).toMatchObject({ reason: 'media_invalid' })
+      expect(log).toHaveBeenCalledWith('[api] media delete failed Error')
+    } finally {
+      app.blobs.delete = original
+      log.mockRestore()
+    }
+    expect(await rowOf(u.mediaId)).toBeUndefined()
+  })
+
   it('answers media_invalid while the object has not arrived, and keeps the row for a retry', async () => {
     const t = await ticket(a)
     const early = await complete(a, t.data.mediaId)
     expect(early.error).toMatchObject({ code: 'invalid_input', reason: 'media_invalid' })
+    // Another message than a refused file, so the browser can tell "wait and retry" from "this file is refused".
+    const refused = await complete(a, (await uploaded(a, fx.svg())).mediaId)
+    expect(early.error!.message).not.toBe(refused.error!.message)
     expect(await rowOf(t.data.mediaId)).toMatchObject({ status: 'pending' })
     expect((await send(t.data, fx.webpVp8x(40, 30))).status).toBe(204)
     expect((await complete(a, t.data.mediaId)).status).toBe(200)
@@ -308,6 +345,14 @@ describe('quota, rate and the shared caps', () => {
     expect((await ticket(a)).status).toBe(200)
   })
 
+  it('sweeps stale unattached rows even when the request is then refused by the rate limit', async () => {
+    const first = await ticket(a)
+    for (let i = 1; i < RATE_UPLOADS.max; i++) expect((await ticket(a)).status).toBe(200)
+    await db().update(media).set({ createdAt: new Date(Date.now() - 25 * 3600_000) }).where(eq(media.id, first.data.mediaId))
+    expect((await ticket(a)).status).toBe(429)
+    expect(await rowOf(first.data.mediaId)).toBeUndefined()
+  })
+
   it('deletes the person\'s unattached rows older than a day on the next request, and keeps attached ones', async () => {
     const stale = await ticket(a)
     const attached = await ticket(a)
@@ -382,7 +427,7 @@ describe('GET /media/:id', () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))
     await complete(a, t.mediaId)
     await attach(t.mediaId)
-    const created = (await rowOf(t.mediaId))!.createdAt.getTime()
+    const created = (await rowOf(t.mediaId))!.thumbCheckedAt!.getTime() // set by `complete`: the time the object was confirmed
     const key = async () => new URL((await get(b, t.mediaId, 'thumb')).headers.get('location')!).pathname.slice(1)
     let looks = 0
     const head = app.blobs.head.bind(app.blobs)
@@ -408,7 +453,7 @@ describe('GET /media/:id', () => {
       const u = await uploaded(a, fx.webpVp8x(41, 30), { width: 41 })
       await complete(a, u.mediaId)
       await attach(u.mediaId)
-      const born = (await rowOf(u.mediaId))!.createdAt.getTime()
+      const born = (await rowOf(u.mediaId))!.thumbCheckedAt!.getTime()
       clock = () => new Date(born + 6 * 60_000)
       const res = await get(b, u.mediaId, 'thumb')
       expect(new URL(res.headers.get('location')!).pathname.slice(1)).toBe(mediaKey(u.mediaId))
@@ -419,21 +464,75 @@ describe('GET /media/:id', () => {
   })
 })
 
+describe('thumbnail timing and errors', () => {
+  it('counts the 10 s and the 5 min from the moment `complete` confirmed the object, not from the ticket', async () => {
+    const t0 = Date.now()
+    clock = () => new Date(t0)
+    const t = await ticket(a)
+    expect((await send(t.data, fx.webpVp8x(40, 30))).status).toBe(204)
+    clock = () => new Date(t0 + 20 * 60_000) // the browser took 20 minutes between ticket and complete
+    expect((await complete(a, t.data.mediaId)).status).toBe(200)
+    await attach(t.data.mediaId)
+    expect((await rowOf(t.data.mediaId))!.thumbCheckedAt!.getTime()).toBe(t0 + 20 * 60_000)
+    let looks = 0
+    const head = app.blobs.head.bind(app.blobs)
+    app.blobs.head = async (k: string) => {
+      if (k.startsWith('thumbs/')) looks += 1
+      return head(k)
+    }
+    try {
+      clock = () => new Date(t0 + 20 * 60_000 + 5_000)
+      await get(b, t.data.mediaId, 'thumb')
+      expect(looks).toBe(0) // 5 s after the upload, though 20 min after the ticket
+      clock = () => new Date(t0 + 20 * 60_000 + 30_000)
+      await get(b, t.data.mediaId, 'thumb')
+      expect(looks).toBe(1)
+      expect((await rowOf(t.data.mediaId))!.thumb).toBe('unknown') // 30 s after the upload: too early to give up
+    } finally {
+      app.blobs.head = head
+    }
+  })
+
+  it('?v=thumb redirects to the original, logs and keeps the state unknown when the thumbnail look throws', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    await complete(a, t.mediaId)
+    await attach(t.mediaId)
+    const ready = (await rowOf(t.mediaId))!.thumbCheckedAt!.getTime()
+    clock = () => new Date(ready + 30_000)
+    const head = app.blobs.head.bind(app.blobs)
+    app.blobs.head = async (k: string) => {
+      if (k.startsWith('thumbs/')) throw Object.assign(new Error('403 secret detail'), { name: 'AccessDenied' })
+      return head(k)
+    }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await get(b, t.mediaId, 'thumb')
+      expect(res.status).toBe(302)
+      expect(new URL(res.headers.get('location')!).pathname.slice(1)).toBe(mediaKey(t.mediaId))
+      expect(log).toHaveBeenCalledWith('[api] thumbnail check failed AccessDenied') // the name only
+      expect(await rowOf(t.mediaId)).toMatchObject({ thumb: 'unknown' })
+    } finally {
+      app.blobs.head = head
+      log.mockRestore()
+    }
+  })
+})
+
 describe('nextThumbState', () => {
   const created = new Date('2026-12-09T10:00:00Z')
   const at = (s: number) => new Date(created.getTime() + s * 1000)
   it('follows the table: 5 s no look, 30 s found, 30 s missing, 6 min missing', () => {
-    expect(nextThumbState({ thumb: 'unknown', createdAt: created }, at(5))).toBe('unknown')
-    expect(nextThumbState({ thumb: 'unknown', createdAt: created }, at(30), true)).toBe('ready')
-    expect(nextThumbState({ thumb: 'unknown', createdAt: created }, at(30), false)).toBe('unknown')
-    expect(nextThumbState({ thumb: 'unknown', createdAt: created }, at(299), false)).toBe('unknown')
-    expect(nextThumbState({ thumb: 'unknown', createdAt: created }, at(300), false)).toBe('none')
-    expect(nextThumbState({ thumb: 'unknown', createdAt: created }, at(360), false)).toBe('none')
-    expect(nextThumbState({ thumb: 'unknown', createdAt: created }, at(360))).toBe('unknown')
+    expect(nextThumbState({ thumb: 'unknown', readyAt: created }, at(5))).toBe('unknown')
+    expect(nextThumbState({ thumb: 'unknown', readyAt: created }, at(30), true)).toBe('ready')
+    expect(nextThumbState({ thumb: 'unknown', readyAt: created }, at(30), false)).toBe('unknown')
+    expect(nextThumbState({ thumb: 'unknown', readyAt: created }, at(299), false)).toBe('unknown')
+    expect(nextThumbState({ thumb: 'unknown', readyAt: created }, at(300), false)).toBe('none')
+    expect(nextThumbState({ thumb: 'unknown', readyAt: created }, at(360), false)).toBe('none')
+    expect(nextThumbState({ thumb: 'unknown', readyAt: created }, at(360))).toBe('unknown')
   })
   it('keeps ready and none', () => {
-    expect(nextThumbState({ thumb: 'ready', createdAt: created }, at(400), false)).toBe('ready')
-    expect(nextThumbState({ thumb: 'none', createdAt: created }, at(400), true)).toBe('none')
+    expect(nextThumbState({ thumb: 'ready', readyAt: created }, at(400), false)).toBe('ready')
+    expect(nextThumbState({ thumb: 'none', readyAt: created }, at(400), true)).toBe('none')
     expect(THUMB_FIRST_CHECK_MS).toBe(10_000)
   })
 })

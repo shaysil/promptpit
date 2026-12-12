@@ -27,19 +27,20 @@ const UPLOAD_LOG_DAYS = 40
 export const THUMB_FIRST_CHECK_MS = 10_000
 /** At most one look for a thumbnail per media id in this time. */
 export const THUMB_CHECK_EVERY_MS = 60_000
-/** Without a thumbnail this long after the upload, the media has none (the grid then shows the original). */
+/** Without a thumbnail this long after the upload was confirmed, the media has none (the grid then shows the original). */
 export const THUMB_GIVE_UP_MS = 5 * 60_000
 
 export type ThumbState = 'unknown' | 'ready' | 'none'
 
 /**
  * The thumbnail state after a look. `headFound` is the answer of `head(thumbKey)`; `undefined` = no look was made.
- * Found -> ready. Missing at least 5 minutes after the upload -> none. Anything else stays unknown. `ready` and `none` stay.
+ * Found -> ready. Missing at least 5 minutes after `readyAt` (when `complete` confirmed the object, which is when the
+ * Lambda's clock starts; the ticket may be older) -> none. Anything else stays unknown. `ready` and `none` stay.
  */
-export function nextThumbState(m: { thumb: ThumbState; createdAt: Date }, now: Date, headFound?: boolean): ThumbState {
+export function nextThumbState(m: { thumb: ThumbState; readyAt: Date }, now: Date, headFound?: boolean): ThumbState {
   if (m.thumb !== 'unknown') return m.thumb
   if (headFound === true) return 'ready'
-  if (headFound === false && now.getTime() - m.createdAt.getTime() >= THUMB_GIVE_UP_MS) return 'none'
+  if (headFound === false && now.getTime() - m.readyAt.getTime() >= THUMB_GIVE_UP_MS) return 'none'
   return 'unknown'
 }
 
@@ -98,6 +99,11 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
 
       const at = now()
       const id = newId()
+      // Rows nobody attached within a day are gone (their objects expire by the bucket's lifecycle rule). Before and outside
+      // the transaction, so that a request the rate limit or a cap then refuses still sweeps (a refusal rolls back its transaction).
+      await db
+        .delete(media)
+        .where(and(eq(media.ownerId, me.userId), isNull(media.attachedAt), lt(media.createdAt, new Date(at.getTime() - UNATTACHED_TTL_MS))))
       await db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext('media-quota'))`)
@@ -109,10 +115,6 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
           .where(and(eq(mediaUploads.userId, me.userId), gt(mediaUploads.createdAt, since)))
         if ((recent?.n ?? 0) >= RATE_UPLOADS.max) throw new DataError('rate_limited', 'You are uploading too fast. Try again in a few minutes.')
 
-        // Rows nobody attached within a day are gone (their objects expire by the bucket's lifecycle rule).
-        await tx
-          .delete(media)
-          .where(and(eq(media.ownerId, me.userId), isNull(media.attachedAt), lt(media.createdAt, new Date(at.getTime() - UNATTACHED_TTL_MS))))
         await tx.delete(mediaUploads).where(lt(mediaUploads.createdAt, new Date(at.getTime() - UPLOAD_LOG_DAYS * DAY_MS)))
 
         // Ready and pending rows both count; thumbnails never do; seed rows count toward no quota.
@@ -171,7 +173,7 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
 
       const key = mediaKey(id)
       const head = await store.head(key)
-      if (!head) throw invalidMedia('The image has not arrived.')
+      if (!head) throw invalidMedia('The image has not arrived yet. Try again in a moment.')
 
       const mime = row.mime as MediaWire['mime']
       const kind = row.kind as MediaWire['kind']
@@ -187,14 +189,16 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
         sniffed.height === row.height &&
         checkUpload({ kind, mime, bytes: head.bytes, width: sniffed.width, height: sniffed.height }) === null
       if (!ok) {
-        await store.delete([key])
+        // The row first, so that an object delete that fails (logged, left for media:orphans) cannot leave a pending row.
+        // The thumbnail too: the Lambda may have written it already.
         await db.delete(media).where(and(eq(media.id, id), eq(media.status, 'pending')))
-        throw invalidMedia('This file is not a valid image.')
+        await deleteObjects(store, [key, thumbKey(id)])
+        throw invalidMedia('This file is not a valid image and was refused.')
       }
 
       const [ready] = await db
         .update(media)
-        .set({ status: 'ready', bytes: head.bytes })
+        .set({ status: 'ready', bytes: head.bytes, thumbCheckedAt: now() })
         .where(and(eq(media.id, id), eq(media.status, 'pending')))
         .returning()
       // A parallel `complete` got there first: the row is ready either way.
@@ -215,17 +219,30 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
 
       let thumb = row.thumb as ThumbState
       const at = now()
-      const age = at.getTime() - row.createdAt.getTime()
+      // `thumbCheckedAt` is when `complete` confirmed the object while the state is unknown, and when it was decided after.
+      const readyAt = row.thumbCheckedAt ?? row.createdAt
+      const age = at.getTime() - readyAt.getTime()
       const last = lastThumbLook.get(id)
       if (thumb === 'unknown' && age >= THUMB_FIRST_CHECK_MS && (last === undefined || at.getTime() - last >= THUMB_CHECK_EVERY_MS)) {
         if (lastThumbLook.size >= THUMB_LOOKS_MAX) lastThumbLook.clear()
         lastThumbLook.set(id, at.getTime())
-        const found = (await blobs.head(thumbKey(id))) !== null
-        thumb = nextThumbState({ thumb, createdAt: row.createdAt }, at, found)
-        await db
-          .update(media)
-          .set({ thumb, thumbCheckedAt: at })
-          .where(and(eq(media.id, id), eq(media.thumb, 'unknown')))
+        let found: boolean | undefined
+        try {
+          found = (await blobs.head(thumbKey(id))) !== null
+        } catch (error) {
+          // The bucket refused or did not answer (403, throttling, network): the original does for now, and the throttle
+          // above makes the next look a minute away. Name only, never a message.
+          console.error(`[api] thumbnail check failed ${error instanceof Error ? error.name : typeof error}`)
+        }
+        if (found !== undefined) {
+          thumb = nextThumbState({ thumb, readyAt }, at, found)
+          if (thumb !== 'unknown') {
+            await db
+              .update(media)
+              .set({ thumb, thumbCheckedAt: at })
+              .where(and(eq(media.id, id), eq(media.thumb, 'unknown')))
+          }
+        }
       }
       return thumb === 'ready' ? thumbKey(id) : mediaKey(id)
     },
