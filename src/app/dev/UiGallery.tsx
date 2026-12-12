@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronsUpDownIcon, CheckIcon, PlusIcon, TrashIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
