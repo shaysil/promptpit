@@ -560,6 +560,23 @@ describe('presence', () => {
       expect(await hub.onlineFriends('ann')).toEqual(['dee'])
     })
 
+    it('isOnline: a socket heard within the window, whatever the setting says (RC.7)', () => {
+      const w = world({ hidden: new Set(['ann']) })
+      let t = 1_000_000
+      hub = createHub(loadersOf(w), () => t)
+      expect(hub.isOnline('ann')).toBe(false)
+      const sock = open(hub, 'ann')
+      expect(hub.isOnline('ann')).toBe(true) // hidden people are still connected
+      t += REALTIME.presenceMs
+      expect(hub.isOnline('ann')).toBe(true)
+      t += 1
+      expect(hub.isOnline('ann')).toBe(false)
+      hub.touch(sock)
+      expect(hub.isOnline('ann')).toBe(true)
+      hub.remove(sock)
+      expect(hub.isOnline('ann')).toBe(false)
+    })
+
     it('is empty for a person who has it off', async () => {
       const w = world({ friends: { ann: ['bob'] }, hidden: new Set(['ann']) })
       hub = createHub(loadersOf(w))

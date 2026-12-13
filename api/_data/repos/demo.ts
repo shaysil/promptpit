@@ -6,13 +6,16 @@
 // marks the session as impersonated): it creates an ordinary session row for the person and signs its token into the
 // session cookie the same way the library does, so every later request sees a normal sign-in.
 import { makeSignature } from 'better-auth/crypto'
-import { and, asc, desc, eq, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { Auth } from '../../_auth/auth.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
-import { likes, posts, profiles, user } from '../../_db/schema.ts'
+import { conversationMembers, friendships, likes, posts, profiles, user } from '../../_db/schema.ts'
 import { applyWelcomePackage, seed, unseed } from '../../_db/seed/index.ts'
+import { WS_CLOSE } from '../../../shared/rules/realtime.ts'
+import { publisherOf } from '../../_realtime/publisher.ts'
+import type { RouteDeps } from '../routes/deps.ts'
 import { createCommentsServer } from './comments.ts'
 import { createFriendsServer } from './friends.ts'
 import { createLikesServer } from './likes.ts'
@@ -59,7 +62,7 @@ function serializeCookie(
   return parts.join('; ')
 }
 
-export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number; now?: () => Date }) {
+export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number; now?: () => Date; hub?: RouteDeps['hub'] }) {
   const now = () => opts.now?.() ?? new Date()
   const rng = opts.rng ?? Math.random
   const likesServer = createLikesServer(db, { now })
@@ -148,11 +151,42 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
      * each gets its welcome package again (seed friends and the pending request, which unseed took with the seed).
      */
     async reset(): Promise<number> {
+      // The seed people are deleted: their sockets close and the hub forgets them, their friends and their conversations (RC.7).
+      const gone = (await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true))).map((r) => r.id)
+      const friends =
+        gone.length === 0
+          ? []
+          : (await db.select().from(friendships).where(or(inArray(friendships.userA, gone), inArray(friendships.userB, gone)))).flatMap((f) => [f.userA, f.userB])
+      const seats =
+        gone.length === 0 ? [] : (await db.select({ id: conversationMembers.conversationId }).from(conversationMembers).where(inArray(conversationMembers.userId, gone))).map((r) => r.id)
       await unseed(db)
-      const at = now()
-      const { inserted } = await seed(db, at)
-      const locals = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, false)).orderBy(asc(profiles.userId))
-      for (const { id } of locals) await applyWelcomePackage(db, id, at)
+      // Right after the commit, nothing awaited in between: the deleted people's sockets close (they would otherwise keep receiving).
+      const hub = publisherOf(opts)
+      const guarded = (what: string, run: () => void) => {
+        try {
+          run()
+        } catch (error) {
+          console.error(`[realtime] reset ${what} failed (${error instanceof Error ? error.name : typeof error})`)
+        }
+      }
+      guarded('close', () => {
+        for (const id of gone) hub.closeUser(id, WS_CLOSE.sessionEnded)
+      })
+      let inserted = 0
+      const locals: string[] = []
+      try {
+        const at = now()
+        inserted = (await seed(db, at)).inserted
+        locals.push(...(await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, false)).orderBy(asc(profiles.userId))).map((r) => r.id))
+        for (const id of locals) await applyWelcomePackage(db, id, at)
+      } finally {
+        // What the hub cached (member lists, friend lists) is wrong now: the seed came back under the same ids, and the welcome
+        // package gave the local accounts new friends. Forget it all AFTER the new rows are in, or a load in between would keep the old.
+        guarded('invalidate', () => {
+          for (const id of new Set(seats)) hub.invalidateConversation(id)
+          for (const id of new Set([...gone, ...friends, ...locals])) hub.invalidateUser(id)
+        })
+      }
       return inserted
     },
   }

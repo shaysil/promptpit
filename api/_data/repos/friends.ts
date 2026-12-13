@@ -8,11 +8,14 @@ import { type IncomingRequest, LIST_MAX } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import type { FriendRequest, FriendState, User } from '../../../shared/domain/types.ts'
+import { directKey } from '../../../shared/rules/chat.ts'
 import { deriveFriendState, pairOf } from '../../../shared/rules/friends.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { toFriendRequest, toUser } from '../../_db/mappers.ts'
-import { type FriendRequestRow, friendRequests, friendships, notifications, profiles, user } from '../../_db/schema.ts'
+import { conversations, type FriendRequestRow, friendRequests, friendships, notifications, profiles, user } from '../../_db/schema.ts'
+import { Outbox, publisherOf } from '../../_realtime/publisher.ts'
+import type { RouteDeps } from '../routes/deps.ts'
 import { notify, RATE } from './events.ts'
 import { byName, requirePerson, selectPeople } from './people.ts'
 
@@ -47,8 +50,24 @@ async function loadPair(db: DbOrTx, a: string, b: string) {
   return { friendship, rows }
 }
 
+/**
+ * A friendship began or ended (RC.7): the hub forgets the friend list and the online setting it cached for both people (before any
+ * event, `Outbox.flush`), and the two people refetch their direct conversation, whose composer and online dot depend on it.
+ */
+async function friendshipChanged(tx: Tx, outbox: Outbox, a: string, b: string, ended = false): Promise<void> {
+  outbox.invalidateUser(a)
+  outbox.invalidateUser(b)
+  // Each person is now offline to the other: said by name, after the invalidation, because the audience rule no longer joins them.
+  if (ended) {
+    outbox.addTo(b, { t: 'presence', userId: a, online: false })
+    outbox.addTo(a, { t: 'presence', userId: b, online: false })
+  }
+  const [direct] = await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.directKey, directKey(a, b)))
+  if (direct) outbox.add({ t: 'conversation.changed', conversationId: direct.id })
+}
+
 /** Accepts a pending request: the status, the friendship and the sender's alert. Call it with the pair locked. */
-async function acceptPending(tx: Tx, request: FriendRequestRow, at: Date): Promise<FriendRequestRow> {
+async function acceptPending(tx: Tx, request: FriendRequestRow, at: Date, outbox: Outbox): Promise<FriendRequestRow> {
   const [updated] = await tx
     .update(friendRequests)
     .set({ status: 'accepted', respondedAt: at })
@@ -60,6 +79,7 @@ async function acceptPending(tx: Tx, request: FriendRequestRow, at: Date): Promi
     .values({ ...pairOf(updated.fromId, updated.toId), since: at, isSeed: false })
     .onConflictDoNothing({ target: [friendships.userA, friendships.userB] })
   await notify(tx, { recipientId: updated.fromId, type: 'friend_accept', actorId: updated.toId, requestId: updated.id }, at)
+  await friendshipChanged(tx, outbox, updated.fromId, updated.toId)
   return updated
 }
 
@@ -78,8 +98,23 @@ async function lockIncoming(tx: Tx, me: SessionUser, requestId: string): Promise
   return fresh
 }
 
-export function createFriendsServer(db: Db, opts: { now?: () => Date } = {}) {
+export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
   const now = () => opts.now?.() ?? new Date()
+
+  /**
+   * Right after the commit, with nothing awaited in between: the invalidations, then the events. Then each of the two people who
+   * is connected is announced to their (new) friends as online. Never throws.
+   */
+  async function flush(outbox: Outbox, people: readonly string[]): Promise<void> {
+    const publisher = publisherOf(opts)
+    await outbox.flush(publisher, async () => 0)
+    try {
+      const hub = opts.hub?.()
+      if (hub?.isOnline) for (const id of people) if (hub.isOnline(id)) hub.publish({ t: 'presence', userId: id, online: true })
+    } catch (error) {
+      console.error(`[realtime] presence failed (${error instanceof Error ? error.name : typeof error})`)
+    }
+  }
 
   /** True when `userId` and the outer query's `user` row are friends. */
   const isFriendOf = (userId: string) =>
@@ -123,21 +158,22 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date } = {}) {
     async send(me: SessionUser, toId: string): Promise<FriendRequest> {
       if (toId === me.userId) throw new DataError('invalid', 'You cannot send a request to yourself')
       const at = now()
-      return db.transaction(async (tx) => {
+      const outbox = new Outbox()
+      const sent = await db.transaction(async (tx) => {
         if (!(await lockPair(tx, me.userId, toId))) throw new DataError('not_found', 'Person not found')
         const { friendship, rows } = await loadPair(tx, me.userId, toId)
         if (friendship) {
           const accepted = rows.find((r) => r.status === 'accepted')
-          if (accepted) return toFriendRequest(accepted)
+          if (accepted) return { request: toFriendRequest(accepted), accepted: false }
           // Friends with no request on record (seed and welcome friendships): the same shape, nothing stored.
           const since = friendship.since.toISOString()
           const id = `friendship:${friendship.userA}:${friendship.userB}`
-          return { id, fromId: me.userId, toId, status: 'accepted', createdAt: since, respondedAt: since }
+          return { request: { id, fromId: me.userId, toId, status: 'accepted' as const, createdAt: since, respondedAt: since }, accepted: false }
         }
         const incoming = rows.find((r) => r.status === 'pending' && r.fromId === toId)
-        if (incoming) return toFriendRequest(await acceptPending(tx, incoming, at))
+        if (incoming) return { request: toFriendRequest(await acceptPending(tx, incoming, at, outbox)), accepted: true }
         const outgoing = rows.find((r) => r.status === 'pending')
-        if (outgoing) return toFriendRequest(outgoing)
+        if (outgoing) return { request: toFriendRequest(outgoing), accepted: false }
 
         // `lockPair` holds the sender's profile row (what `lockPerson` locks), so this count is exact. Cancelled and
         // declined requests count too: send and cancel in a loop would otherwise alert without limit.
@@ -155,8 +191,10 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date } = {}) {
           .values({ id: newId(), fromId: me.userId, toId, status: 'pending', createdAt: at, isSeed: false })
           .returning()
         await notify(tx, { recipientId: toId, type: 'friend_request', actorId: me.userId, requestId: created!.id }, at)
-        return toFriendRequest(created!)
+        return { request: toFriendRequest(created!), accepted: false }
       })
+      if (sent.accepted) await flush(outbox, [me.userId, toId])
+      return sent.request
     },
 
     /** Cancels the caller's own pending request to `toId` and removes its alert; nothing pending is fine. */
@@ -176,11 +214,13 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date } = {}) {
     /** Recipient only. Accepting again changes nothing (and does not undo a later unfriend). */
     async accept(me: SessionUser, requestId: string): Promise<void> {
       const at = now()
-      await db.transaction(async (tx) => {
+      const outbox = new Outbox()
+      const accepted = await db.transaction(async (tx) => {
         const request = await lockIncoming(tx, me, requestId)
-        if (request.status === 'accepted') return
-        await acceptPending(tx, request, at)
+        if (request.status === 'accepted') return undefined
+        return acceptPending(tx, request, at, outbox)
       })
+      if (accepted) await flush(outbox, [accepted.fromId, accepted.toId])
     },
 
     /** Recipient only. Declining a declined or cancelled request changes nothing. */
@@ -195,11 +235,15 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date } = {}) {
       })
     },
 
+    /** Ends a friendship. Between people who are not friends nothing changes and nothing is published. */
     async unfriend(me: SessionUser, otherId: string): Promise<void> {
+      const outbox = new Outbox()
       await db.transaction(async (tx) => {
         await lockPair(tx, me.userId, otherId)
-        await tx.delete(friendships).where(friendshipOf(me.userId, otherId))
+        const ended = await tx.delete(friendships).where(friendshipOf(me.userId, otherId)).returning({ a: friendships.userA })
+        if (ended.length > 0) await friendshipChanged(tx, outbox, me.userId, otherId, true)
       })
+      await flush(outbox, [])
     },
 
     /** A person's friends, by name, at most `LIST_MAX`. */

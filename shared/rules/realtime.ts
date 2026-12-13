@@ -92,6 +92,9 @@ export type RoutedEvent =
  * `actorId`.
  */
 export function audienceFor(e: RoutedEvent, recipientId?: ID): Audience | null {
+  // A writer that knows exactly who must hear (RC.7): the friends of a person who just hid their online status, a person who was
+  // just removed from a conversation. The usual audience would resolve against the state AFTER the change and reach nobody.
+  if (recipientId !== undefined && (e.t === 'presence' || e.t === 'conversation.changed')) return { kind: 'user', userId: recipientId }
   switch (e.t) {
     case 'message.new':
     case 'message.edited':

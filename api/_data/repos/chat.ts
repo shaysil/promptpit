@@ -20,12 +20,12 @@ import type {
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import type { ID, MessageImageView, PostImageView, PostType, User } from '../../../shared/domain/types.ts'
-import { CHAT_LIMITS, canEdit, canSendDirect, directKey, messageHasContent, PREVIEW_MAX, previewOf } from '../../../shared/rules/chat.ts'
+import { CHAT_LIMITS, canEdit, canSendDirect, directKey, messageHasContent, nextOwner, PREVIEW_MAX, previewOf } from '../../../shared/rules/chat.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
 import { pairOf } from '../../../shared/rules/friends.ts'
 import { displayText, mentionIds } from '../../../shared/rules/mentions.ts'
 import type { SessionUser } from '../../_auth/session.ts'
-import type { Db, DbOrTx } from '../../_db/client.ts'
+import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { toMessage, toPostImageView, toUser } from '../../_db/mappers.ts'
 import {
   conversationMembers,
@@ -93,7 +93,7 @@ const stamp = (column: SQL | typeof conversations.createdAt) =>
   sql<string>`to_char((${column}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
 
 /** The newest-first membership rows of one person in one conversation (every period). */
-async function myRows(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
+export async function myRows(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
   return x
     .select()
     .from(conversationMembers)
@@ -101,13 +101,13 @@ async function myRows(x: DbOrTx, userId: ID, conversationId: ID): Promise<Conver
     .orderBy(desc(conversationMembers.joinedAt), desc(conversationMembers.id))
 }
 
-async function requireSeat(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
+export async function requireSeat(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
   const rows = await myRows(x, userId, conversationId)
   if (rows.length === 0) throw new DataError('not_found', 'Conversation not found')
   return rows
 }
 
-const notAMember = () => new DataError('forbidden', 'You are not in this conversation', 'not_member')
+export const notAMember = () => new DataError('forbidden', 'You are not in this conversation', 'not_member')
 
 // --- Reading people, posts and message parts -----------------------------------------------------------------------------
 
@@ -129,7 +129,7 @@ async function handlesOf(x: DbOrTx, texts: readonly (string | null | undefined)[
   return (id) => found.get(id)
 }
 
-async function bannedAmong(x: DbOrTx, ids: readonly ID[]): Promise<Set<ID>> {
+export async function bannedAmong(x: DbOrTx, ids: readonly ID[]): Promise<Set<ID>> {
   if (ids.length === 0) return new Set()
   const rows = await x.select({ id: user.id, banned: user.banned }).from(user).where(inArray(user.id, [...new Set(ids)]))
   return new Set(rows.filter((r) => r.banned === true).map((r) => r.id))
@@ -311,6 +311,20 @@ function wasInFor(rows: readonly ConversationMemberRow[], me: ID): (r: Conversat
   return (r) => r.userId !== me && (r.leftAt === null || r.leftAt.getTime() > left)
 }
 
+/**
+ * The row that owns a group now: the active owner, or (when no active member is the owner, because an owner's account was
+ * deleted and its membership cascaded away) the one `nextOwner` names, so a group is never left without someone to rename it
+ * and remove members. Nothing is written for it here; the next group write (`open()` in chat-groups.ts) writes the role down, so
+ * a later block of that person does not move the group.
+ */
+export function currentOwner(rows: readonly ConversationMemberRow[], banned: ReadonlySet<ID>): ConversationMemberRow | undefined {
+  const active = rows.filter((r) => r.leftAt === null)
+  const stored = active.find((r) => r.role === 'owner')
+  if (stored) return stored
+  const next = nextOwner(active.map((r) => ({ id: r.id, joinedAt: iso(r.joinedAt), leftAt: null, blocked: banned.has(r.userId) })))
+  return next && active.find((r) => r.id === next.id)
+}
+
 const byJoined = (a: ConversationMemberRow, b: ConversationMemberRow) =>
   a.joinedAt.getTime() - b.joinedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
@@ -461,6 +475,8 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       const listed = [...perUser.entries()]
       const inNow = mine.some((r) => r.leftAt === null)
       const wasIn = wasInFor(all, me.userId)
+      const banned = await bannedAmong(db, [...perUser.keys()])
+      const owner = inNow && row.kind === 'group' ? currentOwner(all, banned) : undefined
       // A read mark is a message id (a ULID, so a time): shown only when it names a message the caller can see. A caller who
       // left sees their own mark only: the others' marks are from after they left.
       const markOf = (r: ConversationMemberRow) => (inNow || r.userId === me.userId ? r.lastReadMessageId : null)
@@ -476,7 +492,6 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
             ).map((r) => r.id),
       )
       const people = await peopleOf(db, listed.map(([id]) => id))
-      const banned = await bannedAmong(db, listed.map(([id]) => id))
       const members: MemberWire[] = listed
         .map(([userId, rows]) => {
           const person = people.get(userId)
@@ -490,7 +505,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
             wire: {
               userId,
               user: person,
-              role: active?.role === 'owner' ? 'owner' : 'member',
+              role: (owner ? owner.userId === userId : active?.role === 'owner') ? 'owner' : 'member',
               active: active !== undefined,
               blocked: banned.has(userId),
               ...(lastRead ? { lastReadMessageId: lastRead } : {}),
@@ -511,7 +526,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
         })
         if (reason) readOnly = reason
       }
-      return { ...row, members, myRole: mySeat?.role === 'owner' ? 'owner' : 'member', ...(readOnly ? { readOnly } : {}) }
+      return { ...row, members, myRole: (owner ? owner.userId === me.userId : mySeat?.role === 'owner') ? 'owner' : 'member', ...(readOnly ? { readOnly } : {}) }
     },
 
     /**
@@ -552,7 +567,10 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       const outbox = new Outbox()
       const result = await recovering(() => db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
-        // One `now` for the write, taken inside the lock: `created_at` and the rate window use it.
+        // The conversation row too (a person, then a conversation, as every group write does): a leave or a removal and this send
+        // are then one after the other, never at once, so no message is stamped after the sender's `left_at`.
+        await lockConversation(tx, conversationId)
+        // One `now` for the write, taken inside both locks: `created_at` and the rate window use it.
         const at = now()
         const seats = await requireSeat(tx, me.userId, conversationId)
         const hit = await findByClientId(tx, me.userId, input.clientId)
@@ -590,7 +608,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       const key = directKey(me.userId, userId)
       const result = await recovering(() => db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
-        const at = now() // one `now` for the whole write, taken inside the lock
+        let at = now() // one `now` for the whole write, taken inside the lock (again inside the conversation's, when it exists)
         const hit = await findByClientId(tx, me.userId, send.clientId)
         if (hit) {
           const [c] = await tx.select({ key: conversations.directKey }).from(conversations).where(eq(conversations.id, hit.conversationId))
@@ -620,6 +638,8 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
           const [existing] = await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.directKey, key))
           if (!existing) throw new DataError('conflict', 'Please try again')
           conversationId = existing.id
+          await lockConversation(tx, conversationId)
+          at = now()
           const seats = await requireSeat(tx, me.userId, conversationId)
           if (!seats.some((s) => s.leftAt === null)) throw notAMember()
         }
@@ -644,9 +664,9 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
      * removes the code; a message left with nothing is `invalid`. Setting what is already stored changes nothing and publishes nothing.
      */
     async edit(me: SessionUser, messageId: ID, input: EditMessageInput): Promise<MessageWire> {
-      const at = now()
       const outbox = new Outbox()
       const result = await db.transaction(async (tx) => {
+        const at = await lockForWrite(tx, me.userId, messageId, now)
         const row = await lockVisible(tx, me.userId, messageId)
         const refusal = canEdit(
           { authorId: row.authorId, system: row.system, createdAt: iso(row.createdAt), deletedAt: row.deletedAt ? iso(row.deletedAt) : null },
@@ -696,9 +716,9 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
      * thread keeps its place, without text, code, shared post or images. Deleting again changes nothing.
      */
     async remove(me: SessionUser, messageId: ID): Promise<void> {
-      const at = now()
       const outbox = new Outbox()
       const changed = await db.transaction(async (tx) => {
+        const at = await lockForWrite(tx, me.userId, messageId, now)
         const row = await lockVisible(tx, me.userId, messageId)
         if (row.system != null || row.authorId !== me.userId) throw new DataError('not_found', 'Message not found')
         // A person who left is read-only (RC-spec §5): they cannot delete either.
@@ -755,7 +775,7 @@ export type ChatServer = ReturnType<typeof createChatServer>
 
 // --- Shared checks ----------------------------------------------------------------------------------------------------
 
-async function areFriends(x: DbOrTx, a: ID, b: ID): Promise<boolean> {
+export async function areFriends(x: DbOrTx, a: ID, b: ID): Promise<boolean> {
   const pair = pairOf(a, b)
   const [row] = await x
     .select({ a: friendships.userA })
@@ -782,6 +802,24 @@ async function requireCanSendDirect(tx: DbOrTx, me: ID, conversationId: ID): Pro
   if (!other) throw refusedDirect('not_friends')
   const refusal = canSendDirect({ friends: await areFriends(tx, me, other.id), otherBlocked: other.banned === true })
   if (refusal) throw refusedDirect(refusal)
+}
+
+/** The conversation row, locked `FOR NO KEY UPDATE` (not `FOR SHARE`: a message insert's own foreign-key check must not wait on a sender). */
+async function lockConversation(tx: Tx, conversationId: ID): Promise<void> {
+  await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, conversationId)).for('no key update')
+}
+
+/**
+ * The start of an edit or a delete: the person, then the message's conversation (the same order as a send and every group write),
+ * and only then one `now`, so a leave or removal and this write are one after the other. A message that does not exist is
+ * `not_found`; one the caller cannot see is found out by `lockVisible` right after.
+ */
+async function lockForWrite(tx: Tx, me: ID, messageId: ID, now: () => Date): Promise<Date> {
+  await lockPerson(tx, me)
+  const [m] = await tx.select({ c: messages.conversationId }).from(messages).where(eq(messages.id, messageId))
+  if (!m) throw new DataError('not_found', 'Message not found')
+  await lockConversation(tx, m.c)
+  return now()
 }
 
 /** The message row, locked, when the caller can see it (`visibleToSql`); otherwise `not_found`. */

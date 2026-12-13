@@ -78,7 +78,7 @@ function logFailure(what: string, error: unknown): void {
 /**
  * What a write wants to tell the hub, collected while its transaction runs and sent by `flush` after the commit. Order in
  * `flush`: every conversation and person invalidation first (so a person just removed no longer receives the event, and a
- * person just added does; a changed friend list or "Show when I'm online" counts at once), then the added events in the order given, then one `alert.changed` per person. `flush` never throws: a
+ * person just added does; a changed friend list or "Show when I'm online" counts at once), then the added events in the order given, then the events for one named person (`addTo`), then one `alert.changed` per person. `flush` never throws: a
  * failing step is logged by name and the others still run, except that a conversation (or a person, for `presence`) whose
  * invalidation failed gets no events: the cache may be stale, and publishing could reach a former member.
  */
@@ -87,10 +87,20 @@ export class Outbox {
   private conversations = new Set<ID>()
   private users = new Set<ID>()
   private alerts = new Set<ID>()
+  private named: { recipientId: ID; event: Extract<ServerEvent, { t: 'presence' | 'conversation.changed' }> }[] = []
 
   /** `alert.changed` is not added here (`alertChanged` carries the recipient) and `pong` is never queued. */
   add(e: Exclude<ServerEvent, { t: 'alert.changed' | 'pong' }>): void {
     this.events.push(e)
+  }
+
+  /**
+   * An event for ONE named person, sent after the invalidations and the added events: a `presence` that hides someone from a friend
+   * (after "Show when I'm online" went off, or an unfriend, the audience rule would reach nobody) or a `conversation.changed`
+   * for a person who is no longer a member (their other tabs refresh). Only these two events take a recipient (`audienceFor`).
+   */
+  addTo(recipientId: ID, event: Extract<ServerEvent, { t: 'presence' | 'conversation.changed' }>): void {
+    this.named.push({ recipientId, event })
   }
 
   invalidate(conversationId: ID): void {
@@ -108,8 +118,9 @@ export class Outbox {
   }
 
   async flush(p: Publisher, unreadOf: (userId: ID) => Promise<number>): Promise<void> {
-    const { events, conversations, users, alerts } = this
+    const { events, conversations, users, alerts, named } = this
     this.events = []
+    this.named = []
     this.conversations = new Set()
     this.users = new Set()
     this.alerts = new Set()
@@ -138,6 +149,13 @@ export class Outbox {
       if (audience?.kind === 'presence' && staleUsers.has(audience.userId)) continue
       try {
         p.publish(e)
+      } catch (error) {
+        logFailure('publish', error)
+      }
+    }
+    for (const { recipientId, event } of named) {
+      try {
+        p.publish(event, recipientId)
       } catch (error) {
         logFailure('publish', error)
       }
