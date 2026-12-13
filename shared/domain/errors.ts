@@ -23,6 +23,12 @@ export type DataErrorReason =
   | 'quota_exceeded'
   | 'uploads_paused'
   | 'media_invalid'
+  // Chat (RC.4): who may message whom and what the group and the edit window allow.
+  | 'not_friends'
+  | 'not_member'
+  | 'edit_window'
+  | 'group_full'
+  | 'already_member'
 
 /** The one error type the data layer throws. The UI maps `code` (and `reason`) to an i18n message. */
 export class DataError extends Error {

@@ -169,6 +169,12 @@ describe('limitFor', () => {
   it('gives an avatar GIF no room', () => {
     expect(limitFor('avatar', 'image/gif')).toBe(0)
   })
+  it('treats a chat message image like a post image (RC.4)', () => {
+    expect(limitFor('message', 'image/webp')).toBe(1.5 * MB)
+    expect(limitFor('message', 'image/gif')).toBe(2 * MB)
+    expect(checkUpload({ kind: 'message', mime: 'image/webp', bytes: 1000, width: 1600, height: 900 })).toBeNull()
+    expect(checkUpload({ kind: 'message', mime: 'image/webp', bytes: 1000, width: 1601, height: 900 })).toBe('bad_dimensions')
+  })
 })
 
 describe('checkUpload (IM-spec "Upload, check and read" steps 1 and 3)', () => {

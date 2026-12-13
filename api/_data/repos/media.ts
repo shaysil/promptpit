@@ -347,7 +347,7 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
     },
 
     /**
-     * The bucket key a reader is sent to. Attached images (post images, avatars) are for every member; ready but
+     * The bucket key a reader is sent to. Chat images (kind `message`) are `not_found` until RC.8. Attached images (post images, avatars) are for every member; ready but
      * unattached ones only for their owner; anything else, a pending row included, is `not_found`. `thumb` asks for the thumbnail: the state
      * machine looks for it (once a minute per id, from 10 s after the upload) and falls back to the original.
      */
@@ -357,6 +357,9 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
       if (!row) throw new DataError('not_found', 'Image not found')
       // A pending row has no `media/<id>` yet (the upload sits at the staging key, which is never served): nobody can read it.
       if (row.status !== 'ready') throw new DataError('not_found', 'Image not found')
+      // Chat images (RC.4): readable only by those who were members when the message was sent. RC.8 adds that rule; until then
+      // nobody reads one, so a message image can never leak to every member the way an attached post image is.
+      if (row.kind === 'message') throw new DataError('not_found', 'Image not found')
       if (row.ownerId !== me.userId && row.attachedAt === null) throw new DataError('not_found', 'Image not found')
       if (variant !== 'thumb') return mediaKey(id)
 

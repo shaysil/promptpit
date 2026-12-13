@@ -23,7 +23,7 @@
 import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
-import { media, postImages, profiles } from '../api/_db/schema.ts'
+import { media, messageImages, postImages, profiles } from '../api/_db/schema.ts'
 import { resolveMigrationTarget } from './db-target.mjs'
 
 const PREFIXES = ['uploads/', 'media/', 'thumbs/']
@@ -92,12 +92,13 @@ export function describeError(error) {
   return fromAws ? error.name : error.message
 }
 
-// A row nothing uses: no attach time, 24 h old by the database clock, no post image, no avatar.
+// A row nothing uses: no attach time, 24 h old by the database clock, no post image, no chat message image, no avatar.
 const staleRows = () =>
   and(
     isNull(media.attachedAt),
     lt(media.createdAt, sql`now() - interval '24 hours'`),
     sql`not exists (select 1 from ${postImages} where ${postImages.mediaId} = ${media.id})`,
+    sql`not exists (select 1 from ${messageImages} where ${messageImages.mediaId} = ${media.id})`,
     sql`not exists (select 1 from ${profiles} where ${profiles.avatarMediaId} = ${media.id})`,
   )
 

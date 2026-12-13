@@ -2,6 +2,7 @@
 // share. Pure types only: no runtime code here, so importing this file never pulls in zod.
 // Images (IM-spec "Data model"): the files live in the blob store, the rows in `media`; a post refers to its images by id.
 
+import type { ChatSystem } from '../rules/chat.ts'
 import type { MediaKind, MediaMime } from '../rules/media.ts'
 import type { Lang } from './lang.ts'
 
@@ -133,6 +134,8 @@ export interface Notification {
   actorIds: ID[]
   postId?: ID
   commentId?: ID // a `mention` in a comment
+  conversationId?: ID // a `mention` in a chat message (RC-spec §6)
+  messageId?: ID // the message of that mention
   requestId?: ID
   createdAt: string
   updatedAt: string
@@ -148,6 +151,55 @@ export interface AlertPrefs {
   friend_accept: boolean
   friend_post: boolean
   mention: boolean
+}
+
+// Chat (RC-spec "Data model"). The wire shapes are in shared/chat-api.ts.
+
+/** A direct chat between two friends, or a group of up to 20 (CHAT_LIMITS). */
+export interface Conversation {
+  id: ID
+  kind: 'direct' | 'group'
+  name?: string // groups only, at most 60
+  directKey?: string // `${minId}:${maxId}`, unique, direct only (directKey in shared/rules/chat.ts)
+  createdBy?: ID // missing once the creator's account is deleted
+  createdAt: string
+  lastMessageAt?: string
+}
+
+/** One membership period of a person in a conversation: leaving ends it, coming back starts a new one. */
+export interface ConversationMember {
+  id: ID
+  conversationId: ID
+  userId: ID
+  role: 'owner' | 'member'
+  joinedAt: string
+  leftAt?: string
+  lastReadMessageId?: ID
+  muted: boolean
+}
+
+export interface Message {
+  id: ID // ULID: time-ordered, the paging cursor
+  conversationId: ID
+  authorId?: ID // missing for a system line, and after the author's account is deleted
+  clientId: string // unique per author: a retry is idempotent
+  body?: string // at most 4,000 displayed characters, mention tokens as in posts
+  code?: { text: string; label?: string } // at most 20,000 and 30 characters
+  images?: MessageImageView[] // 1 to 4, media of kind 'message' (no description)
+  sharedPostId?: ID
+  system?: ChatSystem
+  createdAt: string
+  editedAt?: string
+  deletedAt?: string
+}
+
+/** What a reader gets for a message image: the media id and what the grid needs to reserve its space. */
+export type MessageImageView = Pick<PostImageView, 'mediaId' | 'width' | 'height' | 'mime'>
+
+/** "Show when I'm online" (RC-spec §4 Presence), stored on the profile. */
+export interface PresencePrefs {
+  userId: ID
+  showOnline: boolean
 }
 
 // Derived types (PLAN.md M2.1, M2.4).

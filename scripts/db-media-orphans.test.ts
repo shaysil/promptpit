@@ -2,7 +2,7 @@
 // `db-*` so the `db` Vitest project picks it up (vitest.config.ts: `scripts/db-*.test.ts`).
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { media, postImages, profiles, user } from '../api/_db/schema.ts'
+import { conversations, media, messageImages, messages, postImages, profiles, user } from '../api/_db/schema.ts'
 import { createTestDb, resetTestDb } from '../api/_test/db.ts'
 import { makePost, makeUser } from '../api/_test/factories.ts'
 import { MemoryBlobStore } from '../api/_test/memory-blob-store.ts'
@@ -39,6 +39,13 @@ async function row(ownerId: string, id: string, o: { status?: 'pending' | 'ready
     createdAt: o.createdAt ?? ago(1),
     attachedAt: o.attachedAt === undefined ? ago(1) : o.attachedAt,
   })
+}
+
+/** A group with one message by `authorId`, for a chat image to hang on. */
+async function chatMessage(authorId: string, id = 'msg-1') {
+  await handle.db.insert(conversations).values({ id: `conv-${id}`, kind: 'group', name: 'Project X' })
+  await handle.db.insert(messages).values({ id, conversationId: `conv-${id}`, authorId, clientId: `k-${id}`, body: 'hi', createdAt: new Date() })
+  return id
 }
 
 async function run(blobs: MemoryBlobStore, remove = false) {
@@ -139,6 +146,22 @@ describe('media:orphans', () => {
     expect(await handle.db.select({ id: media.id }).from(media)).toHaveLength(2)
   })
 
+  it('a row that a chat message image uses is not stale, in the scan and in the delete', async () => {
+    const owner = await makeUser(handle.db)
+    await chatMessage(owner.id)
+    await row(owner.id, 'in-chat', { attachedAt: null, createdAt: ago(48) })
+    await handle.db.insert(messageImages).values({ messageId: 'msg-1', mediaId: 'in-chat', position: 0 })
+    await row(owner.id, 'unused', { attachedAt: null, createdAt: ago(48) })
+    const blobs = new MemoryBlobStore()
+    for (const id of ['in-chat', 'unused']) await blobs.put(`media/${id}`, bytes(1), 'image/webp', 'attached')
+
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
+    expect(found.stale.map((s: { id: string }) => s.id)).toEqual(['unused'])
+    await run(blobs, true)
+    expect(blobs.keys()).toEqual(['media/in-chat'])
+    expect((await handle.db.select({ id: media.id }).from(media)).map((r) => r.id)).toEqual(['in-chat'])
+  })
+
   it('finds the objects left behind when an account is deleted (the rows cascade, the objects do not)', async () => {
     const owner = await makeUser(handle.db)
     await row(owner.id, 'of-owner')
@@ -168,6 +191,10 @@ describe('media:orphans', () => {
       'on-post': () => handle.db.insert(postImages).values({ postId: post.id, mediaId: 'on-post', position: 0 }),
       'is-avatar': () => handle.db.update(profiles).set({ avatarMediaId: 'is-avatar' }).where(eq(profiles.userId, owner.id)),
       renewed: () => handle.db.update(media).set({ createdAt: new Date() }).where(eq(media.id, 'renewed')),
+      'in-message': async () => {
+        await chatMessage(owner.id)
+        await handle.db.insert(messageImages).values({ messageId: 'msg-1', mediaId: 'in-message', position: 0 })
+      },
     }
     for (const id of Object.keys(cases)) {
       await row(owner.id, id, { attachedAt: null, createdAt: ago(25) })
@@ -179,8 +206,8 @@ describe('media:orphans', () => {
 
     const done = await removeOrphans({ blobs, found })
     expect(done).toEqual({ requested: 0, staleRows: 0 })
-    expect(blobs.keys()).toHaveLength(12)
-    expect(await handle.db.select({ id: media.id }).from(media)).toHaveLength(4)
+    expect(blobs.keys()).toHaveLength(15)
+    expect(await handle.db.select({ id: media.id }).from(media)).toHaveLength(5)
   })
 
   it('keeps the objects of a stale row that was deleted after the scan', async () => {

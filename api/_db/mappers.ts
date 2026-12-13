@@ -2,8 +2,12 @@
 import { newId } from '../../shared/domain/ids.ts'
 import type {
   Comment,
+  Conversation,
+  ConversationMember,
   FriendRequest,
   Media,
+  Message,
+  MessageImageView,
   NewPostInput,
   Notification,
   Post,
@@ -12,8 +16,11 @@ import type {
 } from '../../shared/domain/types.ts'
 import type {
   CommentRow,
+  ConversationMemberRow,
+  ConversationRow,
   FriendRequestRow,
   MediaRow,
+  MessageRow,
   NotificationRow,
   PostBodyJson,
   PostImageRow,
@@ -96,6 +103,8 @@ export function toNotification(r: NotificationRow): Notification {
     ...(r.postId ? { postId: r.postId } : {}),
     ...(r.requestId ? { requestId: r.requestId } : {}),
     ...(r.commentId ? { commentId: r.commentId } : {}),
+    ...(r.conversationId ? { conversationId: r.conversationId } : {}),
+    ...(r.messageId ? { messageId: r.messageId } : {}),
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     ...(r.readAt ? { readAt: iso(r.readAt) } : {}),
@@ -128,6 +137,54 @@ export function toPostImageView(r: PostImageRow, m: Pick<MediaRow, 'width' | 'he
     width: m.width,
     height: m.height,
     mime: m.mime as PostImageView['mime'],
+  }
+}
+
+export function toConversation(r: ConversationRow): Conversation {
+  return {
+    id: r.id,
+    kind: r.kind as Conversation['kind'],
+    ...(r.name ? { name: r.name } : {}),
+    ...(r.directKey ? { directKey: r.directKey } : {}),
+    ...(r.createdBy ? { createdBy: r.createdBy } : {}),
+    createdAt: iso(r.createdAt),
+    ...(r.lastMessageAt ? { lastMessageAt: iso(r.lastMessageAt) } : {}),
+  }
+}
+
+/** One membership period (a `conversation_members` row). */
+export function toMember(r: ConversationMemberRow): ConversationMember {
+  return {
+    id: r.id,
+    conversationId: r.conversationId,
+    userId: r.userId,
+    role: r.role as ConversationMember['role'],
+    joinedAt: iso(r.joinedAt),
+    ...(r.leftAt ? { leftAt: iso(r.leftAt) } : {}),
+    ...(r.lastReadMessageId ? { lastReadMessageId: r.lastReadMessageId } : {}),
+    muted: r.muted,
+  }
+}
+
+/**
+ * A message row. The code block is nested from its two columns. `images` (the `message_images` rows joined with their
+ * media, in position order) are passed in; a message without any has no `images` key. Whether a deleted message's
+ * content is hidden is the repo's job (RC.6), not done here.
+ */
+export function toMessage(r: MessageRow, images: MessageImageView[] = []): Message {
+  return {
+    id: r.id,
+    conversationId: r.conversationId,
+    ...(r.authorId ? { authorId: r.authorId } : {}),
+    clientId: r.clientId,
+    ...(r.body != null ? { body: r.body } : {}),
+    ...(r.codeText != null ? { code: { text: r.codeText, ...(r.codeLabel ? { label: r.codeLabel } : {}) } } : {}),
+    ...(images.length > 0 ? { images } : {}),
+    ...(r.sharedPostId ? { sharedPostId: r.sharedPostId } : {}),
+    ...(r.system ? { system: r.system } : {}),
+    createdAt: iso(r.createdAt),
+    ...(r.editedAt ? { editedAt: iso(r.editedAt) } : {}),
+    ...(r.deletedAt ? { deletedAt: iso(r.deletedAt) } : {}),
   }
 }
 

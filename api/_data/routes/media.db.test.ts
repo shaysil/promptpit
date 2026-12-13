@@ -587,6 +587,19 @@ describe('GET /media/:id', () => {
     expect(seen.headers.get('cache-control')).toBe('private, max-age=3600')
   })
 
+  it("answers not_found for a chat image (kind 'message'), owner and the original and the thumbnail included, until RC.8 adds the membership rule", async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30))
+    expect((await complete(a, t.mediaId)).status).toBe(200)
+    await attach(t.mediaId)
+    await db().update(media).set({ kind: 'message' }).where(eq(media.id, t.mediaId))
+    for (const who of [a, b]) {
+      expect((await get(who, t.mediaId)).status).toBe(404)
+      expect((await get(who, t.mediaId, 'thumb')).status).toBe(404)
+    }
+    await db().update(media).set({ kind: 'post' }).where(eq(media.id, t.mediaId))
+    expect((await get(b, t.mediaId)).status).toBe(302)
+  })
+
   it('answers not_found for a pending row, owner included: media/<id> does not exist before complete', async () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))
     expect((await get(a, t.mediaId)).status).toBe(404)
