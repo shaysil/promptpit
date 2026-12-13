@@ -323,6 +323,24 @@ describe('account changes by an admin', () => {
   })
 })
 
+describe('a chat mention in the alert list (RC.8)', () => {
+  it('keeps the conversation, the message and the group name the server sent', async () => {
+    const row = {
+      id: 'n1',
+      recipientId: 'me',
+      type: 'mention',
+      actorIds: ['u2'],
+      conversationId: 'k1',
+      messageId: 'm7',
+      conversationName: 'Project X',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    server.use(http.get('*/api/data/notifications', () => data([row] as never)))
+    expect(await layer.notifications.list('me', 20)).toEqual([row])
+  })
+})
+
 describe('Live this week', () => {
   it('a refresh that changes the live URL makes it stale: its live URL is what puts a post there', async () => {
     const repo = { owner: 'a', name: 'b', url: 'https://github.com/a/b' }

@@ -38,6 +38,9 @@ export interface NotifyEvent {
   postId?: string
   /** A `mention` in a comment: the comment. */
   commentId?: string
+  /** A `mention` in a chat message: the conversation and the message (RC-spec §6). */
+  conversationId?: string
+  messageId?: string
   requestId?: string
 }
 
@@ -105,6 +108,8 @@ async function notifyRow(tx: Tx, e: NotifyEvent, now: Date): Promise<boolean> {
     postId: e.postId ?? null,
     requestId: e.requestId ?? null,
     commentId: e.commentId ?? null,
+    conversationId: e.conversationId ?? null,
+    messageId: e.messageId ?? null,
     groupKey: groupKey ?? null,
     createdAt: now,
     updatedAt: now,

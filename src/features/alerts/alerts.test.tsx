@@ -434,6 +434,44 @@ describe('mention alerts (IM-spec §5)', () => {
     await waitFor(() => expect(writes()).toEqual([`POST ${DATA_ROUTES.notificationRead('m2')}`]))
   })
 
+  it('says where a chat mention was and opens that message of its conversation (RC-spec §6)', async () => {
+    alerts = [
+      alert('m1', 'mention', [OMAR.id], { conversationId: 'k1', messageId: 'm7', conversationName: 'Project X', updatedAt: at(1) }),
+      alert('m2', 'mention', [YAEL.id], { conversationId: 'k2', messageId: 'm8', updatedAt: at(2) }),
+    ]
+    const { router } = open()
+    const list = await unreadList()
+    expect(sentences(list)).toEqual([
+      `${isolate('Omar Haddad')} mentioned you in ${isolate('Project X')}`,
+      `${isolate('יעל כהן')} mentioned you in a message`,
+    ])
+    const links = within(list).getAllByRole('link')
+    expect(links[0]).toHaveAttribute('href', '/messages/k1#m-m7')
+    expect(links[1]).toHaveAttribute('href', '/messages/k2#m-m8')
+    await userEvent.click(links[0]!)
+    expect(router.state.location.pathname).toBe('/messages/k1')
+    expect(router.state.location.hash).toBe('#m-m7')
+    await waitFor(() => expect(writes()).toEqual([`POST ${DATA_ROUTES.notificationRead('m1')}`]))
+  })
+
+  it('has the Hebrew chat mention sentences', async () => {
+    await initI18n('he')
+    try {
+      alerts = [
+        alert('m1', 'mention', [OMAR.id], { conversationId: 'k1', messageId: 'm7', conversationName: 'Project X', updatedAt: at(1) }),
+        alert('m2', 'mention', [OMAR.id], { conversationId: 'k2', messageId: 'm8', updatedAt: at(2) }),
+      ]
+      open()
+      const list = await screen.findByRole('list', { name: he.alerts.new })
+      expect(sentences(list)).toEqual([
+        he.alerts.mention.group.replace('{{a}}', isolate('Omar Haddad')).replace('{{name}}', isolate('Project X')),
+        he.alerts.mention.direct.replace('{{a}}', isolate('Omar Haddad')),
+      ])
+    } finally {
+      await initI18n('en')
+    }
+  })
+
   it('shows a mention alert and a comment alert for the same comment as two rows', async () => {
     alerts = [
       alert('m1', 'mention', [OMAR.id], { postId: 'p5', commentId: 'c9', updatedAt: at(1) }),

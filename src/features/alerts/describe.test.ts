@@ -21,8 +21,8 @@ const alert = (type: Notification['type'], actorIds: string[]): Notification => 
 const people = (...names: string[]) => names.map((displayName) => ({ displayName }))
 const [omar, maya] = [isolate('Omar'), isolate('Maya')]
 
-const text = (n: Notification, names: string[], requestStatus?: 'pending' | 'accepted', lng = 'en') => {
-  const { key, values } = describeNotification(n, people(...names), { requestStatus })
+const text = (n: Notification, names: string[], requestStatus?: 'pending' | 'accepted', lng = 'en', conversationName?: string) => {
+  const { key, values } = describeNotification(n, people(...names), { requestStatus, ...(conversationName ? { conversationName } : {}) })
   return i18n.t(key as never, { ...values, lng }) as unknown as string
 }
 
@@ -61,6 +61,22 @@ describe('describeNotification (SPEC §6.10)', () => {
     expect(text(post, ['Omar'], undefined, 'he')).toBe(he.alerts.mention.post.replace('{{a}}', omar))
     expect(text(inComment, ['Omar'], undefined, 'he')).toBe(he.alerts.mention.comment.replace('{{a}}', omar))
     expect(text(inComment, ['Omar'], undefined, 'he')).not.toBe(text(post, ['Omar'], undefined, 'he'))
+  })
+
+  it('says where a chat mention was: in the named group, or in a message of a direct conversation, in English and Hebrew', () => {
+    const inChat = { ...alert('mention', ['a']), conversationId: 'k1', messageId: 'm1' }
+    const name = isolate('Project X')
+    expect(text(inChat, ['Omar'], undefined, 'en', 'Project X')).toBe(`${omar} mentioned you in ${name}`)
+    expect(text(inChat, ['Omar'], undefined, 'en')).toBe(`${omar} mentioned you in a message`)
+    expect(text(inChat, ['Omar'], undefined, 'he', 'Project X')).toBe(he.alerts.mention.group.replace('{{a}}', omar).replace('{{name}}', name))
+    expect(text(inChat, ['Omar'], undefined, 'he')).toBe(he.alerts.mention.direct.replace('{{a}}', omar))
+    // A chat mention that also names a post (it never does today) is still a chat mention.
+    expect(describeNotification({ ...inChat, postId: 'p1' }, people('Omar'), {}).key).toBe('alerts.mention.direct')
+  })
+
+  it('isolates a group name so a Hebrew name inside English keeps its direction', () => {
+    const inChat = { ...alert('mention', ['a']), conversationId: 'k1', messageId: 'm1' }
+    expect(describeNotification(inChat, people('Omar'), { conversationName: 'קבוצת פרויקט' }).values).toEqual({ a: omar, name: isolate('קבוצת פרויקט') })
   })
 
   it('never groups a mention: it names one person whatever the actor list holds', () => {

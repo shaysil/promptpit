@@ -189,7 +189,9 @@
     "friendPost": "{{a}} shared a new post",
     "mention": {
       "post": "{{a}} mentioned you in a post",
-      "comment": "{{a}} mentioned you in a comment"
+      "comment": "{{a}} mentioned you in a comment",
+      "group": "{{a}} mentioned you in {{name}}",
+      "direct": "{{a}} mentioned you in a message"
     }
   },
   "feed": {

@@ -9,9 +9,10 @@ const OTHERS = {
 
 /**
  * Where a mention happened, as the key of its sentence. A mention is never grouped: one person. A mention in a chat message
- * (`n.conversationId`, RC-spec §6) adds its own case here and its own key; today the alert is about a post or a comment.
+ * (`n.conversationId`, RC-spec §6) names the group (`conversationName`) or, in a direct conversation, has no name to give.
  */
-function mentionKey(n: Notification): string {
+function mentionKey(n: Notification, conversationName: string | undefined): string {
+  if (n.conversationId) return conversationName ? 'alerts.mention.group' : 'alerts.mention.direct'
   return n.commentId ? 'alerts.mention.comment' : 'alerts.mention.post'
 }
 
@@ -22,10 +23,14 @@ function mentionKey(n: Notification): string {
 export function describeNotification(
   n: Notification,
   actors: Pick<User, 'displayName'>[],
-  ctx: { requestStatus?: FriendRequest['status'] },
+  ctx: { requestStatus?: FriendRequest['status']; conversationName?: string },
 ): { key: string; values: Record<string, string | number> } {
   const [a = '', b = ''] = actors.map((actor) => isolate(actor.displayName))
-  if (n.type === 'mention') return { key: mentionKey(n), values: { a } }
+  if (n.type === 'mention') {
+    const key = mentionKey(n, ctx.conversationName)
+    // A group's name is anyone's text: isolated, so a Hebrew name inside English (or the reverse) keeps its own direction.
+    return { key, values: key === 'alerts.mention.group' ? { a, name: isolate(ctx.conversationName!) } : { a } }
+  }
   if (n.type === 'like' || n.type === 'comment') {
     if (n.actorIds.length > 2) return { key: `alerts.${n.type}.many`, values: { a, count: n.actorIds.length - 1 } }
     if (n.actorIds.length === 2) return { key: `alerts.${n.type}.pair`, values: { a, b } }

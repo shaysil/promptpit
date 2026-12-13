@@ -465,6 +465,22 @@ describe('quota, rate and the shared caps', () => {
     expect((await ticket(b, { bytes: 1 * MB })).status).toBe(200)
   })
 
+  it('gives a chat image (kind message) a ticket under the same limits, quota and rate (RC.8)', async () => {
+    const ok = await ticket(a, { kind: 'message' })
+    expect(ok.status, ok.text).toBe(200)
+    expect(await rowOf(ok.data.mediaId)).toMatchObject({ kind: 'message', status: 'pending', ownerId: a.id })
+    expect(await db().select().from(mediaUploads).where(eq(mediaUploads.id, ok.data.mediaId))).toHaveLength(1)
+    // The same size limits as a post image, and a chat GIF side cap.
+    expect((await ticket(a, { kind: 'message', bytes: MEDIA_LIMITS.webpMaxBytes + 1 })).error).toMatchObject({ reason: 'media_invalid' })
+    expect((await ticket(a, { kind: 'message', mime: 'image/gif', bytes: MEDIA_LIMITS.gifMaxBytes })).status).toBe(200)
+    expect((await ticket(a, { kind: 'message', mime: 'image/gif', bytes: MEDIA_LIMITS.gifMaxBytes + 1 })).status).toBe(400)
+    expect((await ticket(a, { kind: 'message', width: 1601 })).status).toBe(400)
+    // The quota is the person's one 40 MB, whatever the kinds: chat pictures and posts share it.
+    await db().update(media).set({ status: 'ready', bytes: Math.round(39.5 * MB), kind: 'post' }).where(eq(media.id, ok.data.mediaId))
+    expect((await ticket(a, { kind: 'message', bytes: 1 * MB })).error).toMatchObject({ code: 'conflict', reason: 'quota_exceeded' })
+    expect((await ticket(b, { kind: 'message', bytes: 1 * MB })).status).toBe(200)
+  })
+
   it('counts the person\'s pending rows, and not seed rows', async () => {
     await db().insert(media).values({ id: 'seed-1', ownerId: a.id, kind: 'post', mime: 'image/webp', width: 1, height: 1, bytes: 2000 * MB, status: 'ready', isSeed: true })
     expect((await ticket(a, { bytes: 1 * MB })).status).toBe(200)
@@ -644,7 +660,7 @@ describe('GET /media/:id', () => {
     expect(seen.headers.get('cache-control')).toBe('private, max-age=3600')
   })
 
-  it("answers not_found for a chat image (kind 'message'), owner and the original and the thumbnail included, until RC.8 adds the membership rule", async () => {
+  it("answers not_found for a chat image (kind 'message') attached to no message, owner and the original and the thumbnail included", async () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))
     expect((await complete(a, t.mediaId)).status).toBe(200)
     await attach(t.mediaId)
@@ -655,6 +671,15 @@ describe('GET /media/:id', () => {
     }
     await db().update(media).set({ kind: 'post' }).where(eq(media.id, t.mediaId))
     expect((await get(b, t.mediaId)).status).toBe(302)
+  })
+
+  it('reads a chat image not sent yet only as its owner (the membership rule is in chat-media.db.test.ts)', async () => {
+    const t = await uploaded(a, fx.webpVp8x(40, 30), { kind: 'message' })
+    expect((await complete(a, t.mediaId)).status).toBe(200)
+    expect(await rowOf(t.mediaId)).toMatchObject({ kind: 'message', status: 'ready', attachedAt: null })
+    expect((await get(a, t.mediaId)).status).toBe(302)
+    expect((await get(a, t.mediaId, 'thumb')).status).toBe(302)
+    expect((await get(b, t.mediaId)).status).toBe(404)
   })
 
   it('answers not_found for a pending row, owner included: media/<id> does not exist before complete', async () => {
