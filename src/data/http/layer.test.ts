@@ -59,6 +59,7 @@ const ROWS: Row[] = [
   ['users.get', (l) => l.users.get('u2'), ['GET', '/api/data/users/u2'], () => data({ ...OTHER })],
   ['users.getByHandle', (l) => l.users.getByHandle('omar'), ['GET', '/api/data/users/by-handle/omar'], () => data({ ...OTHER })],
   ['users.list', (l) => l.users.list(), ['GET', '/api/data/users'], () => data([])],
+  ['media.cohort', (l) => l.media.cohort(), ['GET', '/api/data/media/cohort'], () => data({ usedBytes: 1, cap: 2, uploadsThisMonth: 3, uploadsCap: 4 })],
   ['users.update', (l) => l.users.update('me', { bio: 'x' }), ['PATCH', '/api/data/users/me', { bio: 'x' }], () => data({ ...ME })],
   [
     'posts.feed',
@@ -443,6 +444,21 @@ describe('editing and deleting a post', () => {
     server.use(http.patch('*/api/data/posts/p1', () => failure(500, 'server')))
     await expect(layer.posts.update('me', 'p1', { caption: 'new' })).rejects.toMatchObject({ code: 'server' })
     expect(stale()).toEqual([false, false])
+  })
+})
+
+describe('changing the avatar', () => {
+  it('asks for the image usage again when the photo is replaced or removed, not after another profile edit', async () => {
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    const asked = (key: readonly string[]) => spy.mock.calls.filter(([filter]) => JSON.stringify(filter?.queryKey) === JSON.stringify(key)).length
+    server.use(http.patch('*/api/data/users/me', () => data({ ...ME } as never)))
+    await layer.users.update('me', { bio: 'x' })
+    expect(asked(keys.mediaUsage)).toBe(0)
+    await layer.users.update('me', { avatarMediaId: 'm9' })
+    expect(asked(keys.mediaUsage)).toBe(1)
+    expect(asked(keys.mediaCohort)).toBe(1)
+    await layer.users.update('me', { avatarMediaId: null })
+    expect(asked(keys.mediaUsage)).toBe(2)
   })
 })
 

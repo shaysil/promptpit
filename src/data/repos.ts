@@ -1,7 +1,7 @@
 // Repository interfaces: the Phase 2 boundary (SPEC §8.3, PLAN M2.2). The UI depends only on these.
 // UI prefs are synchronous (localStorage); everything else is async. The implementation is src/data/http/.
 
-import type { AccountSummary, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
+import type { AccountSummary, MediaCohortWire, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 import type { CropBox, ProcessedImage } from '@/lib/image/types'
 import type { MediaKind } from '@shared/rules/media.ts'
 import type { SocialProvider } from '@shared/domain/social.ts'
@@ -147,6 +147,8 @@ export interface MediaRepo {
   urlFor(mediaId: string, variant?: 'thumb'): string
   /** The person's stored image bytes and their quota. */
   usage(): Promise<MediaUsageWire>
+  /** The whole cohort's stored bytes and this month's uploads against the shared caps. Admins only: anyone else is refused `forbidden`. */
+  cohort(): Promise<MediaCohortWire>
 }
 
 export interface PrefsRepo {

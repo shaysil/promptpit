@@ -48,6 +48,7 @@ export const keys = {
   accounts: ['accounts'] as const,
   storage: ['storage'] as const,
   mediaUsage: ['mediaUsage'] as const,
+  mediaCohort: ['mediaCohort'] as const,
   // The proxy routes (M6.5). GitHub owner and repo names are case-insensitive; refs and paths are not.
   githubRepo: (owner: string, repo: string) => ['github', 'repo', owner.toLowerCase(), repo.toLowerCase()] as const,
   githubTree: (owner: string, repo: string, ref: string, path?: string) =>

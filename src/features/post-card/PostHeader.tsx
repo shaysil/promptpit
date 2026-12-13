@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { Avatar } from '@/components/Avatar'
 import type { Post } from '@/data/types'
@@ -25,7 +25,7 @@ export function PostHeader({ post, author, menu, now }: { post: Post; author: Po
   const verb = post.type === 'image' ? t('post.verb.photo', { count: post.images.length }) : t(`post.kind.${kindOf(post)}`)
   return (
     <header className="flex items-center gap-3">
-      <Avatar name={author.displayName} handle={author.handle} src={avatarSrc(author)} size={48} decorative />
+      <Avatar name={author.displayName} handle={author.handle} {...avatarSources(author)} size={48} decorative />
       <div className="flex min-w-0 flex-1 flex-col items-start">
         <Link
           to={`/u/${encodeURIComponent(author.handle)}`}

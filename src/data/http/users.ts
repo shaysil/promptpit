@@ -15,6 +15,8 @@ export function createUsers(ctx: HttpContext): UsersRepo {
       ctx.touch(`user:${id}`)
       ctx.session.replaceUser(user)
       ctx.invalidate(keys.users, keys.userAll)
+      // A replaced or removed photo frees its bytes (the old row goes in the same request).
+      if (patch.avatarMediaId !== undefined) ctx.invalidate(keys.mediaUsage, keys.mediaCohort)
       return user
     },
   }

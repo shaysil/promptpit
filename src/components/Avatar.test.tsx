@@ -104,6 +104,22 @@ describe('Avatar', () => {
     expect(screen.getByRole('img', { name: 'Maya Rosen' }).tagName).toBe('SPAN')
     expect(avatarEl(container)).toHaveClass('bg-tint-butter')
   })
+  it('falls back uploaded photo -> GitHub avatar -> initials when each image fails to load (IM-spec §2)', () => {
+    const { container } = render(<Avatar name="Maya Rosen" src="/photos/m1" fallbackSrc="https://github.com/maya.png?size=192" />)
+    expect(container.querySelector('img')).toHaveAttribute('src', '/photos/m1')
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://github.com/maya.png?size=192')
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByText('MR')).toBeInTheDocument()
+  })
+  it('uses the fallback at once when there is no src, and ignores one equal to src', () => {
+    const { container, rerender } = render(<Avatar name="Maya Rosen" fallbackSrc="/gh.png" />)
+    expect(container.querySelector('img')).toHaveAttribute('src', '/gh.png')
+    rerender(<Avatar name="Maya Rosen" src="/same.png" fallbackSrc="/same.png" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+  })
   it('tries the image again when src changes after a failure', () => {
     const { container, rerender } = render(<Avatar name="Maya Rosen" src="/broken.jpg" />)
     fireEvent.error(screen.getByRole('img'))

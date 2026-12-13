@@ -17,6 +17,16 @@ export function avatarSrc(user: Pick<User, 'githubUsername' | 'avatarMediaId'>):
   return `https://github.com/${login}.png?size=192`
 }
 
+/**
+ * The image to try first and the one to try if it fails to load (`<Avatar {...avatarSources(user)} />`): the uploaded photo, then the
+ * GitHub avatar, then (no source left) initials. Only keys that have a value are set.
+ */
+export function avatarSources(user: Pick<User, 'githubUsername' | 'avatarMediaId'>): { src?: string; fallbackSrc?: string } {
+  const src = avatarSrc(user)
+  const github = avatarSrc({ githubUsername: user.githubUsername })
+  return { ...(src !== undefined ? { src } : {}), ...(github !== undefined && github !== src ? { fallbackSrc: github } : {}) }
+}
+
 /** The four avatar and repo-cover tints (SPEC §7.1: `--tint-butter|sky|mint|blush`). */
 export const TINTS = ['butter', 'sky', 'mint', 'blush'] as const
 export type Tint = (typeof TINTS)[number]

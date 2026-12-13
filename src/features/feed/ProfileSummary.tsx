@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { Avatar } from '@/components/Avatar'
 import { Card } from '@/components/ui/card'
@@ -33,7 +33,7 @@ export function ProfileSummary() {
         <div aria-hidden className="h-14 bg-brand-soft" />
         <div className="-mt-9 flex flex-col items-start gap-0.5 px-4 pb-3.5">
           <span className="flex rounded-pill bg-bg p-[3px]">
-            <Avatar name={me.displayName} handle={me.handle} src={avatarSrc(me)} size={64} decorative />
+            <Avatar name={me.displayName} handle={me.handle} {...avatarSources(me)} size={64} decorative />
           </span>
           <Link
             to={profile}

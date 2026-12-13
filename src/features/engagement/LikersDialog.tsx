@@ -2,7 +2,7 @@
 // (`?view=likers&post=<id>`), so Back closes it (§6.1).
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import type { OverlayState } from '@/app/overlay'
 import { Avatar } from '@/components/Avatar'
@@ -22,7 +22,7 @@ function LikerRow({ person, own }: { person: User; own: boolean }) {
   const uiDir = useUiDir()
   return (
     <li className="relative flex min-w-0 items-center gap-3 py-2">
-      <Avatar name={person.displayName} handle={person.handle} src={avatarSrc(person)} size={44} decorative />
+      <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={44} decorative />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_140px] flex-col items-start">
           <Link

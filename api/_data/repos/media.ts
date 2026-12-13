@@ -5,7 +5,7 @@
 // Each function takes the acting person from the route's `requireMember`, never from input. Server-only; takes an
 // injected Db and an optional BlobStore (undefined = no storage configured).
 import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
-import type { MediaUsageWire, MediaWire, UploadRequest, UploadTicketWire } from '../../../shared/data-api.ts'
+import type { MediaCohortWire, MediaUsageWire, MediaWire, UploadRequest, UploadTicketWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import { checkUpload, limitFor, mediaKey, MEDIA_LIMITS, sniffImage, thumbKey, uploadKey, type MediaKind } from '../../../shared/rules/media.ts'
@@ -194,6 +194,18 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
           ),
         )
       return { usedBytes: mine?.n ?? 0, quota: MEDIA_LIMITS.personQuota }
+    },
+
+    /** The cohort's stored bytes (seed rows excluded, as the cap counts them) and this UTC month's uploads, with their caps. The route checks the admin role. */
+    async cohort(): Promise<MediaCohortWire> {
+      const at = now()
+      const [total] = await db
+        .select({ n: sql<number>`coalesce(sum(${media.bytes}), 0)::float8` })
+        .from(media)
+        .where(eq(media.isSeed, false))
+      const monthStart = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))
+      const [month] = await db.select({ n: count() }).from(mediaUploads).where(gte(mediaUploads.createdAt, monthStart))
+      return { usedBytes: total?.n ?? 0, cap: MEDIA_LIMITS.totalCap, uploadsThisMonth: month?.n ?? 0, uploadsCap: MEDIA_LIMITS.monthlyUploads }
     },
 
     /**

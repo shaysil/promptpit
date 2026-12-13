@@ -85,7 +85,9 @@
       "newPassword": "New password",
       "passwordTooLong": "A password can be at most 128 characters.",
       "setPassword": "Set password",
-      "resetDone": "The password was changed. GitHub and Google were disconnected; they can be connected again from Settings."
+      "resetDone": "The password was changed. GitHub and Google were disconnected; they can be connected again from Settings.",
+      "cohortStorage": "All images: {{used}} of {{max}}",
+      "cohortUploads": "{{used}} of {{max}} uploads this month"
     },
     "language": {
       "title": "Language",
@@ -134,6 +136,25 @@
       "resetBody": "The seeded people and their posts, comments and likes are removed and inserted again. Local accounts and their own posts stay.",
       "resetConfirm": "Reset",
       "resetDone": "Demo data reset."
+    },
+    "photo": {
+      "title": "Profile photo",
+      "change": "Change photo",
+      "remove": "Remove photo",
+      "updated": "Photo updated.",
+      "removed": "Photo removed.",
+      "usage": "Images: {{used}} of {{max}}",
+      "usageLoading": "Loading the image usage",
+      "crop": {
+        "title": "Crop your photo",
+        "hint": "Drag the photo to move it, or use the arrow keys. Zoom with the slider or the + and - keys.",
+        "area": "Photo position",
+        "zoom": "Zoom",
+        "zoomValue": "{{percent}}%",
+        "use": "Use photo",
+        "saving": "Saving the photo",
+        "loading": "Loading the photo"
+      }
     }
   },
   "alerts": {

@@ -34,8 +34,10 @@ interface AvatarProps {
   name: string
   /** Picks the tint (`tintFor`). Falls back to `name`, so pass the handle wherever there is one. */
   handle?: string
-  /** The GitHub avatar URL; the initials show when it is missing or fails to load. */
+  /** The first image to try (the uploaded photo, else the GitHub avatar); the next source shows when it fails to load. */
   src?: string
+  /** Tried when `src` is missing or fails (the GitHub avatar behind an uploaded photo); the initials show when this fails too. */
+  fallbackSrc?: string
   size?: AvatarSize
   className?: string
   /** Use next to a visible name: the image gets `alt=""` and the initials are hidden from assistive tech. */
@@ -43,10 +45,11 @@ interface AvatarProps {
 }
 
 /** Round avatar (SPEC §7.4): initials (weight 600) on the person's tint (the current user too), or the GitHub avatar. */
-export function Avatar({ name, handle, src, size = 38, className, decorative = false }: AvatarProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+export function Avatar({ name, handle, src, fallbackSrc, size = 38, className, decorative = false }: AvatarProps) {
+  // The sources that failed to load, by value: a new `src` is tried afresh.
+  const [failed, setFailed] = useState<readonly string[]>([])
   const initials = initialsOf(name)
-  const showImage = src !== undefined && src !== '' && failedSrc !== src
+  const current = [src, fallbackSrc].find((source): source is string => !!source && !failed.includes(source))
 
   return (
     <span
@@ -58,16 +61,17 @@ export function Avatar({ name, handle, src, size = 38, className, decorative = f
         className,
       )}
     >
-      {showImage ? (
+      {current !== undefined ? (
         <img
-          src={src}
+          key={current}
+          src={current}
           alt={decorative ? '' : name}
           width={size}
           height={size}
           loading="lazy"
           decoding="async"
           className="size-full object-cover"
-          onError={() => setFailedSrc(src)}
+          onError={() => setFailed((list) => [...list, current])}
         />
       ) : (
         <span

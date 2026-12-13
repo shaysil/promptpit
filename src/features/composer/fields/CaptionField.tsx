@@ -1,6 +1,6 @@
 import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { Avatar } from '@/components/Avatar'
 import { Textarea } from '@/components/ui/textarea'
@@ -27,7 +27,7 @@ export function CaptionField({ type, value, error, onChange, onBlur, fieldRef }:
   const length = charCount(value)
   return (
     <div className="flex items-start gap-3">
-      <Avatar name={me?.displayName ?? ''} handle={me?.handle ?? 'me'} src={me && avatarSrc(me)} size={38} decorative className="mt-7" />
+      <Avatar name={me?.displayName ?? ''} handle={me?.handle ?? 'me'} {...(me && avatarSources(me))} size={38} decorative className="mt-7" />
       <Field
         className="flex-1"
         label={type === 'text' ? t('composer.caption.text') : t('composer.caption.optional')}

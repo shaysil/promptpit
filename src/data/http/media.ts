@@ -2,7 +2,7 @@
 // file straight to the bucket with the ticket's presigned POST (XHR, because `fetch` reports no upload progress), then asks the
 // server to check it (`complete`). The bucket request is a storage request, so it lives here too (SPEC §8.3).
 import { z } from 'zod'
-import { DATA_ROUTES, mediaUsageSchema, mediaWireSchema, uploadTicketSchema, type MediaUsageWire } from '@shared/data-api.ts'
+import { DATA_ROUTES, mediaCohortSchema, mediaUsageSchema, mediaWireSchema, uploadTicketSchema, type MediaCohortWire, type MediaUsageWire } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { MediaKind } from '@shared/rules/media.ts'
 import type { ProcessedImage } from '@/lib/image/types'
@@ -184,6 +184,10 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
 
     usage(): Promise<MediaUsageWire> {
       return ctx.call('GET', DATA_ROUTES.mediaUsage(), mediaUsageSchema)
+    },
+
+    cohort(): Promise<MediaCohortWire> {
+      return ctx.call('GET', DATA_ROUTES.mediaCohort(), mediaCohortSchema)
     },
   }
 }

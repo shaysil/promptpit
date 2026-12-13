@@ -3,7 +3,7 @@ import { ChevronRightIcon, PlayIcon, UserPlusIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from '@/lib/toast'
-import { avatarSrc, tintFor } from '@shared/rules/avatar.ts'
+import { avatarSources, tintFor } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import type { LiveTileEntry } from '@shared/rules/feed.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
@@ -124,7 +124,7 @@ function Suggestion({ person, onSent }: { person: User; onSent: () => void }) {
 
   return (
     <li className="flex items-start gap-3">
-      <Avatar name={person.displayName} handle={person.handle} src={avatarSrc(person)} size={44} decorative />
+      <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={44} decorative />
       <div className="flex min-w-0 flex-1 flex-col items-start">
         <Link
           to={`/u/${encodeURIComponent(person.handle)}`}
