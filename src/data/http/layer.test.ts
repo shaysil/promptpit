@@ -403,6 +403,18 @@ describe('editing and deleting a post', () => {
     expect(queryClient.getQueryData<ReturnType<typeof lists>>(keys.feed('everyone', 'all'))?.pages[0]?.items[0]).toMatchObject({ caption: 'new' })
   })
 
+  it('asks for the image usage again after a post is deleted and after an edit of its images, not after a caption edit', async () => {
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    const usage = () => spy.mock.calls.filter(([filter]) => JSON.stringify(filter?.queryKey) === JSON.stringify(keys.mediaUsage)).length
+    server.use(http.patch('*/api/data/posts/p1', () => data(post('p1') as never)), http.delete('*/api/data/posts/p1', empty))
+    await layer.posts.update('me', 'p1', { caption: 'new' })
+    expect(usage()).toBe(0)
+    await layer.posts.update('me', 'p1', { images: [{ mediaId: 'm2' }] })
+    expect(usage()).toBe(1)
+    await layer.posts.remove('me', 'p1')
+    expect(usage()).toBe(2)
+  })
+
   it('takes a deleted post out of the cached feed and profile pages at once', async () => {
     const two = () => ({ pages: [page([post('p1'), post('p2')])], pageParams: [undefined] })
     const cached = [keys.feed('everyone', 'all'), keys.userPosts('me')]

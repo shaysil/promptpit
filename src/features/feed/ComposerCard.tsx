@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { TerminalIcon, VideoIcon } from 'lucide-react'
+import { ImageIcon, TerminalIcon, VideoIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { MyAvatar } from '@/app/layouts/MyAvatar'
 import { useOverlay } from '@/app/overlay'
@@ -8,10 +8,11 @@ import { Card } from '@/components/ui/card'
 import type { PostType } from '@/data/types'
 import { cn } from '@/lib/utils'
 
-const SHORTCUTS: { type: PostType; label: 'prompt' | 'repo' | 'video'; tint: string; icon: ReactNode }[] = [
+const SHORTCUTS: { type: PostType; label: 'prompt' | 'repo' | 'video' | 'image'; tint: string; icon: ReactNode }[] = [
   { type: 'prompt', label: 'prompt', tint: 'bg-brand-soft text-brand-text', icon: <TerminalIcon aria-hidden className="size-4" /> },
   { type: 'link', label: 'repo', tint: 'bg-tint-sky text-on-tint', icon: <GitHubLogo className="size-4" /> },
   { type: 'video', label: 'video', tint: 'bg-tint-blush text-on-tint', icon: <VideoIcon aria-hidden className="size-4" /> },
+  { type: 'image', label: 'image', tint: 'bg-tint-mint text-on-tint', icon: <ImageIcon aria-hidden className="size-4" /> },
 ]
 
 /** The composer card above the feed, from 640 px (NETWORK §3): the pill and three shortcuts that preselect a type. */
@@ -35,7 +36,7 @@ export function ComposerCard() {
           <span className="truncate">{t('feed.composer.share')}</span>
         </button>
       </div>
-      <div className="grid grid-cols-3 gap-1">
+      <div className="grid grid-cols-4 gap-1">
         {SHORTCUTS.map(({ type, label, tint, icon }) => (
           <button
             key={type}

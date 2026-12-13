@@ -1,5 +1,5 @@
 // The edit overlay (SPEC §6.4.4): the caption and the type's text fields of your own post. The post type can't change.
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/toast'
 import { canEditPost } from '@shared/rules/permissions.ts'
@@ -11,9 +11,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DataError, useData, usePost, useSession } from '@/data'
 import type { Post } from '@/data/types'
 import { CaptionField } from '@/features/composer/fields/CaptionField'
+import { ImagesField } from '@/features/composer/fields/ImagesField'
 import { LinkField } from '@/features/composer/fields/LinkField'
 import { PromptFields } from '@/features/composer/fields/PromptFields'
-import { buildPatch, editErrors, editState } from './edit-post'
+import { useImages } from '@/features/composer/useImages'
+import { buildPatch, editErrors, editState, editsImages } from './edit-post'
 import { refusalKey } from './refusal'
 
 interface EditFormProps {
@@ -29,9 +31,12 @@ interface EditFormProps {
 function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps) {
   const { t } = useTranslation()
   const data = useData()
-  const [state, setState] = useState(() => editState(post))
+  const [initial] = useState(() => editState(post))
+  const [typed, setState] = useState(initial)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<'states.offline' | 'common.actionFailed'>()
+  const imgs = useImages({ initial: initial.images, onChange: () => setFailure(undefined) })
+  const state = useMemo(() => ({ ...typed, images: imgs.images }), [typed, imgs.images])
   const errors = editErrors(state)
   const valid = Object.keys(errors).length === 0
 
@@ -39,13 +44,17 @@ function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps
   useEffect(() => captionRef.current?.focus(), [captionRef])
   // Back can close the dialog while a save is on its way: closing again then would leave the page.
   const shown = useRef(true)
+  const saved = useRef(false)
+  const { removeUnused } = imgs
   useEffect(() => {
     shown.current = true
     return () => {
       shown.current = false
       busyRef.current = false
+      // Closed without saving: what was uploaded here is not on the post, so it is deleted now.
+      if (!saved.current) removeUnused(new Set())
     }
-  }, [busyRef])
+  }, [busyRef, removeUnused])
 
   const set = (name: string, value: string) => {
     setFailure(undefined)
@@ -64,6 +73,7 @@ function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps
     setFailure(undefined)
     try {
       await data.posts.update(actorId, post.id, patch)
+      saved.current = true
       toast.success(t('post.saved'))
     } catch (error) {
       const code = error instanceof DataError ? error.code : undefined
@@ -96,6 +106,19 @@ function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps
         <LinkField value={field('url')} error={errors.url} onChange={(value) => set('url', value)} onBlur={() => {}} />
       ) : null}
       {post.type === 'prompt' ? <PromptFields field={field} errors={errors} set={set} touch={() => {}} withRepo={false} /> : null}
+      {editsImages(post.type) ? (
+        <ImagesField
+          type={post.type}
+          images={imgs.images}
+          limitHit={imgs.limitHit}
+          onAdd={(files) => void imgs.add(files)}
+          onFull={imgs.notifyFull}
+          onRemove={imgs.remove}
+          onMove={imgs.move}
+          onAlt={imgs.setAlt}
+          onRetry={imgs.retry}
+        />
+      ) : null}
       {failure ? (
         <p role="alert" className="m-0 text-meta text-danger">
           {t(failure)}

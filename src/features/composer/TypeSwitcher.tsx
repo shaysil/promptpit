@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { LinkIcon, TerminalIcon, TypeIcon, VideoIcon } from 'lucide-react'
+import { ImageIcon, LinkIcon, TerminalIcon, TypeIcon, VideoIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PostType } from '@/data'
 import { cn } from '@/lib/utils'
@@ -8,13 +8,14 @@ import { POST_TYPES, type ComposerType } from './type-param'
 interface TypeSwitcherProps {
   value: PostType
   onChange(type: PostType): void
-  /** Types on offer; defaults to all four. */
+  /** Types on offer; defaults to all five. */
   types?: readonly ComposerType[]
 }
 
-/** The tinted square of each type, as on the home composer card's shortcuts (NETWORK §3): Prompt violet, Link sky, Video blush. */
+/** The tinted square of each type, as on the home composer card's shortcuts (NETWORK §3): Prompt violet, Link sky, Video blush, Image mint. */
 const MARKS: Record<ComposerType, { tint: string; icon: ReactNode }> = {
   text: { tint: 'border border-line-strong bg-bg text-ink', icon: <TypeIcon aria-hidden className="size-4" /> },
+  image: { tint: 'bg-tint-mint text-on-tint', icon: <ImageIcon aria-hidden className="size-4" /> },
   video: { tint: 'bg-tint-blush text-on-tint', icon: <VideoIcon aria-hidden className="size-4" /> },
   link: { tint: 'bg-tint-sky text-on-tint', icon: <LinkIcon aria-hidden className="size-4" /> },
   prompt: { tint: 'bg-brand-soft text-brand-text', icon: <TerminalIcon aria-hidden className="size-4" /> },
