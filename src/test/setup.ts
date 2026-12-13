@@ -4,8 +4,12 @@ import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 import { loadToasts } from '@/lib/toast'
 
-// findBy* and waitFor wait up to 3 s (default 1 s): a cold worker under load loads lazy modules slowly. Passing tests are not slower.
-configure({ asyncUtilTimeout: 3000 })
+// findBy* and waitFor wait up to 10 s (default 1 s). Each step of a test that renders the whole app (session, shell, lazy
+// page, data) costs 0.4 to 1.4 s of CPU in jsdom with six busy processes beside the two workers (measured on settings.test.tsx);
+// `npm run check` runs more than that, and a step then went past 3 s. The wait ends when the DOM is right, so passing
+// tests are not slower; only a test that is really wrong waits the full time. Below the 15 s test timeout, so the
+// Testing Library message still comes first.
+configure({ asyncUtilTimeout: 10_000 })
 
 // Sonner loads on the first toast in the app (src/lib/toast.ts). Loaded here, a toast in a test shows at once.
 await loadToasts()
