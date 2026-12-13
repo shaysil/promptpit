@@ -242,7 +242,7 @@ async function rowsFor(x: DbOrTx, me: ID, ids: readonly ID[], online: ReadonlySe
   const shown = new Map<ID, ID[]>()
   const wanted = new Set<ID>()
   for (const id of ids) {
-    const rows = byConv.get(id) ?? []
+    const rows = knownRows(byConv.get(id) ?? [], me)
     const active = [...new Map(rows.filter((r) => r.leftAt === null).sort(byJoined).map((r) => [r.userId, r])).values()]
     const others = active.filter((r) => r.userId !== me)
     const pick =
@@ -280,6 +280,23 @@ async function rowsFor(x: DbOrTx, me: ID, ids: readonly ID[], online: ReadonlySe
     })
   }
   return out
+}
+
+const FAR = new Date(8.64e15)
+
+/** Whether a membership row overlaps any of these periods (the person was in the conversation at the same time). */
+const overlaps = (r: ConversationMemberRow, periods: readonly ConversationMemberRow[]) =>
+  periods.some((p) => r.joinedAt < (p.leftAt ?? FAR) && (r.leftAt === null || r.leftAt > p.joinedAt))
+
+/**
+ * The membership rows of one conversation that `me` may know about. Someone in the conversation now knows its current members
+ * and the former members who overlapped their periods. Someone who left knows only the rows that overlapped their own periods:
+ * a person added after they left, and what that person did, stay hidden.
+ */
+function knownRows(rows: readonly ConversationMemberRow[], me: ID): ConversationMemberRow[] {
+  const mine = rows.filter((r) => r.userId === me)
+  const inNow = mine.some((r) => r.leftAt === null)
+  return rows.filter((r) => r.userId === me || (inNow && r.leftAt === null) || overlaps(r, mine))
 }
 
 const byJoined = (a: ConversationMemberRow, b: ConversationMemberRow) =>
@@ -426,20 +443,34 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       const mine = await requireSeat(db, me.userId, conversationId)
       const [row] = await rowsFor(db, me.userId, [conversationId], await onlineSet(me.userId))
       if (!row) throw new DataError('not_found', 'Conversation not found')
-      const all = await db.select().from(conversationMembers).where(eq(conversationMembers.conversationId, conversationId))
-      const periodsOverlap = (r: ConversationMemberRow) =>
-        mine.some((p) => r.joinedAt < (p.leftAt ?? new Date(8.64e15)) && (r.leftAt === null || r.leftAt > p.joinedAt))
+      const all = knownRows(await db.select().from(conversationMembers).where(eq(conversationMembers.conversationId, conversationId)), me.userId)
       const perUser = new Map<ID, ConversationMemberRow[]>()
       for (const r of all) (perUser.get(r.userId) ?? perUser.set(r.userId, []).get(r.userId)!).push(r)
-      const listed = [...perUser.entries()].filter(([id, rows]) => id === me.userId || rows.some((r) => r.leftAt === null || periodsOverlap(r)))
+      const listed = [...perUser.entries()]
+      const inNow = mine.some((r) => r.leftAt === null)
+      // A caller who left sees people as they were when they left, never as they are now.
+      const leftAt = inNow ? undefined : new Date(Math.max(...mine.map((r) => r.leftAt!.getTime())))
+      const wasIn = (r: ConversationMemberRow) => (leftAt === undefined ? r.leftAt === null : r.userId !== me.userId && (r.leftAt === null || r.leftAt > leftAt))
+      // A read mark is a message id (a ULID, so a time): shown only when it names a message the caller can see.
+      const marks = [...new Set(all.map((r) => r.lastReadMessageId).filter((v): v is string => !!v))]
+      const seen = new Set(
+        marks.length === 0
+          ? []
+          : (
+              await db
+                .select({ id: messages.id })
+                .from(messages)
+                .where(and(eq(messages.conversationId, conversationId), inArray(messages.id, marks), visibleToSql(me.userId)))
+            ).map((r) => r.id),
+      )
       const people = await peopleOf(db, listed.map(([id]) => id))
       const banned = await bannedAmong(db, listed.map(([id]) => id))
       const members: MemberWire[] = listed
         .map(([userId, rows]) => {
           const person = people.get(userId)
           if (!person) return undefined
-          const active = rows.find((r) => r.leftAt === null)
-          const lastRead = rows.map((r) => r.lastReadMessageId).filter((v): v is string => !!v).sort().at(-1)
+          const active = rows.find(wasIn)
+          const lastRead = rows.map((r) => r.lastReadMessageId).filter((v): v is string => !!v && seen.has(v)).sort().at(-1)
           const first = [...rows].sort(byJoined)[0]!
           return {
             at: first.joinedAt.getTime(),
@@ -506,10 +537,11 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
      */
     async send(me: SessionUser, conversationId: ID, input: SendMessageInput): Promise<MessageWire> {
       refuseImages(input)
-      const at = now()
       const outbox = new Outbox()
-      const result = await db.transaction(async (tx) => {
+      const result = await recovering(() => db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
+        // One `now` for the write, taken inside the lock: ids, `created_at` and the rate window agree with each other.
+        const at = now()
         const seats = await requireSeat(tx, me.userId, conversationId)
         const hit = await findByClientId(tx, me.userId, input.clientId)
         if (hit) {
@@ -520,10 +552,15 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
         const [conv] = await tx.select().from(conversations).where(eq(conversations.id, conversationId))
         if (!conv) throw new DataError('not_found', 'Conversation not found')
         if (conv.kind === 'direct') await requireCanSendDirect(tx, me.userId, conversationId)
-        const row = await insertMessage(tx, me.userId, conversationId, input, at)
+        const row = await insertMessage(tx, me.userId, conversationId, input, await notBeforeSeats(tx, conversationId, at, me.userId))
         const message = (await wiresOf(tx, [row]))[0]!
         outbox.add({ t: 'message.new', message })
         return { message, fresh: true }
+      }), async () => {
+        const hit = await findByClientId(db, me.userId, input.clientId)
+        if (!hit) return undefined
+        if (hit.conversationId !== conversationId) throw new DataError('invalid', 'That clientId belongs to another conversation')
+        return { message: (await wiresOf(db, [hit]))[0]!, fresh: false }
       })
       if (result.fresh) await flush(outbox)
       return result.message
@@ -537,11 +574,11 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
     async sendDirect(me: SessionUser, input: DirectMessageInput): Promise<DirectSendResultWire> {
       refuseImages(input)
       const { userId, ...send } = input
-      const at = now()
       const outbox = new Outbox()
       const key = directKey(me.userId, userId)
-      const result = await db.transaction(async (tx) => {
+      const result = await recovering(() => db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
+        const at = now() // one `now` for the whole write, taken inside the lock
         const hit = await findByClientId(tx, me.userId, send.clientId)
         if (hit) {
           const [c] = await tx.select({ key: conversations.directKey }).from(conversations).where(eq(conversations.id, hit.conversationId))
@@ -574,10 +611,17 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
           const seats = await requireSeat(tx, me.userId, conversationId)
           if (!seats.some((s) => s.leftAt === null)) throw notAMember()
         }
-        const row = await insertMessage(tx, me.userId, conversationId, send, at)
+        // A racing first send found the winner's seats, which began at the winner's `now`: never stamp before them.
+        const row = await insertMessage(tx, me.userId, conversationId, send, await notBeforeSeats(tx, conversationId, at))
         const message = (await wiresOf(tx, [row]))[0]!
         outbox.add({ t: 'message.new', message })
         return { conversationId, message, fresh: true }
+      }), async () => {
+        const hit = await findByClientId(db, me.userId, send.clientId)
+        if (!hit) return undefined
+        const [c] = await db.select({ key: conversations.directKey }).from(conversations).where(eq(conversations.id, hit.conversationId))
+        if (c?.key !== key) throw new DataError('invalid', 'That clientId belongs to another conversation')
+        return { conversationId: hit.conversationId, message: (await wiresOf(db, [hit]))[0]!, fresh: false }
       })
       if (result.fresh) await flush(outbox)
       return { conversationId: result.conversationId, message: result.message }
@@ -636,7 +680,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
     },
 
     /**
-     * `DELETE messages/:id`: the author only (an admin is nobody special here; a system line is nobody's). The row stays so the
+     * `DELETE messages/:id`: the author only, and only while a member (an admin is nobody special here; a system line is nobody's). The row stays so the
      * thread keeps its place, without text, code, shared post or images. Deleting again changes nothing.
      */
     async remove(me: SessionUser, messageId: ID): Promise<void> {
@@ -645,9 +689,12 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       const changed = await db.transaction(async (tx) => {
         const row = await lockVisible(tx, me.userId, messageId)
         if (row.system != null || row.authorId !== me.userId) throw new DataError('not_found', 'Message not found')
+        // A person who left is read-only (RC-spec §5): they cannot delete either.
+        if (!(await myRows(tx, me.userId, row.conversationId)).some((s) => s.leftAt === null)) throw notAMember()
         if (row.deletedAt) return false
         await tx.update(messages).set({ deletedAt: at, body: null, codeText: null, codeLabel: null, sharedPostId: null }).where(eq(messages.id, row.id))
-        // The media rows and their objects are RC.8's to clean up (their unattached sweep catches them meanwhile).
+        // Only the rows go here. The media rows and their objects are RC.8's to clean up: attached media keep `attached_at`, so the
+        // IM.11 stale sweep never removes them.
         await tx.delete(messageImages).where(eq(messageImages.messageId, row.id))
         outbox.add({ t: 'message.deleted', conversationId: row.conversationId, id: row.id })
         return true
@@ -672,7 +719,14 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
         if (!seat) return false
         const current = seats.map((s) => s.lastReadMessageId).filter((v): v is string => !!v).sort().at(-1)
         if (current !== undefined && messageId <= current) return false
-        await tx.update(conversationMembers).set({ lastReadMessageId: messageId }).where(eq(conversationMembers.id, seat.id))
+        // One conditional update: a racing read of a newer message can never be overwritten by an older one, and only the update
+        // that moved the mark publishes.
+        const moved = await tx
+          .update(conversationMembers)
+          .set({ lastReadMessageId: messageId })
+          .where(and(eq(conversationMembers.id, seat.id), sql`(${conversationMembers.lastReadMessageId} is null or ${conversationMembers.lastReadMessageId} < ${messageId})`))
+          .returning({ id: conversationMembers.id })
+        if (moved.length === 0) return false
         outbox.add({ t: 'read', conversationId, userId: me.userId, messageId })
         return true
       })
@@ -727,4 +781,41 @@ async function lockVisible(tx: DbOrTx, me: ID, messageId: ID): Promise<MessageRo
     .for('update')
   if (!row) throw new DataError('not_found', 'Message not found')
   return row
+}
+
+/**
+ * `at`, or the start of the current seats when that is later: of one person (`userId`: a group, where a later member must not
+ * see an earlier message) or of everyone (a direct conversation: a racing first send found the winner's seats, which began at the
+ * winner's clock, and a message stamped before them would be visible to nobody).
+ */
+async function notBeforeSeats(tx: DbOrTx, conversationId: ID, at: Date, userId?: ID): Promise<Date> {
+  const [row] = await tx
+    .select({ joined: sql`max(${conversationMembers.joinedAt})`.mapWith(conversationMembers.joinedAt) })
+    .from(conversationMembers)
+    .where(
+      and(
+        eq(conversationMembers.conversationId, conversationId),
+        isNull(conversationMembers.leftAt),
+        userId === undefined ? undefined : eq(conversationMembers.userId, userId),
+      ),
+    )
+  return row?.joined && row.joined > at ? row.joined : at
+}
+
+/**
+ * Runs a send. When another request of the same person stored the same `clientId` meanwhile (the unique index on
+ * `(author_id, client_id)` fires, the transaction is gone), `replay` reads the stored message and the call answers with it,
+ * with no event: the retry rule holds even for a writer that does not take the person lock.
+ */
+async function recovering<T>(run: () => Promise<T>, replay: () => Promise<T | undefined>): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    const e = error as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } }
+    const duplicate = (e.code ?? e.cause?.code) === '23505' && (e.constraint ?? e.cause?.constraint) === 'messages_author_client_idx'
+    if (!duplicate) throw error
+    const stored = await replay()
+    if (stored === undefined) throw error
+    return stored
+  }
 }

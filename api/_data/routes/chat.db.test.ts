@@ -17,6 +17,7 @@ import {
   profiles,
   user,
 } from '../../_db/schema.ts'
+import { createChatServer } from '../repos/chat.ts'
 import { createHub, type Hub, type HubLoaders, type SocketLike } from '../../_realtime/hub.ts'
 import { recordingPublisher } from '../../_realtime/publisher.ts'
 import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
@@ -712,11 +713,15 @@ describe('PATCH and DELETE messages/:id', () => {
     expect(rec.calls).toHaveLength(calls)
   })
 
-  it('a person who left cannot edit (not_member) but can still delete their own message', async () => {
+  it('a person who left is read-only: neither edit nor delete of their own message (not_member)', async () => {
     const id = await group('Project X', [{ p: a }, { p: b, leftAt: ago(1000) }])
     const m = await put(id, b, ago(DAY / 2))
     expect((await edit(b, m, { body: 'x' })).error).toMatchObject({ code: 'forbidden', reason: 'not_member' })
-    expect((await as(b)('DELETE', CHAT_ROUTES.message(m))).status).toBe(204)
+    const del = await as(b)('DELETE', CHAT_ROUTES.message(m))
+    expect(del.status).toBe(403)
+    expect(del.error).toMatchObject({ code: 'forbidden', reason: 'not_member' })
+    expect((await rowsOf(id))[0]!.deletedAt).toBeNull()
+    expect(rec.events).toEqual([])
   })
 
   it('deleting hides the content for everyone, removes the image rows, publishes message.deleted once and is repeatable', async () => {
@@ -824,5 +829,156 @@ describe('with a real hub', () => {
     await befriend(db(), a.id, b.id)
     const noHub = client(quiet, a.cookie)
     expect((await noHub<{ online: string[] }>('GET', CHAT_ROUTES.presence())).data).toEqual({ online: [] })
+  })
+})
+
+// --- Review fixes (RC.6 round 2) ----------------------------------------------------------------------------------------------
+
+const asUser = (p: Person) => ({ userId: p.id, email: p.email, role: 'member' as const })
+
+describe('a message is stamped inside the lock and never before the seats it needs', () => {
+  it('the loser of a first-send race (an earlier clock) is still visible to both people', async () => {
+    await befriend(db(), a.id, b.id)
+    const t2 = new Date()
+    const t1 = new Date(t2.getTime() - 5000)
+    const winner = createChatServer(db(), { now: () => t2 })
+    const loser = createChatServer(db(), { now: () => t1 })
+    const first = await winner.sendDirect(asUser(a), { userId: b.id, clientId: newId(), body: 'winner' })
+    const second = await loser.sendDirect(asUser(b), { userId: a.id, clientId: newId(), body: 'loser' })
+    expect(second.conversationId).toBe(first.conversationId)
+    const seats = await db().select().from(conversationMembers)
+    for (const s of seats) expect(Date.parse(second.message.createdAt)).toBeGreaterThanOrEqual(s.joinedAt.getTime())
+    const ids = [first.message.id, second.message.id]
+    expect((await page(a, first.conversationId)).data.items.map((m) => m.id)).toEqual(ids)
+    expect((await page(b, first.conversationId)).data.items.map((m) => m.id)).toEqual(ids)
+  })
+
+  it('a send into a conversation whose seat begins later than this clock is stamped at the seat, and visible', async () => {
+    const id = await group('Project X', [{ p: a, joinedAt: new Date(Date.now() + 60_000) }, { p: b }])
+    const res = await send(a, id, 'early')
+    expect(res.status).toBe(200)
+    expect(Date.parse(res.data.createdAt)).toBeGreaterThanOrEqual(Date.now() + 50_000)
+    expect((await page(a, id)).data.items.map((m) => m.id)).toEqual([res.data.id])
+  })
+})
+
+describe('a read-only or newer caller never learns what happened after their periods', () => {
+  it('a former member sees neither later members (members list, avatars) nor their read marks', async () => {
+    const id = await group('Project X', [
+      { p: a, joinedAt: ago(5 * DAY) },
+      { p: b, joinedAt: ago(5 * DAY), leftAt: ago(3 * DAY) },
+      { p: c, joinedAt: ago(DAY) }, // joined after b left
+    ])
+    const early = await put(id, a, ago(4 * DAY))
+    const late = await put(id, a, ago(2 * DAY)) // after b left
+    await db().update(conversationMembers).set({ lastReadMessageId: late }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, c.id)))
+    await db().update(conversationMembers).set({ lastReadMessageId: early }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, a.id)))
+
+    const t = (await thread(b, id)).data
+    expect(t.members.map((m) => m.userId)).toEqual([a.id, b.id])
+    expect(t.members.find((m) => m.userId === a.id)).toMatchObject({ active: true, lastReadMessageId: early })
+    expect(t.avatars.map((u) => u.id)).toEqual([a.id])
+    const row = (await list(b)).data.items[0]!
+    expect(row.avatars.map((u) => u.id)).toEqual([a.id])
+    expect(JSON.stringify(t)).not.toContain(c.id)
+    expect(JSON.stringify(row)).not.toContain(c.id)
+  })
+
+  it('an active caller does not see a read mark that points at a message from before they joined', async () => {
+    const id = await group('Project X', [{ p: a, joinedAt: ago(5 * DAY) }, { p: c, joinedAt: ago(DAY) }])
+    const before = await put(id, a, ago(4 * DAY))
+    const after = await put(id, a, ago(DAY / 2))
+    await db().update(conversationMembers).set({ lastReadMessageId: before }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, a.id)))
+    const t = (await thread(c, id)).data
+    expect(t.members.find((m) => m.userId === a.id)).not.toHaveProperty('lastReadMessageId')
+    await db().update(conversationMembers).set({ lastReadMessageId: after }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, a.id)))
+    expect((await thread(c, id)).data.members.find((m) => m.userId === a.id)).toMatchObject({ lastReadMessageId: after })
+  })
+})
+
+describe('PUT read under a race', () => {
+  it('two concurrent reads never move the mark back', async () => {
+    const id = await group('Project X', [{ p: a }, { p: b }])
+    const m1 = await put(id, b, ago(5000))
+    const m2 = await put(id, b, ago(4000))
+    const stored = async () => (await db().select().from(conversationMembers).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, a.id))))[0]!.lastReadMessageId
+    for (const order of [[m1, m2], [m2, m1]] as const) {
+      await db().update(conversationMembers).set({ lastReadMessageId: null }).where(eq(conversationMembers.userId, a.id))
+      rec.calls.length = 0
+      rec.events.length = 0
+      const res = await Promise.all(order.map((messageId) => as(a)('PUT', CHAT_ROUTES.read(id), { messageId })))
+      expect(res.map((r) => r.status)).toEqual([204, 204])
+      expect(await stored()).toBe(m2)
+      const marks = rec.events.filter((e) => e.t === 'read').map((e) => (e as { messageId: string }).messageId)
+      expect(marks.at(-1)).toBe(m2)
+      expect([...marks].sort()).toEqual(marks) // events never go backward
+    }
+  })
+})
+
+describe('a clientId written by someone else between the lookup and the insert', () => {
+  /** A `Db` whose transactions write the winner's row (on the real connection) just before the first message insert. */
+  function racing(winnerFor: (input: { conversationId: string; authorId: string; clientId: string }) => Promise<void>) {
+    const real = db()
+    let fired = false
+    return new Proxy(real, {
+      get(target, prop, receiver) {
+        if (prop !== 'transaction') return Reflect.get(target, prop, receiver)
+        return (fn: (tx: unknown) => Promise<unknown>, cfg?: unknown) =>
+          target.transaction(
+            (tx) =>
+              fn(
+                new Proxy(tx, {
+                  get(t, p, r) {
+                    if (p !== 'insert') return Reflect.get(t, p, r)
+                    return (table: unknown) => {
+                      const builder = t.insert(table as typeof messages)
+                      if (table !== messages || fired) return builder
+                      return {
+                        values: (v: { conversationId: string; authorId: string; clientId: string }) => ({
+                          returning: async () => {
+                            fired = true
+                            await winnerFor(v)
+                            return builder.values(v as never).returning()
+                          },
+                        }),
+                      }
+                    }
+                  },
+                }),
+              ),
+            cfg as never,
+          )
+      },
+    })
+  }
+
+  it('answers with the stored message, publishes nothing and stores one row', async () => {
+    const id = await group('Project X', [{ p: a }, { p: b }])
+    const clientId = newId()
+    const winnerId = newId()
+    const server = createChatServer(
+      racing(async (v) => {
+        await db().insert(messages).values({ id: winnerId, conversationId: v.conversationId, authorId: v.authorId, clientId: v.clientId, body: 'winner', createdAt: new Date() })
+      }),
+      { hub: () => rec },
+    )
+    const res = await server.send(asUser(a), id, { clientId, body: 'loser' })
+    expect(res).toMatchObject({ id: winnerId, body: 'winner' })
+    expect(await rowsOf(id)).toHaveLength(1)
+    expect(rec.calls).toEqual([])
+  })
+
+  it('a winner in another conversation is invalid_input', async () => {
+    const id = await group('Project X', [{ p: a }, { p: b }])
+    const other = await group('Other', [{ p: a }, { p: c }])
+    const server = createChatServer(
+      racing(async (v) => {
+        await db().insert(messages).values({ id: newId(), conversationId: other, authorId: v.authorId, clientId: v.clientId, body: 'elsewhere', createdAt: new Date() })
+      }),
+      { hub: () => rec },
+    )
+    await expect(server.send(asUser(a), id, { clientId: newId(), body: 'loser' })).rejects.toMatchObject({ code: 'invalid' })
+    expect(await rowsOf(id)).toHaveLength(0)
   })
 })
