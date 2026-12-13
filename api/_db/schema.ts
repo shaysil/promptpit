@@ -2,7 +2,7 @@
 // the SQL and `npm run db:migrate`. Loaded by drizzle-kit and, through Node's type stripping, by the db:* scripts, so
 // only erasable TypeScript syntax and relative imports with extensions.
 //
-// Ids are text: ULIDs for real rows, fixed strings (`u-maya`, `p-01`, ...) for seed rows. Timestamps are timestamptz.
+// Ids are text: ULIDs for real rows, fixed strings (ULID-shaped `01SEED...` for seed people, `p-01`, ...) for seed rows. Timestamps are timestamptz.
 // Every content table has `is_seed`. `user` (Better Auth's table) has none, so a seed person is a `profiles` row with
 // `is_seed = true`; unseed deletes those users, and the rest cascades.
 //

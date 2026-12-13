@@ -1,8 +1,14 @@
 // Checks on the seed definitions that need no database (the database behavior is in api/_db/seed.db.test.ts).
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { charCount } from '../../../shared/domain/limits.ts'
+import { charCount, LIMITS } from '../../../shared/domain/limits.ts'
+import { avatarSources } from '../../../shared/rules/avatar.ts'
+import { MEDIA_LIMITS, sniffImage } from '../../../shared/rules/media.ts'
+import { displayLength, MENTION_TOKEN_RE, mentionIds } from '../../../shared/rules/mentions.ts'
 import { handleSchema, linkPreviewSchema, newPostInputSchema } from '../../../shared/domain/schemas.ts'
-import { buildSeedRows, longestSeedContent } from './index.ts'
+import { buildSeedRows, hasImages, longestSeedContent } from './index.ts'
+import { buildMediaRows, SEED_AVATARS, SEED_IMAGE, SEED_MEDIA_FILES, seedObjects } from './media.ts'
 import { DANA_ALERT_POST, SEED_POSTS, longPrompt, longUrl } from './posts.ts'
 import { SEED_REPOS } from './repos.ts'
 import { SEED_COMMENTS, SEED_LIKES } from './social.ts'
@@ -49,7 +55,7 @@ describe('the seed people', () => {
     expect(rows.users.every((u) => u.email.endsWith('@seed.promptpit.invalid'))).toBe(true)
   })
 
-  it('mix English and Hebrew names, include u-dana, and have no GitHub username or admin role', () => {
+  it('mix English and Hebrew names, include Dana, and have no GitHub username or admin role', () => {
     expect(SEED_USERS.filter((p) => p.locale === 'he').length).toBeGreaterThanOrEqual(5)
     expect(SEED_USERS.filter((p) => p.locale === 'en').length).toBeGreaterThanOrEqual(5)
     for (const p of SEED_USERS) expect(/[֐-׿]/.test(p.name)).toBe(p.locale === 'he')
@@ -61,12 +67,11 @@ describe('the seed people', () => {
 })
 
 describe('the seed posts', () => {
-  it('are about 36, every one a valid input, with no image post and every other type present', () => {
-    expect(SEED_POSTS.length).toBeGreaterThanOrEqual(34)
-    expect(SEED_POSTS.length).toBeLessThanOrEqual(38)
+  it('are 42 (36 without images, 6 with), every one a valid input, with every type present', () => {
+    expect(SEED_POSTS).toHaveLength(42)
+    expect(SEED_POSTS.filter((p) => !hasImages(p))).toHaveLength(36)
     expect(new Set(SEED_POSTS.map((p) => p.id)).size).toBe(SEED_POSTS.length)
     for (const { input } of SEED_POSTS) {
-      expect(input.type).not.toBe('image')
       expect(newPostInputSchema.safeParse(input).success).toBe(true)
       // The schema rewrites nothing in a seed post: stored and validated values agree. A link preview is the
       // server's own (M7.2: the input schema drops a client preview), so it is checked against the preview schema.
@@ -75,7 +80,7 @@ describe('the seed posts', () => {
       if (preview !== undefined) expect(linkPreviewSchema.parse(preview)).toEqual(preview)
     }
     const types = new Set(SEED_POSTS.map((p) => p.input.type))
-    expect([...types].sort()).toEqual(['link', 'prompt', 'text', 'video'])
+    expect([...types].sort()).toEqual(['image', 'link', 'prompt', 'text', 'video'])
     const sources = new Set(SEED_POSTS.flatMap((p) => (p.input.type === 'video' ? [p.input.video.source] : [])))
     expect([...sources].sort()).toEqual(['vimeo', 'youtube'])
   })
@@ -115,10 +120,10 @@ describe('the seed posts', () => {
 describe('the seed social graph', () => {
   const rows = buildSeedRows(NOW)
 
-  it('has about 60 likes and 50 comments, none on a missing post or by a stranger, and counters that match', () => {
+  it('has about 70 likes and 56 comments, none on a missing post or by a stranger, and counters that match', () => {
     expect(rows.likes.length).toBeGreaterThanOrEqual(55)
-    expect(rows.likes.length).toBeLessThanOrEqual(75)
-    expect(rows.comments).toHaveLength(50)
+    expect(rows.likes.length).toBeLessThanOrEqual(85)
+    expect(rows.comments).toHaveLength(56)
     const postIds = new Set(SEED_POSTS.map((p) => p.id))
     const people = new Set(SEED_USERS.map((p) => p.id))
     for (const [postId, likers] of Object.entries(SEED_LIKES)) {
@@ -213,7 +218,7 @@ describe('the seed social graph', () => {
 })
 
 describe('WELCOME_PACKAGE', () => {
-  it('is 4 friends (2 English, 2 Hebrew) and one requester, none of them u-dana, all seed people', () => {
+  it('is 4 friends (2 English, 2 Hebrew) and one requester, none of them Dana, all seed people', () => {
     const byId = new Map(SEED_USERS.map((p) => [p.id, p]))
     expect(WELCOME_PACKAGE.friends).toHaveLength(4)
     expect(WELCOME_PACKAGE.friends.filter((id) => byId.get(id)?.locale === 'en')).toHaveLength(2)
@@ -222,5 +227,155 @@ describe('WELCOME_PACKAGE', () => {
     const everyone = [...WELCOME_PACKAGE.friends, WELCOME_PACKAGE.requestFrom]
     expect(new Set(everyone).size).toBe(5)
     expect(everyone).not.toContain(DEMO_USER_ID)
+  })
+})
+
+const MEDIA_DIR = new URL('./media/', import.meta.url)
+const bytesOf = (name: string) => new Uint8Array(readFileSync(new URL(name, MEDIA_DIR)))
+
+describe('the seed images', () => {
+  it('are committed files that match the manifest: size, SHA-256, type, dimensions and thumbnail', () => {
+    expect(SEED_MEDIA_FILES.length).toBe(Object.keys(SEED_IMAGE).length)
+    for (const f of SEED_MEDIA_FILES) {
+      const body = bytesOf(f.file)
+      expect(body.length, f.id).toBe(f.bytes)
+      expect(createHash('sha256').update(body).digest('hex'), f.id).toBe(f.sha256)
+      const sniffed = sniffImage(body.slice(0, MEDIA_LIMITS.headBytes))
+      expect(sniffed?.format, f.id).toBe(f.mime === 'image/gif' ? 'gif' : 'webp')
+      expect([sniffed?.width, sniffed?.height], f.id).toEqual([f.width, f.height])
+      expect(Math.max(f.width, f.height), f.id).toBeLessThanOrEqual(MEDIA_LIMITS.maxSide)
+      const thumb = bytesOf(f.thumbFile)
+      expect(thumb.length, f.id).toBe(f.thumbBytes)
+      const t = sniffImage(thumb.slice(0, MEDIA_LIMITS.headBytes))
+      expect(t?.format, f.id).toBe('webp')
+      expect(t!.width, f.id).toBeLessThanOrEqual(480)
+      expect(f.file.endsWith('.webp') || f.file.endsWith('.gif')).toBe(true)
+      expect(f.thumbFile).toBe(`thumbs/${f.id}.webp`)
+    }
+  })
+
+  it('weigh at most 400 KB in all, thumbnails included, and each one is within the upload limits', () => {
+    const total = SEED_MEDIA_FILES.reduce((sum, f) => sum + f.bytes + f.thumbBytes, 0)
+    expect(total).toBeLessThanOrEqual(400 * 1024)
+    for (const f of SEED_MEDIA_FILES) expect(f.bytes, f.id).toBeLessThanOrEqual(f.mime === 'image/gif' ? MEDIA_LIMITS.gifMaxBytes : MEDIA_LIMITS.webpMaxBytes)
+  })
+
+  it('make the mix the IM-spec names: 2 output screenshots, 2 app screenshots, a 3-photo post, 1 animated GIF and 3 avatars', () => {
+    const imagePosts = SEED_POSTS.filter(hasImages)
+    expect(imagePosts).toHaveLength(6)
+    const count = (type: string, images?: number) => imagePosts.filter((p) => p.input.type === type && (images === undefined || (p.input as { images?: unknown[] }).images?.length === images)).length
+    expect(count('prompt', 1)).toBe(2)
+    expect(count('link', 1)).toBe(2)
+    expect(count('image', 3)).toBe(1)
+    const gif = SEED_MEDIA_FILES.filter((f) => f.mime === 'image/gif')
+    expect(gif.map((f) => f.id)).toEqual([SEED_IMAGE.gifChart])
+    expect(imagePosts.some((p) => 'images' in p.input && p.input.images?.some((i) => i.mediaId === SEED_IMAGE.gifChart))).toBe(true)
+    const avatars = SEED_MEDIA_FILES.filter((f) => Object.values(SEED_AVATARS).includes(f.id))
+    expect(avatars).toHaveLength(3)
+    for (const a of avatars) expect([a.width, a.height, a.mime]).toEqual([MEDIA_LIMITS.avatarSide, MEDIA_LIMITS.avatarSide, 'image/webp'])
+  })
+
+  it('animate the GIF (more than one frame)', () => {
+    const body = bytesOf('seed-gif-chart.gif')
+    // Each frame starts with a Graphic Control Extension: 21 F9 04.
+    let frames = 0
+    for (let i = 0; i < body.length - 2; i++) if (body[i] === 0x21 && body[i + 1] === 0xf9 && body[i + 2] === 0x04) frames += 1
+    expect(frames).toBeGreaterThan(1)
+  })
+
+  it('give every post image a description, in the language of its post, and use every file exactly once', () => {
+    const hebrew = (s = '') => /[֐-׿]/.test(s)
+    const used: string[] = []
+    for (const post of SEED_POSTS.filter(hasImages)) {
+      for (const image of (post.input as { images: { mediaId: string; alt?: string }[] }).images) {
+        used.push(image.mediaId)
+        expect(image.alt, image.mediaId).toBeTruthy()
+        expect(charCount(image.alt!)).toBeLessThanOrEqual(MEDIA_LIMITS.altMax)
+        expect(hebrew(image.alt), image.mediaId).toBe(hebrew(post.input.caption))
+      }
+    }
+    used.push(...Object.values(SEED_AVATARS))
+    expect([...used].sort()).toEqual(SEED_MEDIA_FILES.map((f) => f.id).sort())
+  })
+
+  it('build one ready, attached, seed media row per file, owned by the post author or the avatar person', () => {
+    const rows = buildSeedRows(NOW)
+    expect(rows.media).toHaveLength(SEED_MEDIA_FILES.length)
+    expect(rows.postImages).toHaveLength(8)
+    const author = new Map(SEED_POSTS.map((p) => [p.id, p.authorId]))
+    for (const m of rows.media) {
+      expect([m.isSeed, m.status, m.thumb]).toEqual([true, 'ready', 'ready'])
+      expect(m.attachedAt).toBeInstanceOf(Date)
+      expect((m.attachedAt as Date).getTime()).toBeLessThanOrEqual(NOW.getTime())
+    }
+    for (const pi of rows.postImages) expect(rows.media.find((m) => m.id === pi.mediaId)?.ownerId).toBe(author.get(pi.postId))
+    for (const [userId, mediaId] of Object.entries(SEED_AVATARS)) {
+      expect(rows.media.find((m) => m.id === mediaId)).toMatchObject({ ownerId: userId, kind: 'avatar' })
+      expect(rows.profiles.find((p) => p.userId === userId)?.avatarMediaId).toBe(mediaId)
+    }
+  })
+
+  it('leave out every image row, image post and avatar, and their likes, comments and alerts, with withMedia false', () => {
+    const rows = buildSeedRows(NOW, false)
+    expect(rows.media).toEqual([])
+    expect(rows.postImages).toEqual([])
+    expect(rows.posts).toHaveLength(SEED_POSTS.filter((p) => !hasImages(p)).length)
+    expect(rows.profiles.every((p) => p.avatarMediaId === undefined)).toBe(true)
+    const ids = new Set(rows.posts.map((p) => p.id))
+    expect(rows.comments).toHaveLength(50)
+    for (const row of [...rows.comments, ...rows.likes, ...rows.notifications.filter((n) => n.postId)]) expect(ids.has(row.postId as string)).toBe(true)
+    expect(rows.mentions.every((m) => m.sourceType !== 'post' || ids.has(m.sourceId))).toBe(true)
+  })
+
+  it('list the original and the thumbnail of each image for the blob store, and refuse a wrong post list', () => {
+    const objects = seedObjects(SEED_MEDIA_FILES.map((f) => f.id))
+    expect(objects.map((o) => o.key).sort()).toEqual(SEED_MEDIA_FILES.flatMap((f) => [`media/${f.id}`, `thumbs/${f.id}.webp`]).sort())
+    expect(objects.find((o) => o.key === 'thumbs/seed-gif-chart.webp')?.contentType).toBe('image/webp')
+    expect(objects.find((o) => o.key === 'media/seed-gif-chart')?.contentType).toBe('image/gif')
+    expect(seedObjects([])).toEqual([])
+    // A file no post and no avatar uses is a mistake in the seed data.
+    expect(() => buildMediaRows(SEED_POSTS.filter((p) => !hasImages(p)), new Map(), NOW)).toThrow(/used by no post/)
+  })
+
+  it('give the three avatar people an /api/data/media avatar before their GitHub one and initials', () => {
+    for (const [userId, mediaId] of Object.entries(SEED_AVATARS)) {
+      expect(SEED_USERS.some((p) => p.id === userId)).toBe(true)
+      expect(avatarSources({ avatarMediaId: mediaId })).toEqual({ src: `/api/data/media/${mediaId}` })
+      expect(avatarSources({ avatarMediaId: mediaId, githubUsername: 'octocat' }).fallbackSrc).toMatch(/github\.com\/octocat/)
+    }
+  })
+})
+
+describe('the seed mentions', () => {
+  const texts = () => [
+    ...SEED_POSTS.map((p) => ({ where: `post ${p.id}`, authorId: p.authorId, text: p.input.caption ?? '', limit: 'caption' as const })),
+    ...SEED_COMMENTS.map(([id, , authorId, body]) => ({ where: `comment ${id}`, authorId, text: body, limit: 'comment' as const })),
+  ]
+  const people = new Map(SEED_USERS.map((p) => [p.id, p.handle]))
+
+  it('are tokens of seeded people only, in valid token form, and name Dana and others', () => {
+    const tokens = texts().flatMap((t) => mentionIds(t.text).map((id) => ({ ...t, id })))
+    expect(tokens.length).toBeGreaterThanOrEqual(6)
+    for (const t of tokens) {
+      expect(people.has(t.id), `${t.where} mentions ${t.id}`).toBe(true)
+      expect(t.id, t.where).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+    }
+    expect(tokens.some((t) => t.id === DEMO_USER_ID)).toBe(true)
+    expect(new Set(tokens.map((t) => t.id)).size).toBeGreaterThanOrEqual(4)
+    // No text has an angle-bracket mention that did not parse (a typo would show as raw text).
+    for (const t of texts()) expect((t.text.match(/<@/g) ?? []).length, t.where).toBe([...t.text.matchAll(MENTION_TOKEN_RE)].length)
+  })
+
+  it('keep every text within its limit once the tokens show as @handle, and never mention the author themself', () => {
+    const handleOf = (id: string) => people.get(id)
+    for (const t of texts()) {
+      expect(displayLength(t.text, handleOf), t.where).toBeLessThanOrEqual(t.limit === 'caption' ? LIMITS.caption : LIMITS.comment)
+      expect(mentionIds(t.text), t.where).not.toContain(t.authorId)
+      expect(mentionIds(t.text).length, t.where).toBeLessThanOrEqual(10)
+    }
+  })
+
+  it('give every seed person an id that is a mention token id (26 Crockford characters)', () => {
+    for (const p of SEED_USERS) expect(p.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
   })
 })

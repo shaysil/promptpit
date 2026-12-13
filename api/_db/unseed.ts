@@ -5,18 +5,42 @@
 // A seed person's seats in conversations cascade away with them (RC.7): a conversation nobody is in any more is deleted (with its
 // mention rows and image media rows), and a group left with no active owner goes to `nextOwner` (`repairConversations`).
 //
+// Images (IM.21): the `media` rows of the seed (`is_seed`, and any row a seed person owns) are deleted with the rest, in the
+// same transaction; then, after the commit, their objects (`media/<id>`, `thumbs/<id>.webp`, and a staging `uploads/<id>`)
+// are deleted from the blob store. Rows first: a failure in between leaves objects that no row owns, which `npm run
+// media:orphans -- --delete` lists and removes (`npm run media:orphans -- --delete --remote` after a `--remote` run), never
+// a row that points at a missing object. Without a store the objects stay and `objectsLeft` says how many images they belong to.
+// The steps are separate (`unseedRows`, `deleteMediaObjects`) so the demo reset can close sockets and seed again before it
+// touches the bucket, and a bucket failure cannot stop the reset.
+//
+// SHARED KEYS: the seed's object keys are the same for every database that uses a bucket, and the local `-dev` bucket serves
+// the dev database and the e2e database. Unseeding one of them therefore removes objects the other still points at; the dev
+// reset or `npm run db:seed` on that database puts them back.
+//
 // The cascades do not touch `posts.like_count` / `comment_count`, so a real post that loses likes or comments of seed
 // people (simulated activity, Act as) is recounted in the same transaction (M2.8 review).
 import { asc, eq, inArray, or } from 'drizzle-orm'
+import { mediaKey, thumbKey, uploadKey } from '../../shared/rules/media.ts'
+import type { BlobStore } from '../_lib/blob-store.ts'
 import { recountComments, recountLikes } from '../_data/repos/locks.ts'
 import { repairConversations } from '../_data/repos/chat-groups.ts'
 import { sweepMentions } from '../_data/repos/mentions.ts'
 import type { Db } from './client.ts'
-import { appMeta, comments, conversationMembers, friendRequests, friendships, likes, notifications, posts, profiles, user } from './schema.ts'
+import { appMeta, comments, conversationMembers, friendRequests, friendships, likes, media, notifications, posts, profiles, user } from './schema.ts'
 import { SEED_VERSION_KEY } from './seed/version.ts'
 
-/** Deletes the seed content in one transaction. `deleted` counts the rows named by `is_seed` plus the seed people. */
-export async function unseed(db: Db): Promise<{ deleted: number }> {
+/** What `unseed` did. `media` is how many images went; `objectsLeft` is how many of them still have objects in a bucket (no store given). */
+export interface UnseedResult {
+  deleted: number
+  media: number
+  objectsLeft: number
+}
+
+/**
+ * Deletes the seed content in one transaction and returns the ids of the deleted images (their objects are still in the
+ * bucket: `deleteMediaObjects`). `deleted` counts the rows named by `is_seed` (the image rows too) plus the seed people.
+ */
+export async function unseedRows(db: Db): Promise<{ deleted: number; mediaIds: string[] }> {
   return db.transaction(async (tx) => {
     // The posts that may stay but lose likes or comments: those of seed people, or rows flagged as seed.
     const seedPeople = tx.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true))
@@ -26,6 +50,8 @@ export async function unseed(db: Db): Promise<{ deleted: number }> {
       .from(comments)
       .where(or(eq(comments.isSeed, true), inArray(comments.authorId, seedPeople)))
     const touched = [...new Set([...liked, ...commented].map((row) => row.id))]
+    // The images to remove: every seed row, and any other row a seed person owns (a chat image sent while acting as them).
+    const mediaIds = (await tx.select({ id: media.id }).from(media).where(or(eq(media.isSeed, true), inArray(media.ownerId, seedPeople)))).map((r) => r.id)
     const seatsLost = (await tx.select({ id: conversationMembers.conversationId }).from(conversationMembers).where(inArray(conversationMembers.userId, seedPeople))).map((r) => r.id)
 
     let deleted = 0
@@ -36,6 +62,7 @@ export async function unseed(db: Db): Promise<{ deleted: number }> {
     deleted += (await tx.delete(friendships).where(eq(friendships.isSeed, true)).returning({ id: friendships.userA })).length
     deleted += (await tx.delete(friendRequests).where(eq(friendRequests.isSeed, true)).returning({ id: friendRequests.id })).length
     deleted += (await tx.delete(posts).where(eq(posts.isSeed, true)).returning({ id: posts.id })).length
+    deleted += (await tx.delete(media).where(eq(media.isSeed, true)).returning({ id: media.id })).length // after the posts: post_images cascade from both
     // The seed people: deleting the user cascades to the profile, and to anything of theirs that is left.
     const people = tx.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true))
     deleted += (await tx.delete(user).where(inArray(user.id, people)).returning({ id: user.id })).length
@@ -52,6 +79,28 @@ export async function unseed(db: Db): Promise<{ deleted: number }> {
         await recountComments(tx, id)
       }
     }
-    return { deleted }
+    return { deleted, mediaIds }
   })
+}
+
+/** What to run when objects are left: the orphans script, with `--remote` after a `--remote` run. */
+export const ORPHANS_COMMAND = 'npm run media:orphans -- --delete'
+export const ORPHANS_COMMAND_REMOTE = 'npm run media:orphans -- --delete --remote'
+
+/** Deletes the objects (`media/`, `thumbs/`, staging) of images whose rows are gone. A failure names its error name only (an AWS message can carry request details). */
+export async function deleteMediaObjects(blobs: BlobStore, mediaIds: readonly string[], remote = false): Promise<void> {
+  const keys = mediaIds.flatMap((id) => [mediaKey(id), thumbKey(id), uploadKey(id)])
+  if (keys.length === 0) return
+  try {
+    await blobs.delete(keys)
+  } catch (error) {
+    throw new Error(`The seed rows were deleted but the image objects were not (${error instanceof Error ? error.name : 'unknown error'}). Run ${remote ? ORPHANS_COMMAND_REMOTE : ORPHANS_COMMAND}.`, { cause: error })
+  }
+}
+
+/** Deletes the seed rows, then the objects of the deleted images when a blob store is given. */
+export async function unseed(db: Db, blobs?: BlobStore, remote = false): Promise<UnseedResult> {
+  const result = await unseedRows(db)
+  if (blobs) await deleteMediaObjects(blobs, result.mediaIds, remote)
+  return { deleted: result.deleted, media: result.mediaIds.length, objectsLeft: blobs ? 0 : result.mediaIds.length }
 }

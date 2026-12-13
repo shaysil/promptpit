@@ -9,10 +9,12 @@ import { makeSignature } from 'better-auth/crypto'
 import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { Auth } from '../../_auth/auth.ts'
+import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { conversationMembers, friendships, likes, posts, profiles, user } from '../../_db/schema.ts'
-import { applyWelcomePackage, seed, unseed } from '../../_db/seed/index.ts'
+import { applyWelcomePackage, SEED_MEDIA_FILES, seed } from '../../_db/seed/index.ts'
+import { deleteMediaObjects, ORPHANS_COMMAND, unseedRows } from '../../_db/unseed.ts'
 import { WS_CLOSE } from '../../../shared/rules/realtime.ts'
 import { publisherOf } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
@@ -62,7 +64,11 @@ function serializeCookie(
   return parts.join('; ')
 }
 
-export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number; now?: () => Date; hub?: RouteDeps['hub'] }) {
+export function createDemoServer(
+  db: Db,
+  // `blobs`: the store of the seed images (IM.21). With none (or `undefined`), reset seeds without the image posts and avatars.
+  opts: { auth: Auth; rng?: () => number; now?: () => Date; hub?: RouteDeps['hub']; blobs?: () => BlobStore | undefined },
+) {
   const now = () => opts.now?.() ?? new Date()
   const rng = opts.rng ?? Math.random
   // The simulated people publish like the real ones: the target's tabs hear of the alerts (RC.10).
@@ -161,7 +167,8 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
           : (await db.select().from(friendships).where(or(inArray(friendships.userA, gone), inArray(friendships.userB, gone)))).flatMap((f) => [f.userA, f.userB])
       const seats =
         gone.length === 0 ? [] : (await db.select({ id: conversationMembers.conversationId }).from(conversationMembers).where(inArray(conversationMembers.userId, gone))).map((r) => r.id)
-      await unseed(db)
+      const blobs = opts.blobs?.()
+      const removed = await unseedRows(db) // rows only: the bucket is touched last, so a bucket failure cannot stop the reset
       // Right after the commit, nothing awaited in between: the deleted people's sockets close (they would otherwise keep receiving).
       const hub = publisherOf(opts)
       const guarded = (what: string, run: () => void) => {
@@ -178,7 +185,7 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
       const locals: string[] = []
       try {
         const at = now()
-        inserted = (await seed(db, at)).inserted
+        inserted = (await seed(db, at, blobs ? { blobs } : {})).inserted
         locals.push(...(await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, false)).orderBy(asc(profiles.userId))).map((r) => r.id))
         for (const id of locals) await applyWelcomePackage(db, id, at)
       } finally {
@@ -188,6 +195,20 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
           for (const id of new Set(seats)) hub.invalidateConversation(id)
           for (const id of new Set([...gone, ...friends, ...locals])) hub.invalidateUser(id)
         })
+      }
+      // The objects of the deleted images, last. The seed just wrote its own again under the same keys: keep those. What is left
+      // (a chat image a seed person sent while acted as) goes; a failure only logs its name, and media:orphans removes the rest.
+      const kept = new Set(SEED_MEDIA_FILES.map((f) => f.id))
+      const stale = removed.mediaIds.filter((id) => !kept.has(id))
+      if (!blobs) {
+        if (removed.mediaIds.length > 0) console.error(`[seed] reset: no blob store, so the objects of ${removed.mediaIds.length} images stay in the bucket (${ORPHANS_COMMAND} removes them)`)
+      } else {
+        try {
+          await deleteMediaObjects(blobs, stale)
+        } catch (error) {
+          const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error
+          console.error(`[seed] reset: image objects not deleted (${cause instanceof Error ? cause.name : typeof cause}); ${ORPHANS_COMMAND} removes them`)
+        }
       }
       return inserted
     },

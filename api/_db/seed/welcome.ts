@@ -5,11 +5,12 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { pairOf } from '../../../shared/rules/friends.ts'
 import type { DbOrTx } from '../client.ts'
 import { friendRequests, friendships, notifications, profiles } from '../schema.ts'
+import { U } from './users.ts'
 
 export const WELCOME_PACKAGE: { friends: readonly string[]; requestFrom: string } = {
-  // Two English names and two Hebrew names. Not u-dana: the demo student is a person to sign in as, not a host.
-  friends: ['u-maya', 'u-omar', 'u-yael', 'u-noam'],
-  requestFrom: 'u-priya',
+  // Two English names and two Hebrew names. Not Dana: the demo student is a person to sign in as, not a host.
+  friends: [U.maya, U.omar, U.yael, U.noam],
+  requestFrom: U.priya,
 }
 
 /**

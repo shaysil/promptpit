@@ -1,9 +1,13 @@
-// The seeded posts (SPEC §8.4): 36, oldest first, spread over the 21 days before `now`. Every type but image (there are
-// none): text, video (YouTube and Vimeo links), link and prompt, in English and Hebrew, some mixed. Includes the long
+// The seeded posts (SPEC §8.4, IM-spec Seed): 42, oldest first, spread over the 21 days before `now`. 36 without images:
+// text, video (YouTube and Vimeo links), link and prompt, in English and Hebrew, some mixed. Six with images (IMAGE_ENTRIES,
+// left out when the seed has no blob store): two prompt posts with an output screenshot, two link posts with an app
+// screenshot, an Image post with three pictures and one with an animated GIF; two captions mention seeded people. Includes the long
 // content the layout must survive (a 300-character unbroken URL and a 6,000-character prompt, PLAN Review focus 2) and
 // prompt and link posts carrying a RepoRef with a snapshot. Ids are fixed strings.
-import type { NewPostInput } from '../../../shared/domain/types.ts'
+import type { NewPostInput, PostImage } from '../../../shared/domain/types.ts'
+import { SEED_IMAGE } from './media.ts'
 import { repoRef } from './repos.ts'
+import { U } from './users.ts'
 
 export interface SeedPost {
   id: string
@@ -46,32 +50,35 @@ export function longUrl(): string {
   return (prefix + 'Zm9vYmFyYmF6cXV4'.repeat(40)).slice(0, 300)
 }
 
-const MAYA = 'u-maya'
-const DANA = 'u-dana'
-const OMAR = 'u-omar'
-const YAEL = 'u-yael'
-const NOAM = 'u-noam'
-const LIAM = 'u-liam'
-const TAMAR = 'u-tamar'
-const PRIYA = 'u-priya'
-const ITAI = 'u-itai'
-const SOFIA = 'u-sofia'
-const ELI = 'u-eli'
-const CHEN = 'u-chen'
-const SHIRA = 'u-shira'
-const JONAS = 'u-jonas'
-const HILA = 'u-hila'
-const BEN = 'u-ben'
+const MAYA = U.maya
+const DANA = U.dana
+const OMAR = U.omar
+const YAEL = U.yael
+const NOAM = U.noam
+const LIAM = U.liam
+const TAMAR = U.tamar
+const PRIYA = U.priya
+const ITAI = U.itai
+const SOFIA = U.sofia
+const ELI = U.eli
+const CHEN = U.chen
+const SHIRA = U.shira
+const JONAS = U.jonas
+const HILA = U.hila
+const BEN = U.ben
 
 /** Dana's prompt post: the post her unread like and comment alerts are about. */
 export const DANA_ALERT_POST = 'p-26'
 
 const text = (caption: string): NewPostInput => ({ type: 'text', caption })
 
+/** A mention token as it is stored in a caption or comment: `<@USER_ID>`. */
+export const mention = (userId: string): string => `<@${userId}>`
+
 const prompt = (
   caption: string | undefined,
   promptText: string,
-  extra: { model?: string; output?: string; repo?: string } = {},
+  extra: { model?: string; output?: string; repo?: string; images?: PostImage[] } = {},
 ): NewPostInput => ({
   type: 'prompt',
   ...(caption ? { caption } : {}),
@@ -79,6 +86,7 @@ const prompt = (
   ...(extra.model ? { model: extra.model } : {}),
   ...(extra.output ? { output: extra.output } : {}),
   ...(extra.repo ? { repo: repoRef(extra.repo) } : {}),
+  ...(extra.images ? { images: extra.images } : {}),
 })
 
 const youtube = (caption: string, id: string): NewPostInput => ({
@@ -98,12 +106,14 @@ const link = (
   url: string,
   preview?: { title: string; description: string; siteName: string },
   repo?: string,
+  images?: PostImage[],
 ): NewPostInput => ({
   type: 'link',
   caption,
   url,
   ...(preview ? { preview: { url, ...preview, fetchedAt: FETCHED } } : {}),
   ...(repo ? { repo: repoRef(repo) } : {}),
+  ...(images ? { images } : {}),
 })
 
 // Oldest first. The 36 entries are spread evenly over the 21 days (see `agoFor`).
@@ -136,7 +146,7 @@ const ENTRIES: Array<[id: string, authorId: string, input: NewPostInput]> = [
   [DANA_ALERT_POST, DANA, prompt('How I make the assistant scale a recipe without breaking the units.', 'Scale this recipe from 4 servings to 6. Keep metric units, round to practical kitchen amounts (no 0.37 eggs), and put the changed amounts in bold. Return a table with the original and the new amount.', { model: 'Claude Sonnet', output: '| Ingredient | 4 servings | 6 servings |\n|---|---|---|\n| Flour | 300 g | **450 g** |\n| Eggs | 2 | **3** |\n| Milk | 250 ml | **375 ml** |' })],
   ['p-27', SOFIA, text('Design tip that also works for prompts: show one example of the output you want. One good example beats three paragraphs of adjectives.')],
   ['p-28', NOAM, prompt('בוט סיכום פגישות: זה הפרומפט שהגעתי אליו אחרי עשר גרסאות', 'Summarize these meeting notes in three sections: decisions, open questions and action items with an owner and a date. Keep each item to one line. If a date is missing, write "no date" instead of guessing.', { model: 'Claude Opus' })],
-  ['p-29', BEN, text('Small PRs are underrated. Mine went from 600 changed lines to 80, and the review took ten minutes instead of two days.')],
+  ['p-29', BEN, text(`Small PRs are underrated. Mine went from 600 changed lines to 80, and the review took ten minutes instead of two days. Thanks ${mention(CHEN)} for the review.`)],
   ['p-30', SOFIA, link('Partial indexes explained properly. Useful for the "only unread" queries in my notifications table.', 'https://www.postgresql.org/docs/current/indexes-partial.html', { title: 'PostgreSQL: Documentation: Partial Indexes', description: 'A partial index is an index built over a subset of a table; the subset is defined by a conditional expression.', siteName: 'PostgreSQL Documentation' })],
   ['p-31', LIAM, prompt('Reading a big framework repo with an assistant: start with the folder map, not the code.', 'Here is the folder structure of a large open-source repo. Explain what each top-level folder is for, where a request enters the system and which three files I should read first. Do not guess about files you cannot see.', { model: 'Claude Sonnet', repo: 'vercel/next.js' })],
   ['p-32', TAMAR, prompt('מבקשת מה-AI להסביר החלטות עיצוב במקום רק לכתוב CSS', 'Look at this component and explain the spacing, hierarchy and color decisions as a designer would. Then suggest two small CSS changes that improve the visual hierarchy without adding new colors.', { model: 'Claude Sonnet' })],
@@ -146,15 +156,48 @@ const ENTRIES: Array<[id: string, authorId: string, input: NewPostInput]> = [
   ['p-36', PRIYA, prompt('Quick one for anyone writing their first README.', 'Write a README for this project with: a one-sentence pitch, how to run it in three commands, a short "how it works" section and what I would improve next. Keep it under 150 words.', { model: 'Claude Sonnet', repo: 'mdn/dom-examples' })],
 ]
 
+// The posts with images. Fixed ages (hours before `now`), so adding one never moves the others.
+const IMAGE_ENTRIES: Array<[id: string, authorId: string, ago: number, input: NewPostInput]> = [
+  ['p-37', SOFIA, 160, prompt(`The output of my spec-interview prompt, ending in a table. Thanks ${mention(MAYA)} for the nudge to ask for one.`, 'Interview me one question at a time until you can write a one-page spec. End with a table: feature, user, priority.', {
+    model: 'Claude Opus',
+    images: [{ mediaId: SEED_IMAGE.outTable, alt: 'A table with four rows: the first column has short labels, the third one has highlighted values.' }],
+  })],
+  ['p-38', TAMAR, 120, prompt('הפרומפט הזה מחזיר קוד מסודר עם הערות. צילום מסך של התוצאה', 'Refactor this function into smaller ones. Show the result as one code block and add a one-line comment above each new function.', {
+    model: 'Claude Sonnet',
+    images: [{ mediaId: SEED_IMAGE.outCode, alt: 'צילום מסך של קוד על רקע כהה, בשורות עם הזחה ובצבעים שונים.' }],
+  })],
+  ['p-39', JONAS, 92, link('The card grid of my recipe app, built with the patterns from this repo. Keyboard focus is visible on every card.', 'https://github.com/mdn/dom-examples', undefined, 'mdn/dom-examples', [
+    { mediaId: SEED_IMAGE.appRecipes, alt: 'An app with a side menu and a grid of six cards, each with a colored picture, two lines of text and a button.' },
+  ])],
+  ['p-40', LIAM, 64, link('The timer screen of my cooking project, running on Vite.', 'https://github.com/vitejs/vite', undefined, 'vitejs/vite', [
+    { mediaId: SEED_IMAGE.appTimer, alt: 'A countdown timer: a large ring around the time, with three buttons below.' },
+  ])],
+  ['p-41', HILA, 36, {
+    type: 'image',
+    caption: `תמונות מהמפגש הראשון. ${mention(U.dana)} ו-${mention(YAEL)} היו שם, ותודה על הרעיון.`,
+    images: [
+      { mediaId: SEED_IMAGE.photoDay, alt: 'איור של הרים ירוקים ושמש צהובה ביום בהיר.' },
+      { mediaId: SEED_IMAGE.photoDusk, alt: 'איור של הרים בסגול ושמש כתומה בשקיעה.' },
+      { mediaId: SEED_IMAGE.photoNight, alt: 'איור של הרים בלילה, עם כוכבים וירח.' },
+    ],
+  }],
+  ['p-42', BEN, 14, {
+    type: 'image',
+    caption: 'A bar chart that fills in, made for the stats page of my side project.',
+    images: [{ mediaId: SEED_IMAGE.gifChart, alt: 'An animated bar chart: six bars grow one after another.' }],
+  }],
+]
+
 const FIRST_AGO = 500 // hours before `now` for the oldest post (just under 21 days)
 const LAST_AGO = 5
 
 /** Evenly spaced over the window, oldest first, rounded to whole hours. */
 const agoFor = (index: number) => Math.round(FIRST_AGO - ((FIRST_AGO - LAST_AGO) * index) / (ENTRIES.length - 1))
 
-export const SEED_POSTS: readonly SeedPost[] = ENTRIES.map(([id, authorId, input], index) => ({
-  id,
-  authorId,
-  ago: agoFor(index),
-  input,
-}))
+export const SEED_POSTS: readonly SeedPost[] = [
+  ...ENTRIES.map(([id, authorId, input], index) => ({ id, authorId, ago: agoFor(index), input })),
+  ...IMAGE_ENTRIES.map(([id, authorId, ago, input]) => ({ id, authorId, ago, input })),
+].sort((a, b) => b.ago - a.ago) // oldest first
+
+/** The ids of the posts with images: the seed leaves them out (with their likes and comments) when it has no blob store. */
+export const IMAGE_POST_IDS: ReadonlySet<string> = new Set(IMAGE_ENTRIES.map(([id]) => id))

@@ -1,0 +1,123 @@
+[
+  {
+    "id": "seed-out-table",
+    "file": "seed-out-table.webp",
+    "mime": "image/webp",
+    "width": 1280,
+    "height": 800,
+    "bytes": 7066,
+    "sha256": "e4f042888d9d64558c98d3ad852bcc0277eb74fbbe91a6492e8e1a894c386c76",
+    "thumbFile": "thumbs/seed-out-table.webp",
+    "thumbBytes": 2474
+  },
+  {
+    "id": "seed-out-code",
+    "file": "seed-out-code.webp",
+    "mime": "image/webp",
+    "width": 1280,
+    "height": 800,
+    "bytes": 8774,
+    "sha256": "13b73662602d259cea5afe7d031edec4e6e1979562cfe548fa3844abc69b0221",
+    "thumbFile": "thumbs/seed-out-code.webp",
+    "thumbBytes": 3532
+  },
+  {
+    "id": "seed-app-recipes",
+    "file": "seed-app-recipes.webp",
+    "mime": "image/webp",
+    "width": 1280,
+    "height": 800,
+    "bytes": 10636,
+    "sha256": "81c518ca9336f2bd92c68ba0ad47a1cac4b4aecc68dfaf171c2f393b69a70cfd",
+    "thumbFile": "thumbs/seed-app-recipes.webp",
+    "thumbBytes": 3896
+  },
+  {
+    "id": "seed-app-timer",
+    "file": "seed-app-timer.webp",
+    "mime": "image/webp",
+    "width": 1280,
+    "height": 800,
+    "bytes": 12766,
+    "sha256": "6b310ed2719f601abc9b68dcaebc164830fdbfc3fc2e1dc902b89e92169ad1a7",
+    "thumbFile": "thumbs/seed-app-timer.webp",
+    "thumbBytes": 3972
+  },
+  {
+    "id": "seed-photo-day",
+    "file": "seed-photo-day.webp",
+    "mime": "image/webp",
+    "width": 1200,
+    "height": 800,
+    "bytes": 7546,
+    "sha256": "3c4f58c28e291569750ea91e301f5041d60ba61e25531951687927387bbf61ac",
+    "thumbFile": "thumbs/seed-photo-day.webp",
+    "thumbBytes": 2360
+  },
+  {
+    "id": "seed-photo-dusk",
+    "file": "seed-photo-dusk.webp",
+    "mime": "image/webp",
+    "width": 1200,
+    "height": 800,
+    "bytes": 10018,
+    "sha256": "620758281b538af8c6cf90e8c1410ee0602e09c47db358228152da9a28aea35b",
+    "thumbFile": "thumbs/seed-photo-dusk.webp",
+    "thumbBytes": 3298
+  },
+  {
+    "id": "seed-photo-night",
+    "file": "seed-photo-night.webp",
+    "mime": "image/webp",
+    "width": 1200,
+    "height": 800,
+    "bytes": 7374,
+    "sha256": "426ce55730e645122d5de9f9220cb50e303844c396515a82f970411ceb851978",
+    "thumbFile": "thumbs/seed-photo-night.webp",
+    "thumbBytes": 2354
+  },
+  {
+    "id": "seed-avatar-maya",
+    "file": "seed-avatar-maya.webp",
+    "mime": "image/webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 2878,
+    "sha256": "d4e54b7b7c447eb7025f362fadda0e96171d22d3c07cddb7e52e48f17a13627a",
+    "thumbFile": "thumbs/seed-avatar-maya.webp",
+    "thumbBytes": 2436
+  },
+  {
+    "id": "seed-avatar-yael",
+    "file": "seed-avatar-yael.webp",
+    "mime": "image/webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 2772,
+    "sha256": "b82cb6528c3c9100d9a907900eb85882c01da114f0dd1bd54fd4155f719169bc",
+    "thumbFile": "thumbs/seed-avatar-yael.webp",
+    "thumbBytes": 2326
+  },
+  {
+    "id": "seed-avatar-sofia",
+    "file": "seed-avatar-sofia.webp",
+    "mime": "image/webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 2796,
+    "sha256": "b73a753fa9bf380459b1145e75a7164570b75f2d49b75b44ce50380b13151a8a",
+    "thumbFile": "thumbs/seed-avatar-sofia.webp",
+    "thumbBytes": 2338
+  },
+  {
+    "id": "seed-gif-chart",
+    "file": "seed-gif-chart.gif",
+    "mime": "image/gif",
+    "width": 480,
+    "height": 300,
+    "bytes": 5349,
+    "sha256": "31e186b0fd1f3705c9414c640c15cee75282becd2df9ecaca83a140f4c998fbc",
+    "thumbFile": "thumbs/seed-gif-chart.webp",
+    "thumbBytes": 824
+  }
+]
