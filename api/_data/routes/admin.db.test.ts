@@ -5,7 +5,7 @@ import { newId } from '../../../shared/domain/ids.ts'
 import { DATA_ROUTES } from '../../../shared/data-api.ts'
 import { mediaKey, thumbKey } from '../../../shared/rules/media.ts'
 import { account, media, postImages, profiles, session, user, verification } from '../../_db/schema.ts'
-import { seed } from '../../_db/seed/index.ts'
+import { seed, U } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { fakeProvider, socialFlow, TEST_OAUTH } from '../../_test/oauth.ts'
 import { cookieOf, createTestApp, type TestApp } from '../../_test/request.ts'
@@ -68,7 +68,7 @@ describe('admin routes', () => {
   it('answers 404 for a seed person, 404 for an unknown id and 400 for a short or oversized password', async () => {
     await seed(db(), NOW)
     const { owner, mayaId } = await people()
-    expect((await reset('/api/data/admin/accounts/u-maya/password', owner, 'brand-new-pass')).status).toBe(404)
+    expect((await reset(`/api/data/admin/accounts/${U.maya}/password`, owner, 'brand-new-pass')).status).toBe(404)
     expect((await reset('/api/data/admin/accounts/nobody/password', owner, 'brand-new-pass')).status).toBe(404)
     expect((await reset(`/api/data/admin/accounts/${mayaId}/password`, owner, '1234567')).status).toBe(400)
     expect((await reset(`/api/data/admin/accounts/${mayaId}/password`, owner, 'x'.repeat(129))).status).toBe(400)
@@ -385,7 +385,7 @@ describe('block and unblock', () => {
   it('answers 404 for a seed person or an unknown id', async () => {
     await seed(db(), NOW)
     const { owner } = await cast()
-    for (const id of ['u-maya', 'nobody']) {
+    for (const id of [U.maya, 'nobody']) {
       expect((await block(id, owner.cookie)).status).toBe(404)
       expect((await unblock(id, owner.cookie)).status).toBe(404)
     }

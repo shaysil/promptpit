@@ -2,8 +2,8 @@
 // unless the server runs locally against a local database (`serverEnv().devTools`), whoever asks, admin included.
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { posts, session } from '../../_db/schema.ts'
-import { SEED_POSTS, seed } from '../../_db/seed/index.ts'
+import { media, posts, session } from '../../_db/schema.ts'
+import { SEED_MEDIA_FILES, SEED_POSTS, seed, U } from '../../_db/seed/index.ts'
 import { trustedOriginsFor } from '../../_auth/auth.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { makePost } from '../../_test/factories.ts'
@@ -31,8 +31,8 @@ const db = () => handle.db
 const STRONG = 'a-strong-test-only-secret-0123456789-abcdef'
 const PATHS = ['/api/data/dev/act-as', '/api/data/dev/simulate', '/api/data/dev/reset'] as const
 const BODIES: Record<(typeof PATHS)[number], unknown> = {
-  '/api/data/dev/act-as': { userId: 'u-omar' },
-  '/api/data/dev/simulate': { targetUserId: 'u-dana' },
+  '/api/data/dev/act-as': { userId: U.omar },
+  '/api/data/dev/simulate': { targetUserId: U.dana },
   '/api/data/dev/reset': {},
 }
 const seedPostCount = async () => (await db().select({ n: sql<number>`count(*)::int` }).from(posts).where(eq(posts.isSeed, true)))[0]!.n
@@ -79,7 +79,7 @@ describe('dev routes when devTools is false', () => {
         expect(((await res.json()) as { error: { code: string } }).error.code).toBe('not_found')
       }
     }
-    expect(await db().select().from(session).where(eq(session.userId, 'u-omar'))).toHaveLength(0)
+    expect(await db().select().from(session).where(eq(session.userId, U.omar))).toHaveLength(0)
     expect(await seedPostCount()).toBe(before)
     // Any other method is the same 404 as an unknown path: no 405, no Allow header naming POST.
     const unknown = await router(new Request(new URL('/api/data/dev/nothing-here', TEST_ORIGIN), { headers: { cookie: admin } }))
@@ -128,14 +128,14 @@ describe('dev routes when devTools is true (local server, local database)', () =
   it('act-as u-omar sets a session cookie for Omar: GET /me returns Omar', async () => {
     await seed(db(), NOW)
     const member = cookieOf(await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io' }))
-    const res = await app.dataFetch('/api/data/dev/act-as', { body: { userId: 'u-omar' }, cookie: member })
+    const res = await app.dataFetch('/api/data/dev/act-as', { body: { userId: U.omar }, cookie: member })
     expect(res.status).toBe(204)
     const omar = cookieOf(res)
     expect(omar).toMatch(/^better-auth\.session_token=/)
     const me = await app.dataFetch('/api/data/me', { cookie: omar })
     expect(me.status).toBe(200)
     const info = ((await me.json()) as { data: { user: { id: string; displayName: string } } }).data
-    expect(info.user).toMatchObject({ id: 'u-omar', displayName: 'Omar Haddad' })
+    expect(info.user).toMatchObject({ id: U.omar, displayName: 'Omar Haddad' })
   })
 
   it('act-as an unknown id is 404, and a malformed body 400', async () => {
@@ -145,7 +145,7 @@ describe('dev routes when devTools is true (local server, local database)', () =
     expect(unknown.status).toBe(404)
     expect(unknown.headers.get('set-cookie')).toBeNull()
     expect((await app.dataFetch('/api/data/dev/act-as', { body: { userId: '' }, cookie: member })).status).toBe(400)
-    expect((await app.dataFetch('/api/data/dev/act-as', { body: { userId: 'u-omar', extra: 1 }, cookie: member })).status).toBe(400)
+    expect((await app.dataFetch('/api/data/dev/act-as', { body: { userId: U.omar, extra: 1 }, cookie: member })).status).toBe(400)
   })
 
   it('simulate defaults to the caller and returns { actions }', async () => {
@@ -164,7 +164,7 @@ describe('dev routes when devTools is true (local server, local database)', () =
   it('simulate for another person, and an unknown target is 404', async () => {
     await seed(db(), NOW)
     const member = cookieOf(await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io' }))
-    const sim = await app.dataFetch('/api/data/dev/simulate', { body: { targetUserId: 'u-dana' }, cookie: member })
+    const sim = await app.dataFetch('/api/data/dev/simulate', { body: { targetUserId: U.dana }, cookie: member })
     expect(sim.status).toBe(200)
     expect(((await sim.json()) as { data: { actions: number } }).data.actions).toBeGreaterThanOrEqual(3)
     expect((await app.dataFetch('/api/data/dev/simulate', { body: { targetUserId: 'nobody' }, cookie: member })).status).toBe(404)
@@ -180,5 +180,16 @@ describe('dev routes when devTools is true (local server, local database)', () =
     expect(await seedPostCount()).toBe(SEED_POSTS.length)
     // The caller's own session survives (a local account stays).
     expect((await app.dataFetch('/api/data/me', { cookie: member })).status).toBe(200)
+  })
+
+  it('reset writes the seed images to the blob store the routes use, and a second reset replaces them without a leftover key', async () => {
+    const member = cookieOf(await app.signUp({ name: 'Local Person', email: 'local@x.io' }))
+    expect((await app.dataFetch('/api/data/dev/reset', { body: {}, cookie: member })).status).toBe(200)
+    const keys = app.blobs.keys().sort()
+    expect(keys).toHaveLength(SEED_MEDIA_FILES.length * 2)
+    expect(keys.every((k) => app.blobs.stateOf(k) === 'attached')).toBe(true)
+    expect((await db().select({ id: media.id }).from(media).where(eq(media.isSeed, true))).length).toBe(SEED_MEDIA_FILES.length)
+    expect((await app.dataFetch('/api/data/dev/reset', { body: {}, cookie: member })).status).toBe(200)
+    expect(app.blobs.keys().sort()).toEqual(keys)
   })
 })

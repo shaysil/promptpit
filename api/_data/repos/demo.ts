@@ -9,6 +9,7 @@ import { makeSignature } from 'better-auth/crypto'
 import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { Auth } from '../../_auth/auth.ts'
+import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { conversationMembers, friendships, likes, posts, profiles, user } from '../../_db/schema.ts'
@@ -62,7 +63,11 @@ function serializeCookie(
   return parts.join('; ')
 }
 
-export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number; now?: () => Date; hub?: RouteDeps['hub'] }) {
+export function createDemoServer(
+  db: Db,
+  // `blobs`: the store of the seed images (IM.21). With none (or `undefined`), reset seeds without the image posts and avatars.
+  opts: { auth: Auth; rng?: () => number; now?: () => Date; hub?: RouteDeps['hub']; blobs?: () => BlobStore | undefined },
+) {
   const now = () => opts.now?.() ?? new Date()
   const rng = opts.rng ?? Math.random
   // The simulated people publish like the real ones: the target's tabs hear of the alerts (RC.10).
@@ -161,7 +166,8 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
           : (await db.select().from(friendships).where(or(inArray(friendships.userA, gone), inArray(friendships.userB, gone)))).flatMap((f) => [f.userA, f.userB])
       const seats =
         gone.length === 0 ? [] : (await db.select({ id: conversationMembers.conversationId }).from(conversationMembers).where(inArray(conversationMembers.userId, gone))).map((r) => r.id)
-      await unseed(db)
+      const blobs = opts.blobs?.()
+      await unseed(db, blobs)
       // Right after the commit, nothing awaited in between: the deleted people's sockets close (they would otherwise keep receiving).
       const hub = publisherOf(opts)
       const guarded = (what: string, run: () => void) => {
@@ -178,7 +184,7 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
       const locals: string[] = []
       try {
         const at = now()
-        inserted = (await seed(db, at)).inserted
+        inserted = (await seed(db, at, blobs ? { blobs } : {})).inserted
         locals.push(...(await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, false)).orderBy(asc(profiles.userId))).map((r) => r.id))
         for (const id of locals) await applyWelcomePackage(db, id, at)
       } finally {

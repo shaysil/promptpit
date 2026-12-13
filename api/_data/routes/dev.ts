@@ -9,12 +9,13 @@ import { serverEnv } from '../../_lib/env.ts'
 import { apiError, json, parseBody } from '../../_lib/http.ts'
 import { createDemoServer } from '../repos/demo.ts'
 import type { Method, Route, RouteCtx } from '../router.ts'
+import { blobStoreOf } from './blobs.ts'
 import type { RouteDeps } from './deps.ts'
 
 export function devRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const enabled = () => (deps.env?.() ?? serverEnv()).devTools
-  const demo = () => createDemoServer(deps.db(), { auth: deps.auth(), now, ...(deps.hub ? { hub: deps.hub } : {}) })
+  const demo = () => createDemoServer(deps.db(), { auth: deps.auth(), now, blobs: blobStoreOf(deps), ...(deps.hub ? { hub: deps.hub } : {}) })
   /** The 404 gate around every handler. */
   const devOnly =
     (handler: (ctx: RouteCtx) => Promise<Response>) =>

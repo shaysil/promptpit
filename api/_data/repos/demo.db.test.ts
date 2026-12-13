@@ -3,7 +3,7 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { comments, friendRequests, friendships, likes, notifications, posts, session, user } from '../../_db/schema.ts'
-import { applyWelcomePackage, SEED_POSTS, SEED_USERS, seed, unseed, WELCOME_PACKAGE } from '../../_db/seed/index.ts'
+import { applyWelcomePackage, hasImages, SEED_POSTS, SEED_USERS, seed, U, unseed, WELCOME_PACKAGE } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { makePost, makeUser } from '../../_test/factories.ts'
 import { recordingPublisher } from '../../_realtime/publisher.ts'
@@ -45,17 +45,17 @@ const unreadRows = async (recipientId: string) =>
 describe('actAs', () => {
   it('returns a Set-Cookie for a new session of that person, which the session check accepts', async () => {
     await seed(db(), NOW)
-    const headers = await demo().actAs('u-omar')
+    const headers = await demo().actAs(U.omar)
     const cookie = headers.get('set-cookie')!
     expect(cookie).toMatch(/^better-auth\.session_token=[^;]+;/)
     expect(cookie).toContain('HttpOnly')
     expect(cookie).toContain('SameSite=Lax')
     expect(cookie).toContain('Path=/')
-    const rows = await db().select().from(session).where(eq(session.userId, 'u-omar'))
+    const rows = await db().select().from(session).where(eq(session.userId, U.omar))
     expect(rows).toHaveLength(1)
     const me = await app.dataFetch('/api/data/me', { cookie: cookie.split(';')[0]! })
     expect(me.status).toBe(200)
-    expect(((await me.json()) as { data: { user: { id: string } } }).data.user.id).toBe('u-omar')
+    expect(((await me.json()) as { data: { user: { id: string } } }).data.user.id).toBe(U.omar)
   })
 
   it('rejects an unknown person with not_found and creates no session', async () => {
@@ -69,30 +69,30 @@ describe('simulate', () => {
   it('publishes like the real people: the target hears alert.changed with their unread count (RC.10)', async () => {
     await seed(db(), NOW)
     const rec = Object.assign(recordingPublisher(), { onlineFriends: async () => [] as string[], isMember: async () => true })
-    await createDemoServer(db(), { auth: app.auth, now: () => NOW, rng: fixedRng(), hub: () => rec }).simulate('u-dana')
-    const heard = rec.calls.filter((c) => c.op === 'publish' && c.event.t === 'alert.changed' && c.recipientId === 'u-dana')
+    await createDemoServer(db(), { auth: app.auth, now: () => NOW, rng: fixedRng(), hub: () => rec }).simulate(U.dana)
+    const heard = rec.calls.filter((c) => c.op === 'publish' && c.event.t === 'alert.changed' && c.recipientId === U.dana)
     expect(heard.length).toBeGreaterThan(0)
     const last = heard.at(-1)!
-    expect(last).toMatchObject({ event: { t: 'alert.changed', unread: await unreadRows('u-dana') } })
+    expect(last).toMatchObject({ event: { t: 'alert.changed', unread: await unreadRows(U.dana) } })
     expect(rec.events.some((e) => e.t === 'post.counts')).toBe(true)
   })
 
   it('has seeded people like, comment and send a request to Dana: at least 3 actions and a new unread alert', async () => {
     await seed(db(), NOW)
-    const before = await unreadRows('u-dana')
+    const before = await unreadRows(U.dana)
     const notesBefore = new Set((await db().select({ id: notifications.id }).from(notifications)).map((r) => r.id))
 
-    const actions = await demo(fixedRng()).simulate('u-dana')
+    const actions = await demo(fixedRng()).simulate(U.dana)
 
     expect(actions).toBeGreaterThanOrEqual(3)
-    expect(await unreadRows('u-dana')).toBeGreaterThan(before)
+    expect(await unreadRows(U.dana)).toBeGreaterThan(before)
     // Every actor of Dana's alerts (old and new) is a seed person, and the new rows are real (not seed) content.
-    const rows = await db().select().from(notifications).where(eq(notifications.recipientId, 'u-dana'))
+    const rows = await db().select().from(notifications).where(eq(notifications.recipientId, U.dana))
     for (const row of rows) for (const actor of row.actorIds) expect(SEED_IDS.has(actor), actor).toBe(true)
     const fresh = rows.filter((r) => !notesBefore.has(r.id))
     for (const row of fresh) expect(row.isSeed).toBe(false)
     // Counters still equal the rows on Dana's posts.
-    const mine = await db().select().from(posts).where(eq(posts.authorId, 'u-dana'))
+    const mine = await db().select().from(posts).where(eq(posts.authorId, U.dana))
     for (const post of mine) {
       const [l] = await db().select({ n: sql<number>`count(*)::int` }).from(likes).where(eq(likes.postId, post.id))
       const [c] = await db().select({ n: sql<number>`count(*)::int` }).from(comments).where(eq(comments.postId, post.id))
@@ -152,7 +152,7 @@ describe('reset', () => {
 
     expect(inserted).toBeGreaterThan(0)
     const seedPosts = await db().select({ id: posts.id }).from(posts).where(eq(posts.isSeed, true))
-    expect(seedPosts).toHaveLength(SEED_POSTS.length)
+    expect(seedPosts).toHaveLength(SEED_POSTS.filter((p) => !hasImages(p)).length) // no blob store here: the image posts are left out
     expect(await db().select().from(posts).where(eq(posts.id, own.id))).toHaveLength(1)
     expect(await db().select({ id: user.id }).from(user).where(eq(user.id, local.id))).toEqual([{ id: local.id }])
   })
@@ -165,9 +165,9 @@ describe('account deletion recounts the posts that stay (M2.8 review)', () => {
     const own = await makePost(db(), local.id)
     const likesServer = createLikesServer(db(), { now: () => NOW })
     const commentsServer = createCommentsServer(db(), { now: () => NOW })
-    await likesServer.like(seedPerson('u-omar'), own.id)
-    await likesServer.like(seedPerson('u-maya'), own.id)
-    await commentsServer.add(seedPerson('u-yael'), own.id, 'Nice one')
+    await likesServer.like(seedPerson(U.omar), own.id)
+    await likesServer.like(seedPerson(U.maya), own.id)
+    await commentsServer.add(seedPerson(U.yael), own.id, 'Nice one')
     await commentsServer.add({ userId: local.id, email: 'x@test.invalid', role: 'member' }, own.id, 'Thanks')
     let [row] = await db().select().from(posts).where(eq(posts.id, own.id))
     expect([row!.likeCount, row!.commentCount]).toEqual([2, 2])
@@ -182,8 +182,8 @@ describe('account deletion recounts the posts that stay (M2.8 review)', () => {
     await seed(db(), NOW)
     const local = await makeUser(db(), { displayName: 'Local Person' })
     const own = await makePost(db(), local.id)
-    await createLikesServer(db(), { now: () => NOW }).like(seedPerson('u-omar'), own.id)
-    await createCommentsServer(db(), { now: () => NOW }).add(seedPerson('u-omar'), own.id, 'Nice one')
+    await createLikesServer(db(), { now: () => NOW }).like(seedPerson(U.omar), own.id)
+    await createCommentsServer(db(), { now: () => NOW }).add(seedPerson(U.omar), own.id, 'Nice one')
 
     await demo().reset()
 
