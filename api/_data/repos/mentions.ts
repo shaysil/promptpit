@@ -24,14 +24,27 @@ const LIMIT = { post: LIMITS.caption, comment: LIMITS.comment, message: CHAT_LIM
 
 /**
  * Who a message may mention: the active members of its conversation whose account is not blocked (RC-spec §5: a blocked member
- * "can't be mentioned"). Pass it as `allowed`. Read it inside the transaction, with the conversation locked.
+ * "can't be mentioned") and who can SEE the message, that is, one of their membership periods covers `at` (the message's
+ * `createdAt`; `visibleIn`). Someone added or rejoined after the message was sent cannot see it, so an edit inside the 15-minute
+ * window may not alert them. Pass it as `allowed`. Read it inside the transaction, with the conversation locked.
  */
-export async function mentionableIn(tx: Tx, conversationId: string): Promise<Set<string>> {
+export async function mentionableIn(tx: Tx, conversationId: string, at: Date): Promise<Set<string>> {
   const rows = await tx
     .select({ id: conversationMembers.userId })
     .from(conversationMembers)
     .innerJoin(user, eq(user.id, conversationMembers.userId))
-    .where(and(eq(conversationMembers.conversationId, conversationId), isNull(conversationMembers.leftAt), sql`${user.banned} is not true`))
+    .where(
+      and(
+        eq(conversationMembers.conversationId, conversationId),
+        isNull(conversationMembers.leftAt),
+        sql`${user.banned} is not true`,
+        sql`exists (
+          select 1 from ${conversationMembers} as seen
+          where seen.conversation_id = ${conversationMembers.conversationId} and seen.user_id = ${conversationMembers.userId}
+            and ${at} >= seen.joined_at and (seen.left_at is null or ${at} < seen.left_at)
+        )`,
+      ),
+    )
   return new Set(rows.map((r) => r.id))
 }
 

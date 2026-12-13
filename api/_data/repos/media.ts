@@ -400,7 +400,7 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
             .select({ id: messages.id })
             .from(messageImages)
             .innerJoin(messages, eq(messages.id, messageImages.messageId))
-            .where(and(eq(messageImages.mediaId, id), visibleToSql(me.userId)))
+            .where(and(eq(messageImages.mediaId, id), isNull(messages.deletedAt), visibleToSql(me.userId)))
           if (!seen) throw new DataError('not_found', 'Image not found')
         }
       } else if (row.ownerId !== me.userId && row.attachedAt === null) throw new DataError('not_found', 'Image not found')

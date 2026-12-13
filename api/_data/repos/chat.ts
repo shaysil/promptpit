@@ -407,7 +407,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
     at: Date,
     outbox: Outbox,
   ): Promise<{ row: MessageRow; attached: string[] }> {
-    const resolved = input.body ? await resolveMentions(tx, 'message', input.body, await mentionableIn(tx, conversationId)) : undefined
+    const resolved = input.body ? await resolveMentions(tx, 'message', input.body, await mentionableIn(tx, conversationId, at)) : undefined
     const row = await insertMessage(tx, me, conversationId, resolved ? { ...input, body: resolved.text } : input, at)
     if (resolved) {
       await applyMentions(tx, { type: 'message', id: row.id, conversationId, authorId: me }, resolved.ids, row.createdAt, outbox)
@@ -713,7 +713,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
           // people lose the alert they have not read, and a token of someone who is no longer a member becomes plain text.
           const source = { type: 'message', id: row.id, conversationId: row.conversationId, authorId: me.userId } as const
           if (body === null) await applyMentions(tx, source, [], at, outbox)
-          else body = await syncMentions(tx, source, body, at, outbox, await mentionableIn(tx, row.conversationId))
+          else body = await syncMentions(tx, source, body, at, outbox, await mentionableIn(tx, row.conversationId, row.createdAt))
         }
         const [updated] = await tx
           .update(messages)

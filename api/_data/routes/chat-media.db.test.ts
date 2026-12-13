@@ -98,6 +98,12 @@ async function putWithImage(conversationId: string, author: Person, createdAt: D
   return { messageId, mediaId }
 }
 
+/** A message written straight into the table (no images), at `createdAt`. */
+async function put(conversationId: string, author: Person, createdAt: Date): Promise<string> {
+  const id = newId()
+  await db().insert(messages).values({ id, conversationId, authorId: author.id, clientId: id, body: 'text', createdAt })
+  return id
+}
 const send = (p: Person, conversationId: string, body: unknown, clientId = newId()) =>
   as(p)<MessageWire>('POST', CHAT_ROUTES.messages(conversationId), { clientId, ...(typeof body === 'string' ? { body } : (body as object)) })
 const sendDirect = (p: Person, to: Person, body: unknown, clientId = newId()) =>
@@ -179,7 +185,7 @@ describe('a message with images', () => {
       },
     ],
     [
-      'an image already in a post',
+      'an image of a post (kind post) that is already in a post',
       async () => {
         const mediaId = await ready(a, 'post')
         const post = await as(a)<{ id: string }>('POST', DATA_ROUTES.posts(), { type: 'image', images: [{ mediaId }] })
@@ -334,6 +340,14 @@ describe('GET media/:id for a chat image (the membership-period rule)', () => {
     expect((await read(a, mediaId)).status).toBe(404)
   })
 
+  it('answers not_found for the image of a deleted message, even when its rows are still there', async () => {
+    const id = await group('Project X', [{ p: a }, { p: b }])
+    const m = await putWithImage(id, a, ago(1000))
+    expect((await read(b, m.mediaId)).status).toBe(302)
+    await db().update(messages).set({ deletedAt: new Date() }).where(eq(messages.id, m.messageId))
+    for (const who of [a, b]) expect((await read(who, m.mediaId)).status).toBe(404)
+  })
+
   it('answers not_found for an attached chat image that belongs to no message', async () => {
     const mediaId = await ready(a)
     await db().update(media).set({ attachedAt: new Date() }).where(eq(media.id, mediaId))
@@ -481,6 +495,37 @@ describe('@mentions in messages', () => {
     expect(await alerts(c)).toHaveLength(0)
   })
 
+  it('an edit cannot mention a member who joined after the message was sent: plain text, no alert, no mention row', async () => {
+    const id = await group('Project X', [{ p: a }, { p: b }])
+    const sent = await send(a, id, 'first')
+    // c is added a minute after the message, still inside the 15-minute edit window.
+    await seat(id, c, new Date(Date.parse(sent.data.createdAt) + 60_000))
+    const edited = await as(a)<MessageWire>('PATCH', CHAT_ROUTES.message(sent.data.id), { body: `hi ${tok(c)} and ${tok(b)}` })
+    expect(edited.status, edited.text).toBe(200)
+    expect(edited.data.body).toBe(`hi @${await handleOf(c)} and ${tok(b)}`)
+    expect(await alerts(c)).toHaveLength(0)
+    expect((await mentionRows()).map((r) => r.userId)).toEqual([b.id])
+  })
+
+  it('an edit cannot mention someone who rejoined after the message fell in their gap, but may mention one who was in then', async () => {
+    const MIN = 60_000
+    const id = await group('Project X', [{ p: a }], ago(120 * MIN))
+    await seat(id, b, ago(60 * MIN), ago(30 * MIN)) // b: in, out (the gap) ...
+    await seat(id, b, ago(MIN)) // ... back a minute ago
+    await seat(id, c, ago(60 * MIN), ago(3 * MIN)) // c: in until 3 minutes ago ...
+    await seat(id, c, ago(MIN)) // ... back a minute ago
+    const inGap = await put(id, a, ago(10 * MIN)) // b was out, c was in
+    const edit = (text: string) => as(a)<MessageWire>('PATCH', CHAT_ROUTES.message(inGap), { body: text })
+    const first = await edit(`hi ${tok(b)}`)
+    expect(first.status, first.text).toBe(200)
+    expect(first.data.body).toBe(`hi @${await handleOf(b)}`)
+    expect(await alerts(b)).toHaveLength(0)
+    expect(await mentionRows()).toHaveLength(0)
+    const second = await edit(`hi ${tok(c)}`)
+    expect(second.data.body).toBe(`hi ${tok(c)}`)
+    expect(await alerts(c)).toHaveLength(1)
+  })
+
   it('an edit that sets the stored text again changes nothing and publishes nothing', async () => {
     const id = await group('Project X', [{ p: a }, { p: b }])
     const sent = await send(a, id, `hi ${tok(b)}`)
@@ -538,10 +583,15 @@ describe('GET notifications for a chat mention', () => {
     expect(theirs.data[0]!.conversationName).toBeUndefined()
   })
 
-  it('the alert goes with its conversation when the conversation is deleted (the last member leaves)', async () => {
+  it('the alert goes with its conversation when the last member leaves, and its unread recipient hears of it (alert.changed)', async () => {
     const id = await group('Project X', [{ p: a }, { p: b }])
     await send(a, id, `hi ${tok(b)}`)
-    await db().delete(conversations).where(eq(conversations.id, id))
+    expect(await alerts(b)).toHaveLength(1)
+    expect((await as(b)('DELETE', CHAT_ROUTES.member(id, b.id))).status).toBe(204)
+    rec.calls.length = 0
+    expect((await as(a)('DELETE', CHAT_ROUTES.member(id, a.id))).status).toBe(204) // the last one: the conversation is deleted
+    expect(await db().select().from(conversations).where(eq(conversations.id, id))).toHaveLength(0)
     expect(await alerts(b)).toHaveLength(0)
+    expect(rec.calls).toContainEqual({ op: 'publish', event: { t: 'alert.changed', unread: 0 }, recipientId: b.id })
   })
 })
