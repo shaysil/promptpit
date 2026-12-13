@@ -9,6 +9,8 @@ import { seed } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { fakeProvider, socialFlow, TEST_OAUTH } from '../../_test/oauth.ts'
 import { cookieOf, createTestApp, type TestApp } from '../../_test/request.ts'
+import { WS_CLOSE } from '../../../shared/rules/realtime.ts'
+import { recordingPublisher } from '../../_realtime/publisher.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle
@@ -450,5 +452,32 @@ describe('a session that survived a block (a sign-in racing it)', () => {
     const res = await app.authFetch('/api/auth/get-session', { cookie: maya.cookie })
     expect(await res.json()).toMatchObject({ user: { id: maya.id } })
     expect(res.headers.getSetCookie().join('\n')).toMatch(/session_token=[^;]+;[^\n]*Max-Age=[1-9]/i)
+  })
+})
+
+describe('live connections (RC.9)', () => {
+  it('a block closes the person connections with 4003, a reset with 4001, and a refused call closes nothing', async () => {
+    const rec = recordingPublisher()
+    const live = createTestApp(handle.db, { hub: () => ({ ...rec, onlineFriends: async () => [], isMember: async () => true }) })
+    const owner = cookieOf(await live.signUpVerified({ name: 'Owner Person', email: 'owner@x.io' }))
+    const mayaRes = await live.signUp({ name: 'Maya Rosen', email: 'maya@x.io' })
+    const maya = { id: (await body<{ user: { id: string } }>(mayaRes)).user.id, cookie: cookieOf(mayaRes) }
+    const call = (path: string, cookie: string, payload?: unknown) => live.dataFetch(path, { method: 'POST', cookie, ...(payload ? { body: payload } : {}) })
+
+    // a member is refused, so nothing closes
+    expect((await call(`/api/data/admin/accounts/${maya.id}/block`, maya.cookie)).status).toBe(403)
+    expect((await call(`/api/data/admin/accounts/${maya.id}/password`, maya.cookie, { newPassword: 'brand-new-pass' })).status).toBe(403)
+    expect(rec.calls).toEqual([])
+
+    expect((await call(`/api/data/admin/accounts/${maya.id}/password`, owner, { newPassword: 'brand-new-pass' })).status).toBe(204)
+    expect(rec.calls).toEqual([{ op: 'closeUser', userId: maya.id, code: WS_CLOSE.sessionEnded }])
+    rec.calls.length = 0
+
+    expect((await call(`/api/data/admin/accounts/${maya.id}/block`, owner)).status).toBe(204)
+    expect(rec.calls).toEqual([{ op: 'closeUser', userId: maya.id, code: WS_CLOSE.blocked }])
+    rec.calls.length = 0
+
+    expect((await call(`/api/data/admin/accounts/${maya.id}/unblock`, owner)).status).toBe(204)
+    expect(rec.calls).toEqual([])
   })
 })

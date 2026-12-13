@@ -57,4 +57,25 @@ describe('shutdown', () => {
     shutdown(server, { exit, limitMs: 5_000, log: () => {} })
     await vi.waitFor(() => expect(exit).toHaveBeenCalledExactlyOnceWith(1))
   })
+
+  it('runs beforeClose first, while the server still listens, and goes on when it throws (RC.9)', async () => {
+    const { server } = await listen((_req, res) => res.end('ok'))
+    const exit = vi.fn()
+    const exited = new Promise<void>((resolve) => exit.mockImplementation(() => resolve()))
+    const log = vi.fn()
+    let listeningThen: boolean | undefined
+    shutdown(server, {
+      exit,
+      limitMs: 5_000,
+      log,
+      beforeClose: () => {
+        listeningThen = server.listening
+        throw new RangeError('no')
+      },
+    })
+    await exited
+    expect(listeningThen).toBe(true)
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('RangeError'))
+  })
 })

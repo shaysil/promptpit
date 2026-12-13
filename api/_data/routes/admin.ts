@@ -7,6 +7,8 @@ import { adminPasswordBodySchema, type AccountSummary } from '../../../shared/da
 import { account, profiles, user } from '../../_db/schema.ts'
 import { json, parseBody } from '../../_lib/http.ts'
 import { requireAdmin } from '../../_auth/session.ts'
+import { WS_CLOSE } from '../../../shared/rules/realtime.ts'
+import { publisherOf } from '../../_realtime/publisher.ts'
 import type { Route } from '../router.ts'
 import type { RouteDeps } from './deps.ts'
 
@@ -86,6 +88,8 @@ export function adminRoutes(deps: RouteDeps): Route[] {
           await tx.update(user).set({ emailVerified: false, role: 'user' }).where(eq(user.id, userId))
         })
         await endSessions()
+        // The person's open connections rest on the old credentials: they close, and the client signs in again (RC.9).
+        publisherOf(deps).closeUser(userId, WS_CLOSE.sessionEnded)
         return json(null, { status: 204 })
       },
     },
@@ -99,6 +103,7 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         await requireAccount(userId)
         // The library's ban: no end date, and it deletes the person's sessions.
         await deps.auth().api.banUser({ body: { userId }, headers: request.headers })
+        publisherOf(deps).closeUser(userId, WS_CLOSE.blocked)
         return json(null, { status: 204 })
       },
     },

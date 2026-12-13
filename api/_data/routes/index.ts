@@ -1,5 +1,6 @@
 import { getAuth } from '../../_auth/auth.ts'
 import { getDb } from '../../_db/client.ts'
+import { liveHub } from '../../_realtime/loaders.ts'
 import { embedCheckRoutes } from '../../_proxy/embed-check.ts'
 import { githubCodeRoutes } from '../../_proxy/github-code.ts'
 import { githubRepoRoutes } from '../../_proxy/github-repo.ts'
@@ -44,5 +45,5 @@ export function createDataRoutes(deps: RouteDeps): Route[] {
   ]
 }
 
-/** The production routes: the database and Better Auth are opened on the first request, not at import. */
-export const dataRoutes: Route[] = createDataRoutes({ db: getDb, auth: getAuth })
+/** The production routes: the database and Better Auth are opened on the first request, not at import. `liveHub` is the one hub of the process (RC.9): writes publish through it after their commit. */
+export const dataRoutes: Route[] = createDataRoutes({ db: getDb, auth: getAuth, hub: liveHub })

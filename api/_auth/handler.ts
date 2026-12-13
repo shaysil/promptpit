@@ -9,6 +9,8 @@ import { decodeSegments, resolvePrefixedPath } from '../_data/router.ts'
 import type { Db } from '../_db/client.ts'
 import { user } from '../_db/schema.ts'
 import { apiError, handle, sameOrigin } from '../_lib/http.ts'
+import { publisherOf, type Publisher } from '../_realtime/publisher.ts'
+import { WS_CLOSE } from '../../shared/rules/realtime.ts'
 import { AUTH_BASE_PATH, type Auth, SIGN_IN_ERROR_PATH } from './auth.ts'
 import { claimSignInAttempt } from './lockout.ts'
 import { findSession } from './session.ts'
@@ -35,6 +37,9 @@ const ALLOWED: Record<string, 'GET' | 'POST'> = {
 
 /** The allowed paths that act on a session someone already has, so they check for a block first (see `findSession`). */
 const BLOCK_CHECKED = new Set(['/get-session', '/link-social', '/list-accounts', '/change-password'])
+
+/** The paths that end a session or its credentials: once they succeed, the live connections that rest on it close (RC.9). */
+const CLOSES_SOCKETS = new Set(['/sign-out', '/change-password'])
 
 /**
  * The routes whose body this file reads or has a say in. Better Auth would also take a form post on some of them, which
@@ -239,6 +244,8 @@ export function createAuthHandler(opts: {
   auth: () => Auth
   db: () => Db
   trustedOrigins: () => string[]
+  /** The live hub, for the connections to close on sign-out and password change. Without one nothing is closed. */
+  hub?: () => Publisher
 }): (request: Request) => Promise<Response> {
   return handle(async (request) => {
     if (request.method.toUpperCase() !== 'GET' && !sameOrigin(request, opts.trustedOrigins())) {
@@ -259,9 +266,11 @@ export function createAuthHandler(opts: {
     }
     // `disableRefresh`: renewing is left to the endpoint, which also re-sends the cookie. get-session goes on when
     // blocked: the session is gone by then, so it answers null and clears the cookie.
-    if (BLOCK_CHECKED.has(normalized.path)) {
-      const found = await findSession(normalized.request.headers, opts.auth(), { disableRefresh: true })
-      if (found === 'blocked' && normalized.path !== '/get-session') {
+    // Read before the call (the call deletes the session on sign-out), used after it to close the live connections.
+    let known: Awaited<ReturnType<typeof findSession>> | undefined
+    if (BLOCK_CHECKED.has(normalized.path) || CLOSES_SOCKETS.has(normalized.path)) {
+      known = await findSession(normalized.request.headers, opts.auth(), { disableRefresh: true })
+      if (known === 'blocked' && BLOCK_CHECKED.has(normalized.path) && normalized.path !== '/get-session') {
         return apiError('forbidden', 'This account is blocked', 403, 'blocked')
       }
     }
@@ -291,6 +300,11 @@ export function createAuthHandler(opts: {
     }
     if (isCallback && response.status >= 400) return callbackFailed()
     if (response.status < 400) {
+      // Sign-out ends that one session; a new password ends every connection of the person (the client refetches the session).
+      if (known && known !== 'blocked') {
+        if (normalized.path === '/sign-out') publisherOf(opts).closeSession(known.session.id)
+        else if (normalized.path === '/change-password') publisherOf(opts).closeUser(known.user.id, WS_CLOSE.sessionEnded)
+      }
       const trimmed = await trimSuccess(normalized.path, response)
       if (trimmed.headers.has('Cache-Control')) return trimmed
       const headers = new Headers(trimmed.headers)

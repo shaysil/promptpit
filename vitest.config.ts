@@ -7,7 +7,7 @@ import viteConfig from './vite.config.ts'
 // - db: tests that need the Postgres container. Selected by name, so a new database test can't land in `server` by
 //   accident: `api/**/*.db.test.ts` and `scripts/db-*.test.ts`. Only this project runs the globalSetup that builds the
 //   per-run template database, and only it gets the raised timeouts.
-const DB_TESTS = ['api/**/*.db.test.ts', 'scripts/db-*.test.ts']
+const DB_TESTS = ['api/**/*.db.test.ts', 'server/**/*.db.test.ts', 'scripts/db-*.test.ts']
 // Live S3 tests (they call AWS): only the `s3` project runs them, through `npm run test:s3`.
 const S3_TESTS = ['**/*.s3.test.ts']
 // The `s3` project exists only when `npm run test:s3` (scripts/test-s3.mjs) sets PP_S3_TESTS=1, so a plain `vitest run`

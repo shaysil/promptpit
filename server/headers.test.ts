@@ -4,7 +4,7 @@
 // only. (Until RD.4 the same assertions read a JSON config file instead of this function.)
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { securityHeaders } from './headers.ts'
+import { securityHeaders, socketOrigin } from './headers.ts'
 
 /** `default-src 'self'; img-src 'self' https:` into { 'default-src': ["'self'"], 'img-src': ["'self'", 'https:'] }. */
 function parseCsp(value: string): Record<string, string[]> {
@@ -126,5 +126,18 @@ describe('index.html', () => {
     for (const tag of scripts) expect(tag, tag).toMatch(/\bsrc=/)
     expect(html).not.toMatch(/<script\b[^>]*>[^<\s]/i)
     expect(html).not.toMatch(/\son[a-z]+\s*=/i)
+  })
+})
+
+describe('socketOrigin (RC.9)', () => {
+  it('turns the public origin into its socket origin, keeping the port and dropping the path', () => {
+    expect(socketOrigin('https://pp.test')).toBe('wss://pp.test')
+    expect(socketOrigin('https://pp.test/')).toBe('wss://pp.test')
+    expect(socketOrigin('https://pp.test:8443/app?x=1')).toBe('wss://pp.test:8443')
+    expect(socketOrigin('http://localhost:3000')).toBe('ws://localhost:3000')
+  })
+
+  it('answers undefined for anything that is not an http(s) address', () => {
+    for (const bad of ['', 'pp.test', 'ftp://pp.test', 'javascript:alert(1)', 'wss://pp.test', 'not a url']) expect(socketOrigin(bad), bad).toBeUndefined()
   })
 })

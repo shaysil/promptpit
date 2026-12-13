@@ -1,6 +1,6 @@
 // The one place the production server sets its own response headers (SEC.3, design step 1). They go on every response
 // (static files, API answers and errors) and win over a handler's. M9.5 tunes the CSP here: `options` lets a later task
-// widen one directive (the S3 bucket origin in `connect-src` for IM.9 (`createApp`), `wss:` for RC.9) without a new policy string.
+// widen one directive (the S3 bucket origin in `connect-src` for IM.9 (`createApp`), the `wss:` origin for RC.9) without a new policy string.
 
 export interface SecurityHeaderOptions {
   /** Extra `connect-src` sources, after `'self'`. */
@@ -28,6 +28,21 @@ function contentSecurityPolicy(options: SecurityHeaderOptions): string {
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join('; ')
+}
+
+/**
+ * The `ws:` or `wss:` origin of the live link for a public origin (`https://pp.test` gives `wss://pp.test`), or undefined for a value
+ * that is not an http(s) address. `connect-src 'self'` should cover it, but browsers differ on whether 'self' matches the socket
+ * scheme, so `createApp` names it (RC ruling 13).
+ */
+export function socketOrigin(origin: string): string | undefined {
+  try {
+    const url = new URL(origin)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined
+    return `${url.protocol === 'https:' ? 'wss:' : 'ws:'}//${url.host}`
+  } catch {
+    return undefined
+  }
 }
 
 export function securityHeaders(options: SecurityHeaderOptions = {}): Record<string, string> {

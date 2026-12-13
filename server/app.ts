@@ -10,7 +10,7 @@ import { blobBrowserOrigin } from '../api/_lib/blob-store.ts'
 import { serverEnv } from '../api/_lib/env.ts'
 import { logFailure, sendJson, toRequest, writeResponse } from './adapter.ts'
 import { clientIp } from './client-ip.ts'
-import { securityHeaders } from './headers.ts'
+import { securityHeaders, socketOrigin } from './headers.ts'
 import { sendText, serveStatic } from './static.ts'
 
 export type HandlerMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -124,7 +124,15 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
   const blobOrigin = opts.blobOrigin ?? envBlobOrigin
   const ownHeaders = (): Record<string, string> => {
     const bucket = blobOrigin()
-    return securityHeaders(bucket ? { connectSrc: [bucket] } : {})
+    // The live link (RC.9): the public origin with the socket scheme. An incomplete configuration gives none (the entries report it).
+    let live: string | undefined
+    try {
+      live = socketOrigin(opts.origin())
+    } catch {
+      live = undefined
+    }
+    const connectSrc = [...(bucket ? [bucket] : []), ...(live ? [live] : [])]
+    return securityHeaders(connectSrc.length > 0 ? { connectSrc } : {})
   }
   return async (req, res) => {
     // A client that aborts mid-body makes the request stream emit 'error'; unheard, it would stop the process.

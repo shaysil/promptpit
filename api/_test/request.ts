@@ -76,7 +76,7 @@ export function createTestApp(
   const auth = createAuth({ db, env, ...(opts.now ? { now: opts.now } : {}) })
   const blobs = opts.blobs ?? new MemoryBlobStore()
   const trusted = trustedOriginsFor(env)
-  const authHandler = createAuthHandler({ auth: () => auth, db: () => db, trustedOrigins: () => trusted })
+  const authHandler = createAuthHandler({ auth: () => auth, db: () => db, trustedOrigins: () => trusted, ...(opts.hub ? { hub: opts.hub } : {}) })
   // The GitHub token comes from the test env (unset unless a test passes one), never from process.env.
   const dataRouter = createRouter(
     createDataRoutes({ db: () => db, auth: () => auth, env: () => env, githubToken: () => env.githubToken,
