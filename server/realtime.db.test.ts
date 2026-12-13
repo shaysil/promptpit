@@ -663,6 +663,25 @@ describe('shutdown', () => {
     expect(own.size()).toBe(0)
   })
 
+  it('cuts only the sockets of the hub it closes: the timer of one shutdown never touches another hub', async () => {
+    // Was the cause of a flaky test: the socket server is one per process, and the grace timer of an earlier test cut the client of a later one.
+    const stays = createHub(dbLoaders(() => handle.db))
+    const goes = createHub(dbLoaders(() => handle.db))
+    const stayServer = await startServer(stays)
+    const goServer = await startServer(goes)
+    extraServers.push(stayServer, goServer)
+    const keeper = await open(ava.cookie, { port: portOf(stayServer) })
+    const leaver = await open(ben.cookie, { port: portOf(goServer) })
+    await until(() => stays.size() === 1 && goes.size() === 1)
+    stopReading(leaver) // it ignores the close frame, so only the grace timer ends it
+    closeRealtime(20, goes)
+    await realDelay(150)
+    expect(keeper.ws.readyState).toBe(WebSocket.OPEN)
+    expect(stays.size()).toBe(1)
+    startReading(leaver)
+    await leaver.closed
+  })
+
   it('cuts, after 2 s, a client that ignores the close frame', async () => {
     const own = createHub(dbLoaders(() => handle.db))
     const server = await startServer(own)

@@ -44,6 +44,8 @@ interface Shared {
   typing?: TypingThrottle
   /** Hubs whose server is shutting down (`closeRealtime`): an upgrade that starts, or is still being checked, is refused with 503. */
   closing?: WeakSet<Hub>
+  /** The hub each live socket was registered with: shutdown cuts only the sockets of the hub it closes. */
+  owner?: WeakMap<WebSocket, Hub>
 }
 const SHARED = Symbol.for('promptpit.realtime.server')
 const shared = (): Shared => ((globalThis as { [SHARED]?: Shared })[SHARED] ??= {})
@@ -231,6 +233,7 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
   armDrop(REALTIME.dropMs)
   // The 11th socket of a person, a session already over, or one that ended while it was being checked is closed here (the hub answers
   // 1008, or 4001/4003); the close event cleans up.
+  ;(shared().owner ??= new WeakMap()).set(ws, hub)
   hub.add(who.userId, who.sessionId, link, who.expiresAt, who.checkedAt)
   if (ws.readyState !== ws.OPEN) cleanup()
 }
@@ -293,8 +296,10 @@ export function closeRealtime(graceMs = 2_000, hub: Hub = getHub()): void {
   hub.closeAll(WS_CLOSE.goingAway)
   const wss = shared().wss
   if (!wss) return
+  // Only this hub's sockets: the socket server is one per process, and a timer of one shutdown must never cut a socket of another hub
+  // (in tests, of a later test).
   const timer = setTimeout(() => {
-    for (const client of wss.clients) client.terminate()
+    for (const client of wss.clients) if (shared().owner?.get(client) === hub) client.terminate()
   }, graceMs)
   timer.unref()
 }
