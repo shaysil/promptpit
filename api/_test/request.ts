@@ -70,7 +70,7 @@ export function cookieOf(response: Response): string {
 
 export function createTestApp(
   db: Db,
-  opts: { env?: Partial<ServerEnv>; now?: () => Date; linkPreview?: RouteDeps['linkPreview']; blobs?: MemoryBlobStore } = {},
+  opts: { env?: Partial<ServerEnv>; now?: () => Date; linkPreview?: RouteDeps['linkPreview']; blobs?: MemoryBlobStore; hub?: RouteDeps['hub'] } = {},
 ): TestApp {
   const env = testEnv(opts.env)
   const auth = createAuth({ db, env, ...(opts.now ? { now: opts.now } : {}) })
@@ -87,7 +87,8 @@ export function createTestApp(
         (async () => {
           throw new Error('no network in tests')
         }),
-      ...(opts.now ? { now: opts.now } : {}) }),
+      ...(opts.now ? { now: opts.now } : {}),
+      ...(opts.hub ? { hub: opts.hub } : {}) }),
     { allowedOrigins: () => trusted },
   )
 
