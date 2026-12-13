@@ -29,6 +29,7 @@ const DATA_ERROR_REASONS = [
   'quota_exceeded',
   'uploads_paused',
   'media_invalid',
+  'upload_failed',
   'not_friends',
   'not_member',
   'edit_window',

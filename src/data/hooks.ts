@@ -31,6 +31,7 @@ import {
   FEED_PAGE_SIZE,
   type AccountSummary,
   type IncomingRequest,
+  type MediaUsageWire,
   type NotificationWire,
   type PostCounts,
   type SessionInfo,
@@ -461,6 +462,12 @@ export function useUsedModels(): string[] {
 export function useConnectedProviders(): DataState<string[]> {
   const data = useData()
   return useRead(keys.connectedProviders, () => data.session.connectedProviders())
+}
+
+/** The signed-in person's stored image bytes and their quota (Settings, and the composer's quota message). */
+export function useMediaUsage(): DataState<MediaUsageWire> {
+  const data = useData()
+  return useRead(keys.mediaUsage, () => data.media.usage())
 }
 
 /** Admins only; for anyone else it stays `loading` and asks nothing. */

@@ -23,6 +23,8 @@ export type DataErrorReason =
   | 'quota_exceeded'
   | 'uploads_paused'
   | 'media_invalid'
+  // The browser's own POST to the bucket failed (IM.14): refused by the bucket, a network error, a timeout.
+  | 'upload_failed'
   // Chat (RC.4): who may message whom and what the group and the edit window allow.
   | 'not_friends'
   | 'not_member'

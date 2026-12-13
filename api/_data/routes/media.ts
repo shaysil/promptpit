@@ -34,6 +34,15 @@ export function mediaRoutes(deps: RouteDeps): Route[] {
       },
     },
     {
+      // Before `/media/:id`: the router takes the first match, and `usage` is not an id.
+      method: 'GET',
+      path: '/media/usage',
+      async handler({ request }) {
+        const me = await member(request)
+        return json(await media().usage(me))
+      },
+    },
+    {
       method: 'POST',
       path: '/media/:id/complete',
       async handler({ request, params }) {

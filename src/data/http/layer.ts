@@ -11,6 +11,7 @@ import { createDevice } from './device'
 import { createDrafts } from './drafts'
 import { createFriends } from './friends'
 import { createLikes } from './likes'
+import { createMedia, mediaExists } from './media'
 import { createNotifications } from './notifications'
 import { createPosts } from './posts'
 import { createPrefs } from './prefs'
@@ -22,6 +23,8 @@ export function createHttpDataLayer(opts: {
   fetch?: typeof fetch
   /** Dev builds only; defaults to on there. A production build never has the demo tools (SPEC §6.11). */
   demoEnabled?: boolean
+  /** Tests: the pause before `complete` is tried again, in ms. */
+  uploadRetryMs?: number
 }): DataLayer {
   const { queryClient } = opts
   const send =
@@ -47,7 +50,8 @@ export function createHttpDataLayer(opts: {
     likes: createLikes(ctx),
     friends: createFriends(ctx),
     notifications: createNotifications(ctx),
-    drafts: createDrafts(),
+    drafts: createDrafts({ exists: mediaExists(opts.fetch) }),
+    media: createMedia(ctx, opts.uploadRetryMs === undefined ? {} : { retryMs: opts.uploadRetryMs }),
     prefs: createPrefs(ctx),
     admin: createAdmin(ctx),
     // A static `import.meta.env.DEV`, so a production build drops createDemo and the dev paths with it.
