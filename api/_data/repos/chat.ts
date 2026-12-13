@@ -150,7 +150,7 @@ async function sharedPostsOf(x: DbOrTx, ids: readonly ID[]): Promise<Map<ID, Sha
   const authors = await peopleOf(x, rows.map((r) => r.authorId))
   const handleOf = await handlesOf(x, rows.map((r) => r.caption))
   const images = await x
-    .select({ image: postImages, m: { width: media.width, height: media.height, mime: media.mime } })
+    .select({ image: postImages, m: { width: media.width, height: media.height, mime: media.mime, thumb: media.thumb } })
     .from(postImages)
     .innerJoin(media, eq(media.id, postImages.mediaId))
     .where(and(inArray(postImages.postId, rows.map((r) => r.id)), eq(postImages.position, 0)))
