@@ -5,12 +5,14 @@ import { requireMember } from '../../_auth/session.ts'
 import { json, parseBody } from '../../_lib/http.ts'
 import { createUsersServer } from '../repos/users.ts'
 import type { Route } from '../router.ts'
+import { blobStoreOf } from './blobs.ts'
 import type { RouteDeps } from './deps.ts'
 
 export function usersRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
-  const users = () => createUsersServer(deps.db(), deps.now ? { now: deps.now } : {})
+  const blobs = blobStoreOf(deps)
+  const users = () => createUsersServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), blobs })
 
   return [
     {

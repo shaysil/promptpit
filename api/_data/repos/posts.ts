@@ -11,17 +11,19 @@ import {
   postPatchSchema,
   repoRefSchema,
 } from '../../../shared/domain/schemas.ts'
-import type { Comment, FeedQuery, LinkPreview, NewPostInput, Post, PostPatch, RepoRef, User } from '../../../shared/domain/types.ts'
+import type { Comment, FeedQuery, LinkPreview, NewPostInput, Post, PostImage, PostImageView, PostPatch, RepoRef, User } from '../../../shared/domain/types.ts'
 import { LIMITS } from '../../../shared/domain/limits.ts'
 import { canDeletePost, canEditPost } from '../../../shared/rules/permissions.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
 import { repoRefFromUrl } from '../../../shared/rules/github.ts'
 import type { SessionUser } from '../../_auth/session.ts'
-import type { Db, Tx } from '../../_db/client.ts'
-import { postRow, toComment, toPost, toUser } from '../../_db/mappers.ts'
-import { comments, friendships, likes, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
+import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
+import { postRow, toComment, toPost, toPostImageView, toUser } from '../../_db/mappers.ts'
+import { comments, friendships, likes, media, postImages, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
+import type { BlobStore } from '../../_lib/blob-store.ts'
 import { notifyFriendsOfPost, RATE } from './events.ts'
 import { lockPerson } from './locks.ts'
+import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
 import { applyMentions, deletePostMentions, resolveMentions, syncMentions } from './mentions.ts'
 import { selectPeople } from './people.ts'
 
@@ -91,8 +93,63 @@ function readCursor(before: string | undefined): { createdAt: string; id: string
   return cursor
 }
 
-export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
+/** The images of each post in `ids`, in position order, with the size and type the grid needs (one query). Posts with none are absent. */
+async function imagesOf(db: DbOrTx, ids: string[]): Promise<Record<string, PostImageView[]>> {
+  if (ids.length === 0) return {}
+  const rows = await db
+    .select({ image: postImages, m: { width: media.width, height: media.height, mime: media.mime } })
+    .from(postImages)
+    .innerJoin(media, eq(media.id, postImages.mediaId))
+    .where(inArray(postImages.postId, ids))
+    .orderBy(postImages.postId, postImages.position)
+  const byPost: Record<string, PostImageView[]> = {}
+  for (const r of rows) (byPost[r.image.postId] ??= []).push(toPostImageView(r.image, r.m))
+  return byPost
+}
+
+/** True when the two lists are the same images, in the same order, with the same descriptions. */
+const sameImages = (a: readonly PostImage[], b: readonly PostImage[]) =>
+  a.length === b.length && a.every((x, i) => x.mediaId === b[i]!.mediaId && (x.alt ?? '') === (b[i]!.alt ?? ''))
+
+/** Which post types take images, and the fewest they must keep (IM-spec §1). */
+const MIN_IMAGES: Record<string, number | undefined> = { image: 1, prompt: 0, link: 0 }
+
+/**
+ * `blobs` is a thunk, called only when images are involved (an attach, a removal or a delete of a post that had some), so
+ * a server with no storage configured still serves every post that has none.
+ */
+export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () => BlobStore | undefined } = {}) {
   const now = () => opts.now?.() ?? new Date()
+  const store = () => opts.blobs?.()
+
+  /**
+   * Writes `images` as the post's list in `tx`: locks every row it will delete or attach in one ordered statement (before any
+   * delete, so two edits that swap images can't deadlock), attaches the ones that are new (ready, the author's, unattached),
+   * deletes the rows of the ones that left, and rewrites `post_images`. Returns `removed` (the caller deletes their objects after
+   * the commit) and `added` (the caller tags them `attached` with `tagAttached`, as the last statement of its transaction).
+   */
+  async function writeImages(
+    tx: Tx,
+    post: { id: string; authorId: string },
+    images: PostImage[],
+    current: PostImageView[],
+    at: Date,
+  ): Promise<{ removed: string[]; added: string[] }> {
+    const keep = new Set(current.map((i) => i.mediaId))
+    const next = new Set(images.map((i) => i.mediaId))
+    const added = images.filter((i) => !keep.has(i.mediaId)).map((i) => i.mediaId)
+    const removed = current.filter((i) => !next.has(i.mediaId)).map((i) => i.mediaId)
+    await lockMedia(tx, post.authorId, [...removed, ...added])
+    await tx.delete(postImages).where(eq(postImages.postId, post.id))
+    if (removed.length > 0) await tx.delete(media).where(inArray(media.id, removed))
+    await attachMedia(tx, post.authorId, 'post', added, at)
+    if (images.length > 0) {
+      await tx
+        .insert(postImages)
+        .values(images.map((image, position) => ({ postId: post.id, mediaId: image.mediaId, position, alt: image.alt ?? null })))
+    }
+    return { removed, added }
+  }
 
   /** The newest liker of each of `ids` that has one, in one query whatever the number of posts. */
   async function latestLikers(ids: string[]): Promise<Record<string, User>> {
@@ -112,7 +169,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
     return Object.fromEntries(rows.map((r) => [r.u.id, toUser(r.u, r.p)]))
   }
 
-  /** One page of `where`, newest first, with its authors, the viewer's likes, the 2 latest comments and the newest liker per post (5 queries, any page size). */
+  /** One page of `where`, newest first, with its authors, the viewer's likes, the 2 latest comments and the newest liker per post (6 queries, any page size). */
   async function page(me: SessionUser, where: SQL | undefined, q: { limit: number; before?: string }): Promise<FeedPageWire> {
     if (!Number.isInteger(q.limit) || q.limit < 1 || q.limit > LIMITS.feedPageMax) throw new DataError('invalid', 'Invalid page size')
     const cursor = readCursor(q.before)
@@ -134,12 +191,13 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
 
     const hasMore = rows.length > q.limit
     const shown = rows.slice(0, q.limit)
-    const items = shown.map((r) => toPost(r.post))
     const last = shown[shown.length - 1]
     const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.cursorAt, id: last.post.id }) : null
-    if (items.length === 0) return { items, hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {}, authors: {} }
+    if (shown.length === 0) return { items: [], hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {}, authors: {} }
 
-    const ids = items.map((p) => p.id)
+    const ids = shown.map((r) => r.post.id)
+    const imageViews = await imagesOf(db, ids)
+    const items = shown.map((r) => toPost(r.post, imageViews[r.post.id]))
     const liked = await db
       .select({ postId: likes.postId })
       .from(likes)
@@ -225,7 +283,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
 
     async get(id: string): Promise<PostWire | undefined> {
       const [row] = await db.select().from(posts).where(eq(posts.id, id))
-      return row ? { ...toPost(row), latestLiker: await latestLikers([id]) } : undefined
+      return row ? { ...toPost(row, (await imagesOf(db, [id]))[id]), latestLiker: await latestLikers([id]) } : undefined
     },
 
     /**
@@ -238,6 +296,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid post')
       const at = now()
       const stored = withServerPreview(bareRepo(parsed.data), preview)
+      const images = 'images' in stored ? (stored.images ?? []) : []
       return db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
         const since = new Date(at.getTime() - RATE.posts.windowMin * 60_000)
@@ -253,14 +312,21 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           .returning()
         if (!row) throw new DataError('server', 'Insert failed')
         if (mentioned) await applyMentions(tx, { type: 'post', id: row.id, postId: row.id, authorId: me.userId }, mentioned.ids, at)
+        const written = images.length > 0 ? await writeImages(tx, row, images, [], at) : undefined
         await notifyFriendsOfPost(tx, me.userId, row.id, at)
-        return toPost(row)
+        const post = toPost(row, (await imagesOf(tx, [row.id]))[row.id])
+        if (written) await tagAttached(store, written.added) // last: before the commit, after everything that can fail on the input
+        return post
       })
     },
 
     /**
-     * Edits the caption and the type-specific text fields of the author's own post (not even an admin may). Fields the
-     * post's type does not have are `invalid`; an edit that changes nothing leaves `edited_at` alone.
+     * Edits the caption, the type-specific text fields and the images of the author's own post (not even an admin may).
+     * Fields the post's type does not have are `invalid`; an edit that changes nothing leaves `edited_at` alone.
+     * `images` is the whole new list: ids already on the post keep their media, new ones must be ready, the author's and
+     * unattached (tagged `attached` before the commit), and the ones left out are deleted with their rows in this
+     * transaction and their objects after the commit (a failed object delete is logged by name and left for the orphans
+     * script). An Image post keeps at least one.
      */
     async update(me: SessionUser, id: string, patch: PostPatch, preview?: LinkPreview): Promise<Post> {
       const parsed = postPatchSchema.safeParse(patch)
@@ -268,18 +334,22 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
       const fields = parsed.data
       if (Object.values(fields).every((v) => v === undefined)) throw new DataError('invalid', 'Nothing to change')
       const at = now()
-      return db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         if (!canEditPost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author can edit a post')
 
         const allowed: Record<string, readonly string[]> = {
           text: ['caption'],
           video: ['caption'],
-          link: ['caption', 'url'],
-          prompt: ['caption', 'prompt', 'model', 'output'],
+          image: ['caption', 'images'],
+          link: ['caption', 'url', 'images'],
+          prompt: ['caption', 'prompt', 'model', 'output', 'images'],
         }
         for (const [key, value] of Object.entries(fields)) {
           if (value !== undefined && !allowed[row.type]!.includes(key)) throw new DataError('invalid', `A ${row.type} post has no ${key}`)
+        }
+        if (fields.images !== undefined && fields.images.length < (MIN_IMAGES[row.type] ?? 0)) {
+          throw new DataError('invalid', 'An image post needs at least one image')
         }
 
         const body: Record<string, unknown> = { ...row.body }
@@ -312,25 +382,40 @@ export function createPostsServer(db: Db, opts: { now?: () => Date } = {}) {
           hasRepo = next !== null
         }
 
-        const changed = caption !== row.caption || JSON.stringify(body) !== JSON.stringify(row.body)
-        if (!changed) return toPost(row)
+        const current = (await imagesOf(tx, [id]))[id] ?? []
+        const imagesChanged = fields.images !== undefined && !sameImages(current, fields.images)
+        const changed = caption !== row.caption || JSON.stringify(body) !== JSON.stringify(row.body) || imagesChanged
+        if (!changed) return { post: toPost(row, current), removed: [] as string[] }
+        const written = imagesChanged ? await writeImages(tx, row, fields.images!, current, at) : undefined
         const [updated] = await tx
           .update(posts)
           .set({ caption, body: body as PostBodyJson, hasRepo, editedAt: at })
           .where(eq(posts.id, id))
           .returning()
-        return toPost(updated!)
+        const post = toPost(updated!, (await imagesOf(tx, [id]))[id])
+        if (written) await tagAttached(store, written.added) // last: see `writeImages`
+        return { post, removed: written?.removed ?? [] }
       })
+      await deleteMediaObjects(store, result.removed)
+      return result.post
     },
 
-    /** The author or an admin. Comments, likes and alerts of the post go with it (foreign-key cascade). */
+    /**
+     * The author or an admin. Comments, likes and alerts of the post go with it (foreign-key cascade), and so do its
+     * image rows; the objects are deleted after the commit and a failure there is only logged (left for the orphans script).
+     */
     async remove(me: SessionUser, id: string): Promise<void> {
-      await db.transaction(async (tx) => {
+      const gone = await db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         if (!canDeletePost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author or an admin can delete a post')
         await deletePostMentions(tx, id) // `mentions.source_id` has no foreign key
+        const mediaIds = (await tx.select({ id: postImages.mediaId }).from(postImages).where(eq(postImages.postId, id))).map((r) => r.id)
+        await lockMedia(tx, row.authorId, mediaIds) // in id order, before any delete (see `writeImages`)
         await tx.delete(posts).where(eq(posts.id, id))
+        if (mediaIds.length > 0) await tx.delete(media).where(inArray(media.id, mediaIds))
+        return mediaIds
       })
+      await deleteMediaObjects(store, gone)
     },
 
     /**

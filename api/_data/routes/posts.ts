@@ -10,12 +10,14 @@ import { githubErrorResponse, repoInfoLookup } from '../../_proxy/github-repo.ts
 import { linkPreviewFor } from '../../_proxy/link-preview.ts'
 import { createPostsServer } from '../repos/posts.ts'
 import type { Route } from '../router.ts'
+import { blobStoreOf } from './blobs.ts'
 import type { RouteDeps } from './deps.ts'
 
 export function postsRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
-  const posts = () => createPostsServer(deps.db(), deps.now ? { now: deps.now } : {})
+  const blobs = blobStoreOf(deps)
+  const posts = () => createPostsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), blobs })
   // The GitHub lookup of `GET /github/repo` (same cache), for the repo refresh.
   const repoInfo = repoInfoLookup(deps)
   // The preview of a link's page (same cache as `GET /link-preview`): the server's own, never the client's (SPEC §6.6).

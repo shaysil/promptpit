@@ -178,10 +178,15 @@ export interface PostPatch {
   model?: string
   output?: string
   url?: string
+  /** The post's whole image list, in order (IM-spec §1 Editing): 1 to 4 for an Image post, 0 to 4 for a prompt or link post. */
+  images?: PostImage[]
 }
 export type ProfilePatch = Partial<
   Pick<User, 'handle' | 'displayName' | 'bio' | 'githubUsername' | 'website' | 'locale'>
->
+> & {
+  /** The id of a ready avatar upload of the person, or `null` to remove the photo (IM-spec §2). */
+  avatarMediaId?: ID | null
+}
 export interface Draft {
   type: PostType
   caption: string

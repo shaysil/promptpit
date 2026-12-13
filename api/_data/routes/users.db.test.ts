@@ -3,7 +3,9 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES } from '../../../shared/data-api.ts'
 import type { User } from '../../../shared/domain/types.ts'
-import { profiles } from '../../_db/schema.ts'
+import { newId } from '../../../shared/domain/ids.ts'
+import { mediaKey } from '../../../shared/rules/media.ts'
+import { media, profiles } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
 import { befriend } from '../../_test/factories.ts'
@@ -26,6 +28,9 @@ afterAll(async () => {
 })
 beforeEach(async () => {
   await clearContent(handle.db)
+  await handle.db.update(profiles).set({ avatarMediaId: null })
+  await handle.db.delete(media)
+  await app.blobs.delete(app.blobs.keys())
 })
 
 const profileOf = async (id: string) => (await handle.db.select().from(profiles).where(eq(profiles.userId, id)))[0]!
@@ -107,5 +112,43 @@ describe('PATCH /users/:id', () => {
     }
     expect(await profileOf(ben.id)).toEqual(before)
     expect((await as(maya)<User>('GET', DATA_ROUTES.user(ben.id))).data.displayName).toBe('ben Reader')
+  })
+})
+
+describe('PATCH /users/:id avatarMediaId (PLAN IM.10, IM-spec §2)', () => {
+  /** A ready avatar upload of `p`, in the table and the bucket. */
+  async function avatar(p: Person): Promise<string> {
+    const id = newId()
+    await handle.db.insert(media).values({ id, ownerId: p.id, kind: 'avatar', mime: 'image/webp', width: 256, height: 256, bytes: 900, status: 'ready', thumb: 'unknown', isSeed: false })
+    await app.blobs.put(mediaKey(id), new Uint8Array([1]), 'image/webp', 'unattached')
+    return id
+  }
+
+  it('sets, replaces and removes the photo over HTTP, and the person carries the id', async () => {
+    const first = await avatar(maya)
+    const set = await as(maya)<User>('PATCH', DATA_ROUTES.user(maya.id), { avatarMediaId: first })
+    expect(set.status).toBe(200)
+    expect(set.data.avatarMediaId).toBe(first)
+    expect((await as(ben)<User>('GET', DATA_ROUTES.user(maya.id))).data.avatarMediaId).toBe(first)
+    expect(app.blobs.stateOf(mediaKey(first))).toBe('attached')
+    // every member may read an attached avatar
+    expect((await app.dataFetch(DATA_ROUTES.media(first), { cookie: ben.cookie })).status).toBe(302)
+    const second = await avatar(maya)
+    expect((await as(maya)<User>('PATCH', DATA_ROUTES.user(maya.id), { avatarMediaId: second })).data.avatarMediaId).toBe(second)
+    expect(app.blobs.keys()).toEqual([mediaKey(second)])
+    const removed = await as(maya)<User>('PATCH', DATA_ROUTES.user(maya.id), { avatarMediaId: null })
+    expect(removed.data.avatarMediaId).toBeUndefined()
+    expect(app.blobs.keys()).toEqual([])
+  })
+
+  it('answers 400 invalid_input for another person\'s image and a missing one, and keeps the photo', async () => {
+    const mine = await avatar(maya)
+    await as(maya)('PATCH', DATA_ROUTES.user(maya.id), { avatarMediaId: mine })
+    for (const id of [await avatar(ben), newId()]) {
+      const res = await as(maya)('PATCH', DATA_ROUTES.user(maya.id), { avatarMediaId: id })
+      expect(res.status).toBe(400)
+      expect(res.error).toMatchObject({ code: 'invalid_input' })
+    }
+    expect((await profileOf(maya.id)).avatarMediaId).toBe(mine)
   })
 })

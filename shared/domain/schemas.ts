@@ -209,23 +209,27 @@ const outputText = z.string().superRefine(maxChars(LIMITS.output))
 export const mediaIdSchema = z.string().min(1).max(128)
 
 /**
- * The images of one post (IM-spec "Data model"): 1 to `MEDIA_LIMITS.maxImages`, each a media id once, in display order,
- * with an optional description of at most `MEDIA_LIMITS.altMax` characters (trimmed; an empty one is dropped).
- * Not part of `newPostInputSchema` yet: the post routes attach images in IM.10, which adds the `image` post and the
- * optional `images` of link and prompt posts to the union.
+ * The images of one post (IM-spec "Data model"): at least `min` and at most `MEDIA_LIMITS.maxImages`, each a media id once,
+ * in display order, with an optional description of at most `MEDIA_LIMITS.altMax` characters (trimmed; an empty one is dropped).
  */
-export const postImagesSchema: z.ZodType<PostImage[]> = z
-  .array(
-    z
-      .strictObject({
-        mediaId: mediaIdSchema,
-        alt: z.string().trim().superRefine(maxChars(MEDIA_LIMITS.altMax)).optional(),
-      })
-      .transform(({ alt, ...rest }): PostImage => (alt ? { ...rest, alt } : rest)),
-  )
-  .min(1)
-  .max(MEDIA_LIMITS.maxImages)
-  .refine((images) => new Set(images.map((i) => i.mediaId)).size === images.length, { message: 'duplicate_media' })
+const imageList = (min: number): z.ZodType<PostImage[]> =>
+  z
+    .array(
+      z
+        .strictObject({
+          mediaId: mediaIdSchema,
+          alt: z.string().trim().superRefine(maxChars(MEDIA_LIMITS.altMax)).optional(),
+        })
+        .transform(({ alt, ...rest }): PostImage => (alt ? { ...rest, alt } : rest)),
+    )
+    .min(min)
+    .max(MEDIA_LIMITS.maxImages)
+    .refine((images) => new Set(images.map((i) => i.mediaId)).size === images.length, { message: 'duplicate_media' })
+
+/** The images of an Image post: 1 to 4. */
+export const postImagesSchema: z.ZodType<PostImage[]> = imageList(1)
+/** The images of a prompt or link post, and the list of an edit: 0 to 4 (an Image post keeps one: the server checks). */
+const optionalImages = imageList(0)
 
 const textPost = z
   .strictObject({ type: z.literal('text'), caption })
@@ -249,6 +253,7 @@ const linkPost = z
     // so whatever was sent is accepted as it is, never fails a post, and is dropped here.
     preview: z.unknown().optional(),
     repo: repoRef.optional(),
+    images: optionalImages.optional(),
   })
   .transform(({ preview: _sent, ...rest }) => rest)
 
@@ -259,13 +264,17 @@ const promptPost = z.strictObject({
   model: modelText.optional(),
   output: outputText.optional(),
   repo: repoRef.optional(),
+  images: optionalImages.optional(),
 })
+
+const imagePost = z.strictObject({ type: z.literal('image'), caption, images: postImagesSchema })
 
 export const newPostInputSchema: z.ZodType<NewPostInput> = z.discriminatedUnion('type', [
   textPost,
   videoPost,
   linkPost,
   promptPost,
+  imagePost,
 ])
 
 /** Editable post fields. The caller (the server) checks the field belongs to the post's type. */
@@ -275,6 +284,7 @@ export const postPatchSchema: z.ZodType<PostPatch> = z.strictObject({
   model: modelText.optional(),
   output: outputText.optional(),
   url: boundedUrl.optional(),
+  images: optionalImages.optional(),
 })
 
 export const commentBodySchema = z.string().trim().min(1).superRefine(maxDisplayChars(LIMITS.comment))
@@ -310,6 +320,8 @@ export const profilePatchSchema: z.ZodType<ProfilePatch> = z.strictObject({
     .refine((v) => v === '' || isHttpUrl(v), { message: 'invalid_url' })
     .optional(),
   locale: z.enum(['en', 'he']).optional(),
+  // A ready avatar upload of the person; null removes the photo (IM-spec §2). The server checks owner, kind and state.
+  avatarMediaId: mediaIdSchema.nullable().optional(),
 })
 
 /** Feed query. `limit` is a number (routes convert query strings first); `before` is an opaque cursor. */

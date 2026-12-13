@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { SOCIAL_PROVIDERS } from '../../../shared/domain/social.ts'
-import { account, profiles, session, user, verification } from '../../_db/schema.ts'
+import { newId } from '../../../shared/domain/ids.ts'
+import { DATA_ROUTES } from '../../../shared/data-api.ts'
+import { mediaKey, thumbKey } from '../../../shared/rules/media.ts'
+import { account, media, postImages, profiles, session, user, verification } from '../../_db/schema.ts'
 import { seed } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { fakeProvider, socialFlow, TEST_OAUTH } from '../../_test/oauth.ts'
@@ -185,6 +188,32 @@ async function providerSignIn(provider: 'github' | 'google') {
   const signedIn = callback!.headers.getSetCookie().some((line) => /session_token=[^;]+/.test(line))
   return { path: url.pathname, error: url.searchParams.get('error'), signedIn }
 }
+
+describe('an admin deletes an image post (PLAN IM.10)', () => {
+  it('removes the post, the image rows and the objects of another person\'s post; a member still cannot', async () => {
+    const owner = cookieOf(await app.signUpVerified({ name: 'Owner Person', email: 'owner@x.io' }))
+    const mayaRes = await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io' })
+    const maya = cookieOf(mayaRes)
+    const mayaId = (await body<{ user: { id: string } }>(mayaRes)).user.id
+    const bob = cookieOf(await app.signUp({ name: 'Bob Reader', email: 'bob@x.io' }))
+    const id = newId()
+    await db().insert(media).values({ id, ownerId: mayaId, kind: 'post', mime: 'image/webp', width: 40, height: 30, bytes: 1000, status: 'ready', thumb: 'unknown', isSeed: false })
+    await app.blobs.put(mediaKey(id), new Uint8Array([1]), 'image/webp', 'unattached')
+    await app.blobs.put(thumbKey(id), new Uint8Array([2]), 'image/webp', 'unattached')
+    const created = await app.dataFetch(DATA_ROUTES.posts(), { cookie: maya, body: { type: 'image', images: [{ mediaId: id }] } })
+    expect(created.status).toBe(201)
+    const postId = (await body<{ data: { id: string } }>(created)).data.id
+    expect(app.blobs.stateOf(thumbKey(id))).toBe('attached')
+
+    expect((await app.dataFetch(DATA_ROUTES.post(postId), { cookie: bob, method: 'DELETE' })).status).toBe(403)
+    expect(await db().select().from(postImages)).toHaveLength(1)
+
+    expect((await app.dataFetch(DATA_ROUTES.post(postId), { cookie: owner, method: 'DELETE' })).status).toBe(204)
+    expect(await db().select().from(postImages)).toHaveLength(0)
+    expect(await db().select().from(media).where(eq(media.id, id))).toHaveLength(0)
+    expect(app.blobs.keys()).toEqual([])
+  })
+})
 
 describe('accounts with GitHub or Google', () => {
   it('lists social-only accounts without a password, once per person, and no seed people', async () => {

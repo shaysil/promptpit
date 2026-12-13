@@ -7,8 +7,10 @@ import type { SessionInfo } from '../../../shared/data-api.ts'
 import { handleFromName, nextHandleCandidate } from '../../../shared/rules/handles.ts'
 import type { Db, DbOrTx } from '../../_db/client.ts'
 import { toUser } from '../../_db/mappers.ts'
-import { alertPrefs, profiles, user } from '../../_db/schema.ts'
+import { alertPrefs, media, profiles, user } from '../../_db/schema.ts'
+import type { BlobStore } from '../../_lib/blob-store.ts'
 import { applyWelcomePackage } from '../../_db/seed/welcome.ts'
+import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
 
 const HANDLE_ATTEMPTS = 20
 
@@ -85,25 +87,51 @@ async function readUser(db: DbOrTx, userId: string): Promise<User> {
  * Applies a profile patch (validated again here: handle rules, limits, '' clears an optional field) and returns the
  * person. A handle somebody else holds is `DataError('conflict', ..., 'handle_taken')`. An unknown person is not_found.
  * `now` stamps `onboarded_at` when `onboard` is set and it is still empty.
+ *
+ * `avatarMediaId` (IM-spec §2) is a ready avatar upload of this person, or `null` to remove the photo. The new row is
+ * attached and its objects tagged `attached` as the last statement before the commit; the old avatar's row is deleted in the same transaction and
+ * its objects after the commit (a failed delete is logged by name and left for the orphans script). The same id again is
+ * a no-op. `blobs` is called only when the photo changes.
  */
 export async function updateProfile(
   db: DbOrTx,
   userId: string,
   patch: ProfilePatch,
-  opts: { onboard?: boolean; now?: Date } = {},
+  opts: { onboard?: boolean; now?: Date; blobs?: () => BlobStore | undefined } = {},
 ): Promise<User> {
   const parsed = profilePatchSchema.safeParse(patch)
   if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid profile')
-  const { handle, displayName, bio, githubUsername, website, locale } = parsed.data
+  const { handle, displayName, bio, githubUsername, website, locale, avatarMediaId } = parsed.data
+  const at = opts.now ?? new Date()
+  const swap: { replaced: string | null; attach: string | null } = { replaced: null, attach: null } // the old photo to delete, and the new one to attach, when this call changes the photo
+  const storage = opts.blobs ?? (() => undefined)
 
   try {
-    return await db.transaction(async (tx) => {
-      const profileSet = {
+    const person = await db.transaction(async (tx) => {
+      swap.replaced = null
+      swap.attach = null
+      const profileSet: Partial<typeof profiles.$inferInsert> = {
         ...(handle !== undefined ? { handle } : {}),
         ...(bio !== undefined ? { bio: bio === '' ? null : bio } : {}),
         ...(githubUsername !== undefined ? { githubUsername: githubUsername === '' ? null : githubUsername } : {}),
         ...(website !== undefined ? { website: website === '' ? null : website } : {}),
         ...(locale !== undefined ? { locale } : {}),
+      }
+      if (avatarMediaId !== undefined) {
+        const [current] = await tx
+          .select({ id: profiles.avatarMediaId })
+          .from(profiles)
+          .where(eq(profiles.userId, userId))
+          .for('no key update') // one change of photo at a time
+        if (!current) throw new DataError('not_found', 'Person not found')
+        if (current.id !== avatarMediaId) {
+          // Both rows are locked together, in id order, before any change.
+          await lockMedia(tx, userId, [...(avatarMediaId !== null ? [avatarMediaId] : []), ...(current.id !== null ? [current.id] : [])])
+          if (avatarMediaId !== null) await attachMedia(tx, userId, 'avatar', [avatarMediaId], at)
+          profileSet.avatarMediaId = avatarMediaId
+          swap.replaced = current.id
+          swap.attach = avatarMediaId
+        }
       }
       if (Object.keys(profileSet).length > 0) {
         const updated = await tx.update(profiles).set(profileSet).where(eq(profiles.userId, userId)).returning({ id: profiles.userId })
@@ -112,14 +140,20 @@ export async function updateProfile(
       if (opts.onboard) {
         await tx
           .update(profiles)
-          .set({ onboardedAt: opts.now ?? new Date() })
+          .set({ onboardedAt: at })
           .where(and(eq(profiles.userId, userId), isNull(profiles.onboardedAt)))
       }
+      if (swap.replaced !== null) await tx.delete(media).where(eq(media.id, swap.replaced))
       if (displayName !== undefined) {
         await tx.update(user).set({ name: displayName }).where(eq(user.id, userId))
       }
-      return readUser(tx, userId)
+      const person = await readUser(tx, userId)
+      // Last, before the commit: nothing that can fail on the input (a taken handle) runs after the tag.
+      if (swap.attach !== null) await tagAttached(storage, [swap.attach])
+      return person
     })
+    if (swap.replaced !== null) await deleteMediaObjects(storage, [swap.replaced])
+    return person
   } catch (error) {
     if (isHandleViolation(error)) throw new DataError('conflict', 'That handle is taken', 'handle_taken')
     throw error

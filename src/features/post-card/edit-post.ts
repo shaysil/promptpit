@@ -3,7 +3,8 @@
 import type { Post, PostPatch, PostType } from '@/data/types'
 import { fieldErrors, type ComposerState, type FieldErrors, type FieldName } from '@/features/composer/validate'
 
-type PatchField = keyof PostPatch
+// The text fields only: the image list of an edit (IM-spec §1) gets its own control with the composer's images (IM.17).
+type PatchField = Exclude<keyof PostPatch, 'images'>
 
 /** What the author may change, by post type (the server's list). The type, the video and an attached repo stay. */
 const EDITABLE: Record<PostType, readonly PatchField[]> = {
