@@ -203,8 +203,9 @@ describe('Community look reference sections', () => {
 })
 
 // Integration tests: each renders the whole page (a few hundred components, twelve themed frames), which takes
-// 3 to 5 s on the 8 GB development machine, so they get 8 s instead of the 5 s default.
-describe('UiGallery page', { timeout: 8_000 }, () => {
+// 2 to 4 s on the 8 GB development machine and 9 to 17 s under load (measured with CPU burners). They use the 15 s
+// project limit (vitest.config.ts); an 8 s limit set here, when the default was 5 s, was below it and failed three tests under load.
+describe('UiGallery page', () => {
   it('renders every section without console errors', () => {
     const error = vi.spyOn(console, 'error')
     renderGallery()

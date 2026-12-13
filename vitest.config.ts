@@ -43,6 +43,12 @@ export default mergeConfig(
             setupFiles: ['./src/test/setup.ts'],
             // Slow machine under load (8 GB, two workers): a correct test must not fail on the clock. Assertions are unchanged.
             testTimeout: 15_000,
+            // The suite-level beforeAll hooks warm the lazy chunks of the app (src/app/shell.test.tsx, ProfileMenu.test.tsx,
+            // walking-pit-only-on-start.test.tsx and others). That is the cold load of the page graph plus node_modules read
+            // from disk (Base UI, react-markdown): 3 to 7.5 s measured on a lightly loaded machine (2026-12-13), against the
+            // 10 s hook default that was lower than the test limit above. Under `npm run check` with other builds running it
+            // went past 10 s. The warm-up is the cost every test of the file would otherwise pay, so it gets a generous limit.
+            hookTimeout: 60_000,
             // Vitest blanks every .css import, even ?raw, unless it is listed here. src/architecture.test.ts reads stylesheets as text.
             css: { include: [/\.css\?raw$/] },
           },

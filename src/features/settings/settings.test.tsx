@@ -249,7 +249,8 @@ describe('connected sign-ins', () => {
       ),
     )
     open()
-    const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 4000 })
+    // The read retries once after 1 s (hooks.ts) before the error shows, so the shared 10 s wait applies, not a shorter one.
+    const retry = await screen.findByRole('button', { name: 'Retry' })
     broken = false
     await userEvent.click(retry)
     expect(await connect('Google')).toBeInTheDocument()
@@ -632,7 +633,8 @@ describe('admin accounts', () => {
       http.get(`*${PATHS.adminAccounts}`, () => (broken ? failure(500, 'server_error') : data(accounts as never))),
     )
     open()
-    const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 4000 })
+    // The read retries once after 1 s (hooks.ts) before the error shows, so the shared 10 s wait applies, not a shorter one.
+    const retry = await screen.findByRole('button', { name: 'Retry' })
     broken = false
     await userEvent.click(retry)
     expect(await rowOf('Noa Levi')).toBeInTheDocument()

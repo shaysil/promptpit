@@ -49,8 +49,15 @@ const handlers = () => [
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
-  // The dialog is a lazy chunk: warm it once, so no test pays its cold transform.
-  await import('./EditPostDialog')
+  // The dialog, the more menu, the Delete confirmation and the markdown output are lazy chunks (react-markdown and Base UI
+  // menu load from disk in 2 to 4 s cold): warm them once, so no test pays the cold load. Without this, the first test to
+  // open a menu or show an output took 6 to 11 s (measured), and went past its 15 s limit under load.
+  await Promise.all([
+    import('./EditPostDialog'),
+    import('./PostMenuPopup'),
+    import('@/components/ConfirmDialog'),
+    import('./OutputMarkdown'),
+  ])
 })
 afterAll(() => server.close())
 beforeEach(() => {
@@ -340,8 +347,9 @@ describe('editing', () => {
     await userEvent.click(save(dialog))
     expect(await screen.findByText(en.post.cantChange)).toBeInTheDocument()
     expect(await card('Their words now')).toBeInTheDocument()
-    expect(screen.queryByText('Mine still')).toBeNull()
+    // The dialog closes a moment after the card shows the server's version, and its field still holds the typed text until it is gone.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByText('Mine still')).toBeNull()
   })
 
   it('shows loading, then the form, when opened from its address', async () => {
