@@ -331,7 +331,7 @@ describe('alerts', () => {
 
   it('has a Mentions switch, on by default, and turning it off sends only that (IM-spec §5)', async () => {
     open()
-    const mentions = await toggle('Mentions of you')
+    const mentions = await toggle('Mentions in posts and comments')
     expect(mentions).toBeChecked()
     await userEvent.click(mentions)
     await waitFor(() => expect(mentions).not.toBeChecked())

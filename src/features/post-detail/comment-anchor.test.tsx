@@ -1,7 +1,7 @@
 // Comments on the post page (PLAN IM.20, IM-spec §5, §6): mentions inside them, and `/p/:postId#c-<commentId>` from a mention
 // alert, which scrolls to the comment, focuses it and marks it for 2 s.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -11,6 +11,7 @@ import { COMMENT, OTHER, ME, PATHS, data, post, server, sessionHandlers } from '
 import type { Comment, User } from '@/data/types'
 import { HIGHLIGHT_MS, commentIdOfHash } from '@/features/engagement/commentAnchor'
 import { initI18n } from '@/i18n'
+import en from '@/i18n/en.json'
 import { PostDetailPage } from './PostDetailPage'
 
 const ZED_ID = '01J00000000000000000000009'
@@ -57,11 +58,15 @@ function reduced(on: boolean) {
   })) as never
 }
 
-function open(hash = '') {
+function open(hash = '', history?: { entries: string[]; index: number }) {
   const client = new QueryClient()
-  const router = createMemoryRouter([{ path: '/p/:postId', element: <PostDetailPage /> }], {
-    initialEntries: [`/p/p1${hash}`],
-  })
+  const router = createMemoryRouter(
+    [
+      { path: '/p/:postId', element: <PostDetailPage /> },
+      { path: '/x', element: <p>elsewhere</p> },
+    ],
+    history ? { initialEntries: history.entries, initialIndex: history.index } : { initialEntries: [`/p/p1${hash}`] },
+  )
   render(
     <QueryClientProvider client={client}>
       <DataProvider layer={createHttpDataLayer({ queryClient: client })}>
@@ -85,6 +90,7 @@ describe('mentions in comments', () => {
     const link = await within(second).findByRole('link', { name: '@zed2' })
     expect(link).toHaveAttribute('href', '/u/zed2')
     expect(link.querySelector('bdi')).toHaveAttribute('dir', 'ltr')
+    expect(second).toHaveAccessibleName('Omar')
     expect(second.querySelector('p')).toHaveTextContent('Thanks @zed2!')
     expect(second.querySelector('p')).toHaveAttribute('dir', 'ltr')
     expect((await commentEl('c3')).querySelector('p')).toHaveAttribute('dir', 'rtl')
@@ -127,6 +133,59 @@ describe('#c-<commentId> (IM-spec §6)', () => {
     await waitFor(() => expect(scrolled).toEqual([{ id: 'c-c2', options: { block: 'center', behavior: 'auto' } }]))
     await waitFor(() => expect(bubbleOf(second)).toHaveAttribute('data-highlighted', 'true'))
     expect(bubbleOf(second)).toHaveClass('motion-reduce:transition-none')
+    await waitFor(() => expect(bubbleOf(second)).not.toHaveAttribute('data-highlighted'), { timeout: HIGHLIGHT_MS + 1500 })
+  })
+
+  it('acts once per arrival: an overlay that opens and closes keeps the hash and moves nothing', async () => {
+    reduced(false)
+    const router = open('#c-c2')
+    const second = await commentEl('c2')
+    await waitFor(() => expect(bubbleOf(second)).toHaveAttribute('data-highlighted', 'true'))
+    expect(scrolled).toHaveLength(1)
+    const field = screen.getByRole('combobox', { name: en.comments.field })
+    field.focus()
+    await act(() => router.navigate({ pathname: '/p/p1', search: '?view=image&post=p1&i=0', hash: '#c-c2' }))
+    await act(() => router.navigate(-1))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(scrolled).toHaveLength(1)
+    expect(second).not.toHaveFocus()
+    expect(field).toHaveFocus()
+  })
+
+  it('does nothing when the page opens with an overlay already over it', async () => {
+    reduced(false)
+    const router = open('?view=image&post=p1&i=0#c-c2')
+    await commentEl('c2')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await act(() => router.navigate({ pathname: '/p/p1', hash: '#c-c2' }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(scrolled).toEqual([])
+  })
+
+  it('acts again for a different comment on the same post', async () => {
+    reduced(false)
+    const router = open('#c-c2')
+    await commentEl('c2')
+    await waitFor(() => expect(scrolled.map((s) => s.id)).toEqual(['c-c2']))
+    await act(() => router.navigate('/p/p1#c-c3'))
+    await waitFor(() => expect(scrolled.map((s) => s.id)).toEqual(['c-c2', 'c-c3']))
+  })
+
+  it('leaves the scroll to the router when the page is reached with Back or Forward', async () => {
+    reduced(false)
+    open('', { entries: ['/x', '/p/p1#c-c2'], index: 1 })
+    await commentEl('c2')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(scrolled).toEqual([])
+    expect(bubbleOf(document.getElementById('c-c2')!)).not.toHaveAttribute('data-highlighted')
+  })
+
+  it('acts on a link followed inside the app', async () => {
+    reduced(false)
+    const router = open('', { entries: ['/x'], index: 0 })
+    await act(() => router.navigate('/p/p1#c-c2'))
+    await commentEl('c2')
+    await waitFor(() => expect(scrolled.map((s) => s.id)).toEqual(['c-c2']))
   })
 
   it('does nothing for a comment that is not on the post, and for a page opened without a hash', async () => {

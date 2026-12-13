@@ -105,7 +105,7 @@
       "hint": "Choose which alerts you get. Push notifications arrive in a later update.",
       "like": "Likes on your posts",
       "comment": "Comments on your posts",
-      "mention": "Mentions of you",
+      "mention": "Mentions in posts and comments",
       "friend_request": "Friend requests",
       "friend_accept": "Accepted friend requests",
       "friend_post": "New posts from friends"

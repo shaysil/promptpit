@@ -1,12 +1,13 @@
 // Mentions as a reader sees them (PLAN IM.20, IM-spec §4): a link with the person's CURRENT handle, `@unknown` for nobody,
 // and no request for a text without a token.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { delay } from 'msw'
 import { http } from 'msw/http'
 import { MemoryRouter } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createHttpDataLayer, DataProvider, type User } from '@/data'
+import { keys } from '@/data/http/keys'
 import { ME, PATHS, data, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import { Caption } from '@/features/post-card/Caption'
 import { initI18n } from '@/i18n'
@@ -36,13 +37,14 @@ afterEach(() => {
 
 function show(node: React.ReactNode) {
   const client = new QueryClient()
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <DataProvider layer={createHttpDataLayer({ queryClient: client })}>
         <MemoryRouter>{node}</MemoryRouter>
       </DataProvider>
     </QueryClientProvider>,
   )
+  return client
 }
 const usersAsked = () => seen.filter((r) => r.path === PATHS.users)
 
@@ -57,9 +59,11 @@ describe('MentionText', () => {
     expect(link.parentElement).toHaveTextContent('thanks @omar!')
   })
 
-  it('shows the CURRENT handle after a change, never the one it was written with', async () => {
+  it('shows the CURRENT handle, and follows a change made while it is on screen', async () => {
+    const client = show(<p>{<MentionText text={TOKEN(1)} />}</p>)
+    expect(await screen.findByRole('link', { name: '@omar' })).toHaveAttribute('href', '/u/omar')
     people = [person(1, 'omar-h', 'Omar Haddad')]
-    show(<p>{<MentionText text={TOKEN(1)} />}</p>)
+    await act(() => client.invalidateQueries({ queryKey: keys.users }))
     expect(await screen.findByRole('link', { name: '@omar-h' })).toHaveAttribute('href', '/u/omar-h')
     expect(screen.queryByRole('link', { name: '@omar' })).toBeNull()
   })
@@ -136,7 +140,7 @@ describe('a caption with mentions', () => {
     expect(usersAsked()).toHaveLength(0)
   })
 
-  it('an English caption with a mention is left-to-right, and a caption that is only a mention takes the page direction', async () => {
+  it('an English caption with a mention is left-to-right', async () => {
     show(<Caption text={`good ${TOKEN(1)}`} />)
     const link = await screen.findByRole('link', { name: '@omar' })
     expect(link.closest('p')).toHaveAttribute('dir', 'ltr')

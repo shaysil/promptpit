@@ -139,7 +139,13 @@ export function CommentItem({
   }
 
   return (
-    <article id={commentAnchor(comment.id)} data-slot="comment" tabIndex={-1} className="flex scroll-mt-20 gap-2.5 outline-none">
+    <article
+      id={commentAnchor(comment.id)}
+      aria-labelledby={`${commentAnchor(comment.id)}-author`}
+      data-slot="comment"
+      tabIndex={-1}
+      className="flex scroll-mt-20 gap-2.5 outline-offset-2 outline-focus focus-visible:outline-2"
+    >
       <Avatar name={author.displayName} handle={author.handle} {...avatarSources(author)} size={32} decorative />
       <div
         data-slot="comment-bubble"
@@ -148,6 +154,7 @@ export function CommentItem({
       >
         <div className="flex flex-wrap items-baseline gap-x-2">
           <Link
+            id={`${commentAnchor(comment.id)}-author`}
             to={`/u/${encodeURIComponent(author.handle)}`}
             dir={textDirection(author.displayName, uiDir)}
             className="relative max-w-full text-label break-words hit-area"

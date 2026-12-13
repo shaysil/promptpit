@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigationType } from 'react-router'
+import { parseOverlay } from '@/app/overlay'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 
 /** The element id of a comment: the hash `#c-<id>` of a mention alert's link names it (IM-spec §5, §6). */
@@ -22,28 +23,42 @@ export function commentIdOfHash(hash: string): string | null {
 /**
  * `/p/:postId#c-<commentId>` (IM-spec §6): once that comment is in the list, scrolls it to the middle, moves the focus
  * to it (so a keyboard or screen-reader user starts there) and returns its id for `HIGHLIGHT_MS`. A comment that is not
- * there (deleted) does nothing. Under reduced motion the scroll is a jump and the mark does not fade. It runs again for
- * every navigation to a hash (`key`), also to the same one.
+ * there (deleted) does nothing. Under reduced motion the scroll is a jump and the mark does not fade.
+ *
+ * It acts once per arrival (the path and hash it came with), never again on the same one: an overlay (image viewer, likers,
+ * code viewer) keeps the hash while it opens and closes, and must not pull the page or the focus out from under itself.
+ * It does not act while an overlay is open, nor when the page was reached with Back or Forward (the router puts the
+ * scroll back); a reload, a direct open and a link followed in the app all act.
  */
 export function useCommentAnchor(commentIds: readonly string[] | undefined): string | null {
-  const { hash, key } = useLocation()
+  const { pathname, hash, key, search } = useLocation()
+  const navigation = useNavigationType()
   const reduced = useReducedMotion()
   const wanted = commentIdOfHash(hash)
   const present = wanted !== null && (commentIds?.includes(wanted) ?? false)
+  const overlay = parseOverlay(search) !== null
+  const history = navigation === 'POP' && key !== 'default'
+  const arrival = `${pathname}${hash}`
+  const handled = useRef<string | null>(null)
   const [marked, setMarked] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!present || wanted === null) return
+    if (!present || wanted === null || handled.current === arrival) return
+    if (overlay || history) {
+      handled.current = arrival
+      return
+    }
     // After the shell's own move of focus to <main>, which comes with every page change.
     const first = setTimeout(() => {
       const el = document.getElementById(commentAnchor(wanted))
       if (!el) return
+      handled.current = arrival
       el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
       el.focus({ preventScroll: true })
       setMarked(wanted)
     })
     return () => clearTimeout(first)
-  }, [present, wanted, key, reduced])
+  }, [present, wanted, arrival, overlay, history, reduced])
 
   useEffect(() => {
     if (marked === null) return
