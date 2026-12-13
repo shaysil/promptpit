@@ -2,16 +2,34 @@
 // (PLAN AWS.1; design: images-and-mentions, "Development and test buckets"). Pure functions plus `runSetup`, which
 // takes an injected `aws` runner and file system, so the unit tests need no AWS account.
 //
-// Free-tier rule (wins over everything): S3, IAM, Budgets and the Free Tier API only. No KMS, no versioning, no
-// CloudWatch. The Lambda is not set up here (images milestone).
+// Free-tier rule (wins over everything): S3, IAM, Budgets, the Free Tier API, and (PLAN IM.23) one Lambda with its basic
+// log group (retention 3 days). No KMS, no versioning, no other CloudWatch feature, no CloudFront, VPC or NAT.
 // Secrets: the secret access key goes only to the env file. It is never printed, logged or put in an error message.
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readLambdaPolicyTemplate, renderLambdaPolicy } from './infra-s3-lib.mjs'
 
 export const BUDGET_NAME = 'promptpit-zero-spend'
 export const POLICY_NAME = 'promptpit-s3'
+// The thumbnail Lambda (PLAN IM.23; IM-spec "Thumbnail Lambda"). One function and one role per environment (owner decision
+// 2026-12-13): production has promptpit-thumbnails, a --dev run has promptpit-thumbnails-dev. A run never touches the other.
+export const LAMBDA_POLICY_NAME = 'promptpit-thumbnails-s3'
+export const LAMBDA_ZIP = 'lambda/thumbnails/dist/thumbnails.zip'
+export const LAMBDA_RUNTIME = 'nodejs26.x' // the active Node.js LTS on Lambda (deprecation 2029-04-30)
+export const LAMBDA_HANDLER = 'index.handler'
+export const LAMBDA_MEMORY = 512
+export const LAMBDA_TIMEOUT = 15
+export const LAMBDA_LOG_DAYS = 3
+export const TRIGGER_ID = 'promptpit-thumbnails-media'
+export const TRIGGER_PREFIX = 'media/'
+// `s3:ObjectCreated:*` and no narrower: the server's copy from uploads/ to media/ fires ObjectCreated:Copy, not Put or Post.
+export const TRIGGER_EVENTS = ['s3:ObjectCreated:*']
+const BASIC_EXECUTION_ARN = 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+const PROPAGATION_RETRIES = 8
+const PROPAGATION_DELAY_MS = 5000
 const GLOBAL_REGION = 'us-east-1' // IAM, STS, Budgets and the Free Tier API are global; they answer here
 const BUCKET_RE = /^promptpit-[a-z0-9][a-z0-9-]{1,40}[a-z0-9]$/
 const REGION_RE = /^[a-z]{2}(-[a-z]+)+-\d$/
@@ -30,7 +48,11 @@ export const USAGE = `Usage: npm run aws:setup -- --bucket promptpit-<suffix> --
   --profile <name>             AWS CLI profile for every call
   --free-tier-ends YYYY-MM-DD  legacy account only: the end date of the 12-month S3 free offer
   --apply                      do it (the default is a dry run that changes nothing)
-  --verify                     read-only check of an existing setup (not with --apply)`
+  --verify                     read-only check of an existing setup (not with --apply)
+
+The thumbnail Lambda is deployed too, from lambda/thumbnails/dist/thumbnails.zip: run npm run lambda:build first.
+One function and role per environment, in --region: --dev makes promptpit-thumbnails-dev (trigger on <bucket>-dev),
+production makes promptpit-thumbnails (trigger on <bucket>). A run never touches the other one.`
 
 export class UsageError extends Error {}
 /** A failure that stops the run. The message never holds a secret. */
@@ -195,6 +217,8 @@ export function createNodeFs({ cwd, tmpDir = tmpdir() }) {
       rmSync(folder, { recursive: true, force: true })
     },
     exists: (path) => existsSync(path),
+    /** SHA-256 of a file in base64: the form Lambda reports as `CodeSha256`. */
+    sha256Base64: (path) => createHash('sha256').update(readFileSync(path)).digest('base64'),
   }
 }
 
@@ -325,6 +349,78 @@ const budgetDocs = (email) => ({
   ],
 })
 
+// --- the thumbnail Lambda documents ------------------------------------------------------------------------------
+
+/** The buckets that get the trigger: production, or -dev. Never -test (there `thumb` stays 'none'). */
+export const triggerBuckets = (plan) => plan.buckets.filter((b) => b.role !== 'test').map((b) => b.name)
+
+export const lambdaTrustPolicy = () => ({
+  Version: '2012-10-17',
+  Statement: [{ Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' }],
+})
+
+/** The names of this run's Lambda, role and log group, the bucket it serves and the other environment's bucket. */
+export function lambdaNames(options) {
+  const fn = options.dev ? 'promptpit-thumbnails-dev' : 'promptpit-thumbnails'
+  return {
+    fn,
+    role: `${fn}-role`,
+    logGroup: `/aws/lambda/${fn}`,
+    bucket: options.dev ? `${options.bucket}-dev` : options.bucket,
+    otherBucket: options.dev ? options.bucket : `${options.bucket}-dev`,
+  }
+}
+
+/** `infra/s3/iam-lambda-policy.json` for the one bucket this run's Lambda serves (never the other environment's). */
+export const lambdaRolePolicy = (options) => renderLambdaPolicy(readLambdaPolicyTemplate(), lambdaNames(options).bucket)
+
+export const lambdaArns = (options, account) => {
+  const n = lambdaNames(options)
+  return {
+    role: `arn:aws:iam::${account}:role/${n.role}`,
+    fn: `arn:aws:lambda:${options.region}:${account}:function:${n.fn}`,
+  }
+}
+
+/** A permission statement exactly as `add-permission` makes it for this bucket and account. */
+export const permissionOk = (s, bucket, account) =>
+  s !== undefined &&
+  s.Effect === 'Allow' &&
+  s.Principal?.Service === 's3.amazonaws.com' &&
+  s.Action === 'lambda:InvokeFunction' &&
+  s.Condition?.ArnLike?.['AWS:SourceArn'] === `arn:aws:s3:::${bucket}` &&
+  s.Condition?.StringEquals?.['AWS:SourceAccount'] === account
+
+const removePermissionHint = (options, fn, sid) =>
+  `aws lambda remove-permission --function-name ${fn} --statement-id ${sid}${options.profile ? ` --profile ${options.profile}` : ''} --region ${options.region}`
+
+export const permissionId = (bucket) => `s3-invoke-${bucket}`
+
+export const triggerConfig = (functionArn) => ({
+  Id: TRIGGER_ID,
+  LambdaFunctionArn: functionArn,
+  Events: TRIGGER_EVENTS,
+  Filter: { Key: { FilterRules: [{ Name: 'prefix', Value: TRIGGER_PREFIX }] } },
+})
+
+/** S3 answers the rule name as "Prefix" and accepts "prefix": compare without the case. */
+function triggerOk(entry, functionArn) {
+  const rules = entry?.Filter?.Key?.FilterRules ?? []
+  return (
+    entry?.LambdaFunctionArn === functionArn &&
+    sameJson([...(entry.Events ?? [])].sort(), TRIGGER_EVENTS) &&
+    rules.length === 1 &&
+    String(rules[0].Name).toLowerCase() === 'prefix' &&
+    rules[0].Value === TRIGGER_PREFIX
+  )
+}
+
+/** The bucket's notification settings with ours in place of any older entry for this function. Other entries stay. */
+export function mergeNotification(existing, functionArn) {
+  const others = (existing?.LambdaFunctionConfigurations ?? []).filter((c) => c.Id !== TRIGGER_ID && c.LambdaFunctionArn !== functionArn)
+  return { ...existing, LambdaFunctionConfigurations: [...others, triggerConfig(functionArn)] }
+}
+
 // --- running the CLI ---------------------------------------------------------------------------------------------
 
 /** A document argument: written to a temp file and passed as `file://<path>`. */
@@ -346,6 +442,7 @@ function errorCodeOf(stderr) {
   return /Invalid choice/i.test(stderr) ? INVALID_CHOICE : null
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const firstLine = (text) => text.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '') ?? ''
 
 function makeContext(options, deps) {
@@ -399,6 +496,7 @@ function makeContext(options, deps) {
 
 const s3 = (options, op, ...rest) => ['s3api', op, ...rest, '--region', options.region]
 const global = (service, op, ...rest) => [service, op, ...rest, '--region', GLOBAL_REGION]
+const regional = (options, service, op, ...rest) => [service, op, ...rest, '--region', options.region]
 
 /** What to show for a failed call: the AWS code, or the first stderr line when there is no code. */
 function describeError(result) {
@@ -506,7 +604,85 @@ async function gatherState(ctx, plan, account, envText) {
   const budget = await ctx.run(global('budgets', 'describe-budget', '--account-id', account, '--budget-name', BUDGET_NAME))
   if (!budget.ok && budget.code !== 'NotFoundException') throw stepFailed('describe-budget', budget)
   const foreignKeyId = !keep && envKeyId !== undefined && !keys.some((k) => k.AccessKeyId === envKeyId) ? envKeyId : null
-  return { buckets, userExists, keep, keyId: keep ? envKeyId : null, foreignKeyId, budgetExists: budget.ok }
+  const lambda = await gatherLambdaState(ctx, plan, buckets)
+  return { buckets, userExists, keep, keyId: keep ? envKeyId : null, foreignKeyId, budgetExists: budget.ok, lambda }
+}
+
+const parsePolicy = (text) => {
+  if (typeof text !== 'string') return text ?? null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+/** The role trusts only the Lambda service (the document `lambdaTrustPolicy` makes). */
+function trustOk(document) {
+  const statements = listOf(document?.Statement)
+  return (
+    statements.length === 1 &&
+    statements[0].Effect === 'Allow' &&
+    sameJson(listOf(statements[0].Principal?.Service), ['lambda.amazonaws.com']) &&
+    sameJson(listOf(statements[0].Action), ['sts:AssumeRole'])
+  )
+}
+
+/** Does the deployed function already have the settings this script sets? (The code is compared by hash.) */
+function settingsMatch(config, roleArn) {
+  return (
+    config.Runtime === LAMBDA_RUNTIME &&
+    config.Handler === LAMBDA_HANDLER &&
+    config.Role === roleArn &&
+    config.MemorySize === LAMBDA_MEMORY &&
+    config.Timeout === LAMBDA_TIMEOUT
+  )
+}
+/** Same zip (SHA-256, base64, as Lambda reports it) and the arm64 architecture, so there is no code to update. */
+const codeMatches = (config, zipHash) => zipHash !== null && config.CodeSha256 === zipHash && sameJson(config.Architectures, ['arm64'])
+
+/** The Lambda role, function, permissions, log group and bucket notifications that exist now. Reads only. */
+async function gatherLambdaState(ctx, plan, buckets) {
+  const { options } = ctx
+  const n = lambdaNames(options)
+  const role = await ctx.run(global('iam', 'get-role', '--role-name', n.role))
+  if (!role.ok && role.code !== 'NoSuchEntity') throw stepFailed('get-role', role)
+  const fn = await ctx.run(regional(options, 'lambda', 'get-function-configuration', '--function-name', n.fn))
+  if (!fn.ok && fn.code !== 'ResourceNotFoundException') throw stepFailed('get-function-configuration', fn)
+  const permissions = new Map()
+  if (fn.ok) {
+    const policy = await ctx.run(regional(options, 'lambda', 'get-policy', '--function-name', n.fn))
+    if (policy.ok) {
+      for (const statement of parsePolicy(policy.data?.Policy)?.Statement ?? []) permissions.set(statement.Sid, statement)
+    } else if (policy.code !== 'ResourceNotFoundException') throw stepFailed('get-policy', policy)
+  }
+  // What the role has now, so each IAM write is skipped when it would change nothing (a new role has nothing to read).
+  const roleState = { trust: false, policy: false, logsPolicy: false }
+  if (role.ok) {
+    roleState.trust = trustOk(role.data?.Role?.AssumeRolePolicyDocument)
+    const pol = await ctx.run(global('iam', 'get-role-policy', '--role-name', n.role, '--policy-name', LAMBDA_POLICY_NAME))
+    if (!pol.ok && pol.code !== 'NoSuchEntity') throw stepFailed('get-role-policy', pol)
+    roleState.policy = pol.ok && sameJson(normalizePolicy(pol.data?.PolicyDocument), normalizePolicy(lambdaRolePolicy(options)))
+    const attached = await ctx.run(global('iam', 'list-attached-role-policies', '--role-name', n.role))
+    if (!attached.ok) throw stepFailed('list-attached-role-policies', attached)
+    roleState.logsPolicy = (attached.data?.AttachedPolicies ?? []).some((p) => p.PolicyArn === BASIC_EXECUTION_ARN)
+  }
+  const groups = await ctx.run(regional(options, 'logs', 'describe-log-groups', '--log-group-name-prefix', n.logGroup))
+  if (!groups.ok) throw stepFailed('describe-log-groups', groups)
+  const group = (groups.data?.logGroups ?? []).find((g) => g.logGroupName === n.logGroup)
+  const logGroup = group !== undefined
+  const retentionOk = group?.retentionInDays === LAMBDA_LOG_DAYS
+  const notifications = {}
+  for (const bucket of triggerBuckets(plan)) {
+    if (buckets[bucket] !== 'exists') {
+      notifications[bucket] = {}
+      continue
+    }
+    const got = await ctx.run(s3(options, 'get-bucket-notification-configuration', '--bucket', bucket))
+    if (!got.ok) throw stepFailed(`get-bucket-notification-configuration ${bucket}`, got)
+    notifications[bucket] = got.data ?? {}
+  }
+  return { roleExists: role.ok, roleState, functionExists: fn.ok, config: fn.ok ? (fn.data ?? {}) : null, permissions, logGroup, retentionOk, notifications }
 }
 
 // --- the write steps ---------------------------------------------------------------------------------------------
@@ -614,7 +790,98 @@ function buildActions(ctx, plan, state, legacyEnds) {
       { tolerate: { DuplicateRecordException: true } },
     )
   }
+  addLambdaActions(ctx, plan, state, add)
   return actions
+}
+
+/** Step 6 (PLAN IM.23): role, function, log group, S3 permission and bucket trigger. */
+function addLambdaActions(ctx, plan, state, add) {
+  const { options } = ctx
+  const n = lambdaNames(options)
+  const arns = lambdaArns(options, ctx.account)
+  const lambda = state.lambda
+  const zip = `fileb://${ctx.deps.lambdaZip ?? LAMBDA_ZIP}`
+  const trust = doc('trust.json', lambdaTrustPolicy())
+  // Each IAM write is made only when the live value differs (a new role differs in every part).
+  if (!lambda.roleExists) {
+    add(
+      `create-role ${n.role}`,
+      global('iam', 'create-role', '--role-name', n.role, '--assume-role-policy-document', trust, '--description', 'Thumbnail Lambda of PromptPit'),
+      { tolerate: { EntityAlreadyExists: true } },
+    )
+  } else if (!lambda.roleState.trust) {
+    add(`update-assume-role-policy ${n.role}`, global('iam', 'update-assume-role-policy', '--role-name', n.role, '--policy-document', trust))
+  }
+  if (!lambda.roleState.policy) {
+    add(
+      `put-role-policy ${n.role}`,
+      global('iam', 'put-role-policy', '--role-name', n.role, '--policy-name', LAMBDA_POLICY_NAME, '--policy-document', doc('lambda-policy.json', lambdaRolePolicy(options))),
+    )
+  }
+  if (!lambda.roleState.logsPolicy) {
+    add(`attach-role-policy ${n.role}`, global('iam', 'attach-role-policy', '--role-name', n.role, '--policy-arn', BASIC_EXECUTION_ARN))
+  }
+  const wait = (condition) => regional(options, 'lambda', 'wait', condition, '--function-name', n.fn)
+  if (lambda.functionExists) {
+    // Skip what is already done: the zip hash equals CodeSha256, the settings equal ours.
+    if (!codeMatches(lambda.config, ctx.zipHash)) {
+      add(
+        `update-function-code ${n.fn}`,
+        regional(options, 'lambda', 'update-function-code', '--function-name', n.fn, '--zip-file', zip, '--architectures', 'arm64'),
+      )
+      add(`wait function-updated-v2 ${n.fn}`, wait('function-updated-v2'))
+    }
+    if (!settingsMatch(lambda.config, arns.role)) {
+      add(
+        `update-function-configuration ${n.fn}`,
+        regional(options, 'lambda', 'update-function-configuration', '--function-name', n.fn, '--runtime', LAMBDA_RUNTIME, '--handler', LAMBDA_HANDLER, '--role', arns.role, '--memory-size', String(LAMBDA_MEMORY), '--timeout', String(LAMBDA_TIMEOUT)),
+      )
+      add(`wait function-updated-v2 ${n.fn} (settings)`, wait('function-updated-v2'))
+    }
+  } else {
+    // A role made a moment ago is not always assumable yet: Lambda answers InvalidParameterValueException until it is.
+    add(
+      `create-function ${n.fn}`,
+      regional(options, 'lambda', 'create-function', '--function-name', n.fn, '--runtime', LAMBDA_RUNTIME, '--architectures', 'arm64', '--handler', LAMBDA_HANDLER, '--role', arns.role, '--memory-size', String(LAMBDA_MEMORY), '--timeout', String(LAMBDA_TIMEOUT), '--zip-file', zip),
+      // Only when this run made the role, and only for the propagation message: any other bad parameter fails at once.
+      lambda.roleExists ? {} : { retry: { code: 'InvalidParameterValueException', detail: /cannot be assumed by Lambda/i, times: PROPAGATION_RETRIES, delayMs: PROPAGATION_DELAY_MS } },
+    )
+    add(`wait function-active-v2 ${n.fn}`, wait('function-active-v2'))
+  }
+  if (!lambda.logGroup) {
+    add(`create-log-group ${n.logGroup}`, regional(options, 'logs', 'create-log-group', '--log-group-name', n.logGroup), { tolerate: { ResourceAlreadyExistsException: true } })
+  }
+  if (!lambda.retentionOk) {
+    add(`put-retention-policy ${n.logGroup}`, regional(options, 'logs', 'put-retention-policy', '--log-group-name', n.logGroup, '--retention-in-days', String(LAMBDA_LOG_DAYS)))
+  }
+  for (const bucket of triggerBuckets(plan)) {
+    const existingPermission = lambda.permissions.get(permissionId(bucket))
+    if (existingPermission !== undefined && !permissionOk(existingPermission, bucket, ctx.account)) {
+      throw new SetupError(
+        `Lambda permission ${permissionId(bucket)} exists but is not limited to ${bucket} of this account. Run ${removePermissionHint(options, n.fn, permissionId(bucket))}, then run again with --apply.`,
+      )
+    }
+    if (existingPermission === undefined) {
+      add(
+        `add-permission ${permissionId(bucket)}`,
+        regional(options, 'lambda', 'add-permission', '--function-name', n.fn, '--statement-id', permissionId(bucket), '--action', 'lambda:InvokeFunction', '--principal', 's3.amazonaws.com', '--source-arn', `arn:aws:s3:::${bucket}`, '--source-account', ctx.account),
+        { tolerate: { ResourceConflictException: true } },
+      )
+    }
+    const existing = lambda.notifications[bucket] ?? {}
+    if (!isTriggerSet(existing, arns.fn)) {
+      add(
+        `put-bucket-notification-configuration ${bucket}`,
+        s3(options, 'put-bucket-notification-configuration', '--bucket', bucket, '--notification-configuration', doc('notification.json', mergeNotification(existing, arns.fn))),
+      )
+    }
+  }
+}
+
+/** Exactly one entry for our function, and it is correct. */
+const isTriggerSet = (config, functionArn) => {
+  const mine = (config?.LambdaFunctionConfigurations ?? []).filter((c) => c.LambdaFunctionArn === functionArn)
+  return mine.length === 1 && triggerOk(mine[0], functionArn)
 }
 
 async function performAction(ctx, action) {
@@ -622,7 +889,13 @@ async function performAction(ctx, action) {
     action.write()
     return
   }
-  const result = await ctx.run(action.args)
+  let result = await ctx.run(action.args)
+  const retry = action.retry
+  for (let n = 0; retry && !result.ok && result.code === retry.code && retry.detail.test(result.detail) && n < retry.times; n++) {
+    ctx.out(`waiting for the new role to be ready (try ${n + 2} of ${retry.times + 1})`)
+    await (ctx.deps.sleep ?? sleep)(retry.delayMs)
+    result = await ctx.run(action.args)
+  }
   if (result.ok) {
     if (action.onSuccess) action.onSuccess(result.data)
     return
@@ -636,6 +909,11 @@ async function performAction(ctx, action) {
 
 async function planAndRun(ctx, plan, legacyEnds) {
   const { options } = ctx
+  const n = lambdaNames(options)
+  const zip = ctx.deps.lambdaZip ?? LAMBDA_ZIP
+  // Before any write: the Lambda needs the built zip, and a half-finished setup is worse than none.
+  if (!ctx.deps.fs.exists(zip)) throw new SetupError(`The Lambda zip is missing: ${zip}. Run npm run lambda:build, then run again.`)
+  ctx.zipHash = ctx.deps.fs.sha256Base64(zip)
   const envText = ctx.deps.fs.readEnv(plan.envFile)
   const state = await gatherState(ctx, plan, ctx.account, envText)
   const apply = options.mode === 'apply'
@@ -647,7 +925,19 @@ async function planAndRun(ctx, plan, legacyEnds) {
   if (state.foreignKeyId) {
     ctx.out(`Replacing AWS_ACCESS_KEY_ID ****${state.foreignKeyId.slice(-4)}, which is not a key of ${plan.user}.`)
   }
-  ctx.out('Lambda: not set up yet (images milestone)')
+  const lambda = state.lambda
+  ctx.out(`Lambda role ${n.role}: ${!lambda.roleExists ? 'new' : Object.values(lambda.roleState).every(Boolean) ? 'exists, unchanged' : 'exists, will update what differs'}`)
+  if (!lambda.functionExists) ctx.out(`Lambda ${n.fn} in ${options.region}: new (code from ${zip})`)
+  else {
+    const code = codeMatches(lambda.config, ctx.zipHash) ? 'code unchanged' : 'will update its code'
+    const settings = settingsMatch(lambda.config, lambdaArns(options, ctx.account).role) ? 'settings unchanged' : 'will update its settings'
+    ctx.out(`Lambda ${n.fn} in ${options.region}: exists, ${code}, ${settings}`)
+  }
+  ctx.out(`Log group ${n.logGroup}: ${lambda.logGroup ? 'exists' : 'new'}, retention ${LAMBDA_LOG_DAYS} days`)
+  const fnArn = lambdaArns(options, ctx.account).fn
+  for (const bucket of triggerBuckets(plan)) {
+    ctx.out(`Trigger on ${bucket} (${TRIGGER_EVENTS.join(', ')}, prefix ${TRIGGER_PREFIX}): ${isTriggerSet(lambda.notifications[bucket], fnArn) ? 'exists' : 'new'}`)
+  }
   if (!state.keep) {
     // The CLI saves each command's output, secret included, in ~/.aws/cli/history when cli_history is enabled.
     const history = await ctx.run(['configure', 'get', 'cli_history'])
@@ -757,7 +1047,87 @@ async function verify(ctx, plan) {
   for (const [name, value] of Object.entries(plan.vars)) {
     report(readEnvValue(envText, name) === value, `${name} in ${plan.envFile} matches`)
   }
+  await verifyLambda(ctx, plan, report, read)
   if (failures > 0) throw new SetupError(`${failures} check${failures === 1 ? '' : 's'} failed.`)
+}
+
+/** Can this policy resource name `bucket`? Any wildcard in the bucket part (before the first `/`) counts, and so does `*`. */
+function reachesBucket(resource, bucket) {
+  const r = String(resource)
+  const prefix = 'arn:aws:s3:::'
+  if (!r.startsWith(prefix)) return /[*?]/.test(r)
+  const part = r.slice(prefix.length).split('/')[0]
+  return /[*?]/.test(part) || part === bucket
+}
+
+const listOf = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v])
+
+/** The thumbnail Lambda: role, function settings, log retention, S3 permission and the bucket triggers. Reads only. */
+async function verifyLambda(ctx, plan, report, read) {
+  const { options } = ctx
+  const n = lambdaNames(options)
+  const arns = lambdaArns(options, ctx.account)
+  const role = await read(`Lambda role ${n.role}`, global('iam', 'get-role', '--role-name', n.role))
+  if (role.ok) {
+    report(trustOk(role.data?.Role?.AssumeRolePolicyDocument), `Lambda role ${n.role}: only lambda.amazonaws.com may assume it`)
+  }
+  const pol = await read(`Lambda role policy ${LAMBDA_POLICY_NAME}`, global('iam', 'get-role-policy', '--role-name', n.role, '--policy-name', LAMBDA_POLICY_NAME))
+  if (pol.ok) {
+    report(sameJson(normalizePolicy(pol.data?.PolicyDocument), normalizePolicy(lambdaRolePolicy(options))), `Lambda role policy ${LAMBDA_POLICY_NAME} matches`)
+    const reaches = listOf(pol.data?.PolicyDocument?.Statement).some(
+      (st) => st.NotResource !== undefined || listOf(st.Resource).some((r) => reachesBucket(r, n.otherBucket)),
+    )
+    report(!reaches, `Lambda role policy: no access to ${n.otherBucket}`)
+  }
+  const inline = await read('Lambda role inline policies', global('iam', 'list-role-policies', '--role-name', n.role))
+  if (inline.ok) report(sameJson(inline.data?.PolicyNames, [LAMBDA_POLICY_NAME]), `Lambda role: only the inline policy ${LAMBDA_POLICY_NAME}`)
+  const attached = await read('Lambda role managed policies', global('iam', 'list-attached-role-policies', '--role-name', n.role))
+  if (attached.ok) {
+    report(sameJson((attached.data?.AttachedPolicies ?? []).map((p) => p.PolicyArn), [BASIC_EXECUTION_ARN]), `Lambda role has only AWSLambdaBasicExecutionRole attached`)
+  }
+  const fn = await read(`Lambda ${n.fn}`, regional(options, 'lambda', 'get-function-configuration', '--function-name', n.fn))
+  if (fn.ok) {
+    const c = fn.data ?? {}
+    report(c.PackageType === 'Zip', `Lambda ${n.fn}: package type is Zip`)
+    report(c.Runtime === LAMBDA_RUNTIME, `Lambda ${n.fn}: runtime is ${LAMBDA_RUNTIME}`)
+    report(sameJson(c.Architectures, ['arm64']), `Lambda ${n.fn}: architecture is arm64`)
+    report(c.MemorySize === LAMBDA_MEMORY, `Lambda ${n.fn}: memory is ${LAMBDA_MEMORY} MB`)
+    report(c.Timeout === LAMBDA_TIMEOUT, `Lambda ${n.fn}: timeout is ${LAMBDA_TIMEOUT} s`)
+    report(c.Handler === LAMBDA_HANDLER, `Lambda ${n.fn}: handler is ${LAMBDA_HANDLER}`)
+    report(c.Role === arns.role, `Lambda ${n.fn}: runs as ${n.role}`)
+    // Not a pass or fail: the zip may be newer than the deployed code on purpose.
+    const zip = ctx.deps.lambdaZip ?? LAMBDA_ZIP
+    if (ctx.deps.fs.exists(zip) && c.CodeSha256) {
+      const same = ctx.deps.fs.sha256Base64(zip) === c.CodeSha256
+      ctx.out(`info Lambda ${n.fn}: deployed code ${same ? 'matches' : 'differs from'} ${zip}`)
+    }
+  }
+  const groups = await read(`log group ${n.logGroup}`, regional(options, 'logs', 'describe-log-groups', '--log-group-name-prefix', n.logGroup))
+  if (groups.ok) {
+    const group = (groups.data?.logGroups ?? []).find((g) => g.logGroupName === n.logGroup)
+    report(group?.retentionInDays === LAMBDA_LOG_DAYS, `log group ${n.logGroup}: retention is ${LAMBDA_LOG_DAYS} days`)
+  }
+  const policy = await ctx.run(regional(options, 'lambda', 'get-policy', '--function-name', n.fn))
+  if (!policy.ok && policy.code !== 'ResourceNotFoundException') report(false, `Lambda permissions (${describeError(policy)})`)
+  const statements = policy.ok ? (parsePolicy(policy.data?.Policy)?.Statement ?? []) : []
+  for (const bucket of triggerBuckets(plan)) {
+    const sid = permissionId(bucket)
+    const s = statements.find((statement) => statement.Sid === sid)
+    const ok = permissionOk(s, bucket, ctx.account)
+    report(ok, `Lambda permission ${sid}: only ${bucket} of this account may invoke it`)
+    // --apply keeps a statement with this id, so the owner removes the wrong one first.
+    if (!ok && s !== undefined) ctx.out(`  Fix: ${removePermissionHint(options, n.fn, sid)}, then run with --apply.`)
+  }
+  for (const { name, role: bucketRole } of plan.buckets) {
+    const got = await read(`${name}: notifications`, s3(options, 'get-bucket-notification-configuration', '--bucket', name))
+    if (!got.ok) continue
+    const entries = got.data?.LambdaFunctionConfigurations ?? []
+    const mine = entries.filter((c) => c.LambdaFunctionArn === arns.fn)
+    // -test has none: not our Id, and not a function of either environment (promptpit-thumbnails, promptpit-thumbnails-dev).
+    const thumbnail = (c) => c.Id === TRIGGER_ID || String(c.LambdaFunctionArn).includes(':function:promptpit-thumbnails')
+    if (bucketRole === 'test') report(!entries.some(thumbnail), `${name}: no thumbnail trigger`)
+    else report(mine.length === 1 && triggerOk(mine[0], arns.fn), `${name}: trigger is ${TRIGGER_EVENTS.join(', ')} on prefix ${TRIGGER_PREFIX} only`)
+  }
 }
 
 // --- entry -------------------------------------------------------------------------------------------------------
