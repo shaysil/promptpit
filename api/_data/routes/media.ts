@@ -3,7 +3,7 @@
 // Server-only.
 import { z } from 'zod'
 import { uploadRequestSchema, type MediaWire, type UploadTicketWire } from '../../../shared/data-api.ts'
-import { requireMember } from '../../_auth/session.ts'
+import { requireAdmin, requireMember } from '../../_auth/session.ts'
 import { json, parseBody, parseQuery } from '../../_lib/http.ts'
 import { createMediaServer } from '../repos/media.ts'
 import type { Route } from '../router.ts'
@@ -40,6 +40,15 @@ export function mediaRoutes(deps: RouteDeps): Route[] {
       async handler({ request }) {
         const me = await member(request)
         return json(await media().usage(me))
+      },
+    },
+    {
+      // Admins only (Settings → Accounts shows the shared totals). Before `/media/:id` for the same reason as `usage`.
+      method: 'GET',
+      path: '/media/cohort',
+      async handler({ request }) {
+        await requireAdmin(request, deps.auth())
+        return json(await media().cohort())
       },
     },
     {

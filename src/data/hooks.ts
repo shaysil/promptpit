@@ -31,6 +31,7 @@ import {
   FEED_PAGE_SIZE,
   type AccountSummary,
   type IncomingRequest,
+  type MediaCohortWire,
   type MediaUsageWire,
   type NotificationWire,
   type PostCounts,
@@ -468,6 +469,13 @@ export function useConnectedProviders(): DataState<string[]> {
 export function useMediaUsage(): DataState<MediaUsageWire> {
   const data = useData()
   return useRead(keys.mediaUsage, () => data.media.usage())
+}
+
+/** The cohort's stored bytes and this month's uploads (Settings → Accounts). Admins only; for anyone else it stays `loading` and asks nothing. */
+export function useMediaCohort(): DataState<MediaCohortWire> {
+  const data = useData()
+  const admin = useCurrentUser()?.role === 'admin'
+  return useRead(keys.mediaCohort, () => data.media.cohort(), { enabled: admin })
 }
 
 /** Admins only; for anyone else it stays `loading` and asks nothing. */

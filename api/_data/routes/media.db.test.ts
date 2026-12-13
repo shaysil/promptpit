@@ -605,6 +605,32 @@ describe('GET /media/usage', () => {
   })
 })
 
+describe('GET /media/cohort (admin only)', () => {
+  it('gives the admin the cohort total of stored bytes (seed rows out) and this UTC month\'s uploads against the caps', async () => {
+    const now = new Date('2026-07-15T12:00:00Z')
+    clock = () => now
+    const row = { kind: 'post', mime: 'image/webp', width: 1, height: 1, status: 'ready', isSeed: false } as const
+    await db().insert(media).values([
+      { ...row, id: 'c-a', ownerId: a.id, bytes: 1000, attachedAt: now },
+      { ...row, id: 'c-b', ownerId: b.id, bytes: 500, attachedAt: now },
+      { ...row, id: 'c-seed', ownerId: b.id, bytes: 9999, isSeed: true },
+    ])
+    await db().insert(mediaUploads).values([
+      { id: 'c-a', userId: a.id, createdAt: new Date('2026-07-02T00:00:00Z') },
+      { id: 'c-b', userId: b.id, createdAt: new Date('2026-07-10T00:00:00Z') },
+      { id: 'c-old', userId: b.id, createdAt: new Date('2026-06-30T23:59:59Z') },
+    ])
+    const reply = await as(a)<unknown>('GET', DATA_ROUTES.mediaCohort())
+    expect(reply.status).toBe(200)
+    expect(reply.data).toEqual({ usedBytes: 1500, cap: MEDIA_LIMITS.totalCap, uploadsThisMonth: 2, uploadsCap: MEDIA_LIMITS.monthlyUploads })
+  })
+
+  it('refuses a member (403) and a visitor (401), and is not mistaken for a media id', async () => {
+    expect((await as(b)('GET', DATA_ROUTES.mediaCohort())).status).toBe(403)
+    expect((await client(app)('GET', DATA_ROUTES.mediaCohort())).status).toBe(401)
+  })
+})
+
 describe('GET /media/:id', () => {
   it('shows a ready but unattached image only to its owner, and an attached one to every member', async () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))

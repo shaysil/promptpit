@@ -184,6 +184,7 @@ describe('media.upload', () => {
     expect(await failureOf(upload())).toMatchObject({ reason: 'upload_failed' })
     await vi.waitFor(() => expect(discarded).toEqual(['m1']))
     expect(spy).toHaveBeenCalledWith({ queryKey: ['mediaUsage'] })
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['mediaCohort'] })
   })
 
   it('a failing discard does not change the error of a stopped upload', async () => {
@@ -263,6 +264,7 @@ describe('media.upload', () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries')
     await upload()
     expect(spy).toHaveBeenCalledWith({ queryKey: ['mediaUsage'] })
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['mediaCohort'] }) // the admin's cohort total changes with it
   })
 })
 

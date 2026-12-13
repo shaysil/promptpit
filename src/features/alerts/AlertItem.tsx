@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { NotificationWire } from '@shared/data-api.ts'
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { Avatar } from '@/components/Avatar'
@@ -24,7 +24,7 @@ function Faces({ actors, ring }: { actors: User[]; ring: string }) {
     <Avatar
       name={person.displayName}
       handle={person.handle || undefined}
-      src={avatarSrc(person)}
+      {...avatarSources(person)}
       size={size}
       className={className}
       decorative

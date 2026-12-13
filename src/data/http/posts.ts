@@ -84,7 +84,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       await ctx.me(actorId)
       const post = await onOwnPost(ctx.call('PATCH', DATA_ROUTES.post(id), wire.post, patch))
       // An edit of the images changes what the person has stored (the server deletes the removed ones).
-      if (patch.images) ctx.invalidate(keys.mediaUsage)
+      if (patch.images) ctx.invalidate(keys.mediaUsage, keys.mediaCohort)
       await changed()
       patchPost(queryClient, id, () => post)
       return post
@@ -92,7 +92,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
     async remove(actorId, id) {
       await ctx.me(actorId)
       await onOwnPost(ctx.call('DELETE', DATA_ROUTES.post(id), wire.nothing))
-      ctx.invalidate(keys.mediaUsage) // the post's images are deleted with it
+      ctx.invalidate(keys.mediaUsage, keys.mediaCohort) // the post's images are deleted with it
       await dropPolls()
       // Gone from the screen now, not when the feed has been read again (which may fail).
       dropPost(queryClient, id)

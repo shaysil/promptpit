@@ -9,9 +9,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAccounts, useData, type AccountSummary } from '@/data'
+import { useAccounts, useData, useMediaCohort, type AccountSummary } from '@/data'
 import { authErrorKey } from '@/features/auth-ui/auth-error'
 import { isolate } from '@/lib/bidi'
+import { formatBytes } from '@/lib/bytes'
 import { BLEED } from '@/features/profile/styles'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
@@ -36,6 +37,7 @@ export function AdminAccounts({ myId }: { myId: string }) {
         {t('settings.accounts.title')}
       </h2>
       <p className="mt-1 text-meta text-muted">{t('settings.accounts.hint')}</p>
+      <CohortImages />
       {accounts.status === 'offline' ? (
         <OfflineState />
       ) : accounts.status === 'error' ? (
@@ -68,6 +70,23 @@ export function AdminAccounts({ myId }: { myId: string }) {
         <ResetPasswordDialog userId={dialog.userId} name={dialog.name} onClose={close} />
       ) : null}
     </Card>
+  )
+}
+
+/**
+ * The cohort's image storage and this month's uploads against the shared caps (IM-spec §3), which pause uploads for everyone
+ * when passed. Nothing shows while it loads or when it cannot be read: the accounts below are the card's job.
+ */
+function CohortImages() {
+  const { t, i18n } = useTranslation()
+  const { data } = useMediaCohort()
+  if (!data) return null
+  const size = (bytes: number) => isolate(formatBytes(bytes, i18n.language))
+  return (
+    <div data-slot="cohort-images" className="mt-2 flex flex-col text-meta">
+      <p>{t('settings.accounts.cohortStorage', { used: size(data.usedBytes), max: size(data.cap) })}</p>
+      <p>{t('settings.accounts.cohortUploads', { used: data.uploadsThisMonth, max: data.uploadsCap })}</p>
+    </div>
   )
 }
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { Avatar } from '@/components/Avatar'
 import { Card } from '@/components/ui/card'
@@ -20,7 +20,7 @@ export function PersonCard({ person, action, className }: PersonCardProps) {
   const uiDir = useUiDir()
   return (
     <Card className={cn('relative flex h-full min-w-0 items-start gap-3', className)}>
-      <Avatar name={person.displayName} handle={person.handle} src={avatarSrc(person)} size={44} decorative />
+      <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={44} decorative />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_220px] flex-col items-start">
           <Link

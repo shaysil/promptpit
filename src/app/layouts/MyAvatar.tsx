@@ -1,4 +1,4 @@
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { Avatar, type AvatarSize } from '@/components/Avatar'
 import { useCurrentUser } from '@/data'
 
@@ -12,7 +12,7 @@ export function MyAvatar({ size, className }: { size: AvatarSize; className?: st
     <Avatar
       name={me?.displayName ?? ''}
       handle={me?.handle ?? 'me'}
-      src={me && avatarSrc(me)}
+      {...(me && avatarSources(me))}
       size={size}
       className={className}
       decorative

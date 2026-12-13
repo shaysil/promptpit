@@ -110,6 +110,8 @@ export const PATHS = {
   connectedProviders: '/api/auth/list-accounts',
   connectStart: '/api/auth/link-social',
   adminAccounts: '/api/data/admin/accounts',
+  mediaUsage: '/api/data/media/usage',
+  mediaCohort: '/api/data/media/cohort',
   adminPassword: '/api/data/admin/accounts/:userId/password',
   adminBlock: '/api/data/admin/accounts/:userId/block',
   adminUnblock: '/api/data/admin/accounts/:userId/unblock',

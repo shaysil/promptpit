@@ -11,6 +11,7 @@ import {
   useComments,
   useConnectedProviders,
   useFeed,
+  useMediaCohort,
   useMediaUsage,
   useHasLiked,
   useLatestLiker,
@@ -527,6 +528,28 @@ describe('usePrefetchFeed (SPEC §10.2)', () => {
     renderHook(() => usePrefetchFeed('everyone', 'all'), { wrapper })
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(seen).toEqual([])
+  })
+})
+
+describe('useMediaCohort', () => {
+  const cohort = { usedBytes: 10, cap: 4096, uploadsThisMonth: 7, uploadsCap: 400 }
+
+  it('is read for an admin only; a member makes no request', async () => {
+    server.use(http.get('*/api/data/media/cohort', () => wire(cohort)))
+    const member = render(() => ({ session: useSession(), cohort: useMediaCohort() }))
+    await waitFor(() => expect(member.result.current.session.data?.user.id).toBe('me'))
+    await delay(20)
+    expect(member.result.current.cohort.data).toBeUndefined()
+    expect(count('GET', '/api/data/media/cohort')).toBe(0)
+  })
+
+  it('gives an admin the totals', async () => {
+    server.use(
+      http.get('*/api/data/me', () => wire({ ...INFO, user: { ...ME, role: 'admin' } })),
+      http.get('*/api/data/media/cohort', () => wire(cohort)),
+    )
+    const { result } = render(() => useMediaCohort())
+    await waitFor(() => expect(result.current.data).toEqual(cohort))
   })
 })
 

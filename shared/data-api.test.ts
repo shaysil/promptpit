@@ -105,6 +105,7 @@ describe('data-api', () => {
 describe('media wire (IM.9)', () => {
   it('builds the media paths', () => {
     expect(DATA_ROUTES.mediaUploads()).toBe('/api/data/media/uploads')
+    expect(DATA_ROUTES.mediaCohort()).toBe('/api/data/media/cohort')
     expect(DATA_ROUTES.mediaComplete('m 1')).toBe('/api/data/media/m%201/complete')
     expect(DATA_ROUTES.media('m1')).toBe('/api/data/media/m1')
     expect(DATA_ROUTES.media('m1', 'thumb')).toBe('/api/data/media/m1?v=thumb')

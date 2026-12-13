@@ -3,7 +3,7 @@ import { GlobeIcon, PencilIcon, SettingsIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { GITHUB_LOGIN } from '@shared/domain/limits.ts'
-import { avatarSrc } from '@shared/rules/avatar.ts'
+import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { Avatar } from '@/components/Avatar'
 import { GitHubLogo } from '@/components/GitHubLogo'
@@ -131,7 +131,7 @@ export function ProfileHeader({ person, own, tab }: { person: User; own: boolean
       <div aria-hidden data-slot="profile-band" className="h-28 bg-brand-soft" />
       <div className="-mt-[60px] flex flex-col items-start px-4 pb-2 sm:px-6">
         <span className="relative flex rounded-pill bg-bg p-1">
-          <Avatar name={person.displayName} handle={person.handle} src={avatarSrc(person)} size={112} decorative />
+          <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={112} decorative />
         </span>
         <div className="mt-2 flex w-full flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-[1_1_320px] flex-col items-start gap-1">

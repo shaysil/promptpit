@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avatarSrc, TINTS, tintFor } from './avatar.ts'
+import { avatarSources, avatarSrc, TINTS, tintFor } from './avatar.ts'
 
 describe('avatarSrc', () => {
   it('is the GitHub avatar at 192 px', () => {
@@ -31,6 +31,20 @@ describe('avatarSrc order (IM.10)', () => {
     expect(avatarSrc({ avatarMediaId: '../x', githubUsername: 'octocat' })).toBe('https://github.com/octocat.png?size=192')
     expect(avatarSrc({ avatarMediaId: 'a/b' })).toBeUndefined()
     expect(avatarSrc({ avatarMediaId: '' })).toBeUndefined()
+  })
+})
+
+describe('avatarSources (IM.18)', () => {
+  it('gives the uploaded photo first and the GitHub avatar as the fallback', () => {
+    expect(avatarSources({ avatarMediaId: 'abc123', githubUsername: 'octocat' })).toEqual({
+      src: '/api/data/media/abc123',
+      fallbackSrc: 'https://github.com/octocat.png?size=192',
+    })
+  })
+  it('has no fallback without a photo or without a GitHub username', () => {
+    expect(avatarSources({ githubUsername: 'octocat' })).toEqual({ src: 'https://github.com/octocat.png?size=192' })
+    expect(avatarSources({ avatarMediaId: 'abc123' })).toEqual({ src: '/api/data/media/abc123' })
+    expect(avatarSources({})).toEqual({})
   })
 })
 

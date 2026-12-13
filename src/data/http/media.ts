@@ -2,7 +2,7 @@
 // file straight to the bucket with the ticket's presigned POST (XHR, because `fetch` reports no upload progress), then asks the
 // server to check it (`complete`). The bucket request is a storage request, so it lives here too (SPEC §8.3).
 import { z } from 'zod'
-import { DATA_ROUTES, mediaUsageSchema, mediaWireSchema, uploadTicketSchema, type MediaUsageWire } from '@shared/data-api.ts'
+import { DATA_ROUTES, mediaCohortSchema, mediaUsageSchema, mediaWireSchema, uploadTicketSchema, type MediaCohortWire, type MediaUsageWire } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { MediaKind } from '@shared/rules/media.ts'
 import type { ProcessedImage } from '@/lib/image/types'
@@ -140,7 +140,7 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
   async function remove(mediaId: string): Promise<void> {
     // Already swept or discarded: the person wanted it gone.
     await orUndefined(ctx.call('DELETE', DATA_ROUTES.media(mediaId), removed))
-    ctx.invalidate(keys.mediaUsage)
+    ctx.invalidate(keys.mediaUsage, keys.mediaCohort)
   }
 
   return {
@@ -168,12 +168,12 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
         // `complete` cannot be stopped once sent: if the person stopped meanwhile, the image that became ready is discarded.
         if (signal?.aborted) throw abortError()
         onProgress(1)
-        ctx.invalidate(keys.mediaUsage)
+        ctx.invalidate(keys.mediaUsage, keys.mediaCohort)
         return checked
       } catch (error) {
         const gone = error instanceof DataError && (error.reason === 'media_invalid' || error.code === 'not_found')
         if (!gone) discard(ticket.mediaId)
-        ctx.invalidate(keys.mediaUsage)
+        ctx.invalidate(keys.mediaUsage, keys.mediaCohort)
         throw error
       }
     },
@@ -184,6 +184,10 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
 
     usage(): Promise<MediaUsageWire> {
       return ctx.call('GET', DATA_ROUTES.mediaUsage(), mediaUsageSchema)
+    },
+
+    cohort(): Promise<MediaCohortWire> {
+      return ctx.call('GET', DATA_ROUTES.mediaCohort(), mediaCohortSchema)
     },
   }
 }

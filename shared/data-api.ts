@@ -229,6 +229,21 @@ export const mediaWireSchema = z.object({
 }) satisfies z.ZodType<MediaWire>
 export const mediaUsageSchema = z.object({ usedBytes: z.number(), quota: z.number() }) satisfies z.ZodType<MediaUsageWire>
 
+export const mediaCohortSchema = z.object({
+  usedBytes: z.number(),
+  cap: z.number(),
+  uploadsThisMonth: z.number(),
+  uploadsCap: z.number(),
+}) satisfies z.ZodType<MediaCohortWire>
+
+/** `GET /media/cohort` (admin only): the cohort's stored bytes against the shared cap, and this UTC month's uploads against theirs. */
+export interface MediaCohortWire {
+  usedBytes: number
+  cap: number
+  uploadsThisMonth: number
+  uploadsCap: number
+}
+
 /** `GET /media/usage`: the caller's stored image bytes (ready and pending, seed rows excluded) and the per-person quota. */
 export interface MediaUsageWire {
   usedBytes: number
@@ -286,6 +301,7 @@ export const DATA_ROUTES = {
   // Images (IM.9). `media(id, 'thumb')` answers a 302 to a signed URL of the thumbnail.
   mediaUploads: () => '/api/data/media/uploads',
   mediaUsage: () => '/api/data/media/usage',
+  mediaCohort: () => '/api/data/media/cohort',
   mediaComplete: (mediaId: string) => `/api/data/media/${id(mediaId)}/complete`,
   media: (mediaId: string, variant?: 'thumb') => `/api/data/media/${id(mediaId)}${query({ v: variant })}`,
   // The proxy routes (M6, mounted in the data router; responses in shared/api.ts)
