@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useConnectionState, useLive } from './hooks'
+import { useConnectionState, useLive, useSession } from './hooks'
 import { INFO } from './http/test-server'
 import { keys } from './http/keys'
 import type { SocketLike } from './realtime'
@@ -148,13 +148,39 @@ describe('the live socket', () => {
     expect(FakeSocket.all).toHaveLength(0)
   })
 
-  it('code 4001 makes the next session read go to the server', async () => {
+  it('code 4001 marks the session stale, reads it from the server and starts a new socket for the same person', async () => {
     const { queryClient, wrapper } = setup()
-    renderHook(() => useConnectionState(), { wrapper })
+    const reads: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      reads.push(url.pathname)
+      if (url.pathname === '/api/auth/get-session') return Response.json({ user: { id: 'me' } })
+      return Response.json({ data: INFO })
+    })
+    const { result } = renderHook(() => ({ state: useConnectionState(), data: useData(), session: useSession() }), { wrapper })
+    await waitFor(() => expect(result.current.session.status).toBe('ready'))
+    await waitFor(() => expect(FakeSocket.all).toHaveLength(1))
+    const stale = vi.spyOn(result.current.data.session, 'stale' as never)
+    reads.length = 0
+    await act(async () => FakeSocket.all[0]!.onclose?.({ code: 4001 }))
+    expect(stale).toHaveBeenCalledTimes(1)
+    // `current()` would have answered from its 30 s cache: it went to the server.
+    await waitFor(() => expect(reads).toContain('/api/auth/get-session'))
+    await waitFor(() => expect(FakeSocket.all).toHaveLength(2))
+    fetchSpy.mockRestore()
+    void queryClient
+  })
+
+  it('code 4001 with nobody signed in any more does not start another socket', async () => {
+    const { queryClient, wrapper } = setup()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(null))
+    const { result } = renderHook(() => ({ state: useConnectionState(), session: useSession() }), { wrapper })
     await act(async () => void queryClient.setQueryData(keys.session, INFO))
     await waitFor(() => expect(FakeSocket.all).toHaveLength(1))
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     await act(async () => FakeSocket.all[0]!.onclose?.({ code: 4001 }))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.session })
+    await waitFor(() => expect(result.current.state).toBe('closed'))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(FakeSocket.all).toHaveLength(1)
+    fetchSpy.mockRestore()
   })
 })

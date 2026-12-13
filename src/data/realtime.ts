@@ -50,12 +50,24 @@ export interface RealtimeOptions {
   now?: () => number
   /** The server ended the session (4001) or blocked the person (4003): the caller makes the next session read fresh. */
   onSessionEnded?: () => void
+  /**
+   * The session was read again after such a close. Return true when the same person is still signed in: the socket then
+   * starts again (and, having been open before, catches up on its first open).
+   */
+  onSessionRead?: () => boolean
 }
 
 /** `ws://` or `wss://` for the page's own origin and `/api/ws`. */
 export function socketUrl(location: Pick<Location, 'protocol' | 'host'>): string {
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/ws`
 }
+
+/** One socket per query client, for the data layer's own use (`chat.typing`); components never reach it. */
+const registry = new WeakMap<QueryClient, Realtime>()
+export const realtimeOf = (queryClient: QueryClient): Realtime | undefined => registry.get(queryClient)
+
+/** A connection that has not opened by then is dropped and tried again. */
+const CONNECT_TIMEOUT_MS = 10_000
 
 const messagePageSchema = z.object({ items: z.array(messageWireSchema), hasMore: z.boolean() })
 export type MessagesCache = z.infer<typeof messagePageSchema>
@@ -101,6 +113,20 @@ function patchMessages(queryClient: QueryClient, conversationId: string, patch: 
   queryClient.setQueryData<MessagesCache>(keys.messages(conversationId), (cache) => cache && { ...cache, items: patch(cache.items) })
 }
 
+/**
+ * A live message into a cached thread. An edit only replaces a message that is there. A new message is added only when the
+ * cache reaches the newest end: with older pages still unread, one older than what is cached would leave a hole.
+ */
+function placeMessage(queryClient: QueryClient, message: MessageWire, insert: boolean): void {
+  queryClient.setQueryData<MessagesCache>(keys.messages(message.conversationId), (cache) => {
+    if (!cache) return cache
+    const there = cache.items.some((m) => m.id === message.id || (m.clientId !== '' && m.clientId === message.clientId))
+    const first = cache.items[0]
+    if (!there && !(insert && (!cache.hasMore || !first || message.id > first.id))) return cache
+    return { ...cache, items: mergeMessages(cache.items, [message]) }
+  })
+}
+
 /** The conversation id a frame names, for a frame that does not parse. */
 function conversationOf(frame: unknown): string | undefined {
   if (typeof frame !== 'object' || frame === null) return undefined
@@ -127,6 +153,9 @@ export function createRealtime(o: RealtimeOptions): Realtime {
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let pingTimer: ReturnType<typeof setInterval> | undefined
   let pongTimer: ReturnType<typeof setTimeout> | undefined
+  let connectTimer: ReturnType<typeof setTimeout> | undefined
+  /** Counts session-ended closes and stops, so a late session read cannot restart a socket that was stopped meanwhile. */
+  let endGen = 0
   let catchUpRun = 0
   const lastTyping = new Map<string, number>()
   const typingTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -155,10 +184,9 @@ export function createRealtime(o: RealtimeOptions): Realtime {
     queryClient.setQueryData<string[]>(keys.typing(conversationId), (ids) => (ids ?? []).filter((id) => id !== userId))
   }
 
-  const messagesChanged = (conversationId: string) => {
+  const messagesChanged = () => {
     invalidate(keys.conversationList)
     invalidate(keys.chatUnread)
-    invalidate(keys.conversation(conversationId))
   }
 
   const apply = (event: ServerEvent) => {
@@ -166,10 +194,10 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       case 'message.new':
       case 'message.edited': {
         const { message } = event
-        patchMessages(queryClient, message.conversationId, (items) => mergeMessages(items, [message]))
+        placeMessage(queryClient, message, event.t === 'message.new')
         // The sender has stopped typing.
         if (event.t === 'message.new' && message.authorId) dropTyping(message.conversationId, message.authorId)
-        messagesChanged(message.conversationId)
+        messagesChanged()
         return
       }
       case 'message.deleted': {
@@ -181,7 +209,7 @@ export function createRealtime(o: RealtimeOptions): Realtime {
               : m,
           ),
         )
-        messagesChanged(event.conversationId)
+        messagesChanged()
         return
       }
       case 'conversation.changed':
@@ -263,7 +291,7 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       const conversationId = conversationOf(frame)
       if (conversationId) {
         invalidate(keys.messages(conversationId))
-        messagesChanged(conversationId)
+        messagesChanged()
       }
     }
   }
@@ -276,23 +304,39 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       ...(o.fetch ? { fetch: o.fetch } : {}),
     })
 
-  /** Reads every message after the newest cached one, page by page, for one open thread. */
+  /**
+   * Reads every message after the newest one cached when the catch-up began, page by page (the cursor is the last id of each
+   * page read, never the cache: a live message that lands meanwhile must not move it), then reads the newest page again so
+   * an edit or a delete made while the link was down shows too.
+   */
   const catchUpThread = async (conversationId: string, run: number) => {
     const key = keys.messages(conversationId)
     try {
+      let cursor = queryClient.getQueryData<MessagesCache>(key)?.items.at(-1)?.id
+      // Nothing to continue from: read the thread again.
+      if (cursor === undefined) return invalidate(key)
       for (let page = 0; page < CATCH_UP_PAGES; page++) {
-        const cache = queryClient.getQueryData<MessagesCache>(key)
-        const newest = cache?.items.at(-1)
-        // Nothing to continue from: read the thread again.
-        if (!newest) return invalidate(key)
-        const next = await fetchAfter(conversationId, newest.id)
+        const next = await fetchAfter(conversationId, cursor)
         if (run !== catchUpRun) return
         patchMessages(queryClient, conversationId, (items) => mergeMessages(items, next.items))
-        if (!next.hasMore || next.items.length === 0) return
+        const last = next.items.at(-1)
+        if (!next.hasMore || !last) break
+        cursor = last.id
       }
+      // The end, or the page cap: either way the newest page is read again.
+      invalidate(key)
     } catch {
       if (run === catchUpRun) invalidate(key)
     }
+  }
+
+  /** What polling would have read: the queries a missed event leaves stale. */
+  const refreshPolled = (list: readonly unknown[]) => {
+    invalidate(list)
+    invalidate(keys.notifications)
+    invalidate(keys.incoming)
+    invalidate(keys.feedHeads)
+    invalidate(keys.chatUnread)
   }
 
   const catchUp = () => {
@@ -304,16 +348,18 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       const conversationId = query.queryKey[1]
       if (typeof conversationId === 'string') void catchUpThread(conversationId, run)
     }
-    invalidate(keys.conversations)
-    invalidate(keys.notifications)
-    invalidate(keys.incoming)
-    invalidate(keys.feedHeads)
-    invalidate(keys.chatUnread)
+    refreshPolled(keys.conversations)
   }
 
   // --- The connection ----------------------------------------------------------------------------------------------
 
+  const clearConnect = () => {
+    if (connectTimer !== undefined) clearTimeout(connectTimer)
+    connectTimer = undefined
+  }
+
   const clearLink = () => {
+    clearConnect()
     if (pingTimer !== undefined) clearInterval(pingTimer)
     if (pongTimer !== undefined) clearTimeout(pongTimer)
     pingTimer = pongTimer = undefined
@@ -361,15 +407,30 @@ export function createRealtime(o: RealtimeOptions): Realtime {
     if (!wanted || socket) return
     const s = make(o.url)
     socket = s
+    // A connection that never opens or fails (a dead network) is dropped and tried again.
+    connectTimer = setTimeout(() => {
+      connectTimer = undefined
+      if (socket !== s) return
+      detach(s)
+      try {
+        s.close(4000, 'connect timeout')
+      } catch {
+        // Already gone.
+      }
+      closed(undefined)
+    }, CONNECT_TIMEOUT_MS)
     s.onopen = () => {
       if (socket !== s) return
+      clearConnect()
       attempt = 0
       opens++
       setState('open')
       heartbeat()
       // The hub sends no current presence to a new socket (RC.5): read it on every open, the first too.
       invalidate(keys.presence)
+      // Between the first request and the hub registering the socket an event can be missed: read what polling would.
       if (opens > 1) catchUp()
+      else refreshPolled(keys.conversationList)
       for (const fn of [...openListeners]) fn()
     }
     s.onmessage = (event) => {
@@ -406,9 +467,16 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       clearRetry()
       unlisten()
       setState('closed')
-      // The person is signed out or blocked: read the session again; the provider stops and starts us by what it says.
+      // Signed out, blocked, or only a password change or an expiry: read the session again. The same person still signed in
+      // gets a new socket (that one catches up on its first open); the caller stops us when the person went.
+      const gen = ++endGen
       o.onSessionEnded?.()
-      void queryClient.invalidateQueries({ queryKey: keys.session })
+      void queryClient
+        .invalidateQueries({ queryKey: keys.session })
+        .catch(() => {})
+        .then(() => {
+          if (gen === endGen && !wanted && o.onSessionRead?.() === true) api.start()
+        })
       return
     }
     setState('reconnecting')
@@ -430,12 +498,12 @@ export function createRealtime(o: RealtimeOptions): Realtime {
     if (typeof window !== 'undefined') window.removeEventListener('online', wake)
   }
 
-  return {
+  const api: Realtime = {
     start() {
       if (wanted) return
       wanted = true
       attempt = 0
-      opens = 0
+      registry.set(queryClient, api)
       setState('connecting')
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
       if (typeof window !== 'undefined') window.addEventListener('online', wake)
@@ -443,6 +511,8 @@ export function createRealtime(o: RealtimeOptions): Realtime {
     },
     stop() {
       wanted = false
+      endGen++
+      if (registry.get(queryClient) === api) registry.delete(queryClient)
       clearRetry()
       clearLink()
       catchUpRun++
@@ -480,4 +550,5 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       return () => void openListeners.delete(fn)
     },
   }
+  return api
 }

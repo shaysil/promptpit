@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { HttpResponse, delay, ws, type JsonBodyType } from 'msw'
+import { HttpResponse, delay, type JsonBodyType } from 'msw'
 import { http } from 'msw/http'
 import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,7 +58,6 @@ beforeEach(() => {
   setWide(true)
   queryClient = new QueryClient()
   server.use(
-    ws.link('*/api/ws').addEventListener('connection', () => {}),
     ...sessionHandlers(),
     ...handlers,
     http.get(`*${PATHS.post}`, ({ params }) => {

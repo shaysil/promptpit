@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { HttpResponse, ws } from 'msw'
+import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import { PATHS, data, page, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
@@ -31,9 +31,7 @@ const emptyPeople = () => [http.get(`*${PATHS.users}`, () => data([])), http.get
 // The sign-in and create-account pages read which social providers are set up; here none is, so the page does not
 // wait on (or retry) a request nothing answers.
 const noProviders = () => http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: [] }))
-// The live socket (RC.11) opens once someone is signed in; here it connects to nothing and says nothing.
-const quietSocket = () => ws.link('*/api/ws').addEventListener('connection', () => {})
-beforeEach(() => server.use(quietSocket(), ...sessionHandlers(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
+beforeEach(() => server.use(...sessionHandlers(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {

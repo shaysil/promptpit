@@ -1,5 +1,5 @@
 // msw for data-layer tests: a server that records every request, and fixtures in the wire shapes of shared/data-api.ts.
-import { HttpResponse, type JsonBodyType } from 'msw'
+import { HttpResponse, ws, type JsonBodyType } from 'msw'
 import { http } from 'msw/http'
 import { setupServer } from 'msw/node'
 import { DATA_ROUTES } from '@shared/data-api.ts'
@@ -46,7 +46,11 @@ export const failure = (status: number, code: string, reason?: string) =>
   HttpResponse.json({ error: { code, message: code, ...(reason ? { reason } : {}) } }, { status })
 
 /** The signed-in session (get-session and /me), put behind whatever a test adds. */
+/** The live socket (RC.11) opens once someone is signed in; in a test it connects to nothing and says nothing. */
+export const quietSocket = () => ws.link('*/api/ws').addEventListener('connection', () => {})
+
 export const sessionHandlers = () => [
+  quietSocket(),
   http.get('*/api/auth/get-session', () => HttpResponse.json({ user: { id: 'me' }, session: { expiresAt: null } })),
   http.get('*/api/data/me', () => data(INFO as unknown as JsonBodyType)),
 ]

@@ -32,6 +32,8 @@ export interface SignUpInput {
 export interface SessionRepo {
   /** Cached; null when signed out. */
   current(): Promise<SessionInfo | null>
+  /** The next `current()` reads the server whatever the cache holds (the live socket saw the session end). Optional: test layers lack it. */
+  stale?(): void
   /** Rejects `unauthenticated`/`bad_credentials` or `rate_limited`. */
   signIn(email: string, password: string): Promise<SessionInfo>
   /** Rejects `forbidden`/`bad_invite`, `conflict`/`email_taken` or `invalid`/`weak_password`. */
