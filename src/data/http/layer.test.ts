@@ -414,6 +414,9 @@ describe('editing and deleting a post', () => {
     expect(usage()).toBe(1)
     await layer.posts.remove('me', 'p1')
     expect(usage()).toBe(2)
+    // The cohort total (the admin's line) changes with each of them.
+    const cohort = spy.mock.calls.filter(([filter]) => JSON.stringify(filter?.queryKey) === JSON.stringify(keys.mediaCohort)).length
+    expect(cohort).toBe(2)
   })
 
   it('takes a deleted post out of the cached feed and profile pages at once', async () => {

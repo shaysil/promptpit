@@ -141,6 +141,8 @@
       "title": "Profile photo",
       "change": "Change photo",
       "remove": "Remove photo",
+      "removeTitle": "Remove your photo?",
+      "removeBody": "Your photo is deleted. Your GitHub avatar or your initials show instead.",
       "updated": "Photo updated.",
       "removed": "Photo removed.",
       "usage": "Images: {{used}} of {{max}}",

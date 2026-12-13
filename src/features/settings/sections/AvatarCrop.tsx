@@ -12,7 +12,8 @@ import { imageFailure, type ImageFailure } from '@/features/composer/image-failu
 import { clampCrop } from '@/lib/image/crop'
 import type { CropBox } from '@/lib/image/types'
 import { toast } from '@/lib/toast'
-import { getPendingAvatar } from '../avatar-pick'
+import { useReducedMotion } from '@/lib/useReducedMotion'
+import { getPendingAvatar, setPendingAvatar } from '../avatar-pick'
 
 /** The circle's diameter in CSS px; the preview scale is this over the crop's side. */
 const VIEW = 240
@@ -50,9 +51,13 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
   const [pose, setPose] = useState<Pose>()
   const [broken, setBroken] = useState(false)
   const [working, setWorking] = useState(false)
+  /** The upload is done and the profile is being set: it cannot be stopped any more, so the overlay stays until it ends. */
+  const [setting, setSetting] = useState(false)
   const [failure, setFailure] = useState<ImageFailure>()
   const hintId = useId()
-  const drag = useRef<{ x: number; y: number } | null>(null)
+  /** Where the drag began: the pointer and the crop then, so each move is the whole distance from there (no drift). */
+  const drag = useRef<{ x: number; y: number; box: CropBox; zoom: number } | null>(null)
+  const area = useRef<HTMLDivElement>(null)
   const controller = useRef<AbortController | null>(null)
   const mounted = useRef(true)
 
@@ -73,25 +78,64 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
     return () => URL.revokeObjectURL(objectUrl)
   }, [file])
 
-  // Leaving stops an upload on its way (it discards its own row).
+  // Under reduced motion an animated GIF shows its first frame (WCAG 2.2.2): the loaded image is drawn to a canvas once and the
+  // still replaces it. Until it is ready, or when it cannot be drawn, nothing moves: the picture waits hidden, then shows.
+  const reduced = useReducedMotion()
+  const freezing = reduced && file?.type === 'image/gif'
+  const [still, setStill] = useState<string>()
+  const [stillFailed, setStillFailed] = useState(false)
+  useEffect(() => {
+    if (!still) return
+    return () => URL.revokeObjectURL(still)
+  }, [still])
+  const freeze = (image: HTMLImageElement) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')
+    if (!context) return setStillFailed(true)
+    context.drawImage(image, 0, 0)
+    canvas.toBlob((blob) => {
+      if (!blob || !mounted.current) return setStillFailed(true)
+      setStill(URL.createObjectURL(blob))
+    }, 'image/png')
+  }
+
+  // Leaving stops an upload on its way (it discards its own row) and lets go of the picked file.
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
       controller.current?.abort()
+      setPendingAvatar(null)
     }
   }, [])
 
+  // The crop area takes the focus once, when the photo is shown, so the arrow and zoom keys work at once.
+  const ready = !!pose && !!size
+  useEffect(() => {
+    if (ready) area.current?.focus()
+  }, [ready])
+
+  /** The photo follows the pointer, so the crop moves the other way. `from` is the crop the move starts from. */
+  const moveFrom = (from: CropBox, dx: number, dy: number) => {
+    if (!size) return
+    const scale = VIEW / from.size
+    setPose((p) => (p ? { ...p, box: clampCrop({ ...from, x: from.x - dx / scale, y: from.y - dy / scale }, size.w, size.h, p.zoom) } : p))
+  }
+  const nudge = (dx: number, dy: number) => {
+    if (!size) return
+    setPose((p) => {
+      if (!p) return p
+      const scale = VIEW / p.box.size
+      return { ...p, box: clampCrop({ ...p.box, x: p.box.x - dx / scale, y: p.box.y - dy / scale }, size.w, size.h, p.zoom) }
+    })
+  }
+  const zoomBy = (change: (zoom: number) => number) => {
+    if (!size) return
+    setPose((p) => (p ? zoomedPose(p, roundZoom(change(p.zoom)), size) : p))
+  }
   const scale = pose ? VIEW / pose.box.size : 1
-  const move = (dx: number, dy: number) => {
-    if (!pose || !size) return
-    // The photo follows the pointer, so the crop moves the other way.
-    setPose({ ...pose, box: clampCrop({ ...pose.box, x: pose.box.x - dx / scale, y: pose.box.y - dy / scale }, size.w, size.h, pose.zoom) })
-  }
-  const zoomTo = (zoom: number) => {
-    if (!pose || !size) return
-    setPose(zoomedPose(pose, roundZoom(zoom), size))
-  }
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (working) return
@@ -102,21 +146,21 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
       ArrowDown: [0, KEY_STEP],
     }
     const step = arrows[event.key]
-    if (step) move(step[0], step[1])
-    else if (event.key === '+' || event.key === '=') zoomTo((pose?.zoom ?? 1) + ZOOM_STEP)
-    else if (event.key === '-' || event.key === '_') zoomTo((pose?.zoom ?? 1) - ZOOM_STEP)
+    if (step) nudge(step[0], step[1])
+    else if (event.key === '+' || event.key === '=') zoomBy((zoom) => zoom + ZOOM_STEP)
+    else if (event.key === '-' || event.key === '_') zoomBy((zoom) => zoom - ZOOM_STEP)
     else return
     event.preventDefault()
   }
   const onPointerDown = (event: PointerEvent) => {
-    if (working) return
-    drag.current = { x: event.clientX, y: event.clientY }
+    if (working || !pose) return
+    drag.current = { x: event.clientX, y: event.clientY, box: pose.box, zoom: pose.zoom }
     event.currentTarget.setPointerCapture?.(event.pointerId)
   }
   const onPointerMove = (event: PointerEvent) => {
-    if (!drag.current) return
-    move(event.clientX - drag.current.x, event.clientY - drag.current.y)
-    drag.current = { x: event.clientX, y: event.clientY }
+    const start = drag.current
+    if (!start) return
+    moveFrom(start.box, event.clientX - start.x, event.clientY - start.y)
   }
   const endDrag = () => {
     drag.current = null
@@ -135,6 +179,7 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
       const stored = await media.upload(image, 'avatar', () => undefined, run.signal)
       mediaId = stored.id
       if (run.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      setSetting(true)
       await users.update(me.id, { avatarMediaId: stored.id })
       toast.success(t('settings.photo.updated'))
       if (mounted.current) onClose()
@@ -143,15 +188,17 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
       if (mediaId) void media.remove(mediaId).catch(() => undefined)
       if (!run.signal.aborted && mounted.current) setFailure(imageFailure(error))
     } finally {
-      if (mounted.current) setWorking(false)
+      if (mounted.current) {
+        setSetting(false)
+        setWorking(false)
+      }
     }
   }
 
-  const ready = !!pose && !!size
   const statusText = working ? t('settings.photo.crop.saving') : !url || (!ready && !broken) ? t('settings.photo.crop.loading') : undefined
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !setting && onClose()}>
       <DialogContent showCloseButton={false} aria-busy={working || undefined} className="sm:max-w-[420px]">
         <DialogHeader>
           <DialogTitle>{t('settings.photo.crop.title')}</DialogTitle>
@@ -165,6 +212,7 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
           tabIndex={ready && !working ? 0 : -1}
           aria-label={t('settings.photo.crop.area')}
           aria-describedby={hintId}
+          ref={area}
           data-slot="avatar-crop-area"
           onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
@@ -175,19 +223,22 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
         >
           {url && !broken ? (
             <img
-              src={url}
+              src={still ?? url}
               alt=""
               draggable={false}
               onLoad={(event) => {
+                // The still is the same picture: only the first load sets the crop (and starts the freeze).
+                if (still) return
                 const { naturalWidth: w, naturalHeight: h } = event.currentTarget
                 if (w < 1 || h < 1) return setBroken(true)
                 setSize({ w, h })
                 setPose(firstPose({ w, h }))
+                if (freezing) freeze(event.currentTarget)
               }}
               onError={() => setBroken(true)}
               className="absolute start-0 top-0 max-w-none origin-top-left select-none"
               style={
-                pose && size
+                pose && size && !(freezing && !still && !stillFailed)
                   ? { width: size.w * scale, height: size.h * scale, transform: `translate(${-pose.box.x * scale}px, ${-pose.box.y * scale}px)` }
                   : { visibility: 'hidden' }
               }
@@ -195,7 +246,7 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
           ) : null}
         </div>
 
-        <div role="status" className="text-center text-meta text-muted empty:hidden">
+        <div role="status" className="min-h-5 text-center text-meta text-muted">
           {statusText}
         </div>
         {broken ? (
@@ -219,18 +270,24 @@ export function AvatarCrop({ onClose }: { overlay: OverlayState; onClose(): void
             value={pose?.zoom ?? ZOOM_MIN}
             disabled={!ready || working}
             aria-valuetext={t('settings.photo.crop.zoomValue', { percent: Math.round((pose?.zoom ?? 1) * 100) })}
-            onChange={(event) => zoomTo(Number(event.currentTarget.value))}
+            onChange={(event) => { const value = Number(event.currentTarget.value); zoomBy(() => value) }}
             className="h-11 min-w-0 flex-1 accent-brand-mark disabled:opacity-50"
           />
         </label>
 
         <DialogFooter>
-          <Button variant="secondary" onClick={onClose}>
+          <Button
+            variant="secondary"
+            disabled={setting}
+            focusableWhenDisabled
+            onClick={onClose}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          >
             {t('common.cancel')}
           </Button>
           <Button
             onClick={() => void save()}
-            disabled={!ready || !me || working}
+            disabled={!ready || !me || working || (!!failure && !failure.retry)}
             focusableWhenDisabled
             className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >

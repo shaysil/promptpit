@@ -6,9 +6,10 @@ import { avatarSources } from '@shared/rules/avatar.ts'
 import { MEDIA_LIMITS } from '@shared/rules/media.ts'
 import { useOverlay } from '@/app/overlay'
 import { Avatar } from '@/components/Avatar'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DataError, useData, useMediaUsage, type User } from '@/data'
+import { useData, useMediaUsage, type User } from '@/data'
 import { isolate } from '@/lib/bidi'
 import { formatBytes } from '@/lib/bytes'
 import { toast } from '@/lib/toast'
@@ -23,8 +24,7 @@ export function AvatarField({ user }: { user: User }) {
   const { overlay, open } = useOverlay()
   const usage = useMediaUsage()
   const input = useRef<HTMLInputElement>(null)
-  const busy = useRef(false)
-  const [removing, setRemoving] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [problem, setProblem] = useState<string>()
   const hasPhoto = !!user.avatarMediaId
 
@@ -44,19 +44,10 @@ export function AvatarField({ user }: { user: User }) {
     open({ view: 'avatar' })
   }
 
+  /** The server deletes the stored photo. A failure throws: the confirm dialog stays open with its message, to retry or cancel. */
   const removePhoto = async () => {
-    if (busy.current) return
-    busy.current = true
-    setRemoving(true)
-    setProblem(undefined)
-    try {
-      await users.update(user.id, { avatarMediaId: null })
-      toast.success(t('settings.photo.removed'))
-    } catch (error) {
-      setProblem(t(error instanceof DataError && error.code === 'offline' ? 'composer.images.fail.offline' : 'common.actionFailed'))
-    }
-    busy.current = false
-    setRemoving(false)
+    await users.update(user.id, { avatarMediaId: null })
+    toast.success(t('settings.photo.removed'))
   }
 
   const used = usage.data ? isolate(formatBytes(usage.data.usedBytes, i18n.language)) : undefined
@@ -72,13 +63,7 @@ export function AvatarField({ user }: { user: User }) {
             {t('settings.photo.change')}
           </Button>
           {hasPhoto ? (
-            <Button
-              variant="secondary"
-              disabled={removing}
-              focusableWhenDisabled
-              onClick={() => void removePhoto()}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            >
+            <Button variant="destructive" onClick={() => setConfirming(true)}>
               {t('settings.photo.remove')}
             </Button>
           ) : null}
@@ -97,6 +82,15 @@ export function AvatarField({ user }: { user: User }) {
           }}
         />
       </div>
+      <ConfirmDialog
+        open={confirming}
+        tone="danger"
+        title={t('settings.photo.removeTitle')}
+        body={t('settings.photo.removeBody')}
+        confirmLabel={t('settings.photo.remove')}
+        onConfirm={removePhoto}
+        onOpenChange={setConfirming}
+      />
       {problem ? (
         <p role="alert" className="text-meta text-danger">
           {problem}
