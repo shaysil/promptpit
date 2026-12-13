@@ -46,8 +46,12 @@ export interface Hub extends Publisher {
    * Registers a socket of a signed-in person. The 11th socket of one person is closed with 1008 and not registered; a
    * session already past `expiresAt` is closed with 4001. A timer closes the socket with 4001 when `expiresAt` comes.
    * The first socket of a person publishes `presence` online.
+   *
+   * `checkedAt` (the hub's clock, `Date.now()` by default) is when the caller began checking the session. A `closeSession` or
+   * `closeUser` that ran at or after it means the session ended while the caller was still checking: the socket is closed with
+   * 4001 (or the `closeUser` code) and not registered. The hub remembers closes for `CLOSE_MEMORY_MS`.
    */
-  add(userId: ID, sessionId: string, socket: SocketLike, expiresAt: Date | number): void
+  add(userId: ID, sessionId: string, socket: SocketLike, expiresAt: Date | number, checkedAt?: number): void
   /** Forgets a socket (call it from the close event too). The last socket of a person publishes `presence` offline. Idempotent. */
   remove(socket: SocketLike): void
   /** Notes that the socket was heard from just now (a protocol pong, any frame). Feeds `onlineFriends`. */
@@ -71,6 +75,8 @@ export interface Hub extends Publisher {
 }
 
 const MAX_TIMER_MS = 2 ** 31 - 1
+/** How long a `closeSession`/`closeUser` is remembered, for an `add` whose session check began before it (a check takes milliseconds). */
+const CLOSE_MEMORY_MS = 60_000
 const SETTLE_ROUNDS = 4
 
 // The error name only: a driver error can hold SQL or row values (the same rule as `logFailure` in server/adapter.ts).
@@ -180,6 +186,19 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
 
   const conns = new Map<SocketLike, Conn>()
   const byUser = new Map<ID, Set<SocketLike>>()
+  // Recent closes, oldest first (a repeat moves its key to the end), so pruning stops at the first one still fresh.
+  const closedSessions = new Map<string, number>()
+  const closedUsers = new Map<ID, { at: number; code: number }>()
+
+  function remember<V>(map: Map<string, V>, key: string, value: V, at: number): void {
+    map.delete(key)
+    map.set(key, value)
+    for (const [k, v] of map) {
+      const t = typeof v === 'number' ? v : (v as { at: number }).at
+      if (at - t <= CLOSE_MEMORY_MS) break
+      map.delete(k)
+    }
+  }
 
   let queued = 0
   let warnedUnconfigured = false
@@ -351,18 +370,33 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
     },
 
     closeUser(userId, code) {
+      remember(closedUsers, userId, { at: now(), code }, now())
       blocked.invalidate(userId)
       for (const socket of [...(byUser.get(userId) ?? [])]) shut(socket, code, 'closed by the server')
     },
 
     closeSession(sessionId) {
+      remember(closedSessions, sessionId, now(), now())
       for (const [socket, c] of [...conns]) {
         if (c.sessionId === sessionId) shut(socket, WS_CLOSE.sessionEnded, 'session ended')
       }
     },
 
-    add(userId, sessionId, socket, expiresAt) {
+    add(userId, sessionId, socket, expiresAt, checkedAt) {
       if (conns.has(socket)) return // already registered: a second `add` must not leak the first timer
+      if (checkedAt !== undefined) {
+        // A close that ran while the caller was still checking the session: the check saw a session that was ending.
+        const user = closedUsers.get(userId)
+        if (user && user.at >= checkedAt && now() - user.at <= CLOSE_MEMORY_MS) {
+          refuse(socket, user.code, 'closed by the server')
+          return
+        }
+        const at = closedSessions.get(sessionId)
+        if (at !== undefined && at >= checkedAt && now() - at <= CLOSE_MEMORY_MS) {
+          refuse(socket, WS_CLOSE.sessionEnded, 'session ended')
+          return
+        }
+      }
       const expires = expiresAt instanceof Date ? expiresAt.getTime() : expiresAt
       if (expires <= now()) {
         refuse(socket, WS_CLOSE.sessionEnded, 'session ended')

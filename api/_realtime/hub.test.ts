@@ -724,6 +724,47 @@ describe('closeSession and closeUser', () => {
     expect(a1.closed).toHaveLength(1)
   })
 
+  it('add with checkedAt refuses a socket whose session was closed after the check began (RC.9)', () => {
+    let t = 1_000_000
+    hub = createHub(loadersOf(world()), () => t)
+    const add = (user: string, session: string, checkedAt: number) => {
+      const s = socket()
+      hub.add(user, session, s, t + 3_600_000, checkedAt)
+      return s
+    }
+    hub.closeSession('gone')
+    hub.closeUser('banned', WS_CLOSE.blocked)
+    hub.closeUser('reset', WS_CLOSE.sessionEnded)
+    // the check began before the close: refused, with that close's code, and not registered
+    expect(add('ann', 'gone', t - 1).closed.map((c) => c.code)).toEqual([4001])
+    expect(add('banned', 'x', t - 1).closed.map((c) => c.code)).toEqual([4003])
+    expect(add('reset', 'x', t - 1).closed.map((c) => c.code)).toEqual([4001])
+    expect(hub.size()).toBe(0)
+    // the check began after it: accepted (a new sign-in), and so is a different session or person
+    t += 5
+    expect(add('ann', 'gone', t).closed).toEqual([])
+    expect(add('ann', 'other', t - 3).closed).toEqual([])
+    expect(hub.size()).toBe(2)
+    // no checkedAt: no check against the record
+    const plain = socket()
+    hub.add('banned', 'y', plain, t + 3_600_000)
+    expect(plain.closed).toEqual([])
+  })
+
+  it('forgets a close after a minute, and keeps the record bounded to that minute (RC.9)', () => {
+    let t = 1_000_000
+    hub = createHub(loadersOf(world()), () => t)
+    hub.closeSession('old')
+    t += 61_000
+    hub.closeSession('new') // prunes 'old'
+    const old = socket()
+    hub.add('ann', 'old', old, t + 3_600_000, 0)
+    expect(old.closed).toEqual([])
+    const fresh = socket()
+    hub.add('ann', 'new', fresh, t + 3_600_000, 0)
+    expect(fresh.closed.map((c) => c.code)).toEqual([4001])
+  })
+
   it('closing the last socket of a person publishes offline once', async () => {
     const w = world({ friends: { ann: ['bob'], bob: ['ann'] } })
     hub = createHub(loadersOf(w))

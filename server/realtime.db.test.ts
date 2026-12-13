@@ -2,7 +2,7 @@
 // port of its own, with real Better Auth sessions, the real database loaders and a real hub on a test database. It is a `.db.test.ts`
 // because of the database; it lives in server/ because the handler does.
 import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import type { AddressInfo, Socket } from 'node:net'
 import { setTimeout as realDelay } from 'node:timers/promises'
 import { eq, desc } from 'drizzle-orm'
 import { http as mswHttp, passthrough } from 'msw'
@@ -18,7 +18,8 @@ import { createTestDb } from '../api/_test/db.ts'
 import { befriend } from '../api/_test/factories.ts'
 import { signInAgain, signUpCast, type Person } from '../api/_test/cast.ts'
 import { cookieOf, createTestApp, TEST_ORIGIN, type TestApp } from '../api/_test/request.ts'
-import { closeRealtime, createUpgradeHandler, TypingThrottle } from './realtime.ts'
+import type { Auth } from '../api/_auth/auth.ts'
+import { closeRealtime, createUpgradeHandler, MAX_BUFFERED_BYTES, TypingThrottle } from './realtime.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle
@@ -28,24 +29,73 @@ let http: Server
 let port: number
 let owner: Person, ava: Person, ben: Person, cy: Person
 const clients: WebSocket[] = []
+const extraServers: Server[] = []
+
+/**
+ * Holds the session check of an upgrade after it has read the session: a test sets `hold` (and `reached` to learn when the check is
+ * there), does what it wants to the session, then resolves `hold`. By default nothing is held.
+ */
+interface Gate {
+  hold: Promise<void> | undefined
+  reached: (() => void) | undefined
+}
+const gate: Gate = { hold: undefined, reached: undefined }
+
+function gated(real: Auth, g: Gate): Auth {
+  const api = new Proxy(real.api, {
+    get(target, name, receiver) {
+      const value = Reflect.get(target, name, receiver) as unknown
+      if (name !== 'getSession') return value
+      return async (...args: unknown[]) => {
+        const out = await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args)
+        g.reached?.()
+        await g.hold
+        return out
+      }
+    },
+  })
+  return new Proxy(real, { get: (target, name, receiver) => (name === 'api' ? api : Reflect.get(target, name, receiver)) })
+}
+
+/** An http server with the upgrade handler for `forHub`, on a port of its own. */
+async function startServer(forHub: Hub, g: Gate = { hold: undefined, reached: undefined }): Promise<Server> {
+  const handler = createUpgradeHandler({ origin: () => TEST_ORIGIN, auth: () => gated(app.auth, g), hub: forHub })
+  const server = createServer()
+  server.on('upgrade', (req, socket, head) => {
+    if (!handler(req, socket, head)) socket.destroy()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return server
+}
+
+const portOf = (server: Server) => (server.address() as AddressInfo).port
+
+/** The check of one upgrade is held at its session read until `release()`. */
+function holdCheck(g: Gate): { reached: Promise<void>; release: () => void } {
+  let release!: () => void
+  g.hold = new Promise<void>((resolve) => (release = () => ((g.hold = undefined), resolve())))
+  const reached = new Promise<void>((resolve) => (g.reached = resolve))
+  return { reached, release }
+}
+
+/** Stops the client from reading its socket: what it is sent piles up on the server. */
+const stopReading = (c: { ws: WebSocket }) => (c.ws as unknown as { _socket: Socket })._socket.pause()
+const startReading = (c: { ws: WebSocket }) => (c.ws as unknown as { _socket: Socket })._socket.resume()
 
 beforeAll(async () => {
   handle = await createTestDb()
   hub = createHub(dbLoaders(() => handle.db))
   app = createTestApp(handle.db, { hub: () => hub })
   ;[owner, ava, ben, cy] = (await signUpCast(app, ['Owner Admin', 'Ava Author', 'Ben Reader', 'Cy Reader'])) as [Person, Person, Person, Person]
-  const handler = createUpgradeHandler({ origin: () => TEST_ORIGIN, auth: () => app.auth, hub })
-  http = createServer()
-  http.on('upgrade', (req, socket, head) => {
-    if (!handler(req, socket, head)) socket.destroy()
-  })
-  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
+  http = await startServer(hub, gate)
   port = (http.address() as AddressInfo).port
 })
 
 afterAll(async () => {
-  http?.closeAllConnections()
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()))
+  for (const extra of [http, ...extraServers]) {
+    extra?.closeAllConnections()
+    await new Promise<void>((resolve) => (extra ? extra.close(() => resolve()) : resolve()))
+  }
   await handle.drop()
 })
 
@@ -79,6 +129,8 @@ interface ConnectOptions {
   origin?: string | null
   autoPong?: boolean
   path?: string
+  /** The server to connect to; the main one by default. */
+  port?: number
 }
 
 type Opened = { status: 101; client: Client } | { status: number }
@@ -88,7 +140,7 @@ function connect(cookie: string | undefined, o: ConnectOptions = {}): Promise<Op
   if (cookie) headers.cookie = cookie
   const origin = o.origin === undefined ? TEST_ORIGIN : o.origin
   if (origin !== null) headers.origin = origin
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${o.path ?? '/api/ws'}`, { headers, autoPong: o.autoPong ?? true })
+  const ws = new WebSocket(`ws://127.0.0.1:${o.port ?? port}${o.path ?? '/api/ws'}`, { headers, autoPong: o.autoPong ?? true })
   clients.push(ws)
   return new Promise((resolve) => {
     const client: Client = { ws, got: [], code: undefined, closed: undefined as never }
@@ -156,6 +208,8 @@ describe('the upgrade', () => {
   it('refuses a missing, literal null, foreign or near-miss Origin (403), even with a good session', async () => {
     expect(await connect(ava.cookie, { origin: null })).toEqual({ status: 403 })
     expect(await connect(ava.cookie, { origin: 'null' })).toEqual({ status: 403 })
+    // the browser sends the scheme and host in lower case, and the check is exact
+    expect(await connect(ava.cookie, { origin: 'HTTP://LOCALHOST:5173' })).toEqual({ status: 403 })
     expect(await connect(ava.cookie, { origin: 'https://evil.test' })).toEqual({ status: 403 })
     expect(await connect(ava.cookie, { origin: 'http://localhost:5174' })).toEqual({ status: 403 })
     expect(await connect(ava.cookie, { origin: `${TEST_ORIGIN}.evil.test` })).toEqual({ status: 403 })
@@ -221,6 +275,111 @@ describe('the upgrade', () => {
     c.ws.close()
     await c.closed
     await until(() => hub.size() === 0)
+  })
+})
+
+// --- A close while the upgrade is being checked ---------------------------------------------------------------------------------------
+
+describe('a close during the upgrade', () => {
+  it('sign-out between the session check and the registration closes the new socket with 4001', async () => {
+    const cookie = await signInAgain(app, cy)
+    const { reached, release } = holdCheck(gate)
+    const pending = connect(cookie)
+    await reached
+    expect((await app.authFetch('/api/auth/sign-out', { cookie, body: {} })).status).toBe(200)
+    release()
+    const result = await pending
+    if (result.status !== 101) throw new Error(`expected the socket to open first, got ${result.status}`)
+    expect(await (result as { client: Client }).client.closed).toBe(WS_CLOSE.sessionEnded)
+    expect(hub.size()).toBe(0)
+  })
+
+  it('an admin block in the same gap closes it with 4003', async () => {
+    const cookie = await signInAgain(app, ben)
+    const { reached, release } = holdCheck(gate)
+    const pending = connect(cookie)
+    await reached
+    expect((await app.dataFetch(`/api/data/admin/accounts/${ben.id}/block`, { method: 'POST', cookie: owner.cookie })).status).toBe(204)
+    release()
+    const result = await pending
+    if (result.status !== 101) throw new Error(`expected the socket to open first, got ${result.status}`)
+    expect(await (result as { client: Client }).client.closed).toBe(WS_CLOSE.blocked)
+    expect(hub.size()).toBe(0)
+    await app.dataFetch(`/api/data/admin/accounts/${ben.id}/unblock`, { method: 'POST', cookie: owner.cookie })
+    ben = { ...ben, cookie: await signInAgain(app, ben) }
+  })
+
+  it('a close of ANOTHER session in the gap does not touch the new socket', async () => {
+    const mine = await signInAgain(app, ava)
+    const other = await signInAgain(app, ava)
+    const { reached, release } = holdCheck(gate)
+    const pending = connect(mine)
+    await reached
+    expect((await app.authFetch('/api/auth/sign-out', { cookie: other, body: {} })).status).toBe(200)
+    release()
+    const result = await pending
+    expect(result.status).toBe(101)
+    await realDelay(150)
+    expect((result as { client: Client }).client.ws.readyState).toBe(WebSocket.OPEN)
+  })
+})
+
+describe('an output buffer that does not drain', () => {
+  const big = (n: number) => ({ t: 'post.counts', postId: 'x'.repeat(n), likeCount: 0, commentCount: 0 }) as never
+
+  it('cuts a client that never reads, before each send, once its backlog passes the cap', async () => {
+    const c = await open(ava.cookie)
+    await until(() => hub.size() === 1)
+    stopReading(c)
+    for (let i = 0; i < 60 && hub.size() > 0; i++) {
+      hub.publish(big(1_000_000))
+      await hub.idle()
+      await realDelay(20)
+    }
+    expect(hub.size()).toBe(0)
+    startReading(c)
+    await c.closed
+  })
+
+  it('cuts it from the ping timer, before any further send, when a send took the backlog over the cap', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    const c = await open(ava.cookie)
+    await until(() => hub.size() === 1)
+    stopReading(c)
+    let rounds = 0
+    // The kernel takes the first megabytes, so the backlog is not visible at first. Each round: the client shows it is alive (so the
+    // 60 s drop timer is not what ends this), one event goes out, then one ping interval passes. A send never ends the socket
+    // here (the cap is checked BEFORE a send, and the previous round's ping timer already saw the crossing); the timer does.
+    while (hub.size() > 0 && rounds++ < 80) {
+      c.ws.send('{"t":"ping"}')
+      await realDelay(30) // its pong goes out before the event does
+      hub.publish(big(2_000_000))
+      await hub.idle()
+      await realDelay(30)
+      expect(hub.size()).toBe(1)
+      await vi.advanceTimersByTimeAsync(REALTIME.pingMs)
+    }
+    expect(hub.size()).toBe(0)
+    expect(rounds).toBeLessThan(80)
+    vi.useRealTimers()
+    startReading(c)
+    await c.closed
+    expect(MAX_BUFFERED_BYTES).toBe(512 * 1024)
+  })
+
+  it('counts a client protocol ping in the frame limit, so ping control frames cannot flood the output', async () => {
+    const c = await open(ava.cookie)
+    await until(() => hub.size() === 1)
+    for (let i = 0; i < 80; i++) c.ws.ping()
+    expect(await c.closed).toBe(WS_CLOSE.tooMany)
+  })
+
+  it('answers a few client protocol pings with a pong', async () => {
+    const c = await open(ava.cookie)
+    let pongs = 0
+    c.ws.on('pong', () => pongs++)
+    for (let i = 0; i < 3; i++) c.ws.ping()
+    await until(() => pongs === 3)
   })
 })
 
@@ -478,11 +637,50 @@ describe('liveness', () => {
 
 describe('shutdown', () => {
   it('closes every socket with 1001 and forgets them', async () => {
-    const a = await open(ava.cookie)
-    const b = await open(ben.cookie)
-    await until(() => hub.size() === 2)
-    closeRealtime(50, hub)
+    const own = createHub(dbLoaders(() => handle.db))
+    const server = await startServer(own)
+    extraServers.push(server)
+    const a = await open(ava.cookie, { port: portOf(server) })
+    const b = await open(ben.cookie, { port: portOf(server) })
+    await until(() => own.size() === 2)
+    closeRealtime(50, own)
     expect([await a.closed, await b.closed]).toEqual([WS_CLOSE.goingAway, WS_CLOSE.goingAway])
-    await until(() => hub.size() === 0)
+    await until(() => own.size() === 0)
+  })
+
+  it('refuses an upgrade that starts, and one that is still checking its session, with 503', async () => {
+    const own = createHub(dbLoaders(() => handle.db))
+    const g: Gate = { hold: undefined, reached: undefined }
+    const server = await startServer(own, g)
+    extraServers.push(server)
+    const { reached, release } = holdCheck(g)
+    const pending = connect(ava.cookie, { port: portOf(server) })
+    await reached
+    closeRealtime(50, own)
+    release()
+    expect(await pending).toEqual({ status: 503 })
+    expect(await connect(ava.cookie, { port: portOf(server) })).toEqual({ status: 503 })
+    expect(own.size()).toBe(0)
+  })
+
+  it('cuts, after 2 s, a client that ignores the close frame', async () => {
+    const own = createHub(dbLoaders(() => handle.db))
+    const server = await startServer(own)
+    extraServers.push(server)
+    const seen: Socket[] = []
+    server.on('connection', (socket) => seen.push(socket))
+    const c = await open(ava.cookie, { port: portOf(server) })
+    await until(() => own.size() === 1)
+    // the server end of this client's connection: this server has no other
+    expect(seen).toHaveLength(1)
+    const mine = seen[0]!
+    stopReading(c)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    closeRealtime(undefined, own)
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(mine.destroyed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(mine.destroyed).toBe(true)
+    vi.useRealTimers()
   })
 })

@@ -124,7 +124,9 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
   const blobOrigin = opts.blobOrigin ?? envBlobOrigin
   const ownHeaders = (): Record<string, string> => {
     const bucket = blobOrigin()
-    // The live link (RC.9): the public origin with the socket scheme. An incomplete configuration gives none (the entries report it).
+    // The live link (RC.9): the public origin with the socket scheme, read on every response. In production `opts.origin` stops the
+    // process on an incomplete configuration (server/index.ts), so the first request exits and never gets here; a caller whose
+    // `origin` throws instead (tests) gets no socket origin and the entries report the problem.
     let live: string | undefined
     try {
       live = socketOrigin(opts.origin())

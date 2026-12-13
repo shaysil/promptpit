@@ -10,7 +10,7 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { getAuth, type Auth } from '../api/_auth/auth.ts'
 import { findSession } from '../api/_auth/session.ts'
-import { getHub, type Hub } from '../api/_realtime/hub.ts'
+import { getHub, type Hub, type SocketLike } from '../api/_realtime/hub.ts'
 import { liveHub } from '../api/_realtime/loaders.ts'
 import { clientFrameSchema } from '../shared/realtime/events.ts'
 import { REALTIME, WS_CLOSE } from '../shared/rules/realtime.ts'
@@ -26,6 +26,8 @@ const FRAME_BURST = 50
 const TYPING_PER_WINDOW = 4
 /** The most (person, conversation) pairs the typing throttle remembers; entries expire after `typingServerMinMs`, so this is a flood limit only. */
 const MAX_THROTTLE_KEYS = 10_000
+/** A socket whose unsent output passes this many bytes belongs to a client that does not read: it is cut, so one client cannot grow the 512 MB instance. */
+export const MAX_BUFFERED_BYTES = 512 * 1024
 
 export type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean
 
@@ -40,6 +42,8 @@ export interface UpgradeOptions {
 interface Shared {
   wss?: WebSocketServer
   typing?: TypingThrottle
+  /** Hubs whose server is shutting down (`closeRealtime`): an upgrade that starts, or is still being checked, is refused with 503. */
+  closing?: WeakSet<Hub>
 }
 const SHARED = Symbol.for('promptpit.realtime.server')
 const shared = (): Shared => ((globalThis as { [SHARED]?: Shared })[SHARED] ??= {})
@@ -47,7 +51,8 @@ const shared = (): Shared => ((globalThis as { [SHARED]?: Shared })[SHARED] ??= 
 function socketServer(): WebSocketServer {
   const s = shared()
   // No compression and a 1 KB frame limit: a larger frame closes the socket with 1009 (RC-spec "WebSocket").
-  s.wss ??= new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: REALTIME.maxFrameBytes })
+  // `autoPong: false`: a client protocol ping is answered in `attach`, under the frame limit and the output cap, not for free.
+  s.wss ??= new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: REALTIME.maxFrameBytes, autoPong: false })
   return s.wss
 }
 
@@ -83,6 +88,8 @@ interface Who {
   userId: string
   sessionId: string
   expiresAt: Date
+  /** When the check of the session began, for `hub.add`: a close after it means the session ended during the check. */
+  checkedAt: number
 }
 
 function text(data: RawData): string {
@@ -101,9 +108,29 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
   let typingCount = 0
   let dropTimer: ReturnType<typeof setTimeout> | undefined
 
+  // A client that does not read lets its output pile up in memory: past the cap the socket is cut (the same wherever the output comes from).
+  const overfull = (): boolean => ws.bufferedAmount > MAX_BUFFERED_BYTES
+  const cut = (): void => {
+    ws.terminate()
+    cleanup()
+  }
+
+  // What the hub holds and sends through. `send` refuses (and cuts the socket) before it adds to a backlog that is already too big;
+  // the throw makes the hub forget the socket as well.
+  const link: SocketLike = {
+    send(data) {
+      if (overfull()) {
+        cut()
+        throw new Error('output buffer full')
+      }
+      ws.send(data)
+    },
+    close: (code, reason) => ws.close(code, reason),
+  }
+
   const heard = (): void => {
     lastHeard = Date.now()
-    hub.touch(ws)
+    hub.touch(link)
   }
 
   // Dropped after `dropMs` without a pong or a frame. The timer is re-armed for the time that is left instead of on every frame.
@@ -111,14 +138,14 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
     dropTimer = setTimeout(() => {
       const left = REALTIME.dropMs - (Date.now() - lastHeard)
       if (left > 0) return armDrop(left)
-      ws.terminate()
-      cleanup()
+      cut()
     }, wait)
     dropTimer.unref()
   }
 
   const pinger = setInterval(() => {
     try {
+      if (overfull()) return cut()
       if (ws.readyState === ws.OPEN) ws.ping()
     } catch {
       // The socket is going away; its close event cleans up.
@@ -132,7 +159,19 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
     closed = true
     clearInterval(pinger)
     clearTimeout(dropTimer)
-    hub.remove(ws)
+    hub.remove(link)
+  }
+
+  /** Counts one frame of any kind; past the burst limit the socket is closed and this answers false. */
+  const withinBurst = (): boolean => {
+    const now = Date.now()
+    if (now - windowStart >= 1000) {
+      windowStart = now
+      frames = 0
+    }
+    if (++frames <= FRAME_BURST) return true
+    ws.close(WS_CLOSE.tooMany, 'too many frames')
+    return false
   }
 
   const typing = async (conversationId: string): Promise<void> => {
@@ -154,6 +193,14 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
   }
 
   ws.on('pong', heard)
+  // The library's own answer to a client ping is off (`autoPong: false`): a ping counts as a frame, and the pong goes out only under the cap.
+  ws.on('ping', () => {
+    if (closed || ws.readyState !== ws.OPEN) return
+    heard()
+    if (!withinBurst()) return
+    if (overfull()) return cut()
+    ws.pong()
+  })
   ws.on('close', cleanup)
   // An oversized frame ends in an error here and a 1009 close; a reset connection too. `close` follows either way.
   ws.on('error', cleanup)
@@ -164,15 +211,7 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
       return
     }
     heard()
-    const now = Date.now()
-    if (now - windowStart >= 1000) {
-      windowStart = now
-      frames = 0
-    }
-    if (++frames > FRAME_BURST) {
-      ws.close(WS_CLOSE.tooMany, 'too many frames')
-      return
-    }
+    if (!withinBurst()) return
     let json: unknown
     try {
       json = JSON.parse(text(data))
@@ -182,6 +221,7 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
     const frame = clientFrameSchema.safeParse(json)
     if (!frame.success) return
     if (frame.data.t === 'ping') {
+      if (overfull()) return cut()
       ws.send(JSON.stringify({ t: 'pong' }))
       return
     }
@@ -189,8 +229,9 @@ function attach(ws: WebSocket, hub: Hub, who: Who): void {
   })
 
   armDrop(REALTIME.dropMs)
-  // The 11th socket of a person, or a session already over, is closed here (the hub answers 1008 or 4001); the close event cleans up.
-  hub.add(who.userId, who.sessionId, ws, who.expiresAt)
+  // The 11th socket of a person, a session already over, or one that ended while it was being checked is closed here (the hub answers
+  // 1008, or 4001/4003); the close event cleans up.
+  hub.add(who.userId, who.sessionId, link, who.expiresAt, who.checkedAt)
   if (ws.readyState !== ws.OPEN) cleanup()
 }
 
@@ -206,12 +247,16 @@ async function accept(o: UpgradeOptions, req: IncomingMessage, socket: Duplex, h
   if (req.headers.origin !== expected) return refuseUpgrade(socket, 403, 'Forbidden')
   const cookie = req.headers.cookie
   if (!cookie) return refuseUpgrade(socket, 401, 'Unauthorized')
+  const closing = (): boolean => shared().closing?.has(o.hub) === true
+  if (closing()) return refuseUpgrade(socket, 503, 'Service Unavailable')
 
+  const checkedAt = Date.now()
   const found = await findSession(new Headers({ cookie }), o.auth(), { disableRefresh: true })
+  if (closing()) return refuseUpgrade(socket, 503, 'Service Unavailable')
   if (found === 'blocked') return refuseUpgrade(socket, 403, 'Forbidden')
   if (!found) return refuseUpgrade(socket, 401, 'Unauthorized')
   if (socket.destroyed) return
-  const who: Who = { userId: found.user.id, sessionId: found.session.id, expiresAt: new Date(found.session.expiresAt) }
+  const who: Who = { userId: found.user.id, sessionId: found.session.id, expiresAt: new Date(found.session.expiresAt), checkedAt }
   socketServer().handleUpgrade(req, socket, head, (ws) => attach(ws, o.hub, who))
 }
 
@@ -242,6 +287,9 @@ export function realtimeFromEnv(origin: () => string): UpgradeHandler {
  * the close handshake after `graceMs` is cut, so it cannot hold the server open.
  */
 export function closeRealtime(graceMs = 2_000, hub: Hub = getHub()): void {
+  // From now on an upgrade is refused (503), also one that is still checking its session (`accept`).
+  const s = shared()
+  ;(s.closing ??= new WeakSet<Hub>()).add(hub)
   hub.closeAll(WS_CLOSE.goingAway)
   const wss = shared().wss
   if (!wss) return

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { SOCIAL_PROVIDERS } from '../../../shared/domain/social.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -470,7 +470,9 @@ describe('live connections (RC.9)', () => {
     expect(rec.calls).toEqual([])
 
     expect((await call(`/api/data/admin/accounts/${maya.id}/password`, owner, { newPassword: 'brand-new-pass' })).status).toBe(204)
-    expect(rec.calls).toEqual([{ op: 'closeUser', userId: maya.id, code: WS_CLOSE.sessionEnded }])
+    // twice: right after the first round of ended sessions, and again after the second (a provider sign-in in between)
+    const close = { op: 'closeUser', userId: maya.id, code: WS_CLOSE.sessionEnded }
+    expect(rec.calls).toEqual([close, close])
     rec.calls.length = 0
 
     expect((await call(`/api/data/admin/accounts/${maya.id}/block`, owner)).status).toBe(204)
@@ -479,5 +481,20 @@ describe('live connections (RC.9)', () => {
 
     expect((await call(`/api/data/admin/accounts/${maya.id}/unblock`, owner)).status).toBe(204)
     expect(rec.calls).toEqual([])
+  })
+
+  it('a reset that fails after the new password is set has already closed the connections (RC.9)', async () => {
+    const rec = recordingPublisher()
+    const live = createTestApp(handle.db, { hub: () => ({ ...rec, onlineFriends: async () => [], isMember: async () => true }) })
+    const owner = cookieOf(await live.signUpVerified({ name: 'Owner Person', email: 'owner@x.io' }))
+    const mayaRes = await live.signUp({ name: 'Maya Rosen', email: 'maya@x.io' })
+    const mayaId = (await body<{ user: { id: string } }>(mayaRes)).user.id
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = vi.spyOn(handle.db, 'transaction').mockRejectedValue(new Error('boom'))
+    const res = await live.dataFetch(`/api/data/admin/accounts/${mayaId}/password`, { method: 'POST', cookie: owner, body: { newPassword: 'brand-new-pass' } })
+    failing.mockRestore()
+    expect(res.status).toBe(500)
+    expect(rec.calls).toEqual([{ op: 'closeUser', userId: mayaId, code: WS_CLOSE.sessionEnded }])
+    vi.restoreAllMocks()
   })
 })

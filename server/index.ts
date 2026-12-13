@@ -13,9 +13,10 @@ import { shutdown } from './shutdown.ts'
 const distDir = path.resolve(import.meta.dirname, '..', 'dist')
 
 /**
- * The public origin (BETTER_AUTH_URL). The configuration is read at the first API request, as in the entries. If it is
- * incomplete the process stops with the ConfigError (it names the variable, never a value), so a deploy with a missing
- * variable fails its health check instead of answering 500s.
+ * The public origin (BETTER_AUTH_URL), read on every response (`createApp` builds the security headers from it) and on every
+ * upgrade. If the configuration is incomplete the process stops with the ConfigError (it names the variable, never a value) at the
+ * first request of any kind, static files included, so a deploy with a missing variable fails its health check instead of
+ * answering 500s.
  */
 function origin(): string {
   try {

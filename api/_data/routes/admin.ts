@@ -79,6 +79,8 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         // with no session nothing new can be connected (the library checks that when the provider returns), and the
         // second round ends a session that a provider sign-in opened before its row was gone.
         await endSessions()
+        // The password has changed and the sessions are gone: the live connections close now, so a later step that fails leaves none open.
+        publisherOf(deps).closeUser(userId, WS_CLOSE.sessionEnded)
         // Together: a verified email would let a provider with that address link itself back at its next sign-in
         // (the owner connects again from Settings instead). A provider sign-in already in flight, past its own lookups,
         // can still write the link or the flag back within milliseconds; that race is accepted.
@@ -88,7 +90,7 @@ export function adminRoutes(deps: RouteDeps): Route[] {
           await tx.update(user).set({ emailVerified: false, role: 'user' }).where(eq(user.id, userId))
         })
         await endSessions()
-        // The person's open connections rest on the old credentials: they close, and the client signs in again (RC.9).
+        // Once more, for a connection that a provider sign-in opened in between (RC.9).
         publisherOf(deps).closeUser(userId, WS_CLOSE.sessionEnded)
         return json(null, { status: 204 })
       },

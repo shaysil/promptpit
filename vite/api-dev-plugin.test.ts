@@ -359,3 +359,57 @@ describe('upgrade for /api/ws', () => {
     expect(await (await fetch(`http://127.0.0.1:${livePort}/api/ping`)).text()).toBe('pong')
   })
 })
+
+// The real server/realtime.ts through the bridge (ssrLoadModule of the repository's own file, with `ws` and the api/ modules behind it).
+// No Origin: the real handler answers 403 before it reads a session or the database.
+describe('upgrade for /api/ws with the real server/realtime.ts', () => {
+  let repoVite: ViteDevServer
+  let repoPort: number
+  let emptyEnv: string
+
+  beforeAll(async () => {
+    emptyEnv = mkdtempSync(path.join(tmpdir(), 'pp-api-ws-env-'))
+    repoVite = await createServer({
+      root: path.resolve(import.meta.dirname, '..'),
+      configFile: false,
+      envDir: emptyEnv, // no .env file of the repository is read
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { host: '127.0.0.1', port: 0, watch: null },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      plugins: [apiDevPlugin()],
+    })
+    await repoVite.listen()
+    repoPort = (repoVite.httpServer!.address() as AddressInfo).port
+  })
+
+  beforeEach(() => {
+    msw.use(mswHttp.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()))
+  })
+
+  afterAll(async () => {
+    await repoVite?.close()
+    rmSync(emptyEnv, { recursive: true, force: true })
+  })
+
+  function status(headers: Record<string, string>): Promise<number> {
+    return new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${repoPort}/api/ws`, { headers })
+      ws.on('open', () => {
+        ws.close()
+        resolve(101)
+      })
+      ws.on('unexpected-response', (_req, res) => {
+        res.resume()
+        resolve(res.statusCode ?? 0)
+      })
+      ws.on('error', () => resolve(0))
+    })
+  }
+
+  it('answers 403 for a missing Origin and for a foreign one, and 401 for the right Origin with no cookie', async () => {
+    expect(await status({})).toBe(403)
+    expect(await status({ origin: 'https://evil.test' })).toBe(403)
+    expect(await status({ origin: `http://127.0.0.1:${repoPort}` })).toBe(401)
+  })
+})
