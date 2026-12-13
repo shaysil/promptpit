@@ -43,6 +43,7 @@ describe('useData', () => {
     expect(result.current).toBe(first)
     expect(Object.keys(first).sort()).toEqual([
       'admin',
+      'chat',
       'comments',
       'demo',
       'device',
@@ -53,6 +54,7 @@ describe('useData', () => {
       'notifications',
       'posts',
       'prefs',
+      'presence',
       'session',
       'users',
     ])

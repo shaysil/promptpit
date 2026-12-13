@@ -1,6 +1,15 @@
 // Repository interfaces: the Phase 2 boundary (SPEC §8.3, PLAN M2.2). The UI depends only on these.
 // UI prefs are synchronous (localStorage); everything else is async. The implementation is src/data/http/.
 
+import type {
+  ConversationPageWire,
+  ConversationWire,
+  MessagePageWire,
+  MessageWire,
+  PrivacyPrefs,
+} from '@shared/chat-api.ts'
+import type { MessageImageView } from '@shared/domain/types.ts'
+import type { DataError } from '@shared/domain/errors.ts'
 import type { AccountSummary, MediaCohortWire, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 import type { CropBox, ProcessedImage } from '@/lib/image/types'
 import type { MediaKind } from '@shared/rules/media.ts'
@@ -126,12 +135,111 @@ export interface DraftsRepo {
   restore(userId: string): Promise<{ draft: Draft | undefined; expired: boolean }>
   save(userId: string, d: Draft): Promise<void>
   clear(userId: string): Promise<void>
+  /**
+   * The chat composer's draft for one thread: `threadKey` is the conversation id, or `to:<userId>` for a thread with no
+   * conversation yet. Each thread has its own draft, apart from the post draft and from every other thread. On this device only.
+   */
+  getChat(userId: string, threadKey: string): Promise<ChatDraft | undefined>
+  /** Rejects `quota` when the device storage is full. */
+  saveChat(userId: string, threadKey: string, d: ChatDraft): Promise<void>
+  clearChat(userId: string, threadKey: string): Promise<void>
+}
+
+/** Where a message goes: a conversation, or (the first message of a direct chat) a friend, which creates the conversation. */
+export type SendTarget = { conversationId: string } | { userId: string }
+
+/** What the composer sends. */
+export interface ChatSendInput {
+  /** A ULID made on the client. Omitted: the layer makes one. Sending the same one again is a retry, never a second message. */
+  clientId?: string
+  body?: string
+  code?: { text: string; label?: string }
+  /** Images already uploaded with kind `message`. */
+  images?: MessageImageView[]
+  sharedPostId?: string
+}
+
+export interface SendResult {
+  conversationId: string
+  message: MessageWire
+}
+
+/** A message not yet stored by the server (RC-spec §8): "Sending…" until it is delivered, then "Not sent · Retry". */
+export interface PendingSend {
+  clientId: string
+  /** The person who sent it (the signed-in one). */
+  authorId: string
+  target: SendTarget
+  /** As posted, `clientId` included. */
+  input: ChatSendInput & { clientId: string }
+  /** When the first try began (ms): "Not sent" comes 120 s later. */
+  firstAt: number
+  status: 'sending' | 'failed'
+  /** Why it failed, when `status` is `failed`. */
+  error?: DataError
+}
+
+/** Conversations and messages (RC-spec "Client"). The signed-in person is the session's: no call takes an actor id. */
+export interface ChatRepo {
+  /** 20 a page, newest activity first; `nextCursor` is missing on the last page. */
+  list(cursor?: string): Promise<ConversationPageWire>
+  /** How many conversations are unread and not muted (the Messages badge). */
+  unreadCount(): Promise<number>
+  /** Rejects `not_found` for a conversation the person cannot see. */
+  get(conversationId: string): Promise<ConversationWire>
+  /** The direct conversation with a friend, or null. Never creates one. */
+  directWith(userId: string): Promise<ConversationWire | null>
+  /** Pages of 30, oldest first. No cursor: the newest page. `before`: the page before that message. `after`: the page after it. */
+  messages(conversationId: string, page?: { before?: string; after?: string }): Promise<MessagePageWire>
+  /**
+   * Posts a message and resolves when the server has it. Offline, or while the server fails, it waits in the send queue (see
+   * `pendingSends`) and is posted again with the same `clientId`; it rejects when the send is refused or has waited 2 minutes
+   * (it stays listed as `failed` for `retry` or `discard`). A direct send to `{ userId }` creates the conversation, and moves
+   * the thread's draft from `to:<userId>` to the new conversation.
+   */
+  send(target: SendTarget, input: ChatSendInput): Promise<SendResult>
+  /** Rejects `offline` when offline, `not_found` for a message that is not the person's own, `forbidden`/`edit_window` after 15 minutes, `forbidden`/`not_member` after leaving. `body: ''` removes the text. */
+  edit(messageId: string, patch: { body?: string; code?: { text: string; label?: string } }): Promise<MessageWire>
+  remove(messageId: string): Promise<void>
+  markRead(conversationId: string, messageId: string): Promise<void>
+  createGroup(name: string, memberIds: string[]): Promise<ConversationWire>
+  rename(conversationId: string, name: string): Promise<ConversationWire>
+  addMember(conversationId: string, userId: string): Promise<ConversationWire>
+  /** The owner removes someone, or a person leaves (their own id). */
+  removeMember(conversationId: string, userId: string): Promise<void>
+  mute(conversationId: string, on: boolean): Promise<void>
+  /** Tells the other members this person is typing, at most every 3 s a conversation; nothing when the socket is down. */
+  typing(conversationId: string): void
+  /** The sends waiting for the network or the server, and the failed ones. The same array until something changes. */
+  pendingSends(): readonly PendingSend[]
+  onPendingChange(fn: () => void): () => void
+  /** "Not sent · Retry": starts the two minutes again and posts again with the same `clientId`. */
+  retry(clientId: string): Promise<SendResult>
+  /** "Not sent · Delete". */
+  discard(clientId: string): void
+}
+
+/** Who is online, and whether this person shows it (RC-spec §4 Presence). */
+export interface PresenceRepo {
+  /** The ids of the friends who are online and shown. */
+  online(): Promise<string[]>
+  getPrivacy(): Promise<PrivacyPrefs>
+  setPrivacy(showOnline: boolean): Promise<PrivacyPrefs>
+}
+
+/** What a person has typed into one chat thread's composer, kept on this device (RC-spec §4 Composer). */
+export interface ChatDraft {
+  body: string
+  code?: { text: string; label?: string }
+  /** The uploaded media ids (kind `message`), never the bytes. */
+  images?: { mediaId: string }[]
+  savedAt: string
 }
 
 /** Images (IM-spec "Client"): the device pipeline, the upload to the bucket, discards and read URLs. */
 export interface MediaRepo {
   /** Resizes and re-encodes on the device (`src/lib/image/process.ts`); rejects `ImageError`, which the UI maps to copy. */
-  process(file: Blob, kind: Exclude<MediaKind, 'message'>, crop?: CropBox): Promise<ProcessedImage>
+  process(file: Blob, kind: MediaKind, crop?: CropBox): Promise<ProcessedImage>
   /**
    * Ticket, then the file to the bucket, then the server's check. `onProgress` gets 0, then fractions of the bytes sent, then 1
    * when the image is ready. Rejects `quota_exceeded`, `uploads_paused`, `media_invalid` (refused), `upload_failed` (the bucket
@@ -139,7 +247,7 @@ export interface MediaRepo {
    */
   upload(
     image: ProcessedImage,
-    kind: Exclude<MediaKind, 'message'>,
+    kind: MediaKind,
     onProgress: (fraction: number) => void,
     signal?: AbortSignal,
   ): Promise<MediaWire>
@@ -189,6 +297,8 @@ export interface DataLayer {
   friends: FriendsRepo
   notifications: NotificationsRepo
   drafts: DraftsRepo
+  chat: ChatRepo
+  presence: PresenceRepo
   media: MediaRepo
   prefs: PrefsRepo
   admin: AdminRepo
