@@ -97,7 +97,7 @@ function readCursor(before: string | undefined): { createdAt: string; id: string
 async function imagesOf(db: DbOrTx, ids: string[]): Promise<Record<string, PostImageView[]>> {
   if (ids.length === 0) return {}
   const rows = await db
-    .select({ image: postImages, m: { width: media.width, height: media.height, mime: media.mime } })
+    .select({ image: postImages, m: { width: media.width, height: media.height, mime: media.mime, thumb: media.thumb } })
     .from(postImages)
     .innerJoin(media, eq(media.id, postImages.mediaId))
     .where(inArray(postImages.postId, ids))

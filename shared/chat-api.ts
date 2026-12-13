@@ -67,7 +67,7 @@ export interface ConversationWire extends ConversationRowWire {
 /** What a message that shares a post shows: the post, or that it is gone. */
 export type SharedPostWire =
   | { id: ID; available: false }
-  | { id: ID; available: true; author: User; kind: PostType; firstLine: string; image?: PostImageView }
+  | { id: ID; available: true; author: User; kind: PostType; firstLine: string; image?: Omit<PostImageView, 'thumbReady'> }
 
 export interface MessageWire {
   id: ID

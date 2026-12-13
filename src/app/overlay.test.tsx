@@ -72,6 +72,13 @@ describe('useOverlay', () => {
     expect(api.overlay).toEqual({ view: 'code', postId: 'p2', type: 'image', path: 'src/a b.ts', index: 2 })
   })
 
+  it('opens the image viewer at an image: ?view=image&post=<id>&i=<n> (IM.16)', async () => {
+    const { router } = await mount('/p/p1')
+    act(() => api.open({ view: 'image', postId: 'p1', index: 2 }))
+    await waitFor(() => expect(api.overlay).toEqual({ view: 'image', postId: 'p1', index: 2 }))
+    expect(router.state.location.search).toBe('?view=image&post=p1&i=2')
+  })
+
   it('keeps unrelated search params when opening and closing', async () => {
     const { router } = await mount('/?tab=friends')
     act(() => api.open({ view: 'likers', postId: 'p1' }))

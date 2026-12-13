@@ -227,21 +227,29 @@ describe('images (IM.8)', () => {
 
   it('toPostImageView joins an image row with its media dimensions and leaves out an empty alt', () => {
     const image: PostImageRow = { postId: 'p', mediaId: 'm1', position: 0, alt: null }
-    expect(toPostImageView(image, mediaRow())).toEqual({ mediaId: 'm1', width: 800, height: 600, mime: 'image/webp' })
+    expect(toPostImageView(image, mediaRow())).toEqual({ mediaId: 'm1', width: 800, height: 600, mime: 'image/webp', thumbReady: false })
     expect(toPostImageView({ ...image, alt: 'A chart' }, mediaRow({ mime: 'image/gif' }))).toEqual({
       mediaId: 'm1',
       alt: 'A chart',
       width: 800,
       height: 600,
       mime: 'image/gif',
+      thumbReady: false,
     })
+  })
+
+  it('toPostImageView says the thumbnail is ready only when the media row says so (unknown and none are not)', () => {
+    const image: PostImageRow = { postId: 'p', mediaId: 'm1', position: 0, alt: null }
+    expect(toPostImageView(image, mediaRow({ thumb: 'ready' })).thumbReady).toBe(true)
+    expect(toPostImageView(image, mediaRow({ thumb: 'unknown' })).thumbReady).toBe(false)
+    expect(toPostImageView(image, mediaRow({ thumb: 'none' })).thumbReady).toBe(false)
   })
 
   it('postRow keeps images out of body (they live in post_images), and toPost adds them back in order', () => {
     const input: NewPostInput = { type: 'prompt', prompt: 'P', images: [{ mediaId: 'm1' }] }
     const row = postRow('a', input, T0, 'p1')
     expect(row.body).toEqual({ prompt: 'P' })
-    const views = [{ mediaId: 'm1', width: 8, height: 6, mime: 'image/webp' as const }]
+    const views = [{ mediaId: 'm1', width: 8, height: 6, mime: 'image/webp' as const, thumbReady: false }]
     const post = toPost({ ...(row as PostRow), editedAt: null, caption: null }, views)
     expect(post).toMatchObject({ type: 'prompt', prompt: 'P', images: views })
   })

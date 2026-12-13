@@ -1,7 +1,7 @@
 // What a post holds, by type (NETWORK §4). In the feed the prompt and the output are clamped; `full` (the post page) shows
 // everything.
 import { lazy, Suspense } from 'react'
-import type { Post, RepoRef } from '@shared/domain/types.ts'
+import type { Post, RepoRef, User } from '@shared/domain/types.ts'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RepoAttachment } from '@/features/github/RepoAttachment'
 import { RepoCard } from '@/features/github/RepoCard'
@@ -10,6 +10,8 @@ import { openExternal } from '@/lib/openExternal'
 import { parseVideoUrl } from '@/lib/urls'
 import { OutputBlock } from './OutputBlock'
 import { PromptBlock } from './PromptBlock'
+import { ImageGrid } from './ImageGrid'
+import { imagesOf } from './post-images'
 import { VideoEmbed } from './VideoEmbed'
 
 // If the chunk does not arrive, the output is still readable as plain text.
@@ -24,7 +26,9 @@ const viewOnGitHub = (repo: RepoRef) => () => openExternal(repo.url)
 /**
  * `live`: an attached repo is read from GitHub and a stale stored snapshot refreshed (PLAN M6.5). `onViewCode` opens the
  * code viewer (M6.6) and `onOpenLive` the live-app viewer (M6.7); without them View code opens the repo on GitHub and
- * Open live app opens the site in a new tab.
+ * Open live app opens the site in a new tab. `author` names the person in the description of an image that has none;
+ * `onOpenImage` opens the image viewer at an image (without it the images are plain pictures); `eager` loads the images
+ * at once (the first card of a page).
  */
 export function PostBody({
   post,
@@ -33,6 +37,9 @@ export function PostBody({
   live = false,
   onViewCode,
   onOpenLive,
+  author,
+  onOpenImage,
+  eager = false,
 }: {
   post: Post
   full?: boolean
@@ -40,13 +47,21 @@ export function PostBody({
   live?: boolean
   onViewCode?: () => void
   onOpenLive?: () => void
+  author: Pick<User, 'displayName'>
+  onOpenImage?: (index: number) => void
+  eager?: boolean
 }) {
   const mode = live ? 'live' : 'static'
   const viewCode = (repo: RepoRef) => onViewCode ?? viewOnGitHub(repo)
   const openLive = onOpenLive ? () => onOpenLive() : openExternal
+  const images = imagesOf(post)
+  const grid = (label?: 'screenshots') =>
+    images.length ? <ImageGrid images={images} author={author} eager={eager} label={label} onOpen={onOpenImage} /> : null
   switch (post.type) {
     case 'text':
       return null
+    case 'image':
+      return grid()
     case 'prompt':
       return (
         <>
@@ -58,6 +73,7 @@ export function PostBody({
               </Suspense>
             </OutputBlock>
           ) : null}
+          {grid('screenshots')}
           {post.repo ? (
             <RepoAttachment mode={mode} postId={post.id} repo={post.repo} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
           ) : null}
@@ -69,12 +85,19 @@ export function PostBody({
       return <VideoEmbed source={post.video.source} id={post.video.id} hash={hash} />
     }
     case 'link': {
-      if (post.repo) {
-        return <RepoCard mode={mode} postId={post.id} repo={post.repo} now={now} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
-      }
-      const video = parseVideoUrl(post.url)
-      if (video) return <VideoEmbed {...video} title={post.preview?.title} image={post.preview?.image} />
-      return <LinkCard url={post.url} preview={post.preview} />
+      const video = post.repo ? null : parseVideoUrl(post.url)
+      return (
+        <>
+          {grid('screenshots')}
+          {post.repo ? (
+            <RepoCard mode={mode} postId={post.id} repo={post.repo} now={now} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
+          ) : video ? (
+            <VideoEmbed {...video} title={post.preview?.title} image={post.preview?.image} />
+          ) : (
+            <LinkCard url={post.url} preview={post.preview} />
+          )}
+        </>
+      )
     }
   }
 }

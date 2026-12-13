@@ -9,9 +9,8 @@ import { shortAgoPhrase } from '@/lib/time'
 import { useUiDir } from '@/lib/useUiDir'
 import type { PostAuthor } from './types'
 
-/** What the post is, for "Shared a ...": a link post with a GitHub repo is a project. */
-function kindOf(post: Post): 'text' | 'prompt' | 'project' | 'video' | 'link' {
-  if (post.type === 'image') return 'text' // until the image card lands (IM.16)
+/** What the post is, for "Shared a ...": a link post with a GitHub repo is a project. An image post has its own verb (below). */
+function kindOf(post: Exclude<Post, { type: 'image' }>): 'text' | 'prompt' | 'project' | 'video' | 'link' {
   return post.type === 'link' && post.repo ? 'project' : post.type
 }
 
@@ -22,6 +21,8 @@ function kindOf(post: Post): 'text' | 'prompt' | 'project' | 'video' | 'link' {
 export function PostHeader({ post, author, menu, now }: { post: Post; author: PostAuthor; menu?: ReactNode; now?: Date }) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
+  // An image post says how many photos: "Shared a photo", "Shared 3 photos" (plural forms per language).
+  const verb = post.type === 'image' ? t('post.verb.photo', { count: post.images.length }) : t(`post.kind.${kindOf(post)}`)
   return (
     <header className="flex items-center gap-3">
       <Avatar name={author.displayName} handle={author.handle} src={avatarSrc(author)} size={48} decorative />
@@ -37,7 +38,7 @@ export function PostHeader({ post, author, menu, now }: { post: Post; author: Po
           <span>
             <Trans
               i18nKey="post.meta"
-              values={{ kind: t(`post.kind.${kindOf(post)}`), when: shortAgoPhrase(post.createdAt, t, i18n.language, now) }}
+              values={{ kind: verb, when: shortAgoPhrase(post.createdAt, t, i18n.language, now) }}
               components={{ time: <time dateTime={post.createdAt} /> }}
             />
           </span>

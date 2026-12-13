@@ -12,4 +12,5 @@ export const overlayRegistry: Partial<
   // The viewer, and the highlighter it loads, are fetched only when it opens (SPEC §6.5.4).
   code: lazy(() => import('@/features/github/CodeViewer').then((m) => ({ default: m.CodeViewer }))),
   live: lazy(() => import('@/features/github/LiveViewer').then((m) => ({ default: m.LiveViewer }))),
+  image: lazy(() => import('@/features/media/ImageViewer').then((m) => ({ default: m.ImageViewer }))),
 }

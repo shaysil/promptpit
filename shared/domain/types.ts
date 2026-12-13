@@ -44,8 +44,11 @@ export interface PostImage {
   alt?: string
 }
 
-/** What a reader gets for a post image: the reference plus what the grid needs to reserve its space. */
-export type PostImageView = PostImage & { width: number; height: number; mime: MediaMime }
+/**
+ * What a reader gets for a post image: the reference plus what the grid needs to reserve its space. `thumbReady` says the
+ * still thumbnail exists: without it `?v=thumb` redirects to the original, which for a GIF is the animation.
+ */
+export type PostImageView = PostImage & { width: number; height: number; mime: MediaMime; thumbReady: boolean }
 
 export interface RepoRef {
   owner: string

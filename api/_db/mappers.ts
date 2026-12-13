@@ -130,13 +130,14 @@ export function toMedia(r: MediaRow): Media {
 }
 
 /** One image of a post as a reader gets it: the `post_images` row plus the size and type of its media. */
-export function toPostImageView(r: PostImageRow, m: Pick<MediaRow, 'width' | 'height' | 'mime'>): PostImageView {
+export function toPostImageView(r: PostImageRow, m: Pick<MediaRow, 'width' | 'height' | 'mime' | 'thumb'>): PostImageView {
   return {
     mediaId: r.mediaId,
     ...(r.alt ? { alt: r.alt } : {}),
     width: m.width,
     height: m.height,
     mime: m.mime as PostImageView['mime'],
+    thumbReady: m.thumb === 'ready',
   }
 }
 

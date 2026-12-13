@@ -1,11 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Post } from '@shared/domain/types.ts'
 import { initI18n } from '@/i18n'
 import { PostHeader } from './PostHeader'
 
 beforeAll(async () => {
+  await initI18n('en')
+})
+
+afterEach(async () => {
   await initI18n('en')
 })
 
@@ -21,9 +25,22 @@ const header = (post: Post) =>
   )
 
 describe('PostHeader kind', () => {
-  it('reads an image post like a text post until the image card exists (IM.16)', () => {
-    header({ ...BASE, type: 'image', images: [{ mediaId: 'm1' }] })
-    expect(screen.getByText(/Shared a thought/)).toBeInTheDocument()
+  it('says "Shared a photo" for one image and "Shared N photos" for more (IM.16)', () => {
+    const one = header({ ...BASE, type: 'image', images: [{ mediaId: 'm1' }] })
+    expect(screen.getByText(/Shared a photo/)).toBeInTheDocument()
+    one.unmount()
+    header({ ...BASE, type: 'image', images: [{ mediaId: 'm1' }, { mediaId: 'm2' }, { mediaId: 'm3' }] })
+    expect(screen.getByText(/Shared 3 photos/)).toBeInTheDocument()
+  })
+
+  it.each([
+    [1, 'שיתוף תמונה'],
+    [2, 'שיתוף שתי תמונות'],
+    [4, 'שיתוף 4 תמונות'],
+  ])('uses the Hebrew plural form for %i image(s)', async (count, text) => {
+    await initI18n('he')
+    header({ ...BASE, type: 'image', images: Array.from({ length: count }, (_, i) => ({ mediaId: `m${i}` })) })
+    expect(screen.getByText(new RegExp(text))).toBeInTheDocument()
   })
 
   it('still says project for a link with a repo and video for a video', () => {

@@ -495,7 +495,31 @@
     "deleteBody": "Its comments and likes are deleted too. This cannot be undone.",
     "deleted": "Post deleted",
     "notFound": "This post doesn't exist or was deleted.",
-    "loading": "Loading the post"
+    "loading": "Loading the post",
+    "verb": {
+      "photo_one": "Shared a photo",
+      "photo_other": "Shared {{count}} photos"
+    }
+  },
+  "media": {
+    "altFallback": "Image {{index}} of {{total}}, by {{name}}",
+    "screenshots": "Screenshots",
+    "viewer": {
+      "title": "Image viewer",
+      "counter": "{{index}} / {{total}}",
+      "close": "Close",
+      "previous": "Previous image",
+      "next": "Next image",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "unavailable": "This image is not available."
+    },
+    "gif": {
+      "play": "Play animation",
+      "pause": "Pause animation",
+      "playOf": "Play animation {{index}} of {{total}}",
+      "pauseOf": "Pause animation {{index}} of {{total}}"
+    }
   },
   "likers": {
     "title": "Likes",

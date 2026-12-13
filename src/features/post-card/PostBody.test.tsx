@@ -1,11 +1,16 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { DataProvider } from '@/data'
 import { post } from '@/data/http/test-server'
 import type { Post } from '@/data/types'
 import { initI18n } from '@/i18n'
 import OutputMarkdown from './OutputMarkdown'
 import { PostBody } from './PostBody'
+
+const AUTHOR = { displayName: 'Omar Haddad' }
 
 beforeAll(async () => {
   await initI18n('en')
@@ -54,7 +59,7 @@ describe('OutputMarkdown', () => {
 describe('PostBody', () => {
   it('shows a prompt whole, with its output rendered', async () => {
     const text = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')
-    render(<PostBody full post={post('p', { type: 'prompt', prompt: text, output: '**bold** answer' } as Partial<Post>)} />)
+    render(<PostBody author={AUTHOR} full post={post('p', { type: 'prompt', prompt: text, output: '**bold** answer' } as Partial<Post>)} />)
     const prompt = within(screen.getByRole('group', { name: 'Prompt' })).getByText(/line 19/)
     expect(prompt).toHaveAttribute('dir', 'ltr')
     expect(prompt.className).not.toContain('line-clamp')
@@ -63,7 +68,7 @@ describe('PostBody', () => {
 
   it('loads nothing from YouTube before play, then the no-cookie player', async () => {
     const { container } = render(
-      <PostBody post={post('p', { type: 'video', video: { source: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } } as Partial<Post>)} />,
+      <PostBody author={AUTHOR} post={post('p', { type: 'video', video: { source: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } } as Partial<Post>)} />,
     )
     expect(container.querySelector('iframe, img')).toBeNull()
     expect(screen.getByText('YouTube video')).toBeInTheDocument()
@@ -77,27 +82,27 @@ describe('PostBody', () => {
 
   it('plays Vimeo with dnt=1 and the key of an unlisted video', async () => {
     const { container } = render(
-      <PostBody post={post('p', { type: 'video', video: { source: 'vimeo', id: '76979871', url: 'https://vimeo.com/76979871/abc123' } } as Partial<Post>)} />,
+      <PostBody author={AUTHOR} post={post('p', { type: 'video', video: { source: 'vimeo', id: '76979871', url: 'https://vimeo.com/76979871/abc123' } } as Partial<Post>)} />,
     )
     await userEvent.click(screen.getByRole('button', { name: 'Play Vimeo video' }))
     expect(container.querySelector('iframe')!.getAttribute('src')).toContain('video/76979871?dnt=1&h=abc123')
   })
 
   it('makes a link to a video a player with the stored title and image', () => {
-    const { container } = render(<PostBody post={link(preview.url, { preview })} />)
+    const { container } = render(<PostBody author={AUTHOR} post={link(preview.url, { preview })} />)
     expect(screen.getByRole('button', { name: 'Play A talk' })).toBeInTheDocument()
     expect(container.querySelector('img')).toHaveAttribute('src', preview.image)
   })
 
   it('sets a site name in its own direction, and only the host fallback left to right', () => {
-    const { rerender } = render(<PostBody post={link('https://www.example.com/a', { preview: { url: 'x', title: 'T', siteName: 'האתר שלי', fetchedAt: 'now' } })} />)
+    const { rerender } = render(<PostBody author={AUTHOR} post={link('https://www.example.com/a', { preview: { url: 'x', title: 'T', siteName: 'האתר שלי', fetchedAt: 'now' } })} />)
     expect(screen.getByText('האתר שלי')).toHaveAttribute('dir', 'rtl')
-    rerender(<PostBody post={link('https://www.example.com/a', { preview: { url: 'x', title: 'T', siteName: 'Example', fetchedAt: 'now' } })} />)
+    rerender(<PostBody author={AUTHOR} post={link('https://www.example.com/a', { preview: { url: 'x', title: 'T', siteName: 'Example', fetchedAt: 'now' } })} />)
     expect(screen.getByText('Example')).toHaveAttribute('dir', 'ltr')
   })
 
   it('puts the repo card first', () => {
-    render(<PostBody post={link('https://github.com/o/app', { repo: { owner: 'o', name: 'app', url: 'https://github.com/o/app' } })} />)
+    render(<PostBody author={AUTHOR} post={link('https://github.com/o/app', { repo: { owner: 'o', name: 'app', url: 'https://github.com/o/app' } })} />)
     expect(screen.getByRole('group', { name: 'o/app' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open live app' })).toBeNull()
   })
@@ -106,12 +111,12 @@ describe('PostBody', () => {
     const user = userEvent.setup()
     const live = link('https://github.com/o/app', { repo: { owner: 'o', name: 'app', url: 'https://github.com/o/app', liveUrl: 'https://app.example/' } })
     const onOpenLive = vi.fn()
-    const { unmount } = render(<PostBody post={live} onOpenLive={onOpenLive} />)
+    const { unmount } = render(<PostBody author={AUTHOR} post={live} onOpenLive={onOpenLive} />)
     await user.click(screen.getByRole('button', { name: 'Open live app' }))
     expect(onOpenLive).toHaveBeenCalledOnce()
     unmount()
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    render(<PostBody post={live} />)
+    render(<PostBody author={AUTHOR} post={live} />)
     await user.click(screen.getByRole('button', { name: 'Open live app' }))
     expect(open).toHaveBeenCalledWith('https://app.example/', '_blank', 'noopener,noreferrer')
     open.mockRestore()
@@ -119,11 +124,69 @@ describe('PostBody', () => {
 
   it('shows a preview card, or a plain row with the domain, both to the post URL', () => {
     const { rerender } = render(
-      <PostBody post={link('https://www.example.com/a', { preview: { url: 'https://evil.example', title: 'Title', fetchedAt: 'now' } })} />,
+      <PostBody author={AUTHOR} post={link('https://www.example.com/a', { preview: { url: 'https://evil.example', title: 'Title', fetchedAt: 'now' } })} />,
     )
     expect(screen.getByRole('link', { name: /Title/ })).toHaveAttribute('href', 'https://www.example.com/a')
-    rerender(<PostBody post={link('https://www.example.com/a')} />)
+    rerender(<PostBody author={AUTHOR} post={link('https://www.example.com/a')} />)
     expect(screen.getByText('example.com')).toHaveAttribute('dir', 'ltr')
     expect(screen.getByText('https://www.example.com/a')).toHaveAttribute('dir', 'ltr')
+  })
+})
+
+describe('PostBody images (IM.16)', () => {
+  const images = [
+    { mediaId: 'm1', width: 800, height: 600, mime: 'image/webp' },
+    { mediaId: 'm2', width: 800, height: 600, mime: 'image/webp' },
+  ]
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <DataProvider>{children}</DataProvider>
+    </QueryClientProvider>
+  )
+  const author = { displayName: 'Omar Haddad' }
+  const body = (extra: Record<string, unknown>, props: Record<string, unknown> = {}) =>
+    render(<PostBody post={post('p', extra as Partial<Post>)} author={author} {...props} />, { wrapper })
+
+  it('shows the grid of an image post, and opens the viewer at the tapped image', async () => {
+    const onOpenImage = vi.fn()
+    body({ type: 'image', images }, { onOpenImage })
+    expect(screen.queryByRole('group', { name: 'Screenshots' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Image 2 of 2, by Omar Haddad' }))
+    expect(onOpenImage).toHaveBeenCalledWith(1)
+  })
+
+  it('puts the screenshots of a prompt post after its output and before its repo', async () => {
+    body({
+      type: 'prompt',
+      prompt: 'Do it',
+      output: 'Done',
+      images,
+      repo: { owner: 'o', name: 'n', url: 'https://github.com/o/n' },
+    })
+    const output = await screen.findByText('Done')
+    const shots = screen.getByRole('group', { name: 'Screenshots' })
+    const repo = screen.getByText('o/n')
+    const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(output, shots)).toBe(true)
+    expect(follows(shots, repo)).toBe(true)
+  })
+
+  it('puts the screenshots of a link post above its link card', () => {
+    const { container } = body({ type: 'link', url: 'https://www.example.com/a', images })
+    const shots = screen.getByRole('group', { name: 'Screenshots' })
+    const card = container.querySelector('a[href="https://www.example.com/a"]')!
+    expect(card).not.toBeNull()
+    expect(shots.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows no grid for a post without images, and none for one whose images lack their size', () => {
+    body({ type: 'link', url: 'https://www.example.com/a' })
+    expect(screen.queryByRole('group', { name: 'Screenshots' })).toBeNull()
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+  })
+
+  it('loads the images of the first card at once', () => {
+    body({ type: 'image', images }, { eager: true })
+    for (const pic of screen.getAllByRole('img')) expect(pic).toHaveAttribute('loading', 'eager')
   })
 })
