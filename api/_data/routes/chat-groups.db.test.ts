@@ -1,6 +1,6 @@
 // Groups, mute and the online setting (PLAN RC.7, RC-spec §5, §6): real Better Auth, real sessions, the test database. The
 // events go to a recording publisher, except in "with a real hub", which runs the real hub with fake sockets.
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTES, type ConversationWire, type DirectSendResultWire, type MessagePageWire, type MessageWire } from '../../../shared/chat-api.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -40,10 +40,12 @@ let current: () => Pick<Hub, 'publish' | 'invalidateConversation' | 'invalidateU
   Partial<Pick<Hub, 'isOnline'>>
 /** When set, the routes' clock stands still there. */
 let frozen: Date | undefined
+/** When set, every reading of the routes' clock is later than the one before (one second apart). */
+let stepper: (() => Date) | undefined
 
 beforeAll(async () => {
   handle = await createTestDb()
-  app = createTestApp(handle.db, { now: () => frozen ?? new Date(), hub: () => current() })
+  app = createTestApp(handle.db, { now: () => stepper?.() ?? frozen ?? new Date(), hub: () => current() })
   ;[admin, a, b, c, d, e] = (await signUpCast(app, ['Owner Admin', 'Ava Author', 'Ben Reader', 'Cy Reader', 'Dee Reader', 'Eve Reader'])) as [
     Person,
     Person,
@@ -66,6 +68,7 @@ beforeEach(async () => {
   rec = makeRecorder()
   current = () => rec
   frozen = undefined
+  stepper = undefined
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -139,6 +142,42 @@ const kinds = async (p: Person, id: string) => (await page(p, id)).data.items.ma
 const openSeats = (id: string) => db().select().from(conversationMembers).where(and(eq(conversationMembers.conversationId, id), isNull(conversationMembers.leftAt)))
 const roleOf = async (id: string, p: { id: string }) =>
   (await openSeats(id)).find((r) => r.userId === p.id)?.role
+
+/**
+ * Makes the transaction that writes `table` fail AT COMMIT (a deferred constraint trigger raises), after every statement of the
+ * request ran and the outbox was filled: the strongest rollback a test can ask for. Returns the cleanup.
+ */
+async function failAtCommit(table: string, on: 'insert' | 'update' | 'delete'): Promise<() => Promise<unknown>> {
+  await db().execute(sql`create or replace function pp_inject_fail() returns trigger language plpgsql as $$ begin raise exception 'injected'; end $$`)
+  await db().execute(sql.raw(`create constraint trigger pp_inject_fail_t after ${on} on ${table} deferrable initially deferred for each row execute function pp_inject_fail()`))
+  return () => db().execute(sql.raw(`drop trigger pp_inject_fail_t on ${table}`))
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** Holds the conversation row locked in another transaction until `release()`; `done` resolves once it committed. */
+async function holdConversation(id: string, whileHeld: (tx: Parameters<Parameters<Handle['db']['transaction']>[0]>[0]) => Promise<void>) {
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  let locked!: () => void
+  const ready = new Promise<void>((r) => (locked = r))
+  const done = db().transaction(async (tx) => {
+    await tx.select().from(conversations).where(eq(conversations.id, id)).for('no key update')
+    locked()
+    await gate
+    await whileHeld(tx)
+  })
+  await ready
+  return { release, done }
+}
+/** Whether a promise has settled after `ms` (it must stay pending while a lock is held). */
+async function pendingAfter(p: Promise<unknown>, ms = 400): Promise<boolean> {
+  let settled = false
+  void p.then(
+    () => (settled = true),
+    () => (settled = true),
+  )
+  await sleep(ms)
+  return !settled
+}
 
 /** Every call to the publisher is in this order: all invalidations, then the events. */
 function invalidationsBeforeEvents(calls: readonly PublisherCall[]): boolean {
@@ -413,6 +452,22 @@ describe('DELETE conversations/:id/members/:userId', () => {
     expect(sent.error?.reason).toBe('not_member')
   })
 
+  it('the removed person and the one who leaves are told by name after the invalidation; the others get the usual events', async () => {
+    const id = await group('G', [{ p: a }, { p: b }, { p: c }])
+    await removeMember(a, id, b.id)
+    const named = (userId: string) => ({ op: 'publish', event: { t: 'conversation.changed', conversationId: id }, recipientId: userId })
+    expect(rec.calls[0]).toEqual({ op: 'invalidateConversation', conversationId: id })
+    expect(rec.calls).toContainEqual(named(b.id))
+    expect(rec.calls.findIndex((x) => x.op === 'publish' && x.recipientId === b.id)).toBeGreaterThan(rec.calls.findIndex((x) => x.op === 'publish' && x.recipientId === undefined))
+    rec.calls.length = 0
+    await removeMember(c, id, c.id)
+    expect(rec.calls).toContainEqual(named(c.id))
+    // the last person leaving: the conversation is gone, and the leaver's tabs still hear of it
+    rec.calls.length = 0
+    await removeMember(a, id, a.id)
+    expect(rec.calls).toEqual([{ op: 'invalidateConversation', conversationId: id }, named(a.id)])
+  })
+
   it('a member who is not the owner cannot remove anyone', async () => {
     const id = await group('G', [{ p: a }, { p: b }, { p: c }])
     const res = await removeMember(b, id, c.id)
@@ -526,12 +581,29 @@ describe('DELETE conversations/:id/members/:userId', () => {
     expect(console.error).toHaveBeenCalled()
   })
 
-  it('rolls back with nothing published when the write fails', async () => {
+  it('a leave that fails at commit publishes nothing and changes nothing', async () => {
     const id = await group('G', [{ p: a }, { p: b }])
-    const spy = vi.spyOn(db(), 'transaction').mockRejectedValueOnce(new Error('down'))
-    const res = await removeMember(a, id, b.id)
-    expect(res.status).toBe(500)
-    spy.mockRestore()
+    const undo = await failAtCommit('conversation_members', 'update')
+    try {
+      const res = await removeMember(a, id, b.id)
+      expect(res.status).toBe(500)
+    } finally {
+      await undo()
+    }
+    expect(rec.calls).toEqual([])
+    expect(await openSeats(id)).toHaveLength(2)
+    expect(await db().select().from(messages).where(eq(messages.conversationId, id))).toHaveLength(0)
+  })
+
+  it('adding a member that fails at commit publishes nothing and leaves no seat or line', async () => {
+    const id = await group('G', [{ p: a }, { p: b }])
+    await befriend(db(), a.id, c.id)
+    const undo = await failAtCommit('messages', 'insert')
+    try {
+      expect((await addMember(a, id, c.id)).status).toBe(500)
+    } finally {
+      await undo()
+    }
     expect(rec.calls).toEqual([])
     expect(await openSeats(id)).toHaveLength(2)
   })
@@ -623,6 +695,12 @@ describe('PUT and DELETE conversations/:id/mute', () => {
     expect(eventsOf('conversation.changed')).toHaveLength(2)
   })
 
+  it('tells only the caller\'s own tabs, by name', async () => {
+    const id = await group('G', [{ p: a }, { p: b }, { p: c }])
+    await mute(b, id, true)
+    expect(rec.calls).toEqual([{ op: 'publish', event: { t: 'conversation.changed', conversationId: id }, recipientId: b.id }])
+  })
+
   it('works in a direct conversation too', async () => {
     await befriend(db(), a.id, b.id)
     const direct = await as(a)<DirectSendResultWire>('POST', CHAT_ROUTES.directMessages(), { userId: b.id, clientId: newId(), body: 'hi' })
@@ -673,11 +751,11 @@ describe('GET and PUT prefs/privacy', () => {
     await as(b)('POST', CHAT_ROUTES.directMessages(), { userId: a.id, clientId: newId(), body: 'hi' })
     rec.calls.length = 0
     await put_(a, { showOnline: false })
-    // The one event that goes first is "offline" to the friends who see the dot: after the invalidation nobody would get it.
+    // "Offline" goes to each friend BY NAME and after the invalidation: afterwards the audience rule would reach nobody.
     const ops = rec.calls.map((x) => (x.op === 'publish' ? `publish:${x.event.t}` : x.op))
-    expect(ops).toEqual(['publish:presence', 'invalidateUser', 'publish:conversation.changed'])
-    expect(rec.calls[1]).toEqual({ op: 'invalidateUser', userId: a.id })
-    expect(rec.calls[0]).toEqual({ op: 'publish', event: { t: 'presence', userId: a.id, online: false } })
+    expect(ops).toEqual(['invalidateUser', 'publish:conversation.changed', 'publish:presence'])
+    expect(rec.calls[0]).toEqual({ op: 'invalidateUser', userId: a.id })
+    expect(rec.calls[2]).toEqual({ op: 'publish', event: { t: 'presence', userId: a.id, online: false }, recipientId: b.id })
     rec.calls.length = 0
     await put_(a, { showOnline: true })
     expect(rec.calls.map((x) => x.op)).toEqual(['invalidateUser', 'publish'])
@@ -699,8 +777,16 @@ describe('unfriend and accept tell the hub', () => {
     expect(res.status).toBe(204)
     const ops = rec.calls.map((c) => (c.op === 'publish' ? `publish:${c.event.t}` : c.op === 'invalidateUser' ? `invalidateUser:${c.userId === a.id ? 'a' : 'b'}` : c.op))
     expect(ops.slice(0, 2).sort()).toEqual(['invalidateUser:a', 'invalidateUser:b'])
-    expect(ops.slice(2)).toEqual(['publish:conversation.changed'])
+    expect(ops.slice(2)).toEqual(['publish:conversation.changed', 'publish:presence', 'publish:presence'])
     expect(eventsOf('conversation.changed')).toEqual([{ t: 'conversation.changed', conversationId: direct.data.conversationId }])
+    // each person is told, by name, that the other is offline now
+    const named = rec.calls.filter((x) => x.op === 'publish' && x.event.t === 'presence')
+    expect(named).toEqual(
+      expect.arrayContaining([
+        { op: 'publish', event: { t: 'presence', userId: a.id, online: false }, recipientId: b.id },
+        { op: 'publish', event: { t: 'presence', userId: b.id, online: false }, recipientId: a.id },
+      ]),
+    )
     // unfriending again changes nothing
     rec.calls.length = 0
     await as(a)('DELETE', `/api/data/friends/${b.id}`)
@@ -710,7 +796,8 @@ describe('unfriend and accept tell the hub', () => {
   it('unfriending people with no conversation still invalidates both', async () => {
     await befriend(db(), a.id, c.id)
     await as(c)('DELETE', `/api/data/friends/${a.id}`)
-    expect(rec.calls.map((x) => x.op)).toEqual(['invalidateUser', 'invalidateUser'])
+    expect(rec.calls.map((x) => x.op)).toEqual(['invalidateUser', 'invalidateUser', 'publish', 'publish'])
+    expect(rec.events.map((x) => x.t)).toEqual(['presence', 'presence'])
   })
 
   it('accept invalidates both people before the conversation.changed of an existing direct conversation', async () => {
@@ -746,12 +833,16 @@ describe('unfriend and accept tell the hub', () => {
     expect(await db().select().from(friendRequests)).toHaveLength(1)
   })
 
-  it('a rolled-back unfriend publishes nothing', async () => {
+  it('an unfriend that fails at commit publishes nothing', async () => {
     await befriend(db(), a.id, b.id)
-    const spy = vi.spyOn(db(), 'transaction').mockRejectedValueOnce(new Error('down'))
-    const res = await as(a)('DELETE', `/api/data/friends/${b.id}`)
-    spy.mockRestore()
-    expect(res.status).toBe(500)
+    await as(a)('POST', CHAT_ROUTES.directMessages(), { userId: b.id, clientId: newId(), body: 'hi' })
+    rec.calls.length = 0
+    const undo = await failAtCommit('friendships', 'delete')
+    try {
+      expect((await as(a)('DELETE', `/api/data/friends/${b.id}`)).status).toBe(500)
+    } finally {
+      await undo()
+    }
     expect(rec.calls).toEqual([])
     expect(await db().select().from(friendships)).toHaveLength(1)
   })
@@ -808,7 +899,8 @@ describe('with a real hub', () => {
     expect(lines(socks.get(a.id)!)).toEqual(['removed', 'after'])
     expect(lines(socks.get(c.id)!)).toEqual(['removed', 'after'])
     expect(lines(socks.get(b.id)!)).toEqual([])
-    expect(types(socks.get(b.id)!, 'conversation.changed')).toHaveLength(0)
+    expect(types(socks.get(b.id)!, 'conversation.changed')).toHaveLength(1) // only that, so their other tabs refresh
+    expect(types(socks.get(d.id)!, 'conversation.changed')).toHaveLength(0)
     expect(lines(socks.get(d.id)!)).toEqual([])
     hub.closeAll()
   })
@@ -913,6 +1005,44 @@ describe('with a real hub', () => {
     hub.closeAll()
   })
 
+  it('turning it off still tells the friends when the hub cache is cold or an event is already queued (a named-person route)', async () => {
+    const hub = createHub(loaders)
+    current = () => hub
+    await befriend(db(), a.id, b.id)
+    await befriend(db(), a.id, c.id)
+    const socks = await connect(hub, [a, b, c])
+    // cold: the hub knows nothing about a (friends, setting), as after any invalidation or a restart of the caches
+    hub.invalidateUser(a.id)
+    await as(a)('PUT', CHAT_ROUTES.privacyPrefs(), { showOnline: false })
+    await hub.idle()
+    for (const p of [b, c]) expect(types(socks.get(p.id)!, 'presence'), p.name).toEqual([{ t: 'presence', userId: a.id, online: false }])
+    // queued: a slow loader holds the queue while the PUT runs
+    await as(a)('PUT', CHAT_ROUTES.privacyPrefs(), { showOnline: true })
+    await hub.idle()
+    for (const s of socks.values()) s.clear()
+    hub.publish({ t: 'conversation.changed', conversationId: newId() }) // a cold member list: this one waits for a load
+    await as(a)('PUT', CHAT_ROUTES.privacyPrefs(), { showOnline: false })
+    await hub.idle()
+    for (const p of [b, c]) expect(types(socks.get(p.id)!, 'presence'), p.name).toEqual([{ t: 'presence', userId: a.id, online: false }])
+    // a, who now hides, is not told anything about the others
+    expect(types(socks.get(a.id)!, 'presence')).toEqual([])
+    hub.closeAll()
+  })
+
+  it('unfriending tells each person that the other is offline, though the friend lists no longer join them', async () => {
+    const hub = createHub(loaders)
+    current = () => hub
+    await befriend(db(), a.id, b.id)
+    const socks = await connect(hub, [a, b])
+    hub.invalidateUser(a.id)
+    hub.invalidateUser(b.id)
+    await as(a)('DELETE', `/api/data/friends/${b.id}`)
+    await hub.idle()
+    expect(types(socks.get(b.id)!, 'presence')).toEqual([{ t: 'presence', userId: a.id, online: false }])
+    expect(types(socks.get(a.id)!, 'presence')).toEqual([{ t: 'presence', userId: b.id, online: false }])
+    hub.closeAll()
+  })
+
   it('becoming friends tells each online person to the other; unfriending makes the friend list shrink at once', async () => {
     const hub = createHub(loaders)
     current = () => hub
@@ -939,6 +1069,64 @@ describe('with a real hub', () => {
 
 // --- Ownerless groups (an owner's account is deleted) ----------------------------------------------------------------------------
 
+describe('a send, an edit and a delete wait for a leave in progress (the conversation row is locked)', () => {
+  it('a send blocked behind a leave is refused afterwards: nothing is stamped after left_at', async () => {
+    const id = await group('G', [{ p: a }, { p: b }, { p: c }])
+    const held = await holdConversation(id, async (tx) => {
+      await tx.update(conversationMembers).set({ leftAt: new Date() }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, c.id)))
+    })
+    const sending = send(c, id, 'racing')
+    expect(await pendingAfter(sending)).toBe(true) // without the lock it would have been answered at once
+    held.release()
+    await held.done
+    const res = await sending
+    expect(res.status).toBe(403)
+    expect(res.error?.reason).toBe('not_member')
+    expect((await db().select().from(messages).where(eq(messages.authorId, c.id)))).toHaveLength(0)
+  })
+
+  it('an edit and a delete of the leaver\'s own message wait too, and are then refused', async () => {
+    const id = await group('G', [{ p: a }, { p: b }, { p: c }])
+    const m = await put(id, c, new Date(Date.now() - 1000), { body: 'mine' })
+    const held = await holdConversation(id, async (tx) => {
+      await tx.update(conversationMembers).set({ leftAt: new Date() }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, c.id)))
+    })
+    const editing = as(c)<MessageWire>('PATCH', CHAT_ROUTES.message(m), { body: 'changed' })
+    const deleting = as(c)('DELETE', CHAT_ROUTES.message(m))
+    expect(await pendingAfter(Promise.all([editing, deleting]))).toBe(true)
+    held.release()
+    await held.done
+    expect((await editing).error?.reason).toBe('not_member')
+    expect((await deleting).error?.reason).toBe('not_member')
+    const [row] = await db().select().from(messages).where(eq(messages.id, m))
+    expect([row!.body, row!.deletedAt, row!.editedAt]).toEqual(['mine', null, null])
+  })
+
+  it('the first send of an existing direct conversation waits as well', async () => {
+    await befriend(db(), a.id, b.id)
+    const first = await as(a)<DirectSendResultWire>('POST', CHAT_ROUTES.directMessages(), { userId: b.id, clientId: newId(), body: 'one' })
+    const held = await holdConversation(first.data.conversationId, async () => {})
+    const again = as(a)<DirectSendResultWire>('POST', CHAT_ROUTES.directMessages(), { userId: b.id, clientId: newId(), body: 'two' })
+    expect(await pendingAfter(again)).toBe(true)
+    held.release()
+    await held.done
+    expect((await again).status).toBe(200)
+  })
+
+  it('send and leave started together, on a clock that moves at every reading: no message is stamped after left_at', async () => {
+    let t = Date.now()
+    stepper = () => new Date((t += 1000))
+    for (let i = 0; i < 5; i++) {
+      const id = await group(`G${i}`, [{ p: a }, { p: b }, { p: c }])
+      await Promise.all([send(c, id, 'x'), removeMember(a, id, c.id)])
+      const [seat] = await db().select().from(conversationMembers).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, c.id)))
+      for (const m of await db().select().from(messages).where(and(eq(messages.conversationId, id), eq(messages.authorId, c.id)))) {
+        expect(m.createdAt.getTime(), `round ${i}`).toBeLessThan(seat!.leftAt!.getTime())
+      }
+    }
+  })
+})
+
 describe('a group whose owner account is gone', () => {
   it('is read with the earliest-joined member as the owner, who may then rename', async () => {
     const [owner] = await fillers(1)
@@ -955,6 +1143,21 @@ describe('a group whose owner account is gone', () => {
     expect((await rename(c, id, 'No')).status).toBe(403)
     expect((await rename(b, id, 'Yes')).status).toBe(200)
     expect((await removeMember(b, id, c.id)).status).toBe(204)
+  })
+
+  it('the next group write writes the owner down, so a block does not move the group again', async () => {
+    const [owner] = await fillers(1)
+    const id = await group('G', [{ p: owner!, joinedAt: ago(5 * DAY) }, { p: b, joinedAt: ago(4 * DAY) }, { p: c, joinedAt: ago(3 * DAY) }])
+    await db().delete(user).where(eq(user.id, owner!.id))
+    expect(await roleOf(id, b)).toBe('member') // a read derives it, and writes nothing
+    await thread(c, id)
+    expect(await roleOf(id, b)).toBe('member')
+    await befriend(db(), c.id, d.id)
+    expect((await addMember(c, id, d.id)).status).toBe(200) // any group write
+    expect(await roleOf(id, b)).toBe('owner')
+    await db().update(user).set({ banned: true }).where(eq(user.id, b.id))
+    expect((await thread(c, id)).data.members.find((m) => m.userId === b.id)?.role).toBe('owner')
+    expect(await roleOf(id, c)).toBe('member')
   })
 
   it('the last one of them leaving the ownerless group deletes it', async () => {

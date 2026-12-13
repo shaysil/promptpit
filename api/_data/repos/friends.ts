@@ -54,9 +54,14 @@ async function loadPair(db: DbOrTx, a: string, b: string) {
  * A friendship began or ended (RC.7): the hub forgets the friend list and the online setting it cached for both people (before any
  * event, `Outbox.flush`), and the two people refetch their direct conversation, whose composer and online dot depend on it.
  */
-async function friendshipChanged(tx: Tx, outbox: Outbox, a: string, b: string): Promise<void> {
+async function friendshipChanged(tx: Tx, outbox: Outbox, a: string, b: string, ended = false): Promise<void> {
   outbox.invalidateUser(a)
   outbox.invalidateUser(b)
+  // Each person is now offline to the other: said by name, after the invalidation, because the audience rule no longer joins them.
+  if (ended) {
+    outbox.addTo(b, { t: 'presence', userId: a, online: false })
+    outbox.addTo(a, { t: 'presence', userId: b, online: false })
+  }
   const [direct] = await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.directKey, directKey(a, b)))
   if (direct) outbox.add({ t: 'conversation.changed', conversationId: direct.id })
 }
@@ -236,7 +241,7 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
       await db.transaction(async (tx) => {
         await lockPair(tx, me.userId, otherId)
         const ended = await tx.delete(friendships).where(friendshipOf(me.userId, otherId)).returning({ a: friendships.userA })
-        if (ended.length > 0) await friendshipChanged(tx, outbox, me.userId, otherId)
+        if (ended.length > 0) await friendshipChanged(tx, outbox, me.userId, otherId, true)
       })
       await flush(outbox, [])
     },

@@ -160,18 +160,33 @@ export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number;
       const seats =
         gone.length === 0 ? [] : (await db.select({ id: conversationMembers.conversationId }).from(conversationMembers).where(inArray(conversationMembers.userId, gone))).map((r) => r.id)
       await unseed(db)
-      try {
-        const hub = publisherOf(opts)
-        for (const id of new Set(seats)) hub.invalidateConversation(id)
-        for (const id of new Set([...gone, ...friends])) hub.invalidateUser(id)
-        for (const id of gone) hub.closeUser(id, WS_CLOSE.sessionEnded)
-      } catch (error) {
-        console.error(`[realtime] reset failed (${error instanceof Error ? error.name : typeof error})`)
+      // Right after the commit, nothing awaited in between: the deleted people's sockets close (they would otherwise keep receiving).
+      const hub = publisherOf(opts)
+      const guarded = (what: string, run: () => void) => {
+        try {
+          run()
+        } catch (error) {
+          console.error(`[realtime] reset ${what} failed (${error instanceof Error ? error.name : typeof error})`)
+        }
       }
-      const at = now()
-      const { inserted } = await seed(db, at)
-      const locals = await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, false)).orderBy(asc(profiles.userId))
-      for (const { id } of locals) await applyWelcomePackage(db, id, at)
+      guarded('close', () => {
+        for (const id of gone) hub.closeUser(id, WS_CLOSE.sessionEnded)
+      })
+      let inserted = 0
+      const locals: string[] = []
+      try {
+        const at = now()
+        inserted = (await seed(db, at)).inserted
+        locals.push(...(await db.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, false)).orderBy(asc(profiles.userId))).map((r) => r.id))
+        for (const id of locals) await applyWelcomePackage(db, id, at)
+      } finally {
+        // What the hub cached (member lists, friend lists) is wrong now: the seed came back under the same ids, and the welcome
+        // package gave the local accounts new friends. Forget it all AFTER the new rows are in, or a load in between would keep the old.
+        guarded('invalidate', () => {
+          for (const id of new Set(seats)) hub.invalidateConversation(id)
+          for (const id of new Set([...gone, ...friends, ...locals])) hub.invalidateUser(id)
+        })
+      }
       return inserted
     },
   }

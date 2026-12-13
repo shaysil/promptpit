@@ -145,6 +145,26 @@ describe('Outbox', () => {
     expect(p.events.map((e) => e.t)).toEqual(['typing', 'alert.changed'])
   })
 
+  it('addTo sends presence and conversation.changed to one named person, after the invalidations and the added events', async () => {
+    const p = recordingPublisher()
+    const box = new Outbox()
+    box.addTo('u2', { t: 'presence', userId: 'u1', online: false })
+    box.add(typing('c1'))
+    box.addTo('u3', { t: 'conversation.changed', conversationId: 'c1' })
+    box.invalidateUser('u1')
+    box.invalidate('c1')
+    box.alertChanged('u2')
+    await box.flush(p, unreadOf)
+    expect(p.calls).toEqual([
+      { op: 'invalidateConversation', conversationId: 'c1' },
+      { op: 'invalidateUser', userId: 'u1' },
+      { op: 'publish', event: typing('c1') },
+      { op: 'publish', event: { t: 'presence', userId: 'u1', online: false }, recipientId: 'u2' },
+      { op: 'publish', event: { t: 'conversation.changed', conversationId: 'c1' }, recipientId: 'u3' },
+      { op: 'publish', event: { t: 'alert.changed', unread: 0 }, recipientId: 'u2' },
+    ])
+  })
+
   it('empties itself: a second flush sends nothing', async () => {
     const p = recordingPublisher()
     const box = new Outbox()

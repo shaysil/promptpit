@@ -146,6 +146,18 @@ describe('audienceFor', () => {
     expect(audienceFor(e)).toEqual({ kind: 'presence', userId: B })
   })
 
+  it('names one person for presence and conversation.changed when the writer gives a recipient (RC.7)', () => {
+    const presence = { t: 'presence', userId: B, online: false } as const
+    const changed = { t: 'conversation.changed', conversationId: CONV } as const
+    expect(audienceFor(presence, C)).toEqual({ kind: 'user', userId: C })
+    expect(audienceFor(changed, C)).toEqual({ kind: 'user', userId: C })
+    // without a recipient nothing changes
+    expect(audienceFor(presence)).toEqual({ kind: 'presence', userId: B })
+    expect(audienceFor(changed)).toEqual(members)
+    // events that already have a wider audience ignore a recipient
+    expect(audienceFor({ t: 'message.new', message }, C)).toEqual(members)
+  })
+
   it('sends an alert change to its recipient only, and drops it without one', () => {
     const e = { t: 'alert.changed', unread: 3 } as const
     expect(audienceFor(e, C)).toEqual({ kind: 'user', userId: C })

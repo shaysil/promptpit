@@ -109,7 +109,18 @@ export function createGroupsServer(db: Db, opts: Opts = {}) {
     if (!conv) throw new DataError('not_found', 'Conversation not found')
     const rows = await tx.select().from(conversationMembers).where(eq(conversationMembers.conversationId, conversationId))
     if (!rows.some((r) => r.userId === me)) throw new DataError('not_found', 'Conversation not found')
-    return { conv, rows, active: rows.filter((r) => r.leftAt === null), mine: rows.find((r) => r.userId === me && r.leftAt === null) }
+    let seats = rows
+    // A group with no active owner (an owner's account was deleted, which cascaded their seat away) gets one written down now, so
+    // a later block of the new owner cannot move the group again. Readers derive the same person (`currentOwner`).
+    const live = rows.filter((r) => r.leftAt === null)
+    if (conv.kind === 'group' && live.length > 0 && !live.some((r) => r.role === 'owner')) {
+      const owner = currentOwner(rows, await bannedAmong(tx, live.map((r) => r.userId)))
+      if (owner) {
+        await tx.update(conversationMembers).set({ role: 'owner' }).where(eq(conversationMembers.id, owner.id))
+        seats = rows.map((r) => (r.id === owner.id ? { ...r, role: 'owner' } : r))
+      }
+    }
+    return { conv, rows: seats, active: seats.filter((r) => r.leftAt === null), mine: seats.find((r) => r.userId === me && r.leftAt === null) }
   }
 
   const needGroup = (kind: string) => {
@@ -231,6 +242,8 @@ export function createGroupsServer(db: Db, opts: Opts = {}) {
         const remaining = active.filter((r) => r.id !== seat.id)
 
         outbox.invalidate(conversationId)
+        // The person who left or was removed hears of it by name, after the invalidation: their other tabs refresh. They get nothing else.
+        outbox.addTo(seat.userId, { t: 'conversation.changed', conversationId })
         if (remaining.length === 0) return deleteConversation(tx, conversationId)
 
         await tx.update(conversationMembers).set({ leftAt: at }).where(eq(conversationMembers.id, seat.id))
@@ -269,7 +282,8 @@ export function createGroupsServer(db: Db, opts: Opts = {}) {
           .where(and(eq(conversationMembers.id, seat.id), sql`${conversationMembers.muted} is distinct from ${muted}`))
           .returning({ id: conversationMembers.id })
         if (moved.length === 0) return false
-        outbox.add({ t: 'conversation.changed', conversationId })
+        // Only the caller's own tabs: nobody else sees whether a conversation is muted.
+        outbox.addTo(me.userId, { t: 'conversation.changed', conversationId })
         return true
       })
       if (changed) await flush(outbox)

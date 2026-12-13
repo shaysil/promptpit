@@ -129,9 +129,14 @@ describe('the demo reset', () => {
     const closed = hub.calls.filter((c) => c.op === 'closeUser')
     expect(new Set(closed.map((c) => (c as { userId: string }).userId))).toEqual(new Set(SEED_USERS.map((u) => u.id)))
     for (const c of closed) expect((c as { code: number }).code).toBe(WS_CLOSE.sessionEnded)
+    // the sockets close first; everything the hub cached is forgotten afterwards, once the new seed and welcome package are in
+    const lastClose = hub.calls.map((c) => c.op).lastIndexOf('closeUser')
+    const firstInvalidate = hub.calls.findIndex((c) => c.op.startsWith('invalidate'))
+    expect(lastClose).toBeLessThan(firstInvalidate)
     expect(hub.calls).toContainEqual({ op: 'invalidateConversation', conversationId: id })
     const forgotten = new Set(hub.calls.filter((c) => c.op === 'invalidateUser').map((c) => (c as { userId: string }).userId))
     for (const u of SEED_USERS) expect(forgotten.has(u.id)).toBe(true)
+    expect(forgotten.has(real.id)).toBe(true) // the welcome package gave the local account new friends
     // the real person lost nothing but the seat of the seed person
     expect(await db().select().from(user).where(eq(user.id, real.id))).toHaveLength(1)
   })

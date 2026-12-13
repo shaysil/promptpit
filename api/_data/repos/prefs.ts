@@ -1,12 +1,12 @@
 // Alert preferences (PLAN M2.9, SPEC §6.11). A missing row reads as all on. Server-only; takes an injected Db.
 // Also the privacy setting "Show when I'm online" (RC-spec §4 Presence, PLAN RC.7), which lives on the profile.
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, or } from 'drizzle-orm'
 import type { PrivacyPrefs } from '../../../shared/chat-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { AlertPrefs } from '../../../shared/domain/types.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
-import { type AlertPrefsRow, alertPrefs, conversationMembers, conversations, profiles } from '../../_db/schema.ts'
+import { type AlertPrefsRow, alertPrefs, conversationMembers, conversations, friendships, profiles } from '../../_db/schema.ts'
 import { Outbox, publisherOf } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 
@@ -41,10 +41,10 @@ export function createPrefsServer(db: Db, opts: { now?: () => Date; hub?: RouteD
     /**
      * Sets "Show when I'm online" (`profiles.show_online`). A change makes the hub forget what it cached about the person (before
      * any event, `Outbox.flush`), tells the members of their direct conversations to refetch (the dot in the list), and, when the
-     * person is connected and turned it on, announces them online. Turning it off first tells the friends who see the dot that the
-     * person is offline: that goes out BEFORE the invalidation, because afterwards the hub's rule (presence goes only when the
-     * person shows it) would send it to nobody. It reveals less than the friends could see a moment ago, so nothing leaks.
-     * Setting the value it already has changes nothing and publishes nothing.
+     * person is connected and turned it on, announces them online. Turning it off tells each friend, by name and after the
+     * invalidation, that the person is offline: the hub's own rule (presence goes only when the person shows it) would now send it
+     * to nobody, and whether it was cached before the change must not matter. Setting the value it already has changes nothing and
+     * publishes nothing.
      */
     async setPrivacy(me: SessionUser, showOnline: boolean): Promise<PrivacyPrefs> {
       const outbox = new Outbox()
@@ -60,11 +60,14 @@ export function createPrefsServer(db: Db, opts: { now?: () => Date; hub?: RouteD
           .innerJoin(conversationMembers, eq(conversationMembers.conversationId, conversations.id))
           .where(and(eq(conversations.kind, 'direct'), eq(conversationMembers.userId, me.userId), isNull(conversationMembers.leftAt)))
         for (const { id } of direct) outbox.add({ t: 'conversation.changed', conversationId: id })
+        if (!showOnline) {
+          const rows = await tx.select().from(friendships).where(or(eq(friendships.userA, me.userId), eq(friendships.userB, me.userId)))
+          for (const f of rows) outbox.addTo(f.userA === me.userId ? f.userB : f.userA, { t: 'presence', userId: me.userId, online: false })
+        }
         return true
       })
       if (changed) {
         const hub = publisherOf(opts)
-        if (!showOnline) hub.publish({ t: 'presence', userId: me.userId, online: false })
         await outbox.flush(hub, async () => 0)
         if (showOnline && opts.hub?.()?.isOnline?.(me.userId)) hub.publish({ t: 'presence', userId: me.userId, online: true })
       }
