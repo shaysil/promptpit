@@ -44,15 +44,19 @@ function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps
   useEffect(() => captionRef.current?.focus(), [captionRef])
   // Back can close the dialog while a save is on its way: closing again then would leave the page.
   const shown = useRef(true)
-  const saved = useRef(false)
+  // The save on its way (true when it worked): Back can close the dialog before the answer, and the images that save
+  // attaches must not be deleted meanwhile.
+  const pendingSave = useRef<Promise<boolean>>(undefined)
   const { removeUnused } = imgs
   useEffect(() => {
     shown.current = true
     return () => {
       shown.current = false
       busyRef.current = false
-      // Closed without saving: what was uploaded here is not on the post, so it is deleted now.
-      if (!saved.current) removeUnused(new Set())
+      // Closed without saving, or the save failed: what was uploaded here is not on the post, so it is deleted.
+      const attempt = pendingSave.current
+      if (!attempt) removeUnused(new Set())
+      else void attempt.then((ok) => ok || removeUnused(new Set()))
     }
   }, [busyRef, removeUnused])
 
@@ -72,8 +76,9 @@ function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps
     setSaving(true)
     setFailure(undefined)
     try {
-      await data.posts.update(actorId, post.id, patch)
-      saved.current = true
+      const attempt = data.posts.update(actorId, post.id, patch)
+      pendingSave.current = attempt.then(() => true, () => false)
+      await attempt
       toast.success(t('post.saved'))
     } catch (error) {
       const code = error instanceof DataError ? error.code : undefined

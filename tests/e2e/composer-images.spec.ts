@@ -38,8 +38,13 @@ async function openImageComposer(page: Page, testInfo: TestInfo, t: Strings) {
   return dialog
 }
 
+// The upload goes to the `-dev` bucket, which exists only after the owner runs `npm run aws:setup -- --dev --apply`. Until then
+// `npm run verify` must not fail on this file: set PP_E2E_S3=1 once the bucket and its Lambda are set up.
+const bucketReady = process.env.PP_E2E_S3 === '1'
+
 for (const [lang, t] of [['en', en], ['he', he]] as const) {
   test.describe(`composer images (${lang})`, () => {
+    test.skip(!bucketReady, 'needs the dev S3 bucket (npm run aws:setup -- --dev); set PP_E2E_S3=1 when it is set up')
     test.use({ lang })
     let created: ReturnType<typeof trackPosts>
 

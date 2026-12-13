@@ -9,6 +9,9 @@ import type { PostType } from '@/data'
 import { ImageThumb } from '../ImageThumb'
 import type { ComposerImage } from '../validate'
 
+/** The live region is empty this long before it gets the new text. */
+const ANNOUNCE_DELAY_MS = 50
+
 export const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif'
 
 interface ImagesFieldProps {
@@ -40,6 +43,8 @@ export function ImagesField({ type, images, limitHit, onAdd, onFull, onRemove, o
   const list = useRef<HTMLUListElement>(null)
   const [announcement, setAnnouncement] = useState('')
   const focusAfter = useRef<Focus>(undefined)
+  const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(announceTimer.current), [])
   const full = images.length >= MEDIA_LIMITS.maxImages
   const screenshots = type === 'prompt' || type === 'link'
   const waiting = images.some((image) => image.status === 'processing' || image.status === 'uploading')
@@ -62,7 +67,11 @@ export function ImagesField({ type, images, limitHit, onAdd, onFull, onRemove, o
     const to = from + delta
     if (from < 0 || to < 0 || to >= images.length) return
     onMove(key, delta)
-    setAnnouncement(t('composer.images.moved', { index: to + 1, total: images.length }))
+    // Cleared first: the same words twice in a row are not announced again by a live region.
+    setAnnouncement('')
+    clearTimeout(announceTimer.current)
+    const text = t('composer.images.moved', { index: to + 1, total: images.length })
+    announceTimer.current = setTimeout(() => setAnnouncement(text), ANNOUNCE_DELAY_MS)
     focusAfter.current = { key, control: delta < 0 ? 'earlier' : 'later' }
   }
 

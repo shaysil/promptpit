@@ -26,7 +26,7 @@ describe('imageFailure', () => {
   it('maps the upload reasons and codes, never the server text', () => {
     const quota = new DataError('quota', 'Some server words', 'quota_exceeded')
     expect(imageFailure(quota)).toEqual({ key: 'composer.images.fail.quota', retry: false })
-    expect(imageFailure(new DataError('server', 'x', 'uploads_paused'))).toEqual({ key: 'composer.images.fail.paused', retry: true })
+    expect(imageFailure(new DataError('server', 'x', 'uploads_paused'))).toEqual({ key: 'composer.images.fail.paused', retry: false })
     expect(imageFailure(new DataError('invalid', 'x', 'media_invalid'))).toEqual({ key: 'composer.images.fail.refused', retry: false })
     expect(imageFailure(new DataError('server', 'x', 'upload_failed'))).toEqual({ key: 'composer.images.fail.uploadFailed', retry: true })
     expect(imageFailure(new DataError('offline'))).toEqual({ key: 'composer.images.fail.offline', retry: true })

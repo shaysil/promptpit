@@ -146,7 +146,7 @@ export function ImageThumb({ image, index, total, onMove, onRemove, onRetry, onA
           </Button>
         ) : null}
         {!describing && image.status !== 'failed' ? (
-          <Button type="button" variant="ghost" aria-expanded={false} onClick={() => (setDescribing(true), setFocusField(true))}>
+          <Button type="button" variant="ghost" onClick={() => (setDescribing(true), setFocusField(true))}>
             {t('composer.images.addDescription')}
           </Button>
         ) : null}

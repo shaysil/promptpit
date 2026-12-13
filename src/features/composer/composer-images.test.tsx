@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Toaster } from '@/components/ui/sonner'
 import { createHttpDataLayer, DataError, DataProvider, type DataLayer } from '@/data'
 import { draftKey } from '@/data/http/drafts'
-import { INFO, PATHS, data, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { INFO, PATHS, data, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { Draft, MediaRepo } from '@/data'
 import type { MediaWire } from '@shared/data-api.ts'
 import { ThemeProvider } from '@/design/theme'
@@ -212,14 +212,13 @@ describe('picking images', () => {
     expect(screen.queryByRole('button', { name: en.composer.images.retry })).toBeNull()
   })
 
-  it('says uploads are paused, and Retry works once they are back', async () => {
+  it('says uploads are paused because the shared storage is full, without Retry', async () => {
     media.upload.mockRejectedValueOnce(new DataError('server', 'x', 'uploads_paused'))
     mount('image')
     await ready()
     await pickFiles(file())
-    expect(await screen.findByText(en.composer.images.fail.paused)).toBeInTheDocument()
-    await userEvent.click(named(en.composer.images.retry))
-    await settledReady()
+    expect(await screen.findByText('Image uploads are paused: the shared storage is full. Tell the course admin.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.composer.images.retry })).toBeNull()
   })
 
   it('says it is offline, and keeps the image for Retry', async () => {
@@ -283,7 +282,7 @@ describe('ordering, descriptions and removing', () => {
     await twoImages()
     named('Move image 1 later').focus()
     await userEvent.keyboard('{Enter}')
-    expect(screen.getByText('Image moved to place 2 of 2')).toBeInTheDocument()
+    expect(await screen.findByText('Image moved to place 2 of 2')).toBeInTheDocument()
     // The image that moved is now last: its Later control cannot act, so its Earlier control takes the focus.
     await waitFor(() => expect(named('Move image 2 earlier')).toHaveFocus())
     await userEvent.click(postButton())
@@ -450,7 +449,9 @@ describe('Discard and drafts', () => {
     await pickFiles(file('1.jpg'), file('2.jpg'))
     await settledReady()
     await userEvent.click(named(en.composer.draft.discard))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.composer.draft.discardConfirm }))
+    const confirm = await screen.findByRole('dialog')
+    expect(confirm).toHaveTextContent(/images you uploaded are deleted too/)
+    await userEvent.click(within(confirm).getByRole('button', { name: en.composer.draft.discardConfirm }))
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(media.remove.mock.calls.map((c) => c[0]).sort()).toEqual(['m1', 'm2'])
   })
@@ -509,9 +510,22 @@ describe('paste and drop', () => {
     const caption = screen.getByRole('textbox', { name: en.composer.caption.optional })
     fireEvent.paste(caption, { clipboardData: { files: [], getData: () => 'plain' } })
     expect(media.process).not.toHaveBeenCalled()
-    fireEvent.paste(caption, { clipboardData: { files: [file('shot.png', 'image/png')] } })
+    fireEvent.paste(caption, { clipboardData: { files: [file('shot.png', 'image/png')], getData: () => '' } })
     await waitFor(() => expect(images()).toHaveLength(1))
     expect(media.process).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets text through when a paste into a field carries both text and an image file (a copied spreadsheet range)', async () => {
+    mount('image')
+    await ready()
+    const caption = screen.getByRole('textbox', { name: en.composer.caption.optional })
+    const data = { files: [file('cells.png', 'image/png')], getData: (type: string) => (type === 'text/plain' ? 'a\tb' : '') }
+    // fireEvent returns false when the default was prevented: the text must be left to paste.
+    expect(fireEvent.paste(caption, { clipboardData: data })).toBe(true)
+    expect(media.process).not.toHaveBeenCalled()
+    // The same clipboard pasted outside a field (the form itself) is an image paste.
+    expect(fireEvent.paste(document.querySelector('form')!, { clipboardData: data })).toBe(false)
+    await waitFor(() => expect(images()).toHaveLength(1))
   })
 
   it('takes dropped image files only, and shows the drop target while dragging', async () => {
@@ -534,11 +548,29 @@ describe('paste and drop', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: en.composer.type.image })).toHaveAttribute('aria-pressed', 'true'))
   })
 
-  it('ignores a drop on a Video post', async () => {
+  it('takes no image on a Video post, keeps the browser from opening the file, and says so', async () => {
     mount('video')
     await ready()
-    fireEvent.drop(document.querySelector('form')!, { dataTransfer: { types: ['Files'], files: [file('a.png', 'image/png')] } })
+    const form = document.querySelector('form')!
+    const dataTransfer = { types: ['Files'], files: [file('a.png', 'image/png')] }
+    expect(fireEvent.dragOver(form, { dataTransfer })).toBe(false)
+    expect(form).not.toHaveAttribute('data-dragging')
+    expect(fireEvent.drop(form, { dataTransfer })).toBe(false)
     expect(media.process).not.toHaveBeenCalled()
+    expect(await screen.findByText("Video posts don't take images.")).toBeInTheDocument()
+    await pill(en.composer.type.text)
+    expect(screen.queryByText("Video posts don't take images.")).toBeNull()
+  })
+
+  it('says when a drop held no image, and does not touch the form otherwise', async () => {
+    mount('image')
+    await ready()
+    const dataTransfer = { types: ['Files'], files: [file('notes.txt', 'text/plain')] }
+    expect(fireEvent.drop(document.querySelector('form')!, { dataTransfer })).toBe(false)
+    expect(await screen.findByText('No image was added. Drop JPEG, PNG, WebP or GIF files.')).toBeInTheDocument()
+    expect(media.process).not.toHaveBeenCalled()
+    // Something that is not a file drag (selected text) is left to the browser.
+    expect(fireEvent.drop(document.querySelector('form')!, { dataTransfer: { types: ['text/plain'], files: [] } })).toBe(true)
   })
 })
 
@@ -556,5 +588,68 @@ describe('leaving', () => {
     view.unmount()
     expect(signal?.aborted).toBe(true)
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview')
+  })
+})
+
+describe('hints and refused posts', () => {
+  it('says why Text did nothing while images are in the form, and the images stay', async () => {
+    mount('image')
+    await ready()
+    await pickFiles(file())
+    await settledReady()
+    await pill(en.composer.type.text)
+    expect(screen.getByText('Remove the images to make a Text post')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.composer.type.image })).toHaveAttribute('aria-pressed', 'true')
+    expect(images()).toHaveLength(1)
+    await userEvent.click(named('Remove image 1'))
+    expect(screen.queryByText('Remove the images to make a Text post')).toBeNull()
+  })
+
+  it('says the next move is announced again by clearing the live region first', async () => {
+    mount('image')
+    await ready()
+    await pickFiles(file('1.jpg'), file('2.jpg'), file('3.jpg'))
+    await settledReady()
+    const live = () => document.querySelector('p[aria-live="polite"].sr-only')!
+    await userEvent.click(named('Move image 1 later'))
+    await waitFor(() => expect(live()).toHaveTextContent('Image moved to place 2 of 3'))
+    await userEvent.click(named('Move image 2 later'))
+    // Cleared at once, so the screen reader sees a change; the text of the new place follows.
+    expect(live()).toBeEmptyDOMElement()
+    await waitFor(() => expect(live()).toHaveTextContent('Image moved to place 3 of 3'))
+  })
+
+  it('says storage is full when the post is refused for paused uploads', async () => {
+    server.use(http.post(`*${PATHS.posts}`, () => failure(409, 'conflict', 'uploads_paused')))
+    mount('image')
+    await ready()
+    await pickFiles(file())
+    await settledReady()
+    await userEvent.click(postButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Image uploads are paused: the shared storage is full. Tell the course admin.')
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['media_invalid', 409],
+    [undefined, 400],
+  ])('says an image expired when the post is refused (%s)', async (reason, status) => {
+    server.use(http.post(`*${PATHS.posts}`, () => failure(status, status === 400 ? 'invalid' : 'conflict', reason)))
+    mount('image')
+    await ready()
+    await pickFiles(file())
+    await settledReady()
+    await userEvent.click(postButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('An image in this post expired. Remove it and add it again.')
+  })
+
+  it('does not blame an image when a post without images is refused as invalid', async () => {
+    server.use(http.post(`*${PATHS.posts}`, () => failure(400, 'invalid')))
+    mount('text')
+    await ready()
+    await userEvent.type(screen.getByRole('textbox', { name: en.composer.caption.text }), 'Hi')
+    await settledReady()
+    await userEvent.click(postButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.common.actionFailed)
   })
 })

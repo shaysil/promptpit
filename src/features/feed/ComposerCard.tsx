@@ -15,7 +15,7 @@ const SHORTCUTS: { type: PostType; label: 'prompt' | 'repo' | 'video' | 'image';
   { type: 'image', label: 'image', tint: 'bg-tint-mint text-on-tint', icon: <ImageIcon aria-hidden className="size-4" /> },
 ]
 
-/** The composer card above the feed, from 640 px (NETWORK §3): the pill and three shortcuts that preselect a type. */
+/** The composer card above the feed, from 640 px (NETWORK §3): the pill and four shortcuts (Prompt, Repo, Video, Image) that preselect a type. */
 export function ComposerCard() {
   const { t } = useTranslation()
   const { overlay, open } = useOverlay()

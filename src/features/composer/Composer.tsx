@@ -33,6 +33,8 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
   const finished = useRef(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [dragging, setDragging] = useState(false)
+  // What the last drop said (no image in it, or a form that takes none), for the type it was dropped on.
+  const [dropNote, setDropNote] = useState<{ key: 'composer.images.dropNone' | 'composer.images.dropVideo'; type: PostType }>()
   const { images } = composer
   const field = (name: string) => state.fields[name] ?? ''
   const setLiveUrl = useCallback((value: string) => setField('liveUrl', value), [setField])
@@ -57,9 +59,14 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
 
   // Paste (Ctrl/Cmd+V) and drop of image files work anywhere in the form (IM-spec §1). Text pasted into a field is left alone.
   const imageFiles = (list: FileList | null | undefined) => Array.from(list ?? []).filter((file) => file.type.startsWith('image/'))
-  const hasFiles = (event: DragEvent) => composer.acceptsImages && Array.from(event.dataTransfer.types).includes('Files')
+  // Any file dropped on the form is ours to handle, or the browser would open it and leave the page with the draft in it.
+  const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes('Files')
   function paste(event: ClipboardEvent) {
-    const files = composer.acceptsImages ? imageFiles(event.clipboardData.files) : []
+    if (!composer.acceptsImages) return
+    // Copied cells and rich text carry an image of themselves beside their text: in a field the text is what is pasted.
+    const inField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+    if (inField && event.clipboardData.getData('text/plain') !== '') return
+    const files = imageFiles(event.clipboardData.files)
     if (files.length === 0) return
     event.preventDefault()
     images.add(files)
@@ -68,7 +75,12 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
     if (!hasFiles(event)) return
     event.preventDefault()
     setDragging(false)
-    images.add(imageFiles(event.dataTransfer.files))
+    const type = state.type
+    if (!composer.acceptsImages) return setDropNote({ key: 'composer.images.dropVideo', type })
+    const files = imageFiles(event.dataTransfer.files)
+    if (files.length === 0) return setDropNote({ key: 'composer.images.dropNone', type })
+    setDropNote(undefined)
+    images.add(files)
   }
 
   return (
@@ -78,7 +90,7 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
       onDragOver={(event) => {
         if (!hasFiles(event)) return
         event.preventDefault()
-        setDragging(true)
+        setDragging(composer.acceptsImages)
       }}
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDragging(false)}
       onDrop={drop}
@@ -118,6 +130,16 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
           onAlt={images.setAlt}
           onRetry={images.retry}
         />
+      ) : null}
+      {composer.typeHint ? (
+        <p role="status" className="m-0 text-meta text-muted">
+          {t('composer.type.removeImagesFirst')}
+        </p>
+      ) : null}
+      {dropNote && dropNote.type === state.type ? (
+        <p role="status" className="m-0 text-meta text-danger">
+          {t(dropNote.key)}
+        </p>
       ) : null}
       {composer.failure ? (
         <p role="alert" className="m-0 text-meta text-danger">

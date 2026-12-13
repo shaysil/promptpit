@@ -42,9 +42,16 @@ export type SubmitFailure =
   | 'composer.error.rateLimited'
   | 'composer.error.signedOut'
   | 'composer.error.signedOutUnsaved'
+  | 'composer.error.imagesPaused'
+  | 'composer.error.imageExpired'
   | 'common.actionFailed'
 
-function failureKey(error: unknown): SubmitFailure {
+/** `hasImages`: the post carried images, so a refusal as invalid is most likely an image the server no longer accepts (older than a day). */
+function failureKey(error: unknown, hasImages: boolean): SubmitFailure {
+  if (error instanceof DataError) {
+    if (error.reason === 'uploads_paused') return 'composer.error.imagesPaused'
+    if (hasImages && (error.reason === 'media_invalid' || error.code === 'invalid')) return 'composer.error.imageExpired'
+  }
   switch (error instanceof DataError ? error.code : undefined) {
     case 'offline':
       return 'composer.error.offline'
@@ -63,6 +70,8 @@ export interface Composer {
   images: ImagesController
   /** The form takes images (not a Video post). */
   acceptsImages: boolean
+  /** Text was pressed while images are in the form: it did nothing, and the screen says why until the next change. */
+  typeHint: boolean
   setType(type: PostType): void
   /** `caption` sets the caption; any other name is a type-specific field. */
   setField(name: string, value: string): void
@@ -125,10 +134,12 @@ export function useComposer(initialType?: PostType): Composer {
     typedRef.current = typed
   })
 
+  const [typeHint, setTypeHint] = useState(false)
   const markChanged = useCallback(() => {
     edited.current = true
     dirty.current = true
     setFailure(undefined)
+    setTypeHint(false)
   }, [])
   const imgs = useImages({ onChange: markChanged })
   const { add, remove, replace, discardAll, removeUnused } = imgs
@@ -224,6 +235,8 @@ export function useComposer(initialType?: PostType): Composer {
 
   const setType = useCallback(
     (type: PostType) => {
+      // A text post with images is an Image post: Text waits until the images are removed.
+      if (type === 'text' && latest.current.images.length > 0) return setTypeHint(true)
       autoImage.current = false
       change((current) => ({ ...current, type }))
     },
@@ -288,7 +301,7 @@ export function useComposer(initialType?: PostType): Composer {
       await data.drafts.clear(userId).catch(() => undefined)
       return post
     } catch (error) {
-      const key = failureKey(error)
+      const key = failureKey(error, 'images' in body && (body.images?.length ?? 0) > 0)
       // Whatever was typed in the last half second is kept, whether or not the session guard takes over next. The
       // message waits for that, because what it says about the draft depends on whether it could be saved.
       await writeRef.current()
@@ -326,6 +339,7 @@ export function useComposer(initialType?: PostType): Composer {
     state,
     images: { ...imgs, add: addImages, remove: removeImage },
     acceptsImages: takesImages(state.type),
+    typeHint,
     setType,
     setField,
     touch,

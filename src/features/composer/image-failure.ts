@@ -43,7 +43,7 @@ export function imageFailure(error: unknown): ImageFailure {
       case 'quota_exceeded':
         return { key: 'composer.images.fail.quota', retry: false }
       case 'uploads_paused':
-        return { key: 'composer.images.fail.paused', retry: true }
+        return { key: 'composer.images.fail.paused', retry: false }
       case 'media_invalid':
         return { key: 'composer.images.fail.refused', retry: false }
       case 'upload_failed':
