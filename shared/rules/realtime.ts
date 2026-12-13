@@ -28,6 +28,23 @@ export const REALTIME = {
   maxSocketsPerUser: 10,
 } as const
 
+/**
+ * The codes the server closes a live connection with. The client stops reconnecting on 4001 and 4003 and refetches the
+ * session.
+ */
+export const WS_CLOSE = {
+  /** The session ended: sign-out, password change, admin reset, or the session's `expiresAt` was reached. */
+  sessionEnded: 4001,
+  /** The person was blocked. */
+  blocked: 4003,
+  /** Too many connections for one person (`REALTIME.maxSocketsPerUser`). */
+  tooMany: 1008,
+  /** The server is shutting down. */
+  goingAway: 1001,
+  /** A write to the connection failed. */
+  failed: 1011,
+} as const
+
 const clamp01 = (r: number): number => (Number.isNaN(r) ? 0.5 : Math.min(1, Math.max(0, r)))
 
 /**

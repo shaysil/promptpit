@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ID } from '../../shared/domain/types.ts'
 import { REALTIME } from '../../shared/rules/realtime.ts'
 import type { ServerEvent } from '../../shared/realtime/events.ts'
-import { createHub, getHub, WS_CLOSE, type Hub, type HubLoaders, type SocketLike } from './hub.ts'
+import { createHub, getHub, WS_CLOSE, type Hub, type HubLoaders, type HubMember, type SocketLike } from './hub.ts'
 
 interface FakeSocket extends SocketLike {
   sent: string[]
@@ -28,28 +28,35 @@ interface World {
   /** Active members by conversation. */
   members: Record<string, ID[]>
   friends: Record<string, ID[]>
+  /** When each person joined (default: before every message of these tests). */
+  joined: Record<ID, string>
   /** People with "Show when I'm online" off. */
   hidden: Set<ID>
   banned: Set<ID>
 }
 
 function world(init: Partial<World> = {}): World {
-  return { members: {}, friends: {}, hidden: new Set(), banned: new Set(), ...init }
+  return { members: {}, friends: {}, joined: {}, hidden: new Set(), banned: new Set(), ...init }
 }
 
 function loadersOf(w: World) {
   return {
-    members: vi.fn<(id: ID) => ID[] | Promise<ID[]>>((id) => w.members[id] ?? []),
+    members: vi.fn<(id: ID) => HubMember[] | Promise<HubMember[]>>((id) =>
+      (w.members[id] ?? []).map((userId) => ({ userId, joinedAt: w.joined[userId] ?? EARLY })),
+    ),
     friends: vi.fn<(id: ID) => ID[] | Promise<ID[]>>((id) => w.friends[id] ?? []),
     showsOnline: vi.fn((id: ID) => !w.hidden.has(id)),
-    blocked: vi.fn((id: ID) => w.banned.has(id)),
+    blocked: vi.fn<(id: ID) => boolean | Promise<boolean>>((id) => w.banned.has(id)),
   } satisfies HubLoaders
 }
 
 const changed = (conversationId: string) => ({ t: 'conversation.changed', conversationId }) satisfies ServerEvent
 const presence = (userId: string, online: boolean) => ({ t: 'presence', userId, online }) satisfies ServerEvent
-const messageNew = (conversationId: string) =>
-  ({ t: 'message.new', message: { id: 'm1', conversationId, authorId: 'ann', clientId: 'c1' } }) as unknown as ServerEvent
+const EARLY = '2020-01-01T00:00:00Z'
+const messageOf = (t: 'message.new' | 'message.edited', conversationId: string, id = 'm1', createdAt = '2026-06-01T00:00:00Z') =>
+  ({ t, message: { id, conversationId, authorId: 'ann', clientId: `c-${id}`, createdAt } }) as unknown as ServerEvent
+const messageNew = (conversationId: string, id?: string, createdAt?: string) =>
+  messageOf('message.new', conversationId, id, createdAt)
 
 const EXPIRES = new Date('2030-01-01T00:00:00Z')
 
@@ -181,7 +188,7 @@ describe('membership cache (review focus 2)', () => {
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     l.members.mockImplementationOnce(async (id: ID) => {
-      const stale = w.members[id] ?? []
+      const stale = (w.members[id] ?? []).map((userId) => ({ userId, joinedAt: EARLY }))
       await gate
       return stale
     })
@@ -193,7 +200,7 @@ describe('membership cache (review focus 2)', () => {
     hub.invalidateConversation('c1')
     release()
     await hub.idle()
-    bob.sent.length = 0
+    expect(bob.sent).toEqual([]) // the event waited for the load and then read the fresh list
     hub.publish(changed('c1')) // must read the new list, not the stale one
     await hub.idle()
     expect(bob.sent).toEqual([])
@@ -213,6 +220,90 @@ describe('membership cache (review focus 2)', () => {
   })
 })
 
+describe('membership periods (review focus 1)', () => {
+  it('a member added while a message waits for its list does not get that message, but gets the "added" line', async () => {
+    const T1 = '2026-06-01T10:00:00Z'
+    const T2 = '2026-06-01T10:00:05Z'
+    const w = world({ members: { c1: ['ann', 'bob'] } })
+    const l = loadersOf(w)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    l.members.mockImplementationOnce(async (id: ID) => {
+      const old = (w.members[id] ?? []).map((userId) => ({ userId, joinedAt: EARLY }))
+      await gate
+      return old
+    })
+    hub = createHub(l)
+    const bob = open(hub, 'bob')
+    const carol = open(hub, 'carol')
+    await hub.idle()
+    bob.sent.length = carol.sent.length = 0
+
+    hub.publish(messageNew('c1', 'm1', T1)) // waits for the slow load
+    w.members.c1 = ['ann', 'bob', 'carol'] // carol is added after M1 was committed
+    w.joined.carol = T2
+    hub.invalidateConversation('c1')
+    hub.publish(messageNew('c1', 'm2', T2)) // the "added" line, made at the moment she joined
+    release()
+    await hub.idle()
+
+    expect(bob.got().map((e) => (e.t === 'message.new' ? e.message.id : e.t))).toEqual(['m1', 'm2'])
+    expect(carol.got().map((e) => (e.t === 'message.new' ? e.message.id : e.t))).toEqual(['m2'])
+  })
+
+  it('the same holds for an edit of an older message, and a message at exactly joinedAt is delivered', async () => {
+    const w = world({ members: { c1: ['ann', 'carol'] }, joined: { carol: '2026-06-01T10:00:00Z' } })
+    hub = createHub(loadersOf(w))
+    const carol = open(hub, 'carol')
+    await hub.idle()
+    carol.sent.length = 0
+    hub.publish(messageOf('message.edited', 'c1', 'old', '2026-06-01T09:59:59.999Z'))
+    hub.publish(messageOf('message.new', 'c1', 'edge', '2026-06-01T10:00:00Z'))
+    await hub.idle()
+    expect(carol.got().map((e) => (e.t === 'message.new' ? e.message.id : e.t))).toEqual(['edge'])
+  })
+})
+
+describe('bounded cache', () => {
+  it('does not store member lists of conversations that do not exist (client-chosen ids)', async () => {
+    const l = loadersOf(world({ members: { c1: ['ann'] } }))
+    hub = createHub(l)
+    expect(await hub.isMember('ann', 'c1')).toBe(true)
+    const before = hub.cacheSize()
+    for (let i = 0; i < 1000; i++) expect(await hub.isMember('ann', `made-up-${i}-${Math.random()}`)).toBe(false)
+    expect(hub.cacheSize()).toBe(before)
+  })
+
+  it('an event for a conversation with nobody in it reaches nobody and is not cached either', async () => {
+    hub = createHub(loadersOf(world()))
+    const ann = open(hub, 'ann')
+    await hub.idle()
+    const before = hub.cacheSize()
+    hub.publish(changed('empty'))
+    await hub.idle()
+    expect(ann.sent).toEqual([])
+    expect(hub.cacheSize()).toBe(before)
+  })
+
+  it('isMember reads again when the conversation was invalidated while it waited', async () => {
+    const w = world({ members: { c1: ['ann'] } })
+    const l = loadersOf(w)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    l.members.mockImplementationOnce(async () => {
+      const stale = [{ userId: 'ann', joinedAt: EARLY }]
+      await gate
+      return stale
+    })
+    hub = createHub(l)
+    const answer = hub.isMember('ann', 'c1')
+    w.members.c1 = []
+    hub.invalidateConversation('c1')
+    release()
+    expect(await answer).toBe(false)
+  })
+})
+
 describe('delivery order and failures', () => {
   it('keeps events in publish order when the first one waits for a loader', async () => {
     const l = loadersOf(world({ members: { c1: ['ann'], c2: ['ann'] } }))
@@ -220,7 +311,7 @@ describe('delivery order and failures', () => {
     const gate = new Promise<void>((r) => (release = r))
     l.members.mockImplementation(async (id: ID) => {
       if (id === 'c1') await gate
-      return ['ann']
+      return [{ userId: 'ann', joinedAt: EARLY }]
     })
     hub = createHub(l)
     const ann = open(hub, 'ann')
@@ -250,6 +341,24 @@ describe('delivery order and failures', () => {
     hub.publish(changed('c1'))
     await hub.idle()
     expect(ann.got()).toEqual([changed('c1')])
+  })
+
+  it('logs "unsettled" and drops the event when a state keeps being invalidated while it loads', async () => {
+    const l = loadersOf(world({ members: { c1: ['ann'] } }))
+    hub = createHub(l)
+    const ann = open(hub, 'ann')
+    await hub.idle()
+    ann.sent.length = 0
+    l.blocked.mockImplementation(async (id: ID) => {
+      await Promise.resolve()
+      hub.invalidateUser(id) // every load is overtaken by an invalidation
+      return false
+    })
+    hub.invalidateUser('ann')
+    hub.publish(changed('c1'))
+    await hub.idle()
+    expect(ann.sent).toEqual([])
+    expect(vi.mocked(console.error).mock.calls.flat().join(' ')).toContain('unsettled')
   })
 
   it('removes a socket whose send throws, and still serves the others', async () => {
@@ -311,6 +420,37 @@ describe('blocked people', () => {
     expect(ann.got()).toHaveLength(2)
     expect(bob.sent).toEqual([])
     expect(l.blocked.mock.calls.filter(([id]) => id === 'bob')).toHaveLength(1)
+  })
+
+  it('nobody gets the event when a block state cannot be read', async () => {
+    const l = loadersOf(world({ members: { c1: ['ann', 'bob'] } }))
+    l.blocked.mockImplementation(async (id: ID) => {
+      if (id === 'bob') throw Object.assign(new Error('connection lost'), { name: 'PgError' })
+      return false
+    })
+    hub = createHub(l)
+    const ann = open(hub, 'ann')
+    const bob = open(hub, 'bob')
+    await hub.idle()
+    ann.sent.length = bob.sent.length = 0
+    hub.publish(changed('c1'))
+    await hub.idle()
+    expect(ann.sent).toEqual([])
+    expect(bob.sent).toEqual([])
+  })
+
+  it('everyone and alert.changed skip a blocked person', async () => {
+    hub = createHub(loadersOf(world({ banned: new Set(['bob']) })))
+    const ann = open(hub, 'ann')
+    const bob = open(hub, 'bob')
+    await hub.idle()
+    ann.sent.length = bob.sent.length = 0
+    hub.publish({ t: 'post.counts', postId: 'p1', likeCount: 1, commentCount: 0, actorId: 'zed' })
+    hub.publish({ t: 'alert.changed', unread: 2 }, 'bob')
+    hub.publish({ t: 'alert.changed', unread: 2 }, 'ann')
+    await hub.idle()
+    expect(bob.sent).toEqual([])
+    expect(ann.got().map((e) => e.t)).toEqual(['post.counts', 'alert.changed'])
   })
 
   it('invalidateUser makes the hub read the block state again', async () => {
@@ -506,6 +646,35 @@ describe('session end', () => {
   })
 })
 
+describe('add edge cases', () => {
+  it('survives a socket whose close throws, for an expired session and for the 11th socket', () => {
+    hub = createHub(loadersOf(world()))
+    const boom = () => {
+      throw new Error('already closed')
+    }
+    const expired = socket()
+    expired.close = boom
+    expect(() => hub.add('ann', 's', expired, Date.now() - 1)).not.toThrow()
+    for (let i = 0; i < REALTIME.maxSocketsPerUser; i++) open(hub, 'bob', `s${i}`)
+    const extra = socket()
+    extra.close = boom
+    expect(() => hub.add('bob', 's11', extra, EXPIRES)).not.toThrow()
+    expect(hub.size()).toBe(10)
+  })
+
+  it('adding the same socket twice registers it once, with one timer', () => {
+    vi.useFakeTimers()
+    hub = createHub(loadersOf(world()))
+    const s = socket()
+    hub.add('ann', 's1', s, Date.now() + 60_000)
+    hub.add('ann', 's1', s, Date.now() + 60_000)
+    expect(hub.size()).toBe(1)
+    expect(vi.getTimerCount()).toBe(1)
+    hub.remove(s)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
 describe('closeSession and closeUser', () => {
   it('closeSession closes only that session, with 4001', async () => {
     hub = createHub(loadersOf(world({ members: { c1: ['ann'] } })))
@@ -578,5 +747,29 @@ describe('getHub', () => {
     expect(await h.isMember('ann', 'c1')).toBe(true)
     h.setLoaders(loadersOf(world()))
     expect(await h.isMember('ann', 'c1')).toBe(false)
+  })
+})
+
+describe('a hub nobody configured', () => {
+  it('sends nothing, and says so once', async () => {
+    const KEY = Symbol.for('promptpit.realtime')
+    const g = globalThis as { [KEY]?: Hub }
+    const kept = g[KEY]
+    delete g[KEY]
+    try {
+      const fresh = getHub()
+      expect(fresh).not.toBe(kept)
+      const s = socket()
+      fresh.add('ann', 's1', s, EXPIRES)
+      fresh.publish({ t: 'alert.changed', unread: 1 }, 'ann')
+      fresh.publish({ t: 'post.counts', postId: 'p', likeCount: 0, commentCount: 0, actorId: 'x' })
+      await fresh.idle()
+      expect(s.sent).toEqual([])
+      const said = vi.mocked(console.error).mock.calls.filter((c) => String(c[0]).includes('before setLoaders'))
+      expect(said).toHaveLength(1)
+      fresh.closeAll()
+    } finally {
+      g[KEY] = kept
+    }
   })
 })

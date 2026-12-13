@@ -8,23 +8,12 @@
 // the same write, see `Outbox.flush`) or, for `blocked`, until the person has no socket left. A load that was running when
 // its key was invalidated is not stored, so a stale list can never outlive an invalidation.
 import type { ID } from '../../shared/domain/types.ts'
-import { audienceFor, REALTIME, resolveAudience, type Audience } from '../../shared/rules/realtime.ts'
+import { visibleIn } from '../../shared/rules/chat.ts'
+import { audienceFor, REALTIME, resolveAudience, WS_CLOSE, type Audience } from '../../shared/rules/realtime.ts'
 import type { ServerEvent } from '../../shared/realtime/events.ts'
 import type { Publisher } from './publisher.ts'
 
-/** The close codes the hub sends. 4001 and 4003 tell the client to stop reconnecting and to refetch the session. */
-export const WS_CLOSE = {
-  /** The session ended: sign-out, password change, admin reset, or `expiresAt` reached. */
-  sessionEnded: 4001,
-  /** The person was blocked. */
-  blocked: 4003,
-  /** Too many sockets for one person (`REALTIME.maxSocketsPerUser`). */
-  tooMany: 1008,
-  /** The server is shutting down. */
-  goingAway: 1001,
-  /** A write to the socket failed. */
-  failed: 1011,
-} as const
+export { WS_CLOSE }
 
 /** The part of a socket the hub uses. `server/realtime.ts` adapts the library socket to it. */
 export interface SocketLike {
@@ -34,10 +23,16 @@ export interface SocketLike {
 
 type MaybePromise<T> = T | Promise<T>
 
+/** An active member and when the current membership began: a message made before it is not theirs to receive. */
+export interface HubMember {
+  userId: ID
+  joinedAt: string
+}
+
 /** The database reads behind the caches. They run only on a miss. */
 export interface HubLoaders {
-  /** The ACTIVE members of a conversation (not former members). */
-  members(conversationId: ID): MaybePromise<Iterable<ID>>
+  /** The ACTIVE members of a conversation (not former members), each with the start of the current membership (ISO time). */
+  members(conversationId: ID): MaybePromise<Iterable<HubMember>>
   /** All friends of a person, whether or not they show presence. */
   friends(userId: ID): MaybePromise<Iterable<ID>>
   /** `profiles.show_online` of a person. */
@@ -67,6 +62,8 @@ export interface Hub extends Publisher {
   closeAll(code?: number): void
   /** Replaces the loaders and forgets everything cached. The hub starts with loaders that know nobody. */
   setLoaders(loaders: HubLoaders): void
+  /** How many entries the caches hold (tests and monitoring). */
+  cacheSize(): number
   /** Resolves when every event published so far has been delivered or dropped. */
   idle(): Promise<void>
 }
@@ -75,19 +72,31 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 const SETTLE_ROUNDS = 4
 
 // The error name only: a driver error can hold SQL or row values (the same rule as `logFailure` in server/adapter.ts).
+function logNote(what: string, note: string): void {
+  console.error(`[realtime] ${what} failed (${note})`)
+}
+
 function logFailure(what: string, error: unknown): void {
-  console.error(`[realtime] ${what} failed (${error instanceof Error ? error.name : typeof error})`)
+  logNote(what, error instanceof Error ? error.name : typeof error)
 }
 
 /** A keyed cache that loads on a miss. Concurrent misses share one load; `invalidate` also drops a load in flight. */
 class Memo<V> {
   private values = new Map<ID, V>()
   private loading = new Map<ID, Promise<V>>()
-
+  /** Bumped by every invalidation, so a caller can tell that what it just read may be out of date. */
+  private epoch = 0
   private load: (key: ID) => MaybePromise<V>
+  private keep: (value: V) => boolean
 
-  constructor(load: (key: ID) => MaybePromise<V>) {
+  /** `keep` false: the value is returned but not stored (an empty member list: the id may be made up by a client). */
+  constructor(load: (key: ID) => MaybePromise<V>, keep: (value: V) => boolean = () => true) {
     this.load = load
+    this.keep = keep
+  }
+
+  get size(): number {
+    return this.values.size
   }
 
   get(key: ID): V | undefined {
@@ -102,7 +111,7 @@ class Memo<V> {
       (value) => {
         if (this.loading.get(key) === p) {
           this.loading.delete(key)
-          this.values.set(key, value)
+          if (this.keep(value)) this.values.set(key, value)
         }
         return value
       },
@@ -115,12 +124,25 @@ class Memo<V> {
     return p
   }
 
+  /** Like `ensure`, but loads again (up to twice) when an invalidation came while it waited. */
+  async current(key: ID): Promise<V> {
+    let value!: V
+    for (let i = 0; i < 3; i++) {
+      const epoch = this.epoch
+      value = await this.ensure(key)
+      if (epoch === this.epoch) return value
+    }
+    return value
+  }
+
   invalidate(key: ID): void {
+    this.epoch++
     this.values.delete(key)
     this.loading.delete(key)
   }
 
   clear(): void {
+    this.epoch++
     this.values.clear()
     this.loading.clear()
   }
@@ -134,10 +156,21 @@ interface Conn {
   timer?: ReturnType<typeof setTimeout>
 }
 
+/** What an unconfigured hub knows: nobody, and everybody is blocked, so it sends nothing. `setLoaders` replaces it (RC.9). */
+const emptyLoaders: HubLoaders = {
+  members: () => [],
+  friends: () => [],
+  showsOnline: () => false,
+  blocked: () => true,
+}
+
 /** Creates a hub. `now` is injected so tests control the presence window. */
 export function createHub(initial: HubLoaders, now: () => number = () => Date.now()): Hub {
   let loaders = initial
-  const members = new Memo<readonly ID[]>(async (id) => [...(await loaders.members(id))])
+  const members = new Memo<readonly HubMember[]>(
+    async (id) => [...(await loaders.members(id))],
+    (list) => list.length > 0,
+  )
   const friends = new Memo<readonly ID[]>(async (id) => [...(await loaders.friends(id))])
   const showsOnline = new Memo<boolean>((id) => loaders.showsOnline(id))
   // Read for people with a socket only; forgotten when their last socket goes.
@@ -147,6 +180,7 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
   const byUser = new Map<ID, Set<SocketLike>>()
 
   let queued = 0
+  let warnedUnconfigured = false
   let tail: Promise<void> = Promise.resolve()
 
   function clearTimer(c: Conn): void {
@@ -169,13 +203,17 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
     return c
   }
 
-  function shut(socket: SocketLike, code: number, reason: string): void {
-    drop(socket)
+  function refuse(socket: SocketLike, code: number, reason: string): void {
     try {
       socket.close(code, reason)
     } catch (error) {
       logFailure('close', error)
     }
+  }
+
+  function shut(socket: SocketLike, code: number, reason: string): void {
+    drop(socket)
+    refuse(socket, code, reason)
   }
 
   function arm(socket: SocketLike, c: Conn): void {
@@ -194,14 +232,14 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
   const hasSocket = (id: ID): boolean => byUser.has(id)
 
   /** The loads still missing before `a` can be resolved from memory. Empty when everything is cached. */
-  function missing(a: Audience): Promise<unknown>[] {
+  function missing(a: Audience, known?: readonly HubMember[]): Promise<unknown>[] {
     const loads: Promise<unknown>[] = []
     let candidates: Iterable<ID>
     switch (a.kind) {
       case 'members': {
-        const list = members.get(a.conversationId)
+        const list = known ?? members.get(a.conversationId)
         if (!list) return [members.ensure(a.conversationId)]
-        candidates = list
+        candidates = list.map((m) => m.userId)
         break
       }
       case 'user':
@@ -230,19 +268,27 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
     return loads
   }
 
-  /** Waits until `a` resolves from memory (an invalidation during a load may need another round). False when it gave up. */
-  async function settle(a: Audience): Promise<boolean> {
+  /**
+   * Waits until `a` resolves from memory (an invalidation during a load may need another round). `ok` is false when it
+   * gave up. For a conversation it also returns the member list it read, which is kept out of the cache when empty.
+   */
+  async function settle(a: Audience): Promise<{ ok: boolean; known?: readonly HubMember[] }> {
+    const known = a.kind === 'members' ? await members.current(a.conversationId) : undefined
     for (let i = 0; i < SETTLE_ROUNDS; i++) {
-      const loads = missing(a)
-      if (loads.length === 0) return true
+      const loads = missing(a, known)
+      if (loads.length === 0) return { ok: true, known }
       await Promise.all(loads)
     }
-    return missing(a).length === 0
+    return { ok: missing(a, known).length === 0, known }
   }
 
-  function fanOut(e: ServerEvent, a: Audience): void {
+  function fanOut(e: ServerEvent, a: Audience, known?: readonly HubMember[]): void {
+    const list = a.kind === 'members' ? (known ?? members.get(a.conversationId) ?? []) : []
+    // A message made before a person joined is not theirs, even when the member list was read after they were added.
+    const joined = new Map(list.map((m) => [m.userId, m.joinedAt]))
+    const ofMessage = e.t === 'message.new' || e.t === 'message.edited' ? e.message : undefined
     const ctx = {
-      members: (id: ID) => members.get(id) ?? [],
+      members: () => list.map((m) => m.userId),
       friends: (id: ID) => friends.get(id) ?? [],
       showsOnline: (id: ID) => showsOnline.get(id) ?? false,
       connected: () => byUser.keys(),
@@ -251,6 +297,7 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
     }
     const text = JSON.stringify(e)
     for (const id of resolveAudience(a, ctx)) {
+      if (ofMessage && !visibleIn([{ joinedAt: joined.get(id) ?? '' }], ofMessage.createdAt)) continue
       for (const socket of [...(byUser.get(id) ?? [])]) {
         try {
           socket.send(text)
@@ -265,6 +312,10 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
     publish(e, recipientId) {
       const a = audienceFor(e, recipientId)
       if (!a) return
+      if (loaders === emptyLoaders && !warnedUnconfigured) {
+        warnedUnconfigured = true
+        console.error('[realtime] publish before setLoaders: the hub sends nothing until the loaders are set')
+      }
       // Deliver at once when nothing is waiting and everything is cached; otherwise join the queue, so events keep their order.
       const loads = missing(a)
       if (queued === 0 && loads.length === 0) {
@@ -276,7 +327,9 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
       queued++
       tail = tail.then(async () => {
         try {
-          if (await settle(a)) fanOut(e, a)
+          const { ok, known } = await settle(a)
+          if (ok) fanOut(e, a, known)
+          else logNote('publish', 'unsettled')
         } catch (error) {
           logFailure('publish', error)
         } finally {
@@ -307,14 +360,15 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
     },
 
     add(userId, sessionId, socket, expiresAt) {
+      if (conns.has(socket)) return // already registered: a second `add` must not leak the first timer
       const expires = expiresAt instanceof Date ? expiresAt.getTime() : expiresAt
       if (expires <= now()) {
-        socket.close(WS_CLOSE.sessionEnded, 'session ended')
+        refuse(socket, WS_CLOSE.sessionEnded, 'session ended')
         return
       }
       const own = byUser.get(userId)
       if (own && own.size >= REALTIME.maxSocketsPerUser) {
-        socket.close(WS_CLOSE.tooMany, 'too many connections')
+        refuse(socket, WS_CLOSE.tooMany, 'too many connections')
         return
       }
       const c: Conn = { userId, sessionId, lastSeen: now(), expiresAt: expires }
@@ -338,11 +392,11 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
     },
 
     async isMember(userId, conversationId) {
-      return (await members.ensure(conversationId)).includes(userId)
+      return (await members.current(conversationId)).some((m) => m.userId === userId)
     },
 
     async onlineFriends(userId) {
-      const [mine, list] = await Promise.all([showsOnline.ensure(userId), friends.ensure(userId)])
+      const [mine, list] = await Promise.all([showsOnline.current(userId), friends.current(userId)])
       if (!mine) return []
       const t = now()
       const live = list.filter((id) =>
@@ -351,7 +405,7 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
           return c !== undefined && t - c.lastSeen <= REALTIME.presenceMs
         }),
       )
-      const shown = await Promise.all(live.map((id) => showsOnline.ensure(id)))
+      const shown = await Promise.all(live.map((id) => showsOnline.current(id)))
       return live.filter((_, i) => shown[i])
     },
 
@@ -371,6 +425,10 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
       blocked.clear()
     },
 
+    cacheSize() {
+      return members.size + friends.size + showsOnline.size + blocked.size
+    },
+
     async idle() {
       while (queued > 0) await tail
     },
@@ -380,13 +438,7 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
 
 const KEY = Symbol.for('promptpit.realtime')
 
-/** What an unconfigured hub knows: nobody. `setLoaders` replaces it (RC.9 wires the database loaders). */
-const emptyLoaders: HubLoaders = {
-  members: () => [],
-  friends: () => [],
-  showsOnline: () => false,
-  blocked: () => false,
-}
+
 
 /**
  * The one hub of the process. It lives on `globalThis` because the dev bridge loads modules with `ssrLoadModule`, which
