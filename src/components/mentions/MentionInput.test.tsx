@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { createHttpDataLayer, DataProvider, type User } from '@/data'
 import { keys } from '@/data/http/keys'
 import { PATHS, ME, data, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
@@ -555,5 +556,251 @@ describe('length', () => {
   it('keeps an invalid state given by the caller', async () => {
     await mount('', { 'aria-invalid': true })
     expect(field()).toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+describe('the field ref', () => {
+  it('is set once: typing, selecting and composing never run the caller ref again', async () => {
+    const ref = vi.fn()
+    await mount('Mine', { ref })
+    const calls = ref.mock.calls.length
+    expect(ref).toHaveBeenCalledWith(field())
+    caretAt(2)
+    await user().keyboard('XY')
+    compose('MiXYne!')
+    expect(ref.mock.calls.length).toBe(calls)
+  })
+
+  it('lets a focus-at-the-end ref run once, so the caret stays where it was put while typing in the middle', async () => {
+    function Edit() {
+      const [value, setValue] = useState('Mine')
+      const focusAtEnd = useCallback((el: HTMLTextAreaElement | null) => {
+        if (!el) return
+        el.focus()
+        el.setSelectionRange(el.value.length, el.value.length)
+      }, [])
+      return <MentionInput aria-label="Text" ref={focusAtEnd} value={value} onChange={setValue} />
+    }
+    await mount('', {}, () => <Edit />)
+    expect(field().selectionStart).toBe(4)
+    caretAt(2)
+    await user().keyboard('XY')
+    expect(field().value).toBe('MiXYne')
+    expect(field().selectionStart).toBe(4)
+  })
+})
+
+describe('stacking, status and states', () => {
+  it('lifts the field above later siblings while the picker is open, so they cannot cover it', async () => {
+    const { container } = await mount()
+    const wrapper = field().parentElement!
+    expect(wrapper).not.toHaveClass('z-20')
+    await user().type(field(), '@om')
+    await screen.findByRole('listbox')
+    expect(wrapper).toHaveClass('z-20')
+    // The highlight layer stays under the field.
+    expect(container.querySelector('[data-slot="mention-mirror"]')).toHaveClass('-z-10')
+  })
+
+  it('keeps one status region mounted, empty until the limit is reached, and disables the options at the limit', async () => {
+    await mount()
+    const status = screen.getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    await user().type(field(), '@om')
+    await screen.findByRole('listbox')
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status).toBeEmptyDOMElement()
+    expect(screen.getAllByRole('option')[0]).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('announces the limit in that same region, and marks the options aria-disabled', async () => {
+    const ten = Array.from({ length: 10 }, () => TOKEN(1)).join(' ')
+    await mount(`${ten} `)
+    const status = screen.getByRole('status')
+    await user().type(field(), '@yae')
+    await screen.findByRole('listbox')
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent('You can mention up to 10 people in one text.')
+    expect(screen.getByRole('option')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('styles the rows as the model list does: surface for the active row, pointer cursor', async () => {
+    await mount()
+    await user().type(field(), '@om')
+    const [first, second] = await screen.findAllByRole('option')
+    expect(first).toHaveClass('bg-surface', 'cursor-pointer')
+    expect(second).not.toHaveClass('bg-surface')
+    expect(screen.getByRole('listbox').parentElement).toHaveClass('bg-bg')
+  })
+
+  it('gives the mirror the 1.5 px border of an invalid field, so the marks stay under the text', async () => {
+    const { container } = await mount('', { 'aria-invalid': true })
+    expect(container.querySelector('[data-slot="mention-mirror"]')).toHaveClass('border-[1.5px]')
+  })
+
+  it('measures the invalid state like the counter, with the shortest handle while the cohort is unknown', async () => {
+    server.use(http.get(`*${PATHS.users}`, () => data({ error: 'x' } as never, 500)))
+    queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DataProvider layer={createHttpDataLayer({ queryClient })}>
+          <Harness initial={`${'a'.repeat(9)} ${TOKEN(1)}`} maxLength={15} />
+        </DataProvider>
+      </QueryClientProvider>,
+    )
+    // Raw, the token is 28 characters; counted as a mention it is at least 4, so this is 14 of 15.
+    expect(field()).not.toHaveAttribute('aria-invalid')
+  })
+})
+
+describe('a token nobody knows', () => {
+  it('stays a token through edits: shown as @unknown, never stored as that text', async () => {
+    const { container } = await mount(`hi ${TOKEN(99)}`)
+    expect(field().value).toBe('hi @unknown')
+    expect(container.querySelectorAll('mark')).toHaveLength(0)
+    caretAt(0)
+    await user().keyboard('oh ')
+    expect(last()).toBe(`oh hi ${TOKEN(99)}`)
+    caretAt(field().value.length)
+    await user().keyboard(', ok')
+    expect(last()).toBe(`oh hi ${TOKEN(99)}, ok`)
+  })
+
+  it('goes whole with Backspace', async () => {
+    await mount(`hi ${TOKEN(99)}`)
+    caretAt('hi @unknown'.length)
+    await user().keyboard('{Backspace}')
+    expect(last()).toBe('hi ')
+  })
+})
+
+describe('inside a real dialog', () => {
+  it('Escape closes the picker only; a second Escape closes the dialog', async () => {
+    const onOpenChange = vi.fn()
+    await mount('', {}, (node) => (
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogTitle>Edit</DialogTitle>
+          <DialogDescription>Edit the text</DialogDescription>
+          {node}
+        </DialogContent>
+      </Dialog>
+    ))
+    await user().type(field(), '@om')
+    await screen.findByRole('listbox')
+    await user().keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    await user().keyboard('{Escape}')
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything()))
+  })
+})
+
+describe('picking replaces the whole handle-like run', () => {
+  it('@om|ar becomes @omar followed by a space, not @omar plus the rest', async () => {
+    await mount()
+    await user().type(field(), '@omar')
+    caretAt(3)
+    await screen.findByRole('listbox')
+    await user().keyboard('{ArrowDown}{Enter}')
+    expect(last()).toBe(`${TOKEN(1)} `)
+    expect(field().value).toBe('@omar ')
+  })
+
+  it('does not swallow the next word after a space', async () => {
+    await mount('@om there')
+    caretAt(3)
+    await user().keyboard('{ArrowDown}{Enter}')
+    expect(last()).toBe(`${TOKEN(1)} there`)
+  })
+})
+
+describe('where the picker opens', () => {
+  const viewport = (height: number, offsetTop: number) =>
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: { height, offsetTop } })
+  afterEach(() => Reflect.deleteProperty(window, 'visualViewport'))
+
+  it('counts the visual viewport offset: scrolled by the keyboard, there is room below', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: 700 } as DOMRect)
+    viewport(800, 300) // visible down to 1,100 in layout coordinates
+    await mount()
+    await user().type(field(), '@om')
+    expect((await screen.findByRole('listbox')).parentElement).toHaveClass('top-full')
+  })
+
+  it('opens above when the rows would not fit below, however much room is left over a few rows', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: 700 } as DOMRect)
+    viewport(800, 0) // 100 px below; two rows need about 106
+    await mount()
+    await user().type(field(), '@om')
+    expect((await screen.findByRole('listbox')).parentElement).toHaveClass('bottom-full')
+  })
+
+  it('opens below when the few rows fit', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: 640 } as DOMRect)
+    viewport(800, 0) // 160 px below, two rows need about 106
+    await mount()
+    await user().type(field(), '@om')
+    expect((await screen.findByRole('listbox')).parentElement).toHaveClass('top-full')
+  })
+})
+
+describe('the browser undo stack', () => {
+  const original = document.execCommand
+  afterEach(() => {
+    document.execCommand = original
+  })
+  /** What a browser does for `execCommand`: edits the field at its selection and fires `input`. */
+  function fakeExec() {
+    const exec = vi.fn((command: string, _ui?: boolean, text?: string) => {
+      const el = field()
+      const from = el.selectionStart
+      const to = el.selectionEnd
+      const insert = command === 'insertText' ? (text ?? '') : ''
+      nativeValue.call(el, el.value.slice(0, from) + insert + el.value.slice(to))
+      el.setSelectionRange(from + insert.length, from + insert.length)
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: command === 'insertText' ? 'insertText' : 'deleteContentBackward' }))
+      return true
+    })
+    document.execCommand = exec as never
+    return exec
+  }
+
+  it('picks with insertText, so Ctrl+Z can undo it; the mention is a range, and an undo-like input leaves the rest right', async () => {
+    const exec = fakeExec()
+    const { container } = await mount()
+    await user().type(field(), 'hi @om')
+    await screen.findByRole('listbox')
+    await user().keyboard('{ArrowDown}{Enter}')
+    expect(exec).toHaveBeenCalledWith('insertText', false, '@omar ')
+    expect(last()).toBe(`hi ${TOKEN(1)} `)
+    expect(Array.from(container.querySelectorAll('mark'), (m) => m.textContent)).toEqual(['@omar'])
+    compose('hi @omar x')
+    expect(last()).toBe(`hi ${TOKEN(1)} x`)
+    // Undo takes back the x: the mention is still one.
+    compose('hi @omar ')
+    expect(last()).toBe(`hi ${TOKEN(1)} `)
+    // Undo takes back the pick: plain text again, no mention.
+    compose('hi @om')
+    expect(last()).toBe('hi @om')
+    expect(container.querySelectorAll('mark')).toHaveLength(0)
+  })
+
+  it('removes a whole mention with the delete command', async () => {
+    const exec = fakeExec()
+    await mount(`hi ${TOKEN(1)}`)
+    caretAt('hi @omar'.length)
+    await user().keyboard('{Backspace}')
+    expect(exec).toHaveBeenCalledWith('delete')
+    expect(last()).toBe('hi ')
+  })
+
+  it('falls back to editing the value when the command is refused', async () => {
+    document.execCommand = vi.fn(() => false)
+    await mount()
+    await user().type(field(), '@om')
+    await screen.findByRole('listbox')
+    await user().keyboard('{Enter}')
+    expect(last()).toBe(`${TOKEN(2)} `)
   })
 })

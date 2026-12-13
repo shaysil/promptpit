@@ -143,8 +143,8 @@ describe('the composer rule for a caption length', () => {
 
   it('measures a mention as its handle when handles are known', () => {
     const caption = `${'a'.repeat(4985)} ${TOKEN(2)}`
-    expect(fieldErrors(state(caption), { handleOf })).toEqual({ caption: 'composer.error.tooLong' })
-    expect(fieldErrors(state(`${'a'.repeat(4985)} ${TOKEN(1)}`), { handleOf })).toEqual({})
+    expect(fieldErrors(state(caption), {}, { handleOf })).toEqual({ caption: 'composer.error.tooLong' })
+    expect(fieldErrors(state(`${'a'.repeat(4985)} ${TOKEN(1)}`), {}, { handleOf })).toEqual({})
   })
 
   it('assumes the shortest handle when they are not known, so nothing is refused wrongly', () => {

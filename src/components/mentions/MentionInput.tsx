@@ -1,13 +1,14 @@
 // A text field where people can be mentioned (IM-spec §4): a native `<textarea dir="auto">` with a mirrored, aria-hidden layer
 // behind it that highlights each mention, and an ARIA combobox people picker. `value` and `onChange` use the STORED form
 // (`<@USER_ID>` tokens); the field shows `@handle`. Used by the caption and comment fields.
-import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type Ref } from 'react'
-import { charCount } from '@shared/domain/limits.ts'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
+import { MAX_MENTIONS, displayLength } from '@shared/rules/mentions.ts'
 import { Textarea } from '@/components/ui/textarea'
 import type { User } from '@/data'
 import { cn } from '@/lib/utils'
-import { MentionPicker, optionId } from './MentionPicker'
-import { useMentionState } from './useMentionState'
+import { MentionPicker, optionId, pickerFits, pickerMaxHeight } from './MentionPicker'
+import { useHandleOf, useMentionState } from './useMentionState'
 
 export interface MentionInputProps extends Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'dir' | 'maxLength' | 'ref'> {
   /** The stored text. */
@@ -21,9 +22,6 @@ export interface MentionInputProps extends Omit<ComponentProps<'textarea'>, 'val
   wrapperClassName?: string
   ref?: Ref<HTMLTextAreaElement>
 }
-
-/** The picker opens above the field when less than this is free below it (the room a phone keyboard leaves is measured by the visual viewport). */
-const ROOM_BELOW = 260
 
 function setRef<T>(ref: Ref<T> | undefined, node: T | null) {
   if (typeof ref === 'function') ref(node)
@@ -50,30 +48,51 @@ export function MentionInput({
   'aria-invalid': ariaInvalid,
   ...props
 }: MentionInputProps) {
+  const { t } = useTranslation()
   const listId = useId()
+  const handleOf = useHandleOf()
   const field = useRef<HTMLTextAreaElement | null>(null)
   const mirror = useRef<HTMLDivElement>(null)
   const state = useMentionState({ value, onChange, field, candidates })
   const [placement, setPlacement] = useState<'above' | 'below'>('below')
+  const [maxHeight, setMaxHeight] = useState(pickerMaxHeight(window.innerHeight))
+  // One ref function for the life of the component (and of the caller's ref): a new one each render would run the caller's ref
+  // again on every keystroke (a focus-at-the-end ref would drag the caret to the end).
+  const setField = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      field.current = node
+      setRef(ref, node)
+    },
+    [ref],
+  )
 
-  // Decided as the picker opens, from where the field is on the screen.
+  // Decided as the picker opens or changes its rows: does the list fit in what the screen shows below the field? The visible
+  // part is the visual viewport (a phone keyboard shrinks it, and it can be scrolled away from the layout viewport).
   const open = state.open
+  const rows = state.options.length
+  const hinted = state.limitHint
   useLayoutEffect(() => {
     const el = field.current
     if (!open || !el) return
-    const viewport = window.visualViewport?.height ?? window.innerHeight
-    setPlacement(viewport - el.getBoundingClientRect().bottom < ROOM_BELOW ? 'above' : 'below')
-  }, [open])
+    const viewport = window.visualViewport
+    const height = viewport?.height ?? window.innerHeight
+    const bottom = (viewport?.offsetTop ?? 0) + height
+    const max = pickerMaxHeight(height)
+    setMaxHeight(max)
+    setPlacement(pickerFits(rows, max, hinted, bottom - el.getBoundingClientRect().bottom) ? 'below' : 'above')
+  }, [open, rows, hinted])
 
-  const tooLong = maxLength !== undefined && charCount(state.text) > maxLength
+  // The same length as the counter: a mention as its `@handle` (the shortest handle while the people are not known).
+  const tooLong = maxLength !== undefined && displayLength(value, handleOf) > maxLength
+  const invalid = (ariaInvalid ?? (tooLong || undefined)) === true || ariaInvalid === 'true'
   const active = state.options[state.activeIndex]
 
   // Text around each mention, and the mention itself in a mark: transparent text, so only the highlight shows from behind the field.
-  const parts: (string | { key: number; text: string })[] = []
+  const parts: (string | { key: number; text: string; known: boolean })[] = []
   let at = 0
   for (const r of [...state.ranges].sort((a, b) => a.start - b.start)) {
     if (r.start > at) parts.push(state.text.slice(at, r.start))
-    parts.push({ key: r.start, text: state.text.slice(r.start, r.end) })
+    parts.push({ key: r.start, text: state.text.slice(r.start, r.end), known: state.known(r.userId) })
     at = r.end
   }
   parts.push(state.text.slice(at))
@@ -84,18 +103,22 @@ export function MentionInput({
   }
 
   return (
-    <div className={cn('relative isolate min-w-0 rounded-panel bg-bg', wrapperClassName)}>
+    <div className={cn('relative isolate min-w-0 rounded-panel bg-bg', open && 'z-20', wrapperClassName)}>
       {/* The same box, wrapping and direction as the field, so each mark sits exactly under its `@handle`. */}
       <div
         ref={mirror}
         aria-hidden
         dir="auto"
         data-slot="mention-mirror"
-        className="pointer-events-none absolute inset-0 -z-10 overflow-y-auto rounded-panel border border-transparent px-3 py-2.5 text-base break-words whitespace-pre-wrap text-transparent [scrollbar-color:transparent_transparent]"
+        className={cn(
+          'pointer-events-none absolute inset-0 -z-10 overflow-y-auto rounded-panel border-transparent px-3 py-2.5 text-base break-words whitespace-pre-wrap text-transparent [scrollbar-color:transparent_transparent]',
+          // The field's invalid border is thicker: the same here, so the text and the marks sit alike.
+          invalid ? 'border-[1.5px]' : 'border',
+        )}
       >
         {parts.map((part, index) =>
-          typeof part === 'string' ? (
-            part
+          typeof part === 'string' || !part.known ? (
+            typeof part === 'string' ? part : part.text
           ) : (
             <mark key={`${part.key}-${index}`} className="rounded-none bg-brand-soft text-transparent outline outline-1 outline-brand-line">
               {part.text}
@@ -106,10 +129,7 @@ export function MentionInput({
       </div>
       <Textarea
         {...props}
-        ref={(node) => {
-          field.current = node
-          setRef(ref, node)
-        }}
+        ref={setField}
         dir="auto"
         value={state.text}
         role="combobox"
@@ -156,12 +176,18 @@ export function MentionInput({
           onCompositionEnd?.(event)
         }}
       />
+      {/* Always mounted, so a screen reader hears the text appear. */}
+      <p role="status" className="sr-only">
+        {state.limitHint ? t('mentions.limit', { max: MAX_MENTIONS }) : null}
+      </p>
       {open ? (
         <MentionPicker
           id={listId}
           people={state.options}
           activeIndex={state.activeIndex}
           placement={placement}
+          maxHeight={maxHeight}
+          atLimit={state.atLimit}
           limitHint={state.limitHint}
           onPick={state.pick}
           onHover={state.setActive}

@@ -57,6 +57,25 @@ export function useHandleOf(): HandleOf {
   return ready ? handleOf : SHORTEST
 }
 
+const UNKNOWN = 'unknown'
+
+/** The characters a handle (or the start of a name) is made of: what the pick replaces after the caret. */
+const RUN = /^[\p{L}\p{N}\p{M}_-]+/u
+
+/**
+ * Edits the field through the browser, so its undo stack (Ctrl+Z) keeps the step. `insertText` over the range, or `delete` for
+ * an empty `text`. False when the browser has no such command or refuses it; the caller then sets the value itself.
+ */
+function editNatively(el: HTMLTextAreaElement, from: number, to: number, text: string): boolean {
+  if (typeof document.execCommand !== 'function') return false
+  try {
+    el.setSelectionRange(from, to)
+    return text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text)
+  } catch {
+    return false
+  }
+}
+
 /** Words of a name start a match too: "Omar Haddad" is found by `had`. */
 const SPLIT = /[\s._-]+/u
 
@@ -98,7 +117,12 @@ export function useMentionState({ value, onChange, field, candidates }: Options)
   const directory = useMentionDirectory()
   const { ready, handleOf, friendIds } = directory
   // Until the people are known a token cannot be shown; it stays in the text, whole, so editing cannot lose a mention.
-  const view = useMemo(() => (ready ? deserialize(value, handleOf) : { text: value, ranges: [] as MentionRange[] }), [ready, value, handleOf])
+  // A token nobody knows (a person who left) shows as `@unknown` but stays a range, so it goes back into the stored text as the token.
+  const view = useMemo(
+    () => (ready ? deserialize(value, (id) => handleOf(id) ?? UNKNOWN) : { text: value, ranges: [] as MentionRange[] }),
+    [ready, value, handleOf],
+  )
+  const known = useCallback((id: string) => handleOf(id) !== undefined, [handleOf])
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
   const [active, setActive] = useState(0)
@@ -106,6 +130,9 @@ export function useMentionState({ value, onChange, field, candidates }: Options)
   const [blocked, setBlocked] = useState(false)
   const composing = useRef(false)
   const pendingCaret = useRef<number | null>(null)
+  // The mention a native `insertText` is putting in: the input event it fires adds its range. `inputs` counts input events.
+  const pendingMention = useRef<{ range: MentionRange; text: string } | null>(null)
+  const inputs = useRef(0)
 
   const trigger = useMemo(() => (focused && ready ? mentionTrigger(view.text, caret, view.ranges) : null), [focused, ready, view, caret])
   const options = useMemo(
@@ -133,6 +160,10 @@ export function useMentionState({ value, onChange, field, candidates }: Options)
   function onInput(event: ChangeEvent<HTMLTextAreaElement>) {
     const el = event.currentTarget
     const ranges = rebaseRanges(view.text, view.ranges, el.value, el.selectionEnd)
+    const picked = pendingMention.current
+    pendingMention.current = null
+    inputs.current++
+    if (picked && el.value.slice(picked.range.start, picked.range.end) === picked.text) ranges.push(picked.range)
     readCaret(el)
     setActive(0)
     setBlocked(false)
@@ -148,21 +179,31 @@ export function useMentionState({ value, onChange, field, candidates }: Options)
       setBlocked(true)
       return
     }
-    const end = trigger.start + 1 + trigger.query.length
+    // The handle-like run after the caret goes too: `@om|ar` becomes `@omar `, not `@omar` and `ar`.
+    const start = trigger.start
+    const end = start + 1 + trigger.query.length + (RUN.exec(view.text.slice(start + 1 + trigger.query.length))?.[0].length ?? 0)
     const mention = `@${user.handle}`
     const tail = view.text.slice(end)
-    const text = `${view.text.slice(0, trigger.start)}${mention}${/^\s/.test(tail) ? '' : ' '}${tail}`
-    const delta = text.length - view.text.length
-    const ranges = [
-      ...view.ranges.filter((r) => r.end <= trigger.start),
-      { start: trigger.start, end: trigger.start + mention.length, userId: user.id },
-      ...view.ranges.filter((r) => r.start >= end).map((r) => ({ ...r, start: r.start + delta, end: r.end + delta })),
-    ]
-    pendingCaret.current = trigger.start + mention.length + 1
+    const insert = mention + (/^\s/.test(tail) ? '' : ' ')
+    const range = { start, end: start + mention.length, userId: user.id }
+    pendingCaret.current = start + mention.length + 1
     setCaret(pendingCaret.current)
     setActive(0)
     setBlocked(false)
-    emit(text, ranges)
+    const el = field.current
+    const before = inputs.current
+    if (el) {
+      pendingMention.current = { range, text: mention }
+      if (editNatively(el, start, end, insert) && inputs.current > before) return
+      pendingMention.current = null
+    }
+    const text = `${view.text.slice(0, start)}${insert}${tail}`
+    const delta = text.length - view.text.length
+    emit(text, [
+      ...view.ranges.filter((r) => r.end <= start),
+      range,
+      ...view.ranges.filter((r) => r.start >= end).map((r) => ({ ...r, start: r.start + delta, end: r.end + delta })),
+    ])
   }
 
   /** Backspace at the end of a mention, or Delete at its start (or either inside it), removes all of it. Returns whether it did. */
@@ -173,11 +214,13 @@ export function useMentionState({ value, onChange, field, candidates }: Options)
       const at = el.selectionStart
       const hit = view.ranges.find((r) => (direction === 'backward' ? r.start < at && at <= r.end : r.start <= at && at < r.end))
       if (!hit) return false
+      pendingCaret.current = hit.start
+      setCaret(hit.start)
+      const before = inputs.current
+      if (editNatively(el, hit.start, hit.end, '') && inputs.current > before) return true
       const size = hit.end - hit.start
       const text = view.text.slice(0, hit.start) + view.text.slice(hit.end)
       const ranges = view.ranges.filter((r) => r !== hit).map((r) => (r.start >= hit.end ? { ...r, start: r.start - size, end: r.end - size } : r))
-      pendingCaret.current = hit.start
-      setCaret(hit.start)
       emit(text, ranges)
       return true
     },
@@ -234,6 +277,8 @@ export function useMentionState({ value, onChange, field, candidates }: Options)
   return {
     ...view,
     ready,
+    known,
+    atLimit,
     open,
     options,
     activeIndex,

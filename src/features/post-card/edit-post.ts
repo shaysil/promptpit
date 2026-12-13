@@ -45,7 +45,7 @@ export function editState(post: Post): ComposerState {
 /** The problems of the fields that can be edited. */
 export function editErrors(state: ComposerState, handleOf?: HandleOf): FieldErrors {
   const editable: readonly FieldName[] = editsImages(state.type) ? [...EDITABLE[state.type], 'images'] : EDITABLE[state.type]
-  return Object.fromEntries(Object.entries(fieldErrors(state, { handleOf })).filter(([name]) => editable.includes(name as FieldName)))
+  return Object.fromEntries(Object.entries(fieldErrors(state, {}, { handleOf })).filter(([name]) => editable.includes(name as FieldName)))
 }
 
 /** Only what really changed; an optional field that was emptied is sent as `''`, which removes it. */

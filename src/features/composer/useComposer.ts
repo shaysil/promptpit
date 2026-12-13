@@ -280,12 +280,12 @@ export function useComposer(initialType?: PostType): Composer {
   )
   const touch = useCallback((name: FieldName) => setTouched((current) => (current.has(name) ? current : new Set(current).add(name))), [])
 
-  const allErrors = useMemo(() => fieldErrors(state, { liveDetectedFor, handleOf }), [state, liveDetectedFor, handleOf])
+  const allErrors = useMemo(() => fieldErrors(state, { liveDetectedFor }, { handleOf }), [state, liveDetectedFor, handleOf])
   const errors = useMemo(
     () => Object.fromEntries(Object.entries(allErrors).filter(([name]) => touched.has(name))) as FieldErrors,
     [allErrors, touched],
   )
-  const input = useMemo(() => buildInput(state, { liveDetectedFor, handleOf }), [state, liveDetectedFor, handleOf])
+  const input = useMemo(() => buildInput(state, { liveDetectedFor }, { handleOf }), [state, liveDetectedFor, handleOf])
 
   const submit = useCallback(async (): Promise<Post | null> => {
     const body = input

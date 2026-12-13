@@ -308,6 +308,19 @@ describe('comments', () => {
     expect(within(changed!).getByText(en.comments.edited)).toBeInTheDocument()
   })
 
+  it('keeps the caret where it is put while editing in the middle of a comment', async () => {
+    comments = [comment('c2', 'me', 'Mine')]
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
+    const editField = screen.getByRole('combobox', { name: en.comments.editField }) as HTMLTextAreaElement
+    // Opens with the caret after the text.
+    expect(editField.selectionStart).toBe(4)
+    editField.setSelectionRange(2, 2)
+    await userEvent.keyboard('XY')
+    expect(editField).toHaveValue('MiXYne')
+    expect(editField.selectionStart).toBe(4)
+  })
+
   it('lets the author edit a comment in place; it then shows "edited" and focus returns to Edit', async () => {
     comments = [comment('c2', 'me', 'Mine')]
     server.use(http.patch(`*${PATHS.comment}`, async ({ request }) => {
