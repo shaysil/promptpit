@@ -1,9 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useConnectionState, useLive } from './hooks'
+import { INFO } from './http/test-server'
+import { keys } from './http/keys'
+import type { SocketLike } from './realtime'
 import { createHttpDataLayer } from './http/layer'
-import { DataProvider, useData } from './provider'
+import { DataProvider, useData, useRealtime } from './provider'
 import type { DataLayer } from './repos'
 
 const wrapperFor = (layer?: DataLayer) => {
@@ -54,5 +58,103 @@ describe('useData', () => {
     ])
     expect(send).not.toHaveBeenCalled()
     send.mockRestore()
+  })
+})
+
+describe('the live socket', () => {
+  class FakeSocket implements SocketLike {
+    static all: FakeSocket[] = []
+    onopen: SocketLike['onopen'] = null
+    onmessage: SocketLike['onmessage'] = null
+    onclose: SocketLike['onclose'] = null
+    onerror: SocketLike['onerror'] = null
+    closed: number | undefined
+    url: string
+    constructor(url: string) {
+      this.url = url
+      FakeSocket.all.push(this)
+    }
+    send() {}
+    close(code?: number) {
+      this.closed = code
+    }
+  }
+  afterEach(() => {
+    FakeSocket.all = []
+    vi.unstubAllGlobals()
+  })
+
+  function setup(layer?: DataLayer) {
+    vi.stubGlobal('WebSocket', FakeSocket)
+    const queryClient = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <DataProvider layer={layer}>{children}</DataProvider>
+      </QueryClientProvider>
+    )
+    return { queryClient, wrapper }
+  }
+
+  it('does not start before the session is known, and sends nothing', async () => {
+    const send = vi.spyOn(globalThis, 'fetch')
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useConnectionState(), { wrapper })
+    expect(result.current).toBe('closed')
+    expect(FakeSocket.all).toHaveLength(0)
+    expect(send).not.toHaveBeenCalled()
+    send.mockRestore()
+  })
+
+  it('starts when someone is signed in and stops when they sign out', async () => {
+    const { queryClient, wrapper } = setup()
+    const { result } = renderHook(() => ({ state: useConnectionState(), live: useLive(), rt: useRealtime() }), { wrapper })
+    await act(async () => void queryClient.setQueryData(keys.session, INFO))
+    await waitFor(() => expect(FakeSocket.all).toHaveLength(1))
+    expect(FakeSocket.all[0]!.url).toMatch(/^wss?:\/\/[^/]+\/api\/ws$/)
+    expect(result.current.state).toBe('connecting')
+    expect(result.current.live).toBe(false)
+    await act(async () => FakeSocket.all[0]!.onopen?.({}))
+    expect(result.current.state).toBe('open')
+    expect(result.current.live).toBe(true)
+
+    await act(async () => void queryClient.setQueryData(keys.session, null))
+    await waitFor(() => expect(FakeSocket.all[0]!.closed).toBe(1000))
+    expect(result.current.state).toBe('closed')
+    expect(result.current.rt).toBeNull()
+  })
+
+  it('starts a new socket for a different person, and closes the old one', async () => {
+    const { queryClient, wrapper } = setup()
+    renderHook(() => useConnectionState(), { wrapper })
+    await act(async () => void queryClient.setQueryData(keys.session, INFO))
+    await waitFor(() => expect(FakeSocket.all).toHaveLength(1))
+    await act(async () => void queryClient.setQueryData(keys.session, { ...INFO, user: { ...INFO.user, id: 'other' } }))
+    await waitFor(() => expect(FakeSocket.all).toHaveLength(2))
+    expect(FakeSocket.all[0]!.closed).toBe(1000)
+  })
+
+  it('a test layer gets no socket', async () => {
+    const queryClient = new QueryClient()
+    const layer = createHttpDataLayer({ queryClient })
+    vi.stubGlobal('WebSocket', FakeSocket)
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <DataProvider layer={layer}>{children}</DataProvider>
+      </QueryClientProvider>
+    )
+    renderHook(() => useConnectionState(), { wrapper })
+    await act(async () => void queryClient.setQueryData(keys.session, INFO))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(FakeSocket.all).toHaveLength(0)
+  })
+
+  it('code 4001 makes the next session read go to the server', async () => {
+    const { queryClient, wrapper } = setup()
+    renderHook(() => useConnectionState(), { wrapper })
+    await act(async () => void queryClient.setQueryData(keys.session, INFO))
+    await waitFor(() => expect(FakeSocket.all).toHaveLength(1))
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    await act(async () => FakeSocket.all[0]!.onclose?.({ code: 4001 }))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.session })
   })
 })

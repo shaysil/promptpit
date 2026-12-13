@@ -7,6 +7,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { COMMENT, INFO, ME, OTHER, data, failure, page, post, record, server, sessionHandlers, type Seen } from './http/test-server'
 import {
   mergeFeedHead,
+  poll,
+  POLL_MS,
+  useConnectionState,
+  useLive,
   useAccounts,
   useComments,
   useConnectedProviders,
@@ -25,6 +29,7 @@ import {
 } from './hooks'
 import { createHttpDataLayer } from './http/layer'
 import { DataProvider } from './provider'
+import type { ConnectionState, Realtime } from './realtime'
 import type { DataLayer } from './repos'
 
 let queryClient: QueryClient
@@ -373,6 +378,84 @@ describe('polling and lookups', () => {
     await tick(90_000)
     expect(count('GET', '/api/data/notifications/unread-count')).toBe(before)
     visibility.mockRestore()
+  })
+
+  describe('with the live socket', () => {
+    function fakeRealtime(initial: ConnectionState) {
+      let state = initial
+      const listeners = new Set<() => void>()
+      const rt: Realtime = {
+        start() {},
+        stop() {},
+        state: () => state,
+        subscribe(fn) {
+          listeners.add(fn)
+          return () => void listeners.delete(fn)
+        },
+        sendTyping() {},
+        onOpen: () => () => {},
+      }
+      return {
+        rt,
+        set(next: ConnectionState) {
+          act(() => {
+            state = next
+            for (const fn of [...listeners]) fn()
+          })
+        },
+      }
+    }
+    const withSocket = (rt: Realtime) => ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <DataProvider layer={layer} realtime={rt}>
+          {children}
+        </DataProvider>
+      </QueryClientProvider>
+    )
+    const reads = () => count('GET', '/api/data/notifications/unread-count')
+
+    it('polling is off while the socket is open and back within one interval when it drops', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      server.use(http.get('*/api/data/notifications/unread-count', () => data({ count: 1 })))
+      const socket = fakeRealtime('open')
+      const { result } = renderHook(() => ({ unread: useUnreadCount(), live: useLive(), state: useConnectionState() }), {
+        wrapper: withSocket(socket.rt),
+      })
+      await waitFor(() => expect(result.current.unread).toBe(1))
+      expect(result.current.live).toBe(true)
+      const first = reads()
+      await tick(5 * POLL_MS)
+      expect(reads()).toBe(first)
+
+      socket.set('reconnecting')
+      expect(result.current.live).toBe(false)
+      expect(result.current.state).toBe('reconnecting')
+      await tick(POLL_MS)
+      await waitFor(() => expect(reads()).toBeGreaterThan(first))
+
+      // Open again: polling stops.
+      socket.set('open')
+      const again = reads()
+      await tick(5 * POLL_MS)
+      expect(reads()).toBe(again)
+    })
+
+    it('polls as before with no socket', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      server.use(http.get('*/api/data/notifications/unread-count', () => data({ count: 1 })))
+      const { result } = renderHook(() => ({ unread: useUnreadCount(), live: useLive(), state: useConnectionState() }), { wrapper })
+      await waitFor(() => expect(result.current.unread).toBe(1))
+      expect(result.current.live).toBe(false)
+      expect(result.current.state).toBe('closed')
+      const first = reads()
+      await tick(POLL_MS)
+      await waitFor(() => expect(reads()).toBeGreaterThan(first))
+    })
+
+    it('poll(live) sets the interval only while the socket is down', () => {
+      expect(poll(false)).toMatchObject({ refetchInterval: POLL_MS })
+      expect(poll(true)).toMatchObject({ refetchInterval: false })
+    })
   })
 
   it('useUserByHandle gives null for nobody', async () => {

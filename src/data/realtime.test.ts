@@ -1,0 +1,669 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MessageWire } from '@shared/chat-api.ts'
+import type { Post } from '@shared/domain/types.ts'
+import { REALTIME, WS_CLOSE, backoffDelay } from '@shared/rules/realtime.ts'
+import { keys } from './http/keys'
+import { createRealtime, mergeMessages, socketUrl, type MessagesCache, type Realtime, type SocketLike } from './realtime'
+
+class FakeSocket implements SocketLike {
+  static all: FakeSocket[] = []
+  onopen: SocketLike['onopen'] = null
+  onmessage: SocketLike['onmessage'] = null
+  onclose: SocketLike['onclose'] = null
+  onerror: SocketLike['onerror'] = null
+  sent: unknown[] = []
+  closed: { code?: number; reason?: string } | undefined
+  url: string
+  constructor(url: string) {
+    this.url = url
+    FakeSocket.all.push(this)
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data))
+  }
+  close(code?: number, reason?: string) {
+    this.closed = { code, reason }
+  }
+  open() {
+    this.onopen?.({})
+  }
+  frame(value: unknown) {
+    this.onmessage?.({ data: typeof value === 'string' ? value : JSON.stringify(value) })
+  }
+  drop(code = 1006) {
+    this.onclose?.({ code })
+  }
+}
+
+const sockets = () => FakeSocket.all
+const last = () => FakeSocket.all.at(-1)!
+
+const msg = (id: string, extra: Partial<MessageWire> = {}): MessageWire => ({
+  id,
+  conversationId: 'c1',
+  authorId: 'u2',
+  clientId: `k-${id}`,
+  body: `body ${id}`,
+  images: [],
+  createdAt: '2026-12-01T10:00:00.000Z',
+  ...extra,
+})
+
+const post = (id: string): Post =>
+  ({ id, authorId: 'u2', type: 'text', caption: id, createdAt: '2026-01-02T00:00:00.000Z', likeCount: 1, commentCount: 1 }) as Post
+
+let queryClient: QueryClient
+let rt: Realtime
+let fetchMock: ReturnType<typeof vi.fn>
+let sessionEnded: ReturnType<typeof vi.fn>
+let random: number
+
+function make(extra: Partial<Parameters<typeof createRealtime>[0]> = {}) {
+  rt = createRealtime({
+    queryClient,
+    url: 'ws://localhost/api/ws',
+    me: 'me',
+    socket: (url) => new FakeSocket(url),
+    random: () => random,
+    fetch: fetchMock as unknown as typeof fetch,
+    onSessionEnded: sessionEnded as unknown as () => void,
+    ...extra,
+  })
+  return rt
+}
+
+/** Starts, opens the first socket and returns it. */
+function up() {
+  make()
+  rt.start()
+  const s = last()
+  s.open()
+  return s
+}
+
+const invalidated = () => vi.spyOn(queryClient, 'invalidateQueries')
+const keysOf = (spy: ReturnType<typeof invalidated>) => spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey))
+const sawKey = (spy: ReturnType<typeof invalidated>, key: readonly unknown[]) => keysOf(spy).includes(JSON.stringify(key))
+
+const setVisibility = (value: 'visible' | 'hidden') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+const page = (items: MessageWire[], hasMore = false) =>
+  Promise.resolve(new Response(JSON.stringify({ data: { items, hasMore } }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  FakeSocket.all = []
+  queryClient = new QueryClient()
+  fetchMock = vi.fn()
+  sessionEnded = vi.fn()
+  random = 0.5
+})
+afterEach(() => {
+  rt?.stop()
+  vi.useRealTimers()
+  queryClient.clear()
+  Reflect.deleteProperty(document, 'visibilityState')
+  vi.restoreAllMocks()
+})
+
+describe('connection states', () => {
+  it('is closed before start, connecting after it, open on open', () => {
+    make()
+    expect(rt.state()).toBe('closed')
+    rt.start()
+    expect(rt.state()).toBe('connecting')
+    expect(last().url).toBe('ws://localhost/api/ws')
+    last().open()
+    expect(rt.state()).toBe('open')
+  })
+
+  it('tells subscribers of each change, once', () => {
+    make()
+    const fn = vi.fn()
+    const off = rt.subscribe(fn)
+    rt.start()
+    last().open()
+    last().drop()
+    expect(fn).toHaveBeenCalledTimes(3)
+    off()
+    rt.stop()
+    expect(fn).toHaveBeenCalledTimes(3)
+  })
+
+  it('reconnects after a drop, and stop() closes for good', () => {
+    const s = up()
+    s.drop()
+    expect(rt.state()).toBe('reconnecting')
+    rt.stop()
+    expect(rt.state()).toBe('closed')
+    vi.advanceTimersByTime(60_000)
+    expect(sockets()).toHaveLength(1)
+  })
+
+  it('stop() closes the open socket with a normal close and ignores what it still says', () => {
+    const s = up()
+    rt.stop()
+    expect(s.closed?.code).toBe(1000)
+    expect(s.onmessage).toBeNull()
+    expect(rt.state()).toBe('closed')
+  })
+
+  it('can start again after stop()', () => {
+    up()
+    rt.stop()
+    rt.start()
+    expect(rt.state()).toBe('connecting')
+    expect(sockets()).toHaveLength(2)
+  })
+
+  it('start() twice opens one socket', () => {
+    make()
+    rt.start()
+    rt.start()
+    expect(sockets()).toHaveLength(1)
+  })
+
+  it('socketUrl follows the page protocol', () => {
+    expect(socketUrl({ protocol: 'https:', host: 'app.example' })).toBe('wss://app.example/api/ws')
+    expect(socketUrl({ protocol: 'http:', host: 'localhost:5173' })).toBe('ws://localhost:5173/api/ws')
+  })
+})
+
+describe('backoff', () => {
+  it.each([
+    [0, 0],
+    [0.5, 0.5],
+    [1, 1],
+  ])('waits backoffDelay(attempt, %s) before each retry, doubling up to 30 s', (r) => {
+    random = r
+    make()
+    rt.start()
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const wait = backoffDelay(attempt, r)
+      const before = sockets().length
+      last().drop()
+      vi.advanceTimersByTime(wait - 1)
+      expect(sockets()).toHaveLength(before)
+      vi.advanceTimersByTime(1)
+      expect(sockets()).toHaveLength(before + 1)
+      expect(wait).toBeLessThanOrEqual(30_000)
+    }
+  })
+
+  it('first retry is within 0.8 to 1.2 s, and a late one never above 30 s', () => {
+    for (const r of [0, 1]) {
+      expect(backoffDelay(0, r)).toBeGreaterThanOrEqual(800)
+      expect(backoffDelay(0, r)).toBeLessThanOrEqual(1200)
+      expect(backoffDelay(20, r)).toBeLessThanOrEqual(30_000)
+    }
+  })
+
+  it('starts over after a successful open', () => {
+    make()
+    rt.start()
+    for (let i = 0; i < 4; i++) {
+      last().drop()
+      vi.advanceTimersByTime(30_000)
+    }
+    last().open()
+    const count = sockets().length
+    last().drop()
+    vi.advanceTimersByTime(backoffDelay(0, 0.5) - 1)
+    expect(sockets()).toHaveLength(count)
+    vi.advanceTimersByTime(1)
+    expect(sockets()).toHaveLength(count + 1)
+  })
+})
+
+describe('visible and online', () => {
+  it('reconnects at once when the tab becomes visible', () => {
+    make()
+    rt.start()
+    last().open()
+    setVisibility('hidden')
+    last().drop()
+    vi.advanceTimersByTime(60_000)
+    // A hidden tab does not reconnect.
+    expect(sockets()).toHaveLength(1)
+    expect(rt.state()).toBe('reconnecting')
+    setVisibility('visible')
+    expect(sockets()).toHaveLength(2)
+  })
+
+  it('reconnects at once when visible while the retry timer is still waiting', () => {
+    const s = up()
+    s.drop()
+    expect(sockets()).toHaveLength(1)
+    setVisibility('visible')
+    expect(sockets()).toHaveLength(2)
+    // The old timer does not open a third.
+    vi.advanceTimersByTime(60_000)
+    expect(sockets()).toHaveLength(2)
+  })
+
+  it('does not reconnect while offline, and does at once on the online event', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const s = up()
+    s.drop()
+    vi.advanceTimersByTime(60_000)
+    expect(sockets()).toHaveLength(1)
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    expect(sockets()).toHaveLength(2)
+  })
+
+  it('keeps the open socket when the tab is hidden', () => {
+    const s = up()
+    setVisibility('hidden')
+    // Ten minutes hidden, the server answering each ping.
+    for (let t = 0; t < 10 * 60_000; t += REALTIME.pingMs) {
+      vi.advanceTimersByTime(REALTIME.pingMs)
+      s.frame({ t: 'pong' })
+    }
+    expect(s.closed).toBeUndefined()
+    expect(rt.state()).toBe('open')
+    expect(sockets()).toHaveLength(1)
+  })
+})
+
+describe('liveness', () => {
+  it('sends a JSON ping every 25 s and stays open when the pong comes', () => {
+    const s = up()
+    vi.advanceTimersByTime(REALTIME.pingMs)
+    expect(s.sent).toEqual([{ t: 'ping' }])
+    vi.advanceTimersByTime(REALTIME.pongWaitMs - 1)
+    s.frame({ t: 'pong' })
+    vi.advanceTimersByTime(REALTIME.pingMs)
+    expect(rt.state()).toBe('open')
+    expect(s.closed).toBeUndefined()
+  })
+
+  it('reconnects when no pong comes 10 s after a ping', () => {
+    const s = up()
+    vi.advanceTimersByTime(REALTIME.pingMs + REALTIME.pongWaitMs - 1)
+    expect(rt.state()).toBe('open')
+    vi.advanceTimersByTime(1)
+    expect(rt.state()).toBe('reconnecting')
+    expect(s.closed?.code).toBe(4000)
+    vi.advanceTimersByTime(backoffDelay(0, 0.5))
+    expect(sockets()).toHaveLength(2)
+  })
+
+  it('stops pinging a socket that closed', () => {
+    const s = up()
+    s.drop()
+    vi.advanceTimersByTime(REALTIME.pingMs * 3)
+    expect(s.sent).toEqual([])
+  })
+})
+
+describe('close codes', () => {
+  it.each([WS_CLOSE.sessionEnded, WS_CLOSE.blocked])('%i stops for good and reads the session again', (code) => {
+    const spy = invalidated()
+    const s = up()
+    s.drop(code)
+    expect(rt.state()).toBe('closed')
+    vi.advanceTimersByTime(10 * 60_000)
+    expect(sockets()).toHaveLength(1)
+    expect(sawKey(spy, keys.session)).toBe(true)
+    expect(sessionEnded).toHaveBeenCalledTimes(1)
+    // And a visible tab does not bring it back.
+    setVisibility('visible')
+    expect(sockets()).toHaveLength(1)
+  })
+
+  it.each([WS_CLOSE.tooMany, WS_CLOSE.goingAway, WS_CLOSE.failed, 1006])('%i reconnects with backoff', (code) => {
+    const s = up()
+    s.drop(code)
+    expect(rt.state()).toBe('reconnecting')
+    vi.advanceTimersByTime(backoffDelay(0, 0.5))
+    expect(sockets()).toHaveLength(2)
+    expect(sessionEnded).not.toHaveBeenCalled()
+  })
+})
+
+describe('open', () => {
+  it('invalidates presence on every open, the first included', () => {
+    const spy = invalidated()
+    const s = up()
+    expect(keysOf(spy).filter((k) => k === JSON.stringify(keys.presence))).toHaveLength(1)
+    s.drop()
+    vi.advanceTimersByTime(60_000)
+    last().open()
+    expect(keysOf(spy).filter((k) => k === JSON.stringify(keys.presence))).toHaveLength(2)
+  })
+
+  it('calls onOpen listeners on every open', () => {
+    make()
+    const fn = vi.fn()
+    const off = rt.onOpen(fn)
+    rt.start()
+    last().open()
+    last().drop()
+    vi.advanceTimersByTime(60_000)
+    last().open()
+    expect(fn).toHaveBeenCalledTimes(2)
+    off()
+    last().drop()
+    vi.advanceTimersByTime(60_000)
+    last().open()
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not catch up on the first open', () => {
+    const spy = invalidated()
+    up()
+    expect(sawKey(spy, keys.conversations)).toBe(false)
+    expect(sawKey(spy, keys.notifications)).toBe(false)
+    expect(sawKey(spy, keys.feedHeads)).toBe(false)
+    expect(sawKey(spy, keys.chatUnread)).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+/** A cached thread with an observer, as an open thread has. */
+function openThread(id: string, items: MessageWire[]) {
+  const cache: MessagesCache = { items, hasMore: true }
+  queryClient.setQueryData(keys.messages(id), cache)
+  const observer = new QueryObserver(queryClient, { queryKey: keys.messages(id), queryFn: () => cache, staleTime: Infinity })
+  return observer.subscribe(() => {})
+}
+
+describe('catch-up on reopen', () => {
+  function reopen() {
+    const s = up()
+    s.drop()
+    vi.advanceTimersByTime(60_000)
+    last().open()
+  }
+
+  it('reads after the newest id of the open thread until hasMore is false, and merges', async () => {
+    const off = openThread('c1', [msg('m1'), msg('m2')])
+    fetchMock
+      .mockImplementationOnce(() => page([msg('m3'), msg('m4')], true))
+      .mockImplementationOnce(() => page([msg('m5')], false))
+    reopen()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]))
+    expect(urls[0]).toMatch(/\/api\/data\/conversations\/c1\/messages\?after=m2$/)
+    expect(urls[1]).toMatch(/\/api\/data\/conversations\/c1\/messages\?after=m4$/)
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData<MessagesCache>(keys.messages('c1'))?.items.map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']),
+    )
+    off()
+  })
+
+  it('catches up only the open thread; others are marked old without a request', async () => {
+    const off = openThread('c1', [msg('m1')])
+    queryClient.setQueryData<MessagesCache>(keys.messages('c2'), { items: [msg('x1', { conversationId: 'c2' })], hasMore: false })
+    fetchMock.mockImplementation(() => page([], false))
+    reopen()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(String(fetchMock.mock.calls[0]![0])).toContain('/conversations/c1/messages')
+    expect(queryClient.getQueryState(keys.messages('c2'))?.isInvalidated).toBe(true)
+    off()
+  })
+
+  it('invalidates the list, notifications, feed heads and the unread count', () => {
+    const spy = invalidated()
+    reopen()
+    for (const key of [keys.conversations, keys.notifications, keys.feedHeads, keys.chatUnread]) {
+      expect(sawKey(spy, key)).toBe(true)
+    }
+  })
+
+  it('reads an open thread again when the catch-up fails', async () => {
+    const off = openThread('c1', [msg('m1')])
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('nope', { status: 500 })))
+    const spy = invalidated()
+    reopen()
+    await vi.waitFor(() => expect(spy.mock.calls.some((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey) === JSON.stringify(keys.messages('c1')) && !('refetchType' in (c[0] as object)))).toBe(true))
+    off()
+  })
+
+  it('does not apply a catch-up that a later reopen replaced', async () => {
+    const off = openThread('c1', [msg('m1')])
+    let release!: (r: Response) => void
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (release = r)))
+    reopen()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    fetchMock.mockImplementation(() => page([msg('m9')], false))
+    last().drop()
+    vi.advanceTimersByTime(60_000)
+    last().open()
+    release(await page([msg('m2')], false))
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData<MessagesCache>(keys.messages('c1'))?.items.map((m) => m.id)).toEqual(['m1', 'm9']),
+    )
+    off()
+  })
+})
+
+describe('message events', () => {
+  it('puts a new message in a cached thread once, even when it arrives twice', () => {
+    const s = up()
+    queryClient.setQueryData<MessagesCache>(keys.messages('c1'), { items: [msg('m1')], hasMore: false })
+    s.frame({ t: 'message.new', message: msg('m2') })
+    s.frame({ t: 'message.new', message: msg('m2') })
+    expect(queryClient.getQueryData<MessagesCache>(keys.messages('c1'))?.items.map((m) => m.id)).toEqual(['m1', 'm2'])
+  })
+
+  it('dedupes by clientId: the echo of our own send replaces, not adds', () => {
+    const s = up()
+    queryClient.setQueryData<MessagesCache>(keys.messages('c1'), { items: [msg('m1')], hasMore: false })
+    s.frame({ t: 'message.new', message: msg('m2', { clientId: 'same' }) })
+    s.frame({ t: 'message.new', message: msg('m2b', { clientId: 'same' }) })
+    expect(queryClient.getQueryData<MessagesCache>(keys.messages('c1'))?.items.map((m) => m.id)).toEqual(['m1', 'm2b'])
+  })
+
+  it('does not make a cache for a thread nobody loaded', () => {
+    const s = up()
+    s.frame({ t: 'message.new', message: msg('m2') })
+    expect(queryClient.getQueryData(keys.messages('c1'))).toBeUndefined()
+  })
+
+  it('then invalidates the conversation list and the unread count', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'message.new', message: msg('m2') })
+    expect(sawKey(spy, keys.conversationList)).toBe(true)
+    expect(sawKey(spy, keys.chatUnread)).toBe(true)
+  })
+
+  it('replaces an edited message in place', () => {
+    const s = up()
+    queryClient.setQueryData<MessagesCache>(keys.messages('c1'), { items: [msg('m1'), msg('m2')], hasMore: false })
+    s.frame({ t: 'message.edited', message: msg('m1', { body: 'fixed', editedAt: '2026-12-01T10:05:00.000Z' }) })
+    const items = queryClient.getQueryData<MessagesCache>(keys.messages('c1'))!.items
+    expect(items.map((m) => [m.id, m.body])).toEqual([
+      ['m1', 'fixed'],
+      ['m2', 'body m2'],
+    ])
+  })
+
+  it('turns a deleted message into a tombstone with no content', () => {
+    const s = up()
+    queryClient.setQueryData<MessagesCache>(keys.messages('c1'), {
+      items: [msg('m1', { code: { text: 'x' } }), msg('m2')],
+      hasMore: false,
+    })
+    s.frame({ t: 'message.deleted', conversationId: 'c1', id: 'm1' })
+    const [first, second] = queryClient.getQueryData<MessagesCache>(keys.messages('c1'))!.items
+    expect(first).toMatchObject({ id: 'm1', images: [] })
+    expect(first!.deletedAt).toBeTruthy()
+    expect(first!.body).toBeUndefined()
+    expect(first!.code).toBeUndefined()
+    expect(second!.body).toBe('body m2')
+  })
+
+  it('keeps the order of a message that arrives out of order', () => {
+    expect(mergeMessages([msg('m1'), msg('m3')], [msg('m2')]).map((m) => m.id)).toEqual(['m1', 'm2', 'm3'])
+  })
+
+  it('conversation.changed reads the conversation and its messages again', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'conversation.changed', conversationId: 'c1' })
+    expect(sawKey(spy, keys.conversations)).toBe(true)
+    expect(sawKey(spy, keys.messages('c1'))).toBe(true)
+  })
+
+  it('read invalidates that conversation; our own read also the list and the unread count', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'read', conversationId: 'c1', userId: 'u2', messageId: 'm1' })
+    expect(sawKey(spy, keys.conversation('c1'))).toBe(true)
+    expect(sawKey(spy, keys.chatUnread)).toBe(false)
+    s.frame({ t: 'read', conversationId: 'c1', userId: 'me', messageId: 'm1' })
+    expect(sawKey(spy, keys.chatUnread)).toBe(true)
+  })
+})
+
+describe('typing', () => {
+  it('shows the typist for 6 s, and a new signal starts the 6 s again', () => {
+    const s = up()
+    s.frame({ t: 'typing', conversationId: 'c1', userId: 'u2' })
+    expect(queryClient.getQueryData(keys.typing('c1'))).toEqual(['u2'])
+    vi.advanceTimersByTime(REALTIME.typingExpireMs - 1)
+    s.frame({ t: 'typing', conversationId: 'c1', userId: 'u2' })
+    vi.advanceTimersByTime(REALTIME.typingExpireMs - 1)
+    expect(queryClient.getQueryData(keys.typing('c1'))).toEqual(['u2'])
+    vi.advanceTimersByTime(1)
+    expect(queryClient.getQueryData(keys.typing('c1'))).toEqual([])
+  })
+
+  it('tracks two people and clears the typist when their message arrives', () => {
+    const s = up()
+    s.frame({ t: 'typing', conversationId: 'c1', userId: 'u2' })
+    s.frame({ t: 'typing', conversationId: 'c1', userId: 'u3' })
+    expect(queryClient.getQueryData(keys.typing('c1'))).toEqual(['u2', 'u3'])
+    s.frame({ t: 'message.new', message: msg('m1', { authorId: 'u2' }) })
+    expect(queryClient.getQueryData(keys.typing('c1'))).toEqual(['u3'])
+  })
+
+  it('ignores our own typing', () => {
+    const s = up()
+    s.frame({ t: 'typing', conversationId: 'c1', userId: 'me' })
+    expect(queryClient.getQueryData(keys.typing('c1'))).toBeUndefined()
+  })
+
+  it('sends at most one typing frame every 3 s per conversation', () => {
+    const s = up()
+    rt.sendTyping('c1')
+    rt.sendTyping('c1')
+    rt.sendTyping('c2')
+    expect(s.sent).toEqual([
+      { t: 'typing', conversationId: 'c1' },
+      { t: 'typing', conversationId: 'c2' },
+    ])
+    vi.advanceTimersByTime(REALTIME.typingSendMs - 1)
+    rt.sendTyping('c1')
+    expect(s.sent).toHaveLength(2)
+    vi.advanceTimersByTime(1)
+    rt.sendTyping('c1')
+    expect(s.sent).toHaveLength(3)
+  })
+
+  it('sends nothing while the socket is not open', () => {
+    make()
+    rt.start()
+    rt.sendTyping('c1')
+    expect(last().sent).toEqual([])
+  })
+})
+
+describe('presence', () => {
+  it('adds and removes a friend in the cached list', () => {
+    const s = up()
+    queryClient.setQueryData<string[]>(keys.presence, ['u2'])
+    s.frame({ t: 'presence', userId: 'u3', online: true })
+    s.frame({ t: 'presence', userId: 'u3', online: true })
+    expect(queryClient.getQueryData(keys.presence)).toEqual(['u2', 'u3'])
+    s.frame({ t: 'presence', userId: 'u2', online: false })
+    expect(queryClient.getQueryData(keys.presence)).toEqual(['u3'])
+  })
+
+  it('makes no partial list when none is cached', () => {
+    const s = up()
+    s.frame({ t: 'presence', userId: 'u3', online: true })
+    expect(queryClient.getQueryData(keys.presence)).toBeUndefined()
+  })
+})
+
+describe('live counts and hints', () => {
+  it('post.counts patches every copy of the post, and ignores our own', () => {
+    const s = up()
+    queryClient.setQueryData(keys.post('p1'), post('p1'))
+    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 5, commentCount: 3, actorId: 'u2' })
+    expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, commentCount: 3 })
+    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 9, commentCount: 9, actorId: 'me' })
+    expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, commentCount: 3 })
+  })
+
+  it('post.counts for a post nobody holds does nothing', () => {
+    const s = up()
+    s.frame({ t: 'post.counts', postId: 'p9', likeCount: 5, commentCount: 3, actorId: 'u2' })
+    expect(queryClient.getQueryData(keys.post('p9'))).toBeUndefined()
+  })
+
+  it('feed.posted invalidates the feed heads unless it is ours', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'feed.posted', authorId: 'me' })
+    expect(sawKey(spy, keys.feedHeads)).toBe(false)
+    s.frame({ t: 'feed.posted', authorId: 'u2' })
+    expect(sawKey(spy, keys.feedHeads)).toBe(true)
+  })
+
+  it('alert.changed sets the count and also reads it and the lists again', () => {
+    const s = up()
+    queryClient.setQueryData(keys.unread, 1)
+    const spy = invalidated()
+    s.frame({ t: 'alert.changed', unread: 4 })
+    expect(queryClient.getQueryData(keys.unread)).toBe(4)
+    expect(sawKey(spy, keys.notifications)).toBe(true)
+    expect(sawKey(spy, keys.incoming)).toBe(true)
+  })
+
+  it('comment.changed invalidates that post comments unless it is ours', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'comment.changed', postId: 'p1', actorId: 'me' })
+    expect(sawKey(spy, keys.commentsOf('p1'))).toBe(false)
+    s.frame({ t: 'comment.changed', postId: 'p1', actorId: 'u2' })
+    expect(sawKey(spy, keys.commentsOf('p1'))).toBe(true)
+  })
+})
+
+describe('frames that do not parse', () => {
+  it('a known kind with a value this client does not know reads that thread again', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'message.new', message: { ...msg('m2'), system: { kind: 'teleported', actorId: 'u2' } } })
+    expect(sawKey(spy, keys.messages('c1'))).toBe(true)
+  })
+
+  it('a known kind with the conversation id missing changes nothing', () => {
+    const s = up()
+    const spy = invalidated()
+    const before = spy.mock.calls.length
+    s.frame({ t: 'message.deleted', id: 'm1' })
+    expect(spy.mock.calls.length).toBe(before)
+  })
+
+  it('ignores an unknown kind, bad JSON, a frame that is not an object and binary data', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'message.exploded', conversationId: 'c1' })
+    s.frame('{not json')
+    s.frame('42')
+    s.frame('null')
+    s.onmessage?.({ data: new ArrayBuffer(4) })
+    expect(spy).not.toHaveBeenCalled()
+    expect(rt.state()).toBe('open')
+  })
+})

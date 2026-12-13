@@ -49,6 +49,19 @@ export const keys = {
   storage: ['storage'] as const,
   mediaUsage: ['mediaUsage'] as const,
   mediaCohort: ['mediaCohort'] as const,
+  // Chat (RC.11). `conversations` is the prefix of the list, one conversation and a direct lookup; `messages(id)` caches a
+  // `MessagesCache` (oldest first, `hasMore` = older ones remain); `typing(id)` caches the ids of the people typing;
+  // `presence` caches the ids of the friends who are online.
+  conversations: ['conversations'] as const,
+  conversationList: ['conversations', 'list'] as const,
+  conversation: (conversationId: string) => ['conversations', 'one', conversationId] as const,
+  directWith: (userId: string) => ['conversations', 'direct', userId] as const,
+  messagesAll: ['messages'] as const,
+  messages: (conversationId: string) => ['messages', conversationId] as const,
+  chatUnread: ['chatUnread'] as const,
+  presence: ['presence'] as const,
+  typing: (conversationId: string) => ['typing', conversationId] as const,
+  privacy: ['privacy'] as const,
   // The proxy routes (M6.5). GitHub owner and repo names are case-insensitive; refs and paths are not.
   githubRepo: (owner: string, repo: string) => ['github', 'repo', owner.toLowerCase(), repo.toLowerCase()] as const,
   githubTree: (owner: string, repo: string, ref: string, path?: string) =>

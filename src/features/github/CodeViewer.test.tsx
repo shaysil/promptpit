@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { HttpResponse, type JsonBodyType } from 'msw'
+import { HttpResponse, delay, ws, type JsonBodyType } from 'msw'
 import { http } from 'msw/http'
 import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,6 +58,7 @@ beforeEach(() => {
   setWide(true)
   queryClient = new QueryClient()
   server.use(
+    ws.link('*/api/ws').addEventListener('connection', () => {}),
     ...sessionHandlers(),
     ...handlers,
     http.get(`*${PATHS.post}`, ({ params }) => {
@@ -295,9 +296,20 @@ describe('CodeViewer', () => {
     expect(seen.filter((s) => s.path.includes('path='))).toHaveLength(0)
   })
 
-  it('closes with the close button', async () => {
+  // The post never answers, so the dialog stays in its loading state: a click cannot meet the swap to the loaded viewer
+  // half way (the live socket, RC.11, shifts the timing of that swap).
+  it('closes with the close button while loading', async () => {
+    server.use(http.get(`*${PATHS.post}`, () => delay('infinite')))
     const user = userEvent.setup()
     const { onClose, dialog } = open('mdn')
+    await user.click(within(dialog).getByRole('button', { name: en.common.close }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('closes with the close button once loaded', async () => {
+    const user = userEvent.setup()
+    const { onClose, dialog } = open('mdn')
+    await tree()
     await user.click(within(dialog).getByRole('button', { name: en.common.close }))
     expect(onClose).toHaveBeenCalled()
   })
