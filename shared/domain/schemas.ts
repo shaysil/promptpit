@@ -19,6 +19,7 @@
 // the canonical form https://github.com/<owner>/<name>.
 
 import { z } from 'zod'
+import { CHAT_LIMITS } from '../rules/chat.ts'
 import { MEDIA_LIMITS } from '../rules/media.ts'
 import { floorLength } from '../rules/mentions.ts'
 import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
@@ -288,6 +289,28 @@ export const postPatchSchema: z.ZodType<PostPatch> = z.strictObject({
 })
 
 export const commentBodySchema = z.string().trim().min(1).superRefine(maxDisplayChars(LIMITS.comment))
+
+// Chat (RC.4). The limits are CHAT_LIMITS (shared/rules/chat.ts). A message needs at least one part; that check lives in
+// shared/chat-api.ts (`sendMessageSchema`), next to the other parts.
+
+/** The text of a message: trimmed, possibly empty (the message may be only code or images), at most 4,000 characters displayed. */
+export const messageBodySchema = z.string().trim().superRefine(maxDisplayChars(CHAT_LIMITS.bodyMax))
+
+/** The one code block of a message: the text keeps its indentation (not trimmed), the label is trimmed. */
+export const messageCodeSchema = z.strictObject({
+  text: z.string().superRefine(maxChars(CHAT_LIMITS.codeMax)),
+  label: z.string().trim().superRefine(maxChars(CHAT_LIMITS.codeLabelMax)).optional(),
+})
+
+/** The images of a message: 1 to 4, each once, in display order. A message image has no description. */
+export const messageImagesSchema = z
+  .array(z.strictObject({ mediaId: mediaIdSchema }))
+  .min(1)
+  .max(CHAT_LIMITS.imagesMax)
+  .refine((images) => new Set(images.map((i) => i.mediaId)).size === images.length, { message: 'duplicate_media' })
+
+/** A group's name: trimmed, 1 to 60 characters. */
+export const conversationNameSchema = z.string().trim().min(1).superRefine(maxChars(CHAT_LIMITS.nameMax))
 
 /** Trimmed and lowercased, so 'Maya' becomes 'maya'. Pass the result to the database, never the input. */
 export const handleSchema: z.ZodType<string> = z

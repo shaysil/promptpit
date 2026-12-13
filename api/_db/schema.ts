@@ -24,6 +24,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import type { PostBody } from '../../shared/domain/types.ts'
+import { CHAT_LIMITS, type ChatSystem } from '../../shared/rules/chat.ts'
 import { MEDIA_LIMITS } from '../../shared/rules/media.ts'
 
 const ts = (name: string) => timestamp(name, { withTimezone: true })
@@ -129,7 +130,7 @@ export const media = pgTable(
     ownerId: text('owner_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    kind: text('kind').notNull(), // 'post' | 'avatar'
+    kind: text('kind').notNull(), // 'post' | 'avatar' | 'message'
     mime: text('mime').notNull(), // 'image/webp' | 'image/gif'
     width: integer('width').notNull(),
     height: integer('height').notNull(),
@@ -147,7 +148,7 @@ export const media = pgTable(
   (t) => [
     // The quota (sum of bytes per person) and the cleanup of unattached rows.
     index('media_owner_attached_idx').on(t.ownerId, t.attachedAt),
-    check('media_kind_valid', sql`${t.kind} in ('post', 'avatar')`),
+    check('media_kind_valid', sql`${t.kind} in ('post', 'avatar', 'message')`),
     check('media_mime_valid', sql`${t.mime} in ('image/webp', 'image/gif')`),
     check('media_status_valid', sql`${t.status} in ('pending', 'ready')`),
     check('media_thumb_valid', sql`${t.thumb} in ('unknown', 'ready', 'none')`),
@@ -181,6 +182,8 @@ export const profiles = pgTable(
     githubUsername: text('github_username'),
     website: text('website'),
     locale: text('locale').notNull().default('en'),
+    // "Show when I'm online" (RC-spec §4 Presence): off hides my status from others and theirs from me.
+    showOnline: boolean('show_online').notNull().default(true),
     onboardedAt: ts('onboarded_at'),
     avatarMediaId: text('avatar_media_id').references(() => media.id, { onDelete: 'set null' }),
     isSeed: isSeed(),
@@ -320,6 +323,114 @@ export const friendships = pgTable(
   ],
 )
 
+// --- Chat (RC-spec "Data model") ---------------------------------------------------------------------------------
+// Timestamps of a membership period and of the messages are stamped from one JS `Date` (never `now()` in SQL): Postgres keeps
+// microseconds and `visibleIn` (shared/rules/chat.ts) compares milliseconds.
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(), // 'direct' | 'group'
+    name: text('name'), // groups only
+    directKey: text('direct_key').unique(), // `${minId}:${maxId}` (directKey in shared/rules/chat.ts), direct only
+    // Null once the creator's account is gone: the conversation lives on for its other members.
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    lastMessageAt: ts('last_message_at'),
+    isSeed: isSeed(),
+  },
+  (t) => [
+    check('conversations_kind_valid', sql`${t.kind} in ('direct', 'group')`),
+    check(
+      'conversations_shape',
+      sql`(${t.kind} = 'direct' and ${t.directKey} is not null and ${t.name} is null) or (${t.kind} = 'group' and ${t.directKey} is null and ${t.name} is not null and char_length(${t.name}) between 1 and ${sql.raw(String(CHAT_LIMITS.nameMax))})`,
+    ),
+  ],
+)
+
+/** One row per membership period: leaving sets `left_at`, coming back adds a new row. */
+export const conversationMembers = pgTable(
+  'conversation_members',
+  {
+    id: text('id').primaryKey(),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(), // 'owner' | 'member'
+    joinedAt: ts('joined_at').notNull().defaultNow(),
+    leftAt: ts('left_at'),
+    // A message id (ULID) used as a cursor, so no foreign key: messages are never hard-deleted except with their conversation.
+    lastReadMessageId: text('last_read_message_id'),
+    muted: boolean('muted').notNull().default(false),
+    isSeed: isSeed(),
+  },
+  (t) => [
+    index('conversation_members_user_left_idx').on(t.userId, t.leftAt),
+    index('conversation_members_conversation_user_idx').on(t.conversationId, t.userId),
+    uniqueIndex('conversation_members_active_idx')
+      .on(t.conversationId, t.userId)
+      .where(sql`${t.leftAt} is null`),
+    check('conversation_members_role_valid', sql`${t.role} in ('owner', 'member')`),
+    check('conversation_members_period_valid', sql`${t.leftAt} is null or ${t.leftAt} >= ${t.joinedAt}`),
+  ],
+)
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: text('id').primaryKey(), // ULID: time-ordered, the paging cursor
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    // Null for a system line, and after the author's account is deleted.
+    authorId: text('author_id').references(() => user.id, { onDelete: 'set null' }),
+    clientId: text('client_id').notNull(), // made by the sender (a ULID): a retry is idempotent. A system line uses its own id.
+    body: text('body'), // mention tokens as in posts, so the stored text can be longer than the displayed 4,000
+    codeText: text('code_text'),
+    codeLabel: text('code_label'),
+    sharedPostId: text('shared_post_id'), // no foreign key: a deleted post shows "no longer available"
+    system: jsonb('system').$type<ChatSystem>(),
+    createdAt: createdAt(),
+    editedAt: ts('edited_at'),
+    deletedAt: ts('deleted_at'),
+    isSeed: isSeed(),
+  },
+  (t) => [
+    index('messages_conversation_id_idx').on(t.conversationId, t.id.desc().nullsFirst()),
+    uniqueIndex('messages_author_client_idx').on(t.authorId, t.clientId),
+    check('messages_code_length', sql`char_length(${t.codeText}) <= ${sql.raw(String(CHAT_LIMITS.codeMax))}`),
+    check('messages_code_label_length', sql`char_length(${t.codeLabel}) <= ${sql.raw(String(CHAT_LIMITS.codeLabelMax))}`),
+    check('messages_code_label_needs_code', sql`${t.codeLabel} is null or ${t.codeText} is not null`),
+    check(
+      'messages_system_has_no_content',
+      sql`${t.system} is null or (${t.body} is null and ${t.codeText} is null and ${t.sharedPostId} is null)`,
+    ),
+  ],
+)
+
+export const messageImages = pgTable(
+  'message_images',
+  {
+    messageId: text('message_id')
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    // Cascades from the media row too, for the same reason as post_images.media_id.
+    mediaId: text('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.messageId, t.position] }),
+    uniqueIndex('message_images_media_id_idx').on(t.mediaId), // one image in one message only
+    check('message_images_position_valid', sql`${t.position} between 0 and ${sql.raw(String(CHAT_LIMITS.imagesMax - 1))}`),
+  ],
+)
+
 export const notifications = pgTable(
   'notifications',
   {
@@ -332,6 +443,9 @@ export const notifications = pgTable(
     postId: text('post_id').references(() => posts.id, { onDelete: 'cascade' }),
     requestId: text('request_id').references(() => friendRequests.id, { onDelete: 'cascade' }),
     commentId: text('comment_id').references(() => comments.id, { onDelete: 'cascade' }),
+    // A `mention` in a chat message (RC-spec §6): the alert goes with the message and with its conversation.
+    conversationId: text('conversation_id').references(() => conversations.id, { onDelete: 'cascade' }),
+    messageId: text('message_id').references(() => messages.id, { onDelete: 'cascade' }),
     groupKey: text('group_key'),
     createdAt: createdAt(),
     // Latest-activity time (addActor moves it): not auto-updated, so marking an alert read keeps its place in the list.
@@ -367,8 +481,8 @@ export const alertPrefs = pgTable('alert_prefs', {
 export const mentions = pgTable(
   'mentions',
   {
-    sourceType: text('source_type').notNull(), // 'post' | 'comment'
-    sourceId: text('source_id').notNull(), // no foreign key: it points at posts or comments
+    sourceType: text('source_type').notNull(), // 'post' | 'comment' | 'message'
+    sourceId: text('source_id').notNull(), // no foreign key: it points at posts, comments or messages
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -376,7 +490,7 @@ export const mentions = pgTable(
   (t) => [
     primaryKey({ columns: [t.sourceType, t.sourceId, t.userId] }),
     index('mentions_user_id_idx').on(t.userId),
-    check('mentions_source_type_valid', sql`${t.sourceType} in ('post', 'comment')`),
+    check('mentions_source_type_valid', sql`${t.sourceType} in ('post', 'comment', 'message')`),
   ],
 )
 
@@ -400,3 +514,10 @@ export type MediaInsert = typeof media.$inferInsert
 export type MediaUploadRow = typeof mediaUploads.$inferSelect
 export type PostImageRow = typeof postImages.$inferSelect
 export type MentionRow = typeof mentions.$inferSelect
+export type ConversationRow = typeof conversations.$inferSelect
+export type ConversationInsert = typeof conversations.$inferInsert
+export type ConversationMemberRow = typeof conversationMembers.$inferSelect
+export type ConversationMemberInsert = typeof conversationMembers.$inferInsert
+export type MessageRow = typeof messages.$inferSelect
+export type MessageInsert = typeof messages.$inferInsert
+export type MessageImageRow = typeof messageImages.$inferSelect

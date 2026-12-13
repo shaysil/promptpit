@@ -35,7 +35,7 @@ export const MEDIA_LIMITS = {
 
 /** The only types that are stored. */
 export type MediaMime = 'image/webp' | 'image/gif'
-export type MediaKind = 'post' | 'avatar'
+export type MediaKind = 'post' | 'avatar' | 'message'
 
 export type SniffedImage = {
   format: 'webp' | 'gif' | 'png' | 'jpeg'
@@ -193,10 +193,10 @@ const isMime = (mime: string): mime is MediaMime => mime === 'image/webp' || mim
 
 /**
  * The most bytes an upload of this kind and type may have. An avatar is a WebP only, so an avatar GIF has no
- * room (0).
+ * room (0). A chat message image follows the post limits.
  */
 export function limitFor(kind: MediaKind, mime: MediaMime): number {
-  if (mime === 'image/gif') return kind === 'post' ? MEDIA_LIMITS.gifMaxBytes : 0
+  if (mime === 'image/gif') return kind === 'avatar' ? 0 : MEDIA_LIMITS.gifMaxBytes
   return MEDIA_LIMITS.webpMaxBytes
 }
 

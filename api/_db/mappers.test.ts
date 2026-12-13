@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { newPostInputSchema } from '../../shared/domain/schemas.ts'
 import type { NewPostInput } from '../../shared/domain/types.ts'
-import { postRow, toComment, toFriendRequest, toMedia, toNotification, toPost, toPostImageView, toUser } from './mappers.ts'
-import type { MediaRow, PostImageRow, PostRow, ProfileRow, UserRow } from './schema.ts'
+import {
+  postRow,
+  toComment,
+  toConversation,
+  toFriendRequest,
+  toMedia,
+  toMember,
+  toMessage,
+  toNotification,
+  toPost,
+  toPostImageView,
+  toUser,
+} from './mappers.ts'
+import type { ConversationMemberRow, ConversationRow, MediaRow, MessageRow, PostImageRow, PostRow, ProfileRow, UserRow } from './schema.ts'
 
 const T0 = new Date('2026-12-01T10:00:00.000Z')
 const T1 = new Date('2026-12-02T11:30:00.000Z')
@@ -28,6 +40,7 @@ const profileRow = (over: Partial<ProfileRow> = {}): ProfileRow => ({
   githubUsername: null,
   website: null,
   locale: 'en',
+  showOnline: true,
   onboardedAt: null,
   avatarMediaId: null,
   isSeed: false,
@@ -145,6 +158,8 @@ describe('toComment, toFriendRequest and toNotification', () => {
         postId: 'p',
         requestId: null,
         commentId: null,
+        conversationId: null,
+        messageId: null,
         groupKey: 'like:p',
         createdAt: T0,
         updatedAt: T1,
@@ -189,7 +204,7 @@ describe('images (IM.8)', () => {
   })
 
   it('toNotification adds commentId only when set', () => {
-    const row = { id: 'n', recipientId: 'b', type: 'mention', actorIds: ['a'], postId: 'p', requestId: null, groupKey: null, createdAt: T0, updatedAt: T0, readAt: null, isSeed: false }
+    const row = { id: 'n', recipientId: 'b', type: 'mention', actorIds: ['a'], postId: 'p', requestId: null, conversationId: null, messageId: null, groupKey: null, createdAt: T0, updatedAt: T0, readAt: null, isSeed: false }
     expect(toNotification({ ...row, commentId: null })).not.toHaveProperty('commentId')
     expect(toNotification({ ...row, commentId: 'c1' })).toMatchObject({ type: 'mention', commentId: 'c1' })
   })
@@ -235,5 +250,108 @@ describe('images (IM.8)', () => {
     const row = { ...(postRow('a', { type: 'text', caption: 'c' }, T0, 'p1') as PostRow), editedAt: null }
     expect(toPost(row)).not.toHaveProperty('images')
     expect(toPost({ ...row, type: 'image', body: {} })).toMatchObject({ type: 'image', images: [] })
+  })
+})
+
+describe('chat (RC.4)', () => {
+  const conversationRow = (over: Partial<ConversationRow> = {}): ConversationRow => ({
+    id: 'c1',
+    kind: 'group',
+    name: 'Project X',
+    directKey: null,
+    createdBy: 'u1',
+    createdAt: T0,
+    lastMessageAt: null,
+    isSeed: false,
+    ...over,
+  })
+  const memberRow = (over: Partial<ConversationMemberRow> = {}): ConversationMemberRow => ({
+    id: 'cm1',
+    conversationId: 'c1',
+    userId: 'u1',
+    role: 'owner',
+    joinedAt: T0,
+    leftAt: null,
+    lastReadMessageId: null,
+    muted: false,
+    isSeed: false,
+    ...over,
+  })
+  const messageRow = (over: Partial<MessageRow> = {}): MessageRow => ({
+    id: 'x1',
+    conversationId: 'c1',
+    authorId: 'u1',
+    clientId: 'k1',
+    body: null,
+    codeText: null,
+    codeLabel: null,
+    sharedPostId: null,
+    system: null,
+    createdAt: T0,
+    editedAt: null,
+    deletedAt: null,
+    isSeed: false,
+    ...over,
+  })
+
+  it('toNotification adds conversationId and messageId only when set', () => {
+    const row = { id: 'n', recipientId: 'b', type: 'mention', actorIds: ['a'], postId: null, requestId: null, commentId: null, groupKey: null, createdAt: T0, updatedAt: T0, readAt: null, isSeed: false }
+    const plain = toNotification({ ...row, conversationId: null, messageId: null })
+    expect(plain).not.toHaveProperty('conversationId')
+    expect(plain).not.toHaveProperty('messageId')
+    expect(toNotification({ ...row, conversationId: 'c1', messageId: 'x1' })).toMatchObject({ conversationId: 'c1', messageId: 'x1' })
+  })
+
+  it('toConversation leaves out nulls and maps times to ISO strings', () => {
+    expect(toConversation(conversationRow())).toEqual({ id: 'c1', kind: 'group', name: 'Project X', createdBy: 'u1', createdAt: T0.toISOString() })
+    expect(toConversation(conversationRow({ kind: 'direct', name: null, directKey: 'a:b', createdBy: null, lastMessageAt: T1 }))).toEqual({
+      id: 'c1',
+      kind: 'direct',
+      directKey: 'a:b',
+      createdAt: T0.toISOString(),
+      lastMessageAt: T1.toISOString(),
+    })
+  })
+
+  it('toMember maps a period', () => {
+    expect(toMember(memberRow())).toEqual({ id: 'cm1', conversationId: 'c1', userId: 'u1', role: 'owner', joinedAt: T0.toISOString(), muted: false })
+    expect(toMember(memberRow({ role: 'member', leftAt: T1, lastReadMessageId: 'x9', muted: true }))).toEqual({
+      id: 'cm1',
+      conversationId: 'c1',
+      userId: 'u1',
+      role: 'member',
+      joinedAt: T0.toISOString(),
+      leftAt: T1.toISOString(),
+      lastReadMessageId: 'x9',
+      muted: true,
+    })
+  })
+
+  it('toMessage nests the code block and leaves out what is not set', () => {
+    expect(toMessage(messageRow({ body: 'hi' }))).toEqual({
+      id: 'x1',
+      conversationId: 'c1',
+      authorId: 'u1',
+      clientId: 'k1',
+      body: 'hi',
+      createdAt: T0.toISOString(),
+    })
+    expect(toMessage(messageRow({ codeText: 'x = 1', codeLabel: 'TypeScript', sharedPostId: 'p1', editedAt: T1, deletedAt: T1 }))).toMatchObject({
+      code: { text: 'x = 1', label: 'TypeScript' },
+      sharedPostId: 'p1',
+      editedAt: T1.toISOString(),
+      deletedAt: T1.toISOString(),
+    })
+    expect(toMessage(messageRow({ codeText: 'x = 1' })).code).toEqual({ text: 'x = 1' })
+  })
+
+  it('toMessage keeps a system line with no author, and takes the images it is given', () => {
+    const system = { kind: 'added', actorId: 'u1', targetIds: ['u2'] } as const
+    const line = toMessage(messageRow({ authorId: null, system }))
+    expect(line).not.toHaveProperty('authorId')
+    expect(line.system).toEqual(system)
+    expect(line).not.toHaveProperty('images')
+    const images = [{ mediaId: 'm1', width: 8, height: 6, mime: 'image/webp' as const }]
+    expect(toMessage(messageRow(), images).images).toEqual(images)
   })
 })

@@ -7,12 +7,16 @@ import { befriend, makePost, makeUser } from '../_test/factories.ts'
 import {
   alertPrefs,
   comments,
+  conversationMembers,
+  conversations,
   friendRequests,
   friendships,
   likes,
   media,
   mediaUploads,
   mentions,
+  messageImages,
+  messages,
   notifications,
   postImages,
   posts,
@@ -428,6 +432,253 @@ describe('media, post_images, mentions (IM.8)', () => {
       await handle.db.insert(comments).values({ id: 'c1', postId: post.id, authorId: b.id, body: 'hi @a' })
       await handle.db.insert(notifications).values({ id: 'n1', recipientId: a.id, type: 'mention', actorIds: [b.id], postId: post.id, commentId: 'c1' })
       await handle.db.delete(comments).where(eq(comments.id, 'c1'))
+      expect(await count('notifications')).toBe(0)
+    })
+  })
+})
+
+describe('chat tables (RC.4)', () => {
+  const mediaRow = (id: string, ownerId: string, over: Partial<typeof media.$inferInsert> = {}) => ({
+    id,
+    ownerId,
+    kind: 'message',
+    mime: 'image/webp',
+    width: 800,
+    height: 600,
+    bytes: 1000,
+    ...over,
+  })
+  const group = (id: string, over: Partial<typeof conversations.$inferInsert> = {}) => ({ id, kind: 'group', name: 'Project X', ...over })
+  const direct = (id: string, a: string, b: string, over: Partial<typeof conversations.$inferInsert> = {}) => ({
+    id,
+    kind: 'direct',
+    directKey: a < b ? `${a}:${b}` : `${b}:${a}`,
+    ...over,
+  })
+  const member = (id: string, conversationId: string, userId: string, over: Partial<typeof conversationMembers.$inferInsert> = {}) => ({
+    id,
+    conversationId,
+    userId,
+    role: 'member',
+    ...over,
+  })
+  const message = (id: string, conversationId: string, authorId: string | null, over: Partial<typeof messages.$inferInsert> = {}) => ({
+    id,
+    conversationId,
+    authorId,
+    clientId: `c-${id}`,
+    body: 'hi',
+    ...over,
+  })
+
+  it('defaults the new columns on profiles, members and messages', async () => {
+    const a = await makeUser(handle.db)
+    const [p] = await handle.db.select().from(profiles).where(eq(profiles.userId, a.id))
+    expect(p.showOnline).toBe(true)
+    await handle.db.insert(conversations).values(group('g1'))
+    await handle.db.insert(conversationMembers).values(member('m1', 'g1', a.id))
+    await handle.db.insert(messages).values(message('x1', 'g1', a.id))
+    const [m] = await handle.db.select().from(conversationMembers)
+    expect(m).toMatchObject({ muted: false, leftAt: null, lastReadMessageId: null, isSeed: false })
+    expect(m.joinedAt).toBeInstanceOf(Date)
+    const [msg] = await handle.db.select().from(messages)
+    expect(msg).toMatchObject({ editedAt: null, deletedAt: null, system: null, sharedPostId: null, isSeed: false })
+    const [c] = await handle.db.select().from(conversations)
+    expect(c).toMatchObject({ lastMessageAt: null, createdBy: null, isSeed: false })
+  })
+
+  describe('conversations', () => {
+    it('refuses an unknown kind, a direct without a key or with a name, and a group with a key, no name or a long name', async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      const insert = (row: typeof conversations.$inferInsert) => pgCode(handle.db.insert(conversations).values(row))
+      expect(await insert({ id: 'c1', kind: 'channel', name: 'x' })).toBe(CHECK)
+      expect(await insert({ id: 'c2', kind: 'direct' })).toBe(CHECK)
+      expect(await insert(direct('c3', a.id, b.id, { name: 'no' }))).toBe(CHECK)
+      expect(await insert(group('c4', { directKey: 'a:b' }))).toBe(CHECK)
+      expect(await insert(group('c5', { name: null }))).toBe(CHECK)
+      expect(await insert(group('c6', { name: '' }))).toBe(CHECK)
+      expect(await insert(group('c7', { name: 'x'.repeat(61) }))).toBe(CHECK)
+      expect(await insert(group('c8', { name: 'x'.repeat(60) }))).toBeUndefined()
+      expect(await insert(direct('c9', a.id, b.id))).toBeUndefined()
+    })
+
+    it('keeps one direct conversation per pair (direct_key is unique)', async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(direct('c1', a.id, b.id))
+      expect(await pgCode(handle.db.insert(conversations).values(direct('c2', b.id, a.id)))).toBe(UNIQUE)
+    })
+
+    it('keeps the conversation when its creator is deleted', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1', { createdBy: a.id }))
+      await handle.db.delete(user).where(eq(user.id, a.id))
+      const [c] = await handle.db.select().from(conversations)
+      expect(c.createdBy).toBeNull()
+    })
+  })
+
+  describe('conversation_members', () => {
+    it('refuses a second ACTIVE row for the same person and conversation, but allows earlier periods', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      const t0 = new Date('2026-12-01T10:00:00.000Z')
+      const t1 = new Date('2026-12-02T10:00:00.000Z')
+      await handle.db.insert(conversationMembers).values(member('m1', 'g1', a.id, { joinedAt: t0, leftAt: t1 }))
+      await handle.db.insert(conversationMembers).values(member('m2', 'g1', a.id, { joinedAt: t1 }))
+      expect(await pgCode(handle.db.insert(conversationMembers).values(member('m3', 'g1', a.id)))).toBe(UNIQUE)
+      // A period ended and a second active one may exist at once; two ended periods are fine too.
+      await handle.db.update(conversationMembers).set({ leftAt: new Date('2026-12-03T10:00:00.000Z') }).where(eq(conversationMembers.id, 'm2'))
+      expect(await pgCode(handle.db.insert(conversationMembers).values(member('m3', 'g1', a.id)))).toBeUndefined()
+      expect(await count('conversation_members')).toBe(3)
+    })
+
+    it('refuses an unknown role and a period that ends before it starts', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      const at = new Date('2026-12-01T10:00:00.000Z')
+      expect(await pgCode(handle.db.insert(conversationMembers).values(member('m1', 'g1', a.id, { role: 'admin' })))).toBe(CHECK)
+      expect(
+        await pgCode(handle.db.insert(conversationMembers).values(member('m2', 'g1', a.id, { joinedAt: at, leftAt: new Date(at.getTime() - 1) }))),
+      ).toBe(CHECK)
+      expect(await pgCode(handle.db.insert(conversationMembers).values(member('m3', 'g1', a.id, { joinedAt: at, leftAt: at })))).toBeUndefined()
+    })
+
+    it('indexes (user_id, left_at) and cascades from the conversation and from the person', async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      const res = await handle.db.execute(sql`select indexdef from pg_indexes where indexname = 'conversation_members_user_left_idx'`)
+      expect(res.rows).toEqual([{ indexdef: expect.stringMatching(/ON public\.conversation_members USING btree \(user_id, left_at\)$/) }])
+      await handle.db.insert(conversations).values([group('g1'), group('g2')])
+      await handle.db.insert(conversationMembers).values([
+        member('m1', 'g1', a.id),
+        member('m2', 'g1', b.id),
+        member('m3', 'g2', a.id),
+        member('m4', 'g2', b.id),
+      ])
+      await handle.db.delete(user).where(eq(user.id, b.id))
+      expect(await count('conversation_members')).toBe(2)
+      await handle.db.delete(conversations).where(eq(conversations.id, 'g1'))
+      expect(await count('conversation_members')).toBe(1)
+    })
+  })
+
+  describe('messages', () => {
+    it('fails a duplicate (author_id, client_id) and allows the same client id for another author', async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      await handle.db.insert(messages).values(message('x1', 'g1', a.id, { clientId: 'c1' }))
+      expect(await pgCode(handle.db.insert(messages).values(message('x2', 'g1', a.id, { clientId: 'c1' })))).toBe(UNIQUE)
+      expect(await pgCode(handle.db.insert(messages).values(message('x3', 'g1', b.id, { clientId: 'c1' })))).toBeUndefined()
+    })
+
+    it('keeps the message, with no author, when the author is deleted', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      await handle.db.insert(messages).values(message('x1', 'g1', a.id))
+      await handle.db.delete(user).where(eq(user.id, a.id))
+      const [m] = await handle.db.select().from(messages)
+      expect(m.authorId).toBeNull()
+    })
+
+    it('checks the code block: at most 20,000 characters, a label of at most 30, a label only with code', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      const insert = (id: string, over: Partial<typeof messages.$inferInsert>) =>
+        pgCode(handle.db.insert(messages).values(message(id, 'g1', a.id, { body: null, ...over })))
+      expect(await insert('x1', { codeText: 'x'.repeat(20_001) })).toBe(CHECK)
+      expect(await insert('x2', { codeText: 'x'.repeat(20_000) })).toBeUndefined()
+      expect(await insert('x3', { codeText: 'x', codeLabel: 'y'.repeat(31) })).toBe(CHECK)
+      expect(await insert('x4', { codeText: 'x', codeLabel: 'y'.repeat(30) })).toBeUndefined()
+      expect(await insert('x5', { codeLabel: 'Prompt' })).toBe(CHECK)
+    })
+
+    it('keeps a system line free of text, code and a shared post', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      const system = { kind: 'created', actorId: a.id } as const
+      const insert = (id: string, over: Partial<typeof messages.$inferInsert>) =>
+        pgCode(handle.db.insert(messages).values(message(id, 'g1', null, { body: null, clientId: id, system, ...over })))
+      expect(await insert('s1', {})).toBeUndefined()
+      expect(await insert('s2', { body: 'text' })).toBe(CHECK)
+      expect(await insert('s3', { codeText: 'x' })).toBe(CHECK)
+      expect(await insert('s4', { sharedPostId: 'p1' })).toBe(CHECK)
+      const [row] = await handle.db.select().from(messages).where(eq(messages.id, 's1'))
+      expect(row.system).toEqual(system)
+    })
+
+    it('has the (conversation_id, id desc) index and goes with its conversation', async () => {
+      const a = await makeUser(handle.db)
+      const res = await handle.db.execute(sql`select indexdef from pg_indexes where indexname = 'messages_conversation_id_idx'`)
+      expect(res.rows).toEqual([{ indexdef: expect.stringMatching(/ON public\.messages USING btree \(conversation_id, id DESC( NULLS FIRST)?\)$/) }])
+      await handle.db.insert(conversations).values(group('g1'))
+      await handle.db.insert(messages).values([message('x1', 'g1', a.id), message('x2', 'g1', a.id)])
+      await handle.db.delete(conversations).where(eq(conversations.id, 'g1'))
+      expect(await count('messages')).toBe(0)
+    })
+  })
+
+  describe('message_images', () => {
+    const attach = (messageId: string, mediaId: string, position: number) =>
+      handle.db.insert(messageImages).values({ messageId, mediaId, position })
+
+    it('refuses position 4, repeats of a position, and one image in two messages', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      await handle.db.insert(messages).values([message('x1', 'g1', a.id), message('x2', 'g1', a.id)])
+      await handle.db.insert(media).values(['m0', 'm1', 'm2', 'm3', 'm4'].map((id) => mediaRow(id, a.id)))
+      for (const [i, id] of ['m0', 'm1', 'm2', 'm3'].entries()) expect(await pgCode(attach('x1', id, i))).toBeUndefined()
+      expect(await pgCode(attach('x1', 'm4', 4))).toBe(CHECK)
+      expect(await pgCode(attach('x1', 'm4', 0))).toBe(UNIQUE)
+      expect(await pgCode(attach('x2', 'm0', 0))).toBe(UNIQUE)
+      expect(await pgCode(attach('x2', 'nope', 0))).toBe(FK)
+    })
+
+    it('goes with the message, and with the media row; the media row survives the message', async () => {
+      const a = await makeUser(handle.db)
+      await handle.db.insert(conversations).values(group('g1'))
+      await handle.db.insert(messages).values(message('x1', 'g1', a.id))
+      await handle.db.insert(media).values([mediaRow('m1', a.id), mediaRow('m2', a.id)])
+      await attach('x1', 'm1', 0)
+      await attach('x1', 'm2', 1)
+      await handle.db.delete(media).where(eq(media.id, 'm2'))
+      expect(await count('message_images')).toBe(1)
+      await handle.db.delete(conversations).where(eq(conversations.id, 'g1'))
+      expect(await count('message_images')).toBe(0)
+      expect(await count('media')).toBe(1)
+    })
+  })
+
+  describe('existing tables', () => {
+    it("accepts media of kind 'message' and mentions from a message", async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      expect(await pgCode(handle.db.insert(media).values(mediaRow('m1', a.id)))).toBeUndefined()
+      expect(await pgCode(handle.db.insert(media).values(mediaRow('m2', a.id, { kind: 'banner' })))).toBe(CHECK)
+      expect(await pgCode(handle.db.insert(mentions).values({ sourceType: 'message', sourceId: 'x1', userId: b.id }))).toBeUndefined()
+    })
+
+    it('deletes a mention alert with its message and with its conversation', async () => {
+      const a = await makeUser(handle.db)
+      const b = await makeUser(handle.db)
+      await handle.db.insert(conversations).values([group('g1'), group('g2')])
+      await handle.db.insert(messages).values([message('x1', 'g1', b.id), message('x2', 'g2', b.id)])
+      const alert = (id: string, conversationId: string, messageId: string) => ({
+        id,
+        recipientId: a.id,
+        type: 'mention',
+        actorIds: [b.id],
+        conversationId,
+        messageId,
+      })
+      await handle.db.insert(notifications).values([alert('n1', 'g1', 'x1'), alert('n2', 'g2', 'x2')])
+      expect(await pgCode(handle.db.insert(notifications).values(alert('n3', 'nope', 'x1')))).toBe(FK)
+      expect(await pgCode(handle.db.insert(notifications).values(alert('n4', 'g1', 'nope')))).toBe(FK)
+      await handle.db.delete(messages).where(eq(messages.id, 'x1'))
+      expect(await count('notifications')).toBe(1)
+      await handle.db.delete(conversations).where(eq(conversations.id, 'g2'))
       expect(await count('notifications')).toBe(0)
     })
   })

@@ -1,6 +1,7 @@
 import type { Auth } from '../../_auth/auth.ts'
 import type { LinkPreviewResponse } from '../../../shared/api.ts'
 import type { Db } from '../../_db/client.ts'
+import type { Publisher } from '../../_realtime/publisher.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { ServerEnv } from '../../_lib/env.ts'
 
@@ -25,5 +26,10 @@ export interface RouteDeps {
    * When absent, the store is built from the server environment on first use.
    */
   blobs?: () => BlobStore
+  /**
+   * The live hub (RC-spec "Hub"): repositories publish through it AFTER their transaction commits. A thunk like the others; when
+   * absent there is no hub and publishing does nothing (`publisherOf`, `api/_realtime/publisher.ts`).
+   */
+  hub?: () => Publisher
   linkPreview?: (url: string) => Promise<LinkPreviewResponse>
 }

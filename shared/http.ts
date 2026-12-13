@@ -29,6 +29,11 @@ const DATA_ERROR_REASONS = [
   'quota_exceeded',
   'uploads_paused',
   'media_invalid',
+  'not_friends',
+  'not_member',
+  'edit_window',
+  'group_full',
+  'already_member',
 ] as const satisfies readonly DataErrorReason[]
 
 // Compile-time check that the list above covers every DataErrorReason.
