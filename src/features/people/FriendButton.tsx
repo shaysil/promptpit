@@ -11,6 +11,10 @@ import { isolate } from '@/lib/bidi'
 
 /** Not `disabled`: a focused button that turns disabled drops the focus. */
 const BUSY = 'aria-disabled:pointer-events-none aria-disabled:opacity-50'
+/** The longest the buttons stay held after an action, when the state read again looks the same as before. */
+const SETTLE_MS = 1500
+
+const stateKey = (friend: { state: string; requestId?: string }) => `${friend.state}:${friend.requestId ?? ''}`
 
 /**
  * The friend button and its states (SPEC §6.8): Add friend; Requested with Cancel request; Accept and Decline; Friends
@@ -28,6 +32,25 @@ export function FriendButton({ userId, name, quiet }: { userId: string; name: st
   const box = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
   const firstButton = () => box.current?.querySelector('button')
+  // The state the button showed when the action began, kept while the action is done but the new state is not on screen.
+  const settling = useRef<{ from: string; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const shown = useRef('')
+  const key = friend ? stateKey(friend) : ''
+
+  function release() {
+    if (settling.current) clearTimeout(settling.current.timer)
+    settling.current = null
+    inFlight.current = false
+    setBusy(false)
+  }
+
+  // The action resolves once the state was read again, but the render with it can come a moment later: the buttons stay
+  // held until it shows, so a tap in that moment cannot act on the old state.
+  useEffect(() => {
+    shown.current = key
+    if (settling.current && key !== settling.current.from) release()
+  })
+  useEffect(() => () => clearTimeout(settling.current?.timer), [])
 
   // An action replaces the button that was pressed: focus goes on to the one now in its place.
   useEffect(() => {
@@ -58,14 +81,17 @@ export function FriendButton({ userId, name, quiet }: { userId: string; name: st
     inFlight.current = true
     refocus.current = true
     setBusy(true)
+    const from = shown.current
     try {
       await action()
     } catch (error) {
       const offline = error instanceof DataError && error.code === 'offline'
       toast.error(t(offline ? 'auth.error.offline' : 'common.actionFailed'))
+      return release()
     }
-    inFlight.current = false
-    setBusy(false)
+    if (shown.current !== from) return release()
+    // Safety net: a state that did not change must not hold the buttons for good.
+    settling.current = { from, timer: setTimeout(release, SETTLE_MS) }
   }
 
   const add = () =>

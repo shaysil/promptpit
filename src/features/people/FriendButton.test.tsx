@@ -137,6 +137,18 @@ describe('FriendButton (SPEC §6.8)', () => {
     expect(writes()).toEqual([`POST ${DATA_ROUTES.friendRequestAccept('r1')}`])
   })
 
+  it('stays held until the new state shows, and lets go if the state did not change', async () => {
+    state = { state: 'incoming', requestId: 'r1' }
+    // The server accepts but still reads back the same state: the buttons must not stay held for good.
+    server.use(http.post(`*${PATHS.friendAccept}`, change('incoming')))
+    open()
+    const accept = await button(en.friend.accept)
+    await userEvent.click(accept)
+    await waitFor(() => expect(accept).toHaveAttribute('aria-disabled', 'true'))
+    await waitFor(() => expect(accept).not.toHaveAttribute('aria-disabled', 'true'), { timeout: 3000 })
+    expect(writes()).toEqual([`POST ${DATA_ROUTES.friendRequestAccept('r1')}`])
+  })
+
   it('Decline answers the request', async () => {
     state = { state: 'incoming', requestId: 'r1' }
     open()
