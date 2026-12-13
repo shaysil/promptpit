@@ -611,12 +611,23 @@ describe('hints and refused posts', () => {
     await pickFiles(file('1.jpg'), file('2.jpg'), file('3.jpg'))
     await settledReady()
     const live = () => document.querySelector('p[aria-live="polite"].sr-only')!
-    await userEvent.click(named('Move image 1 later'))
-    await waitFor(() => expect(live()).toHaveTextContent('Image moved to place 2 of 3'))
-    await userEvent.click(named('Move image 2 later'))
-    // Cleared at once, so the screen reader sees a change; the text of the new place follows.
-    expect(live()).toBeEmptyDOMElement()
-    await waitFor(() => expect(live()).toHaveTextContent('Image moved to place 3 of 3'))
+    // The text follows the clearing after a timer (ANNOUNCE_DELAY_MS). A real timer races the test: a slow turn of the event loop
+    // between the click and the check lets it fire first. The clock is the test's, so the timer fires only when the test says so.
+    // (`fireEvent`, not `userEvent`: Testing Library's async wrapper waits on a real `setTimeout` and would hang under fake timers.)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      fireEvent.click(named('Move image 1 later'))
+      expect(live()).toBeEmptyDOMElement()
+      act(() => void vi.advanceTimersByTime(50))
+      expect(live()).toHaveTextContent('Image moved to place 2 of 3')
+      fireEvent.click(named('Move image 2 later'))
+      // Cleared at once, so the screen reader sees a change; the text of the new place follows.
+      expect(live()).toBeEmptyDOMElement()
+      act(() => void vi.advanceTimersByTime(50))
+      expect(live()).toHaveTextContent('Image moved to place 3 of 3')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says storage is full when the post is refused for paused uploads', async () => {

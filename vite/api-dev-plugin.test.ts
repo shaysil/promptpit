@@ -381,7 +381,11 @@ describe('upgrade for /api/ws with the real server/realtime.ts', () => {
     })
     await repoVite.listen()
     repoPort = (repoVite.httpServer!.address() as AddressInfo).port
-  })
+    // The first load of the real handler imports `better-auth`, `drizzle-orm`, `zod` and `ws` natively. Measured here: 4 to 6 s cold,
+    // 11 s under load, so it cannot sit inside the 5 s test. Cold in the test it timed out, and `afterAll` then closed the Vite server
+    // under the load ("transport was disconnected", logged as `UPGRADE /api/ws failed (Error)`). Load it here, once, with a fitting limit.
+    await repoVite.ssrLoadModule('/server/realtime.ts')
+  }, 60_000)
 
   beforeEach(() => {
     msw.use(mswHttp.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()))
