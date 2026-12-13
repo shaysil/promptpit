@@ -529,6 +529,13 @@ describe('session', () => {
     expect(seen.map((s) => s.path)).toEqual(['/api/auth/get-session', '/api/data/me'])
   })
 
+  it('stale() makes the next current() read the server, even when the cache is fresh', async () => {
+    await layer.session.current()
+    ;(layer.session as HttpSession).stale()
+    server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)))
+    expect(await layer.session.current()).toBeNull()
+  })
+
   it('is null when signed out, without asking /me', async () => {
     server.use(http.get('*/api/auth/get-session', () => HttpResponse.json(null)))
     expect(await layer.session.current()).toBeNull()

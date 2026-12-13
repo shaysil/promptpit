@@ -15,6 +15,8 @@ export interface HttpSession extends SessionRepo {
   known(): Promise<SessionInfo | null>
   /** A 401 arrived: drop everything cached and tell subscribers. */
   expire(): void
+  /** The next `current()` reads the server, however fresh the cache is (the socket said the session ended). */
+  stale(): void
   /** Changes whenever the signed-in person does. */
   epoch(): number
   /** The session cookie was replaced (Act as, SPEC §6.11): nothing cached survives, and the new person is read. */
@@ -177,6 +179,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
       return () => void listeners.delete(fn)
     },
     expire: () => reset(null),
+    stale() {
+      loadedAt = 0
+    },
     epoch: () => epoch,
     switched,
     replaceUser(user) {

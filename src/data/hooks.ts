@@ -10,7 +10,7 @@ import {
   type QueryKey,
   type UseQueryResult,
 } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { lastSignedInId } from './session-hint'
 import { markFirstContent } from '@/lib/first-content'
 import {
@@ -45,7 +45,8 @@ import { DataError } from './errors'
 import { STALE_MS, keys } from './http/keys'
 import { LIMITS } from './limits'
 import { useOnline } from './online'
-import { useData } from './provider'
+import { useData, useRealtime } from './provider'
+import type { ConnectionState } from './realtime'
 import type { AlertPrefs, Comment, FeedFilter, FeedPage, FeedTab, FriendState, Post, User } from './types'
 
 export { useOnline }
@@ -71,7 +72,21 @@ const retry = (failures: number, error: Error) =>
   failures < 1 && error instanceof DataError && error.code === 'server'
 
 const READ = { retry, staleTime: STALE_MS, refetchOnWindowFocus: true } as const
-const POLL = { refetchInterval: POLL_MS, refetchIntervalInBackground: false } as const
+/** Polling is the fallback of the live socket: off while it is open, on again within one interval when it drops. */
+export const poll = (live: boolean) => ({ refetchInterval: live ? false : POLL_MS, refetchIntervalInBackground: false }) as const
+
+const NO_SOCKET = { subscribe: () => () => {}, state: (): ConnectionState => 'closed' }
+
+/** The state of this tab's live socket (`closed` when signed out). */
+export function useConnectionState(): ConnectionState {
+  const realtime = useRealtime() ?? NO_SOCKET
+  return useSyncExternalStore(realtime.subscribe, realtime.state)
+}
+
+/** The socket is open: live queries do not poll. */
+export function useLive(): boolean {
+  return useConnectionState() === 'open'
+}
 
 interface QueryLike<T> {
   data: T | undefined
@@ -145,10 +160,11 @@ function useRead<T>(
 ): DataState<T> {
   const online = useOnline()
   const session = useSession()
+  const live = useLive()
   const me = session.data?.user.id
   const query = useQuery({
     ...READ,
-    ...(opts.poll ? POLL : {}),
+    ...(opts.poll ? poll(live) : {}),
     queryKey,
     // The context itself, not its signal: only a read that takes the signal is cancelled with its last observer.
     queryFn: (context) => read(me!, context),
@@ -219,9 +235,10 @@ export function useFeed(tab: FeedTab, filter: FeedFilter): PagedState {
     if (state.status !== 'loading') markFirstContent()
   }, [state.status])
   const me = useCurrentUser()?.id
+  const live = useLive()
   useQuery({
     ...READ,
-    ...POLL,
+    ...poll(live),
     queryKey: keys.feedHead(tab, filter),
     // The first page was just loaded by the query above, so the first poll is one interval later.
     initialData: null,

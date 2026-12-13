@@ -4,6 +4,8 @@ export { ApiClientError } from './api-client'
 export { LIMITS, RESERVED_HANDLES, charCount } from './limits'
 export { newId } from './ids'
 export { DataProvider, useData } from './provider'
+// Components never touch the socket: `useConnectionState` and `useLive` (hooks.ts) are their whole view of it.
+export type { ConnectionState } from './realtime'
 export { createHttpDataLayer } from './http/layer'
 export * from './hooks'
 export { lastSignedInId, wasSignedIn } from './session-hint'
