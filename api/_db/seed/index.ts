@@ -130,7 +130,7 @@ export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promis
     // Seed version 2 used ids like `u-maya`. Those people would clash with the new ones on their handles: say what to do.
     const known = new Set(rows.users.map((u) => u.id))
     const old = (await tx.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true))).filter((r) => !known.has(r.id))
-    if (old.length > 0) throw new Error('This database holds seed people from an older seed version. Run npm run db:unseed, then npm run db:seed.')
+    if (old.length > 0) throw new Error('This database holds seed people from an older seed version. Run npm run db:unseed, then npm run db:seed (locally, Settings, Demo tools, Reset does both and gives local accounts their welcome friends again).')
     let inserted = 0
     // Parents before children.
     inserted += await chunks(rows.users, async (v) => (await tx.insert(user).values(v).onConflictDoNothing({ target: user.id }).returning({ id: user.id })).length)

@@ -13,7 +13,8 @@ import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { conversationMembers, friendships, likes, posts, profiles, user } from '../../_db/schema.ts'
-import { applyWelcomePackage, seed, unseed } from '../../_db/seed/index.ts'
+import { applyWelcomePackage, SEED_MEDIA_FILES, seed } from '../../_db/seed/index.ts'
+import { deleteMediaObjects, ORPHANS_COMMAND, unseedRows } from '../../_db/unseed.ts'
 import { WS_CLOSE } from '../../../shared/rules/realtime.ts'
 import { publisherOf } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
@@ -167,7 +168,7 @@ export function createDemoServer(
       const seats =
         gone.length === 0 ? [] : (await db.select({ id: conversationMembers.conversationId }).from(conversationMembers).where(inArray(conversationMembers.userId, gone))).map((r) => r.id)
       const blobs = opts.blobs?.()
-      await unseed(db, blobs)
+      const removed = await unseedRows(db) // rows only: the bucket is touched last, so a bucket failure cannot stop the reset
       // Right after the commit, nothing awaited in between: the deleted people's sockets close (they would otherwise keep receiving).
       const hub = publisherOf(opts)
       const guarded = (what: string, run: () => void) => {
@@ -194,6 +195,20 @@ export function createDemoServer(
           for (const id of new Set(seats)) hub.invalidateConversation(id)
           for (const id of new Set([...gone, ...friends, ...locals])) hub.invalidateUser(id)
         })
+      }
+      // The objects of the deleted images, last. The seed just wrote its own again under the same keys: keep those. What is left
+      // (a chat image a seed person sent while acted as) goes; a failure only logs its name, and media:orphans removes the rest.
+      const kept = new Set(SEED_MEDIA_FILES.map((f) => f.id))
+      const stale = removed.mediaIds.filter((id) => !kept.has(id))
+      if (!blobs) {
+        if (removed.mediaIds.length > 0) console.error(`[seed] reset: no blob store, so the objects of ${removed.mediaIds.length} images stay in the bucket (${ORPHANS_COMMAND} removes them)`)
+      } else {
+        try {
+          await deleteMediaObjects(blobs, stale)
+        } catch (error) {
+          const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error
+          console.error(`[seed] reset: image objects not deleted (${cause instanceof Error ? cause.name : typeof cause}); ${ORPHANS_COMMAND} removes them`)
+        }
       }
       return inserted
     },

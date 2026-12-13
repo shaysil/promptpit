@@ -125,7 +125,7 @@ describe('dev routes when devTools is true (local server, local database)', () =
     expect(((await me.json()) as { data: { devTools?: boolean } }).data.devTools).toBe(true)
   })
 
-  it('act-as u-omar sets a session cookie for Omar: GET /me returns Omar', async () => {
+  it('act-as Omar sets a session cookie for Omar: GET /me returns Omar', async () => {
     await seed(db(), NOW)
     const member = cookieOf(await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io' }))
     const res = await app.dataFetch('/api/data/dev/act-as', { body: { userId: U.omar }, cookie: member })

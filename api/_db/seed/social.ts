@@ -142,7 +142,7 @@ export const SEED_COMMENTS: readonly SeedComment[] = [
   ['c-26', 'p-18', U.tamar, 'כיתה ז׳ זה הקהל הכי קשוח שיש. אם הם מבינים, הכול טוב.'],
   ['c-27', 'p-18', U.yael, 'מצוין לתיעוד. אולי גם להוסיף "מה השתנה מאז הגרסה הקודמת"?'],
   ['c-28', 'p-19', U.liam, 'Dev server cold start is the feature I notice most.'],
-  ['c-29', 'p-20', U.jonas, 'Put the link in an element with overflow-wrap: anywhere. Works on phones too.'],
+  ['c-29', 'p-20', U.jonas, `${mention(U.dana)} put the link in an element with overflow-wrap: anywhere. Works on phones too.`],
   ['c-30', 'p-20', U.dana, 'And add a min-width: 0 on the flex child, or it will still push the page.'],
   ['c-31', 'p-21', U.shira, 'איזה כלי השתמשת כדי לבדוק ניגודיות?'],
   ['c-32', 'p-21', U.eli, 'הוספתי את זה לרשימת הבדיקות שלי, תודה.'],
@@ -270,6 +270,11 @@ export function buildSocial(postTimes: ReadonlyMap<string, Date>, now: Date): So
   )
   // Dana is mentioned in a comment and in a caption (both already read, so her unread count stays what it was).
   const mentionAlerts: Insert<typeof notifications>[] = []
+  {
+    // On a post without images, so a seed with no blob store still has a mention alert.
+    const at = (commentTimes.get('p-20') ?? [])[0] ?? now
+    mentionAlerts.push({ id: 'n-dana-m0', recipientId: DEMO_USER_ID, type: 'mention', actorIds: [U.jonas], postId: 'p-20', commentId: 'c-29', createdAt: at, updatedAt: at, readAt: new Date(Math.min(at.getTime() + 30 * MINUTE, now.getTime())), isSeed: true })
+  }
   if (postTimes.has('p-37')) {
     const at = (commentTimes.get('p-37') ?? [])[0] ?? now
     mentionAlerts.push({ id: 'n-dana-m1', recipientId: DEMO_USER_ID, type: 'mention', actorIds: [U.maya], postId: 'p-37', commentId: 'c-51', createdAt: at, updatedAt: at, readAt: new Date(Math.min(at.getTime() + 20 * MINUTE, now.getTime())), isSeed: true })

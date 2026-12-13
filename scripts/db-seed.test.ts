@@ -80,6 +80,8 @@ describe('runSeed', () => {
     expect(lines.join('\n')).toContain('promptpit-x-test')
     const again: string[] = []
     expect((await runSeed({ db: handle.db, blobs, label: 'test database', now: NOW, log: (l: string) => again.push(l) })).inserted).toBe(0)
+    expect(lines.join('\n')).toContain(`This run added ${SEED_MEDIA_FILES.length} image rows.`)
+    expect(again.join('\n')).toContain('This run added no image rows.')
   })
 
   it('without a store seeds the rest, inserts no image row and says why', async () => {
@@ -111,6 +113,15 @@ describe('runUnseed', () => {
     const result = await runUnseed({ db: handle.db, blobs: undefined, label: 'test database', log: (l: string) => lines.push(l) })
     expect(result.objectsLeft).toBe(SEED_MEDIA_FILES.length)
     expect(blobs.keys()).toHaveLength(SEED_MEDIA_FILES.length * 2)
-    expect(lines.join('\n')).toContain('media:orphans')
+    expect(lines.join('\n')).toContain('npm run media:orphans -- --delete.')
+    expect(lines.join('\n')).not.toContain('--remote')
+  })
+
+  it('after --remote names the --remote form of the orphans command', async () => {
+    const blobs = new MemoryBlobStore()
+    await runSeed({ db: handle.db, blobs, label: 'x', now: NOW, log: () => {} })
+    const lines: string[] = []
+    await runUnseed({ db: handle.db, blobs: undefined, remote: true, label: 'x', log: (l: string) => lines.push(l) })
+    expect(lines.join('\n')).toContain('npm run media:orphans -- --delete --remote')
   })
 })

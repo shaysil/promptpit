@@ -1,12 +1,13 @@
 // The demo tools' server side (PLAN M2.12, SPEC §6.11): act as, simulate activity, reset. Real Better Auth on a test
 // database; the routes and their 404 gate are in routes/dev.db.test.ts.
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { comments, friendRequests, friendships, likes, notifications, posts, session, user } from '../../_db/schema.ts'
-import { applyWelcomePackage, hasImages, SEED_POSTS, SEED_USERS, seed, U, unseed, WELCOME_PACKAGE } from '../../_db/seed/index.ts'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { comments, friendRequests, friendships, likes, media, notifications, posts, session, user } from '../../_db/schema.ts'
+import { applyWelcomePackage, hasImages, SEED_MEDIA_FILES, SEED_POSTS, SEED_USERS, seed, U, unseed, WELCOME_PACKAGE } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { makePost, makeUser } from '../../_test/factories.ts'
 import { recordingPublisher } from '../../_realtime/publisher.ts'
+import { MemoryBlobStore } from '../../_test/memory-blob-store.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
 import { createCommentsServer } from './comments.ts'
 import { createDemoServer } from './demo.ts'
@@ -119,6 +120,48 @@ describe('simulate', () => {
 })
 
 describe('reset', () => {
+  it('still closes the seed sockets and reseeds when the bucket refuses the object delete, and logs only the error name', async () => {
+    class Failing extends MemoryBlobStore {
+      override async delete(): Promise<void> {
+        throw Object.assign(new Error('SECRET-DETAIL'), { name: 'AccessDenied' })
+      }
+    }
+    const blobs = new Failing()
+    await seed(db(), NOW, { blobs })
+    // An image a seed person owns that is not part of the seed (sent while acted as them): its objects must go, and the delete fails.
+    await db().insert(media).values({ id: 'extra-image', ownerId: U.maya, kind: 'message', mime: 'image/webp', width: 10, height: 10, bytes: 5, status: 'ready', thumb: 'none', attachedAt: NOW })
+    const rec = Object.assign(recordingPublisher(), { onlineFriends: async () => [] as string[], isMember: async () => true })
+    const logged: string[] = []
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => void logged.push(args.join(' ')))
+    try {
+      const inserted = await createDemoServer(db(), { auth: app.auth, now: () => NOW, hub: () => rec, blobs: () => blobs }).reset()
+      expect(inserted).toBeGreaterThan(0)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(rec.calls.some((c) => c.op === 'closeUser' && (c as { userId?: string }).userId === U.maya)).toBe(true)
+    expect(await db().select({ id: posts.id }).from(posts).where(eq(posts.isSeed, true))).toHaveLength(SEED_POSTS.length)
+    expect(await db().select({ id: media.id }).from(media).where(eq(media.isSeed, true))).toHaveLength(SEED_MEDIA_FILES.length)
+    expect(blobs.keys()).toHaveLength(SEED_MEDIA_FILES.length * 2) // the new seed objects were not deleted
+    const line = logged.find((l) => l.includes('image objects not deleted'))
+    expect(line).toContain('AccessDenied')
+    expect(line).toContain('media:orphans')
+    expect(logged.join('\n')).not.toContain('SECRET-DETAIL')
+  })
+
+  it('with no blob store logs how many images keep their objects', async () => {
+    const blobs = new MemoryBlobStore()
+    await seed(db(), NOW, { blobs })
+    const logged: string[] = []
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => void logged.push(args.join(' ')))
+    try {
+      await demo().reset()
+    } finally {
+      spy.mockRestore()
+    }
+    expect(logged.join('\n')).toContain(`${SEED_MEDIA_FILES.length} images stay in the bucket`)
+  })
+
   it('gives each local account its welcome package again: the seed friends and the pending request', async () => {
     await seed(db(), NOW)
     const local = await makeUser(db(), { displayName: 'Local Person' })

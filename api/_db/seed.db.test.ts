@@ -391,10 +391,25 @@ describe('seed images, avatars and mentions (IM.21)', () => {
     for (const a of alerts) expect(a.recipientId).toBe(DEMO_USER_ID)
   })
 
+  it('with no store still has mention rows (a caption, a comment) and a read mention alert for Dana, all on posts that exist', async () => {
+    await seed(handle.db, NOW)
+    const rows = await handle.db.select().from(mentions)
+    expect(rows.length).toBeGreaterThanOrEqual(2)
+    expect(rows.some((m) => m.sourceType === 'post')).toBe(true)
+    expect(rows.some((m) => m.sourceType === 'comment')).toBe(true)
+    const alerts = await handle.db.select().from(notifications).where(eq(notifications.type, 'mention'))
+    expect(alerts.length).toBeGreaterThanOrEqual(1)
+    for (const a of alerts) {
+      expect(a.recipientId).toBe(DEMO_USER_ID)
+      expect(a.readAt).toBeInstanceOf(Date)
+      expect(a.commentId).not.toBeNull()
+    }
+  })
+
   it('refuses, with what to do, a database that holds the seed people of the older ids', async () => {
     await makeUser(handle.db, { id: 'u-maya', handle: 'old-maya' })
     await handle.db.update(profiles).set({ isSeed: true }).where(eq(profiles.userId, 'u-maya'))
-    await expect(seed(handle.db, NOW)).rejects.toThrow('db:unseed')
+    await expect(seed(handle.db, NOW)).rejects.toThrow(/db:unseed.*Demo tools/)
   })
 
   describe('unseed', () => {
@@ -440,7 +455,7 @@ describe('seed images, avatars and mentions (IM.21)', () => {
       await seedWith(blobs)
       const error = await unseed(handle.db, blobs).catch((e: unknown) => e as Error)
       expect(error).toBeInstanceOf(Error)
-      expect((error as Error).message).toContain('media:orphans')
+      expect((error as Error).message).toContain('npm run media:orphans -- --delete')
       expect((error as Error).message).not.toContain('SECRET-DETAIL')
       expect(await count('media')).toBe(0)
       expect(await count('posts')).toBe(0)
