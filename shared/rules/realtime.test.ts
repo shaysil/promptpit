@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   REALTIME,
+  WS_CLOSE,
   audienceFor,
   backoffDelay,
   resolveAudience,
@@ -15,6 +16,12 @@ const C = '01ARZ3NDEKTSV4RRFFQ69G5FA3'
 const D = '01ARZ3NDEKTSV4RRFFQ69G5FA4'
 const FORMER = '01ARZ3NDEKTSV4RRFFQ69G5FA5'
 const CONV = '01ARZ3NDEKTSV4RRFFQ69G5FC1'
+
+describe('WS_CLOSE', () => {
+  it('pins the close codes the client reacts to', () => {
+    expect(WS_CLOSE).toEqual({ sessionEnded: 4001, blocked: 4003, tooMany: 1008, goingAway: 1001, failed: 1011 })
+  })
+})
 
 describe('REALTIME', () => {
   it('pins every timer and limit the spec and the plan name', () => {
