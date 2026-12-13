@@ -57,7 +57,7 @@ function mount(type?: 'text' | 'video' | 'link' | 'prompt') {
 }
 
 const postButton = () => screen.getByRole('button', { name: en.composer.post })
-const caption = () => screen.getByRole('textbox', { name: /your post|caption/i })
+const caption = () => screen.getByRole('combobox', { name: /your post|caption/i })
 const creates = () => seen.filter((r) => r.method === 'POST' && r.path === PATHS.posts)
 const pick = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 /** Puts a whole address in a field at once, as a paste does: typing a long URL key by key is slow under jsdom. */
@@ -77,9 +77,9 @@ describe('the type switcher', () => {
     await userEvent.type(caption(), 'My words')
     await pick(en.composer.type.video)
     expect(screen.getByRole('button', { name: en.composer.type.video })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveValue('My words')
+    expect(screen.getByRole('combobox', { name: en.composer.caption.optional })).toHaveValue('My words')
     await pick(en.composer.type.link)
-    expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveValue('My words')
+    expect(screen.getByRole('combobox', { name: en.composer.caption.optional })).toHaveValue('My words')
   })
 
   it('preselects the type it is given', async () => {
@@ -274,6 +274,8 @@ describe('sending', () => {
   })
 
   it('opened offline with no earlier visit, has nobody to post as', async () => {
+    // Really offline: nothing answers. (A session answer arriving mid-test would be written to the device as "last signed in".)
+    server.use(http.all('*', () => HttpResponse.error()))
     act(() => onlineManager.setOnline(false))
     mount()
     await userEvent.type(caption(), 'Nobody')
@@ -329,7 +331,7 @@ describe('prompt posts', () => {
   it('require the prompt text', async () => {
     mount('prompt')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.caption.optional }), 'Only a caption')
+    await userEvent.type(screen.getByRole('combobox', { name: en.composer.caption.optional }), 'Only a caption')
     expect(postButton()).toBeDisabled()
     await userEvent.type(promptBox(), 'Explain this')
     await waitFor(() => expect(postButton()).toBeEnabled())
@@ -462,7 +464,7 @@ describe('prompt posts', () => {
   it('keeps every text field at 16 px so iOS does not zoom in', async () => {
     mount('prompt')
     await ready()
-    const fields = [...screen.getAllByRole('textbox'), screen.getByRole('combobox')]
+    const fields = [...screen.getAllByRole('textbox'), ...screen.getAllByRole('combobox')]
     expect(fields.length).toBeGreaterThanOrEqual(5)
     for (const field of fields) {
       const sizes = field.className.split(/\s+/).filter((token) => /^text-(code|small|meta|label|sm|xs|base|body|name)$/.test(token))

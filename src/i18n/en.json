@@ -609,6 +609,10 @@
     "edited": "edited",
     "rateLimited": "You're commenting fast. Wait a few minutes and try again."
   },
+  "mentions": {
+    "picker": "People to mention",
+    "limit": "You can mention up to {{max}} people in one text."
+  },
   "markdown": {
     "footnotes": "Footnotes",
     "footnoteBack": "Back to reference {{n}}"

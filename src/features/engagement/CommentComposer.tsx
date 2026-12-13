@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '@/app/useBreakpoint'
+import { useHandleOf } from '@/components/mentions/useMentionState'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser, useData } from '@/data'
 import { CommentCounter, CommentField } from './CommentField'
@@ -19,12 +20,13 @@ export function CommentComposer({ postId, value, onChange, fieldRef }: CommentCo
   const { t } = useTranslation()
   const data = useData()
   const me = useCurrentUser()
+  const handleOf = useHandleOf()
   const phone = useBreakpoint() === 'phone'
   const [sending, setSending] = useState(false)
   // Set at once, before React re-renders: a double click or double Enter sends one comment.
   const inFlight = useRef(false)
   const [failure, setFailure] = useState<ReturnType<typeof commentErrorKey>>()
-  const ready = Boolean(me) && value.trim().length > 0 && !commentLength(value).tooLong && !sending
+  const ready = Boolean(me) && value.trim().length > 0 && !commentLength(value, handleOf).tooLong && !sending
 
   async function send(event?: FormEvent) {
     event?.preventDefault()

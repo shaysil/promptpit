@@ -105,7 +105,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const before = `Draft from before ${lang} ${Date.now()}`
       await loadUnderWorker(page)
       let form = await openComposer(page, testInfo, t)
-      const field = () => form.getByRole('textbox', { name: t.composer.caption.text })
+      const field = () => form.getByRole('combobox', { name: t.composer.caption.text })
       await field().fill(before)
       await expect(form.getByText(t.composer.draft.saved, { exact: true })).toBeVisible()
 
@@ -142,10 +142,10 @@ test('when the connection drops, Post is refused with the offline message and th
   await loadUnderWorker(page)
   const form = await openComposer(page, testInfo)
   await context.setOffline(true)
-  await form.getByRole('textbox', { name: en.composer.caption.text }).fill('Written offline')
+  await form.getByRole('combobox', { name: en.composer.caption.text }).fill('Written offline')
   await form.getByRole('button', { name: en.composer.post, exact: true }).click()
   await expect(page.getByText(en.composer.error.offline, { exact: true })).toBeVisible()
-  await expect(form.getByRole('textbox', { name: en.composer.caption.text })).toHaveValue('Written offline')
+  await expect(form.getByRole('combobox', { name: en.composer.caption.text })).toHaveValue('Written offline')
 })
 
 test('no data or auth answer is ever in Cache Storage', async ({ page }) => {

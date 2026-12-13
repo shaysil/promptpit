@@ -58,7 +58,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     test('posts two images with a description, in the order chosen, and shows them in the feed', async ({ page }, testInfo) => {
       const form = await openImageComposer(page, testInfo, t)
       const caption = `e2e images ${lang} ${Date.now()}`
-      await form.getByRole('textbox', { name: t.composer.caption.optional }).fill(caption)
+      await form.getByRole('combobox', { name: t.composer.caption.optional }).fill(caption)
       await form.locator('input[type="file"]').setInputFiles([fixture('rotated-gps.jpg'), fixture('one-frame.gif')])
       const items = form.getByRole('listitem')
       await expect(items).toHaveCount(2)

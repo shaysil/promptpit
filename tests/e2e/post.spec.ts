@@ -90,7 +90,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
 
       try {
         const text = `${MARK} ${lang} ${Date.now()}`
-        await card(page).getByRole('textbox', { name: t.comments.field }).fill(text)
+        await card(page).getByRole('combobox', { name: t.comments.field }).fill(text)
         await card(page).getByRole('button', { name: t.comments.send, exact: true }).click()
         // Every comment, oldest first: the new one is last.
         await expect(comments).toHaveCount(3)
@@ -99,7 +99,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         await expect(mine.getByText(t.comments.edited, { exact: true })).toHaveCount(0)
 
         await mine.getByRole('button', { name: t.comments.edit, exact: true }).click()
-        const editField = mine.getByRole('textbox', { name: t.comments.editField, exact: true })
+        const editField = mine.getByRole('combobox', { name: t.comments.editField, exact: true })
         await expect(editField).toBeFocused()
         await expect(editField).toHaveValue(text)
         if (testInfo.project.name === 'phone') expect(await smallTargets(page)).toEqual([])
@@ -210,7 +210,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
           const mine = card(page).filter({ hasText: prompt })
           const more = mine.getByRole('button', { name: t.post.more })
           const dialog = page.getByRole('dialog', { name: t.post.edit })
-          const caption = dialog.getByRole('textbox', { name: t.composer.caption.optional })
+          const caption = dialog.getByRole('combobox', { name: t.composer.caption.optional })
           const edit = async () => {
             await more.click()
             await page.getByRole('menuitem', { name: t.post.edit }).click()

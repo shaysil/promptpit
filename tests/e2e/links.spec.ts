@@ -64,7 +64,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const form = await openComposer(page, testInfo, t)
       const caption = `e2e preview ${lang} ${Date.now()}`
       await form.getByRole('button', { name: t.composer.type.link, exact: true }).click()
-      await form.getByRole('textbox', { name: t.composer.caption.optional }).fill(caption)
+      await form.getByRole('combobox', { name: t.composer.caption.optional }).fill(caption)
       await form.getByRole('textbox', { name: t.composer.link.label }).fill(ENGLISH_SITE)
       const preview = form.locator('[data-slot="link-card"]')
       await expect(preview).toContainText('Ten prompt patterns that work')

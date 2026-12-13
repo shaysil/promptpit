@@ -4,6 +4,7 @@ import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { newPostInputSchema } from '@shared/domain/schemas.ts'
 import type { NewPostInput, PostImage, PostType, RepoRef } from '@shared/domain/types.ts'
 import { repoRefFromUrl } from '@shared/rules/github.ts'
+import { displayLength, floorLength, type HandleOf } from '@shared/rules/mentions.ts'
 import { isHttpUrl, parseVideoUrl } from '@/lib/urls'
 import type { ImageFailure } from './image-failure'
 
@@ -84,6 +85,12 @@ export interface Detection {
   liveDetectedFor?: string | null
 }
 
+/** How the form is measured, apart from what GitHub said. */
+export interface Measure {
+  /** Current handles, to measure the caption as it is shown (a mention counts as `@handle`). Without it the shortest handle is assumed, so nothing is refused wrongly. */
+  handleOf?: HandleOf
+}
+
 /** True when GitHub found a live site for the repository named now: the author's own live site is then not used. */
 function liveDetected(ref: RepoRef, detection: Detection): boolean {
   return detection.liveDetectedFor === `${ref.owner}/${ref.name}`.toLowerCase()
@@ -152,10 +159,11 @@ function candidate(state: ComposerState, detection: Detection): unknown {
 }
 
 /** Every problem the current input has, required fields included (the screen shows those of fields the person touched). */
-export function fieldErrors(state: ComposerState, detection: Detection = {}): FieldErrors {
+export function fieldErrors(state: ComposerState, detection: Detection = {}, measure: Measure = {}): FieldErrors {
   const errors: FieldErrors = {}
   const type = effectiveType(state)
-  if (charCount(state.caption) > LIMITS.caption) errors.caption = 'composer.error.tooLong'
+  const captionLength = measure.handleOf ? displayLength(state.caption, measure.handleOf) : floorLength(state.caption)
+  if (captionLength > LIMITS.caption) errors.caption = 'composer.error.tooLong'
   else if (type === 'text' && !state.caption.trim()) errors.caption = 'composer.error.captionRequired'
 
   if (type === 'video' && !parseVideoUrl(field(state, 'video').trim())) errors.video = 'composer.error.video'
@@ -191,8 +199,8 @@ export function fieldErrors(state: ComposerState, detection: Detection = {}): Fi
 }
 
 /** The request body for a valid state; null while anything is missing or wrong. */
-export function buildInput(state: ComposerState, detection: Detection = {}): NewPostInput | null {
-  if (Object.keys(fieldErrors(state, detection)).length > 0) return null
+export function buildInput(state: ComposerState, detection: Detection = {}, measure: Measure = {}): NewPostInput | null {
+  if (Object.keys(fieldErrors(state, detection, measure)).length > 0) return null
   const parsed = newPostInputSchema.safeParse(candidate(state, detection))
   return parsed.success ? parsed.data : null
 }

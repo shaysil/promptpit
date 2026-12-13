@@ -103,7 +103,7 @@ describe('from 640 px', () => {
     expect(router.state.location.search).toBe('?view=compose&type=video')
     expect(dialog).toContainElement(screen.getByRole('textbox', { name: en.composer.video.label }))
     // Focus starts in the caption.
-    await waitFor(() => expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('combobox', { name: en.composer.caption.optional })).toHaveFocus())
     // The Post button behind the dialog does not push another entry.
     const { key } = router.state.location
     const action = router.state.historyAction

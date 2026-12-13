@@ -1,5 +1,6 @@
 // What editing a post checks and sends (SPEC §6.4.4). Pure. The composer's field rules say what is wrong; the server
 // checks again, including that only the author edits and that the field belongs to the post's type.
+import type { HandleOf } from '@shared/rules/mentions.ts'
 import type { Post, PostPatch, PostType } from '@/data/types'
 import { fieldErrors, readyImages, type ComposerImage, type ComposerState, type FieldErrors, type FieldName } from '@/features/composer/validate'
 
@@ -42,9 +43,9 @@ export function editState(post: Post): ComposerState {
 }
 
 /** The problems of the fields that can be edited. */
-export function editErrors(state: ComposerState): FieldErrors {
+export function editErrors(state: ComposerState, handleOf?: HandleOf): FieldErrors {
   const editable: readonly FieldName[] = editsImages(state.type) ? [...EDITABLE[state.type], 'images'] : EDITABLE[state.type]
-  return Object.fromEntries(Object.entries(fieldErrors(state)).filter(([name]) => editable.includes(name as FieldName)))
+  return Object.fromEntries(Object.entries(fieldErrors(state, {}, { handleOf })).filter(([name]) => editable.includes(name as FieldName)))
 }
 
 /** Only what really changed; an optional field that was emptied is sent as `''`, which removes it. */
