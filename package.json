@@ -28,6 +28,7 @@
     "db:seed": "node scripts/db-seed.mjs",
     "db:unseed": "node scripts/db-unseed.mjs",
     "db:reset": "node scripts/db-reset.mjs",
+    "media:orphans": "node scripts/media-orphans.mjs",
     "aws:setup": "node scripts/aws-setup.mjs",
     "test:s3": "node scripts/test-s3.mjs",
     "pwa:assets": "pwa-assets-generator",
