@@ -9,6 +9,7 @@ import { LIMITS } from '../../../shared/domain/limits.ts'
 import { capMentions, displayLength, mentionIds } from '../../../shared/rules/mentions.ts'
 import type { Tx } from '../../_db/client.ts'
 import { comments, mentions, notifications, posts, profiles } from '../../_db/schema.ts'
+import type { Outbox } from '../../_realtime/publisher.ts'
 import { notify } from './events.ts'
 
 export interface MentionSource {
@@ -42,9 +43,16 @@ export async function resolveMentions(tx: Tx, type: MentionSource['type'], store
 /**
  * Writes the source's mentions after the post or comment row exists: the added people get a `mention` alert (never
  * grouped; none for the author themselves or someone with mentions off), the removed people lose the alert they have
- * not read (a read one stays). Returns the people who now have an alert from this call.
+ * not read (a read one stays). Returns the people who now have an alert from this call. With an `outbox`, each person whose
+ * alerts changed gets `alert.changed` after the commit (RC.10).
  */
-export async function applyMentions(tx: Tx, source: MentionSource, ids: readonly string[], now: Date): Promise<Set<string>> {
+export async function applyMentions(
+  tx: Tx,
+  source: MentionSource,
+  ids: readonly string[],
+  now: Date,
+  outbox?: Outbox,
+): Promise<Set<string>> {
   const where = and(eq(mentions.sourceType, source.type), eq(mentions.sourceId, source.id))
   const had = new Set((await tx.select({ id: mentions.userId }).from(mentions).where(where)).map((r) => r.id))
   const next = new Set(ids)
@@ -53,7 +61,7 @@ export async function applyMentions(tx: Tx, source: MentionSource, ids: readonly
 
   if (removed.length > 0) {
     await tx.delete(mentions).where(and(where, inArray(mentions.userId, removed)))
-    await tx
+    const dropped = await tx
       .delete(notifications)
       .where(
         and(
@@ -64,6 +72,8 @@ export async function applyMentions(tx: Tx, source: MentionSource, ids: readonly
           isNull(notifications.readAt),
         ),
       )
+      .returning({ recipientId: notifications.recipientId })
+    for (const { recipientId } of dropped) outbox?.alertChanged(recipientId)
   }
   const alerted = new Set<string>()
   if (added.length > 0) {
@@ -79,6 +89,7 @@ export async function applyMentions(tx: Tx, source: MentionSource, ids: readonly
           ...(source.type === 'comment' ? { commentId: source.id } : {}),
         },
         now,
+        outbox,
       )
       if (sent) alerted.add(recipientId)
     }
@@ -90,9 +101,9 @@ export async function applyMentions(tx: Tx, source: MentionSource, ids: readonly
  * `resolveMentions` then `applyMentions`, for an edit of a row that exists. Returns the text to store. Call it with the
  * post or comment row locked, so two edits of one source never diff against the same stored mentions.
  */
-export async function syncMentions(tx: Tx, source: MentionSource, stored: string, now: Date): Promise<string> {
+export async function syncMentions(tx: Tx, source: MentionSource, stored: string, now: Date, outbox?: Outbox): Promise<string> {
   const { text, ids } = await resolveMentions(tx, source.type, stored)
-  await applyMentions(tx, source, ids, now)
+  await applyMentions(tx, source, ids, now, outbox)
   return text
 }
 

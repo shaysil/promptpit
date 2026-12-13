@@ -7,11 +7,13 @@ import { newId } from '../../../shared/domain/ids.ts'
 import type { Comment } from '../../../shared/domain/types.ts'
 import { canDeleteComment, canEditComment } from '../../../shared/rules/permissions.ts'
 import type { SessionUser } from '../../_auth/session.ts'
-import type { Db } from '../../_db/client.ts'
+import type { Db, Tx } from '../../_db/client.ts'
 import { toComment } from '../../_db/mappers.ts'
-import { comments, posts } from '../../_db/schema.ts'
-import { notify, RATE, retract } from './events.ts'
-import { lockPerson, lockPost, recountComments } from './locks.ts'
+import { comments, notifications, posts } from '../../_db/schema.ts'
+import { Outbox } from '../../_realtime/publisher.ts'
+import type { RouteDeps } from '../routes/deps.ts'
+import { flushOutbox, notify, RATE, retract } from './events.ts'
+import { lockPerson, lockPost, postCounts, recountComments } from './locks.ts'
 import { applyMentions, deleteCommentMentions, resolveMentions, syncMentions } from './mentions.ts'
 
 const parseBody = (body: string): string => {
@@ -20,8 +22,13 @@ const parseBody = (body: string): string => {
   return parsed.data
 }
 
-export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
+export function createCommentsServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
   const now = () => opts.now?.() ?? new Date()
+  /** The two events every comment change sends to everyone (RC.10); the client ignores its own `actorId`. */
+  const changed = async (tx: Tx, outbox: Outbox, postId: string, actorId: string): Promise<void> => {
+    outbox.add({ t: 'comment.changed', postId, actorId })
+    outbox.add({ t: 'post.counts', postId, ...(await postCounts(tx, postId)), actorId })
+  }
 
   return {
     /** The newest `latest` comments (default and most: `LIST_MAX`), oldest first. An unknown post is `not_found`. */
@@ -45,7 +52,8 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
     async add(me: SessionUser, postId: string, body: string): Promise<Comment> {
       const text = parseBody(body)
       const at = now()
-      return db.transaction(async (tx) => {
+      const outbox = new Outbox()
+      const added = await db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
         const post = await lockPost(tx, postId)
         const since = new Date(at.getTime() - RATE.comments.windowMin * 60_000)
@@ -62,10 +70,13 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
           .returning()
         if (!row) throw new DataError('server', 'Insert failed')
         await recountComments(tx, postId)
-        const alerted = await applyMentions(tx, { type: 'comment', id, postId, authorId: me.userId }, mentioned.ids, at)
-        if (!alerted.has(post.authorId)) await notify(tx, { recipientId: post.authorId, type: 'comment', actorId: me.userId, postId }, at)
+        const alerted = await applyMentions(tx, { type: 'comment', id, postId, authorId: me.userId }, mentioned.ids, at, outbox)
+        if (!alerted.has(post.authorId)) await notify(tx, { recipientId: post.authorId, type: 'comment', actorId: me.userId, postId }, at, outbox)
+        await changed(tx, outbox, postId, me.userId)
         return toComment(row)
       })
+      await flushOutbox(db, opts, outbox)
+      return added
     },
 
     /**
@@ -75,16 +86,21 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
     async edit(me: SessionUser, id: string, body: string): Promise<Comment> {
       const text = parseBody(body)
       const at = now()
-      return db.transaction(async (tx) => {
+      const outbox = new Outbox()
+      const edited = await db.transaction(async (tx) => {
         const [row] = await tx.select().from(comments).where(eq(comments.id, id)).for('no key update')
         if (!row) throw new DataError('not_found', 'Comment not found')
         if (!canEditComment({ id: me.userId, role: me.role }, toComment(row))) throw new DataError('forbidden', 'Only the author can edit a comment')
-        const stored = await syncMentions(tx, { type: 'comment', id, postId: row.postId, authorId: row.authorId }, text, at)
+        const stored = await syncMentions(tx, { type: 'comment', id, postId: row.postId, authorId: row.authorId }, text, at, outbox)
         if (stored === row.body) return toComment(row)
         const [updated] = await tx.update(comments).set({ body: stored, editedAt: at }).where(eq(comments.id, id)).returning()
         if (!updated) throw new DataError('not_found', 'Comment not found')
+        // The post row is not locked here (the lock order is post, then comment, in `remove`); an edit changes no counter.
+        await changed(tx, outbox, row.postId, me.userId)
         return toComment(updated)
       })
+      await flushOutbox(db, opts, outbox)
+      return edited
     },
 
     /**
@@ -97,11 +113,15 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
       if (!canDeleteComment({ id: me.userId, role: me.role }, toComment(found))) {
         throw new DataError('forbidden', 'Only the author or an admin can delete a comment')
       }
+      const outbox = new Outbox()
       await db.transaction(async (tx) => {
         const post = await lockPost(tx, found.postId)
+        // The mention alerts of the comment go with it (foreign key): their people get a new count.
+        const mentioned = await tx.select({ id: notifications.recipientId }).from(notifications).where(eq(notifications.commentId, id))
         const deleted = await tx.delete(comments).where(eq(comments.id, id)).returning({ id: comments.id })
         if (deleted.length === 0) throw new DataError('not_found', 'Comment not found')
-        await deleteCommentMentions(tx, id) // the mention alerts go with the comment (foreign key)
+        for (const { id: recipientId } of mentioned) outbox.alertChanged(recipientId)
+        await deleteCommentMentions(tx, id)
         await recountComments(tx, found.postId)
         const others = await tx
           .select({ id: comments.id })
@@ -109,9 +129,11 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date } = {}) {
           .where(and(eq(comments.postId, found.postId), eq(comments.authorId, found.authorId), ne(comments.id, id)))
           .limit(1)
         if (others.length === 0) {
-          await retract(tx, { recipientId: post.authorId, type: 'comment', postId: found.postId, actorId: found.authorId })
+          await retract(tx, { recipientId: post.authorId, type: 'comment', postId: found.postId, actorId: found.authorId }, outbox)
         }
+        await changed(tx, outbox, found.postId, me.userId)
       })
+      await flushOutbox(db, opts, outbox)
     },
   }
 }

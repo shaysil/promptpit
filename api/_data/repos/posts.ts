@@ -19,9 +19,11 @@ import { repoRefFromUrl } from '../../../shared/rules/github.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { postRow, toComment, toPost, toPostImageView, toUser } from '../../_db/mappers.ts'
-import { comments, friendships, likes, media, postImages, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
+import { comments, friendships, likes, media, notifications, postImages, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
+import { Outbox } from '../../_realtime/publisher.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
-import { notifyFriendsOfPost, RATE } from './events.ts'
+import type { RouteDeps } from '../routes/deps.ts'
+import { flushOutbox, notifyFriendsOfPost, RATE } from './events.ts'
 import { lockPerson } from './locks.ts'
 import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
 import { applyMentions, deletePostMentions, resolveMentions, syncMentions } from './mentions.ts'
@@ -118,7 +120,7 @@ const MIN_IMAGES: Record<string, number | undefined> = { image: 1, prompt: 0, li
  * `blobs` is a thunk, called only when images are involved (an attach, a removal or a delete of a post that had some), so
  * a server with no storage configured still serves every post that has none.
  */
-export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () => BlobStore | undefined } = {}) {
+export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () => BlobStore | undefined; hub?: RouteDeps['hub'] } = {}) {
   const now = () => opts.now?.() ?? new Date()
   const store = () => opts.blobs?.()
 
@@ -297,7 +299,8 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
       const at = now()
       const stored = withServerPreview(bareRepo(parsed.data), preview)
       const images = 'images' in stored ? (stored.images ?? []) : []
-      return db.transaction(async (tx) => {
+      const outbox = new Outbox()
+      const created = await db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
         const since = new Date(at.getTime() - RATE.posts.windowMin * 60_000)
         const [recent] = await tx
@@ -311,13 +314,16 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
           .values(postRow(me.userId, mentioned ? ({ ...stored, caption: mentioned.text } as NewPostInput) : stored, at))
           .returning()
         if (!row) throw new DataError('server', 'Insert failed')
-        if (mentioned) await applyMentions(tx, { type: 'post', id: row.id, postId: row.id, authorId: me.userId }, mentioned.ids, at)
+        if (mentioned) await applyMentions(tx, { type: 'post', id: row.id, postId: row.id, authorId: me.userId }, mentioned.ids, at, outbox)
         const written = images.length > 0 ? await writeImages(tx, row, images, [], at) : undefined
-        await notifyFriendsOfPost(tx, me.userId, row.id, at)
+        await notifyFriendsOfPost(tx, me.userId, row.id, at, outbox)
+        outbox.add({ t: 'feed.posted', authorId: me.userId })
         const post = toPost(row, (await imagesOf(tx, [row.id]))[row.id])
         if (written) await tagAttached(store, written.added) // last: before the commit, after everything that can fail on the input
         return post
       })
+      await flushOutbox(db, opts, outbox)
+      return created
     },
 
     /**
@@ -334,6 +340,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
       const fields = parsed.data
       if (Object.values(fields).every((v) => v === undefined)) throw new DataError('invalid', 'Nothing to change')
       const at = now()
+      const outbox = new Outbox()
       const result = await db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         if (!canEditPost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author can edit a post')
@@ -357,7 +364,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         if (fields.caption !== undefined) {
           if (row.type === 'text' && fields.caption.trim().length === 0) throw new DataError('invalid', 'caption_required')
           const source = { type: 'post', id, postId: id, authorId: row.authorId } as const
-          const text = await syncMentions(tx, source, fields.caption, at) // '' removes every mention
+          const text = await syncMentions(tx, source, fields.caption, at, outbox) // '' removes every mention
           caption = text === '' ? null : text
         }
         if (fields.prompt !== undefined) body.prompt = fields.prompt
@@ -396,6 +403,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         if (written) await tagAttached(store, written.added) // last: see `writeImages`
         return { post, removed: written?.removed ?? [] }
       })
+      await flushOutbox(db, opts, outbox) // mention alerts only: an edit moves no counter and is no new post
       await deleteMediaObjects(store, result.removed)
       return result.post
     },
@@ -405,9 +413,13 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
      * image rows; the objects are deleted after the commit and a failure there is only logged (left for the orphans script).
      */
     async remove(me: SessionUser, id: string): Promise<void> {
+      const outbox = new Outbox()
       const gone = await db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         if (!canDeletePost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author or an admin can delete a post')
+        // The post's alerts go with it (foreign key): the people who had one get a new unread count.
+        const alerted = await tx.select({ id: notifications.recipientId }).from(notifications).where(eq(notifications.postId, id))
+        for (const { id: recipientId } of alerted) outbox.alertChanged(recipientId)
         await deletePostMentions(tx, id) // `mentions.source_id` has no foreign key
         const mediaIds = (await tx.select({ id: postImages.mediaId }).from(postImages).where(eq(postImages.postId, id))).map((r) => r.id)
         await lockMedia(tx, row.authorId, mediaIds) // in id order, before any delete (see `writeImages`)
@@ -415,6 +427,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         if (mediaIds.length > 0) await tx.delete(media).where(inArray(media.id, mediaIds))
         return mediaIds
       })
+      await flushOutbox(db, opts, outbox)
       await deleteMediaObjects(store, gone)
     },
 
