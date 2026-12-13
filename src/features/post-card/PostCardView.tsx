@@ -35,6 +35,10 @@ interface PostCardViewProps {
   onViewCode?: () => void
   /** Open live app on a repo: opens the live-app viewer; without it the site opens in a new tab. */
   onOpenLive?: () => void
+  /** A tap on an image: opens the image viewer at it; without it the images are plain pictures. */
+  onOpenImage?: (index: number) => void
+  /** The first card of a page: its images load at once instead of lazily. */
+  eager?: boolean
   className?: string
 }
 
@@ -58,6 +62,8 @@ export function PostCardView({
   live = false,
   onViewCode,
   onOpenLive,
+  onOpenImage,
+  eager = false,
   className,
 }: PostCardViewProps) {
   const { t } = useTranslation()
@@ -77,7 +83,17 @@ export function PostCardView({
       <div className="flex flex-col gap-3 px-4 pt-4 pb-1">
         <PostHeader post={post} author={author} menu={menu} now={now} />
         {post.caption ? <Caption text={post.caption} /> : null}
-        <PostBody post={post} full={full} now={now} live={live} onViewCode={onViewCode} onOpenLive={onOpenLive} />
+        <PostBody
+          post={post}
+          author={author}
+          full={full}
+          now={now}
+          live={live}
+          eager={eager || full}
+          onViewCode={onViewCode}
+          onOpenLive={onOpenLive}
+          onOpenImage={onOpenImage}
+        />
       </div>
       {hasCounts ? (
         <div data-slot="counts-row" className="flex min-h-11 items-center justify-between gap-3 px-4">

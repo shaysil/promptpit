@@ -58,9 +58,9 @@ export function PostFeed({ tab, filter }: { tab: FeedTab; filter: FeedFilter }) 
           aria-label={t('feed.postsLabel')}
           className="flex flex-col gap-3 outline-none max-sm:-mx-2.5 max-sm:mt-2 max-sm:gap-2"
         >
-          {posts.map((post) => (
+          {posts.map((post, index) => (
             <li key={post.id} className="min-w-0">
-              <PostCard post={post} onDeleted={focusList} />
+              <PostCard post={post} eager={index === 0} onDeleted={focusList} />
             </li>
           ))}
         </ul>

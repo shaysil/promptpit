@@ -511,7 +511,29 @@
     "deleteBody": "גם התגובות והלייקים יימחקו. אי אפשר לבטל את הפעולה.",
     "deleted": "הפוסט נמחק",
     "notFound": "הפוסט לא קיים או נמחק.",
-    "loading": "הפוסט בטעינה"
+    "loading": "הפוסט בטעינה",
+    "verb": {
+      "photo_one": "שיתוף תמונה",
+      "photo_two": "שיתוף שתי תמונות",
+      "photo_other": "שיתוף {{count}} תמונות"
+    }
+  },
+  "media": {
+    "altFallback": "תמונה {{index}} מתוך {{total}}, מאת {{name}}",
+    "screenshots": "צילומי מסך",
+    "viewer": {
+      "title": "מציג תמונות",
+      "counter": "{{index}} / {{total}}",
+      "close": "סגירה",
+      "previous": "התמונה הקודמת",
+      "next": "התמונה הבאה",
+      "zoomIn": "הגדלה",
+      "zoomOut": "הקטנה",
+      "unavailable": "התמונה אינה זמינה."
+    },
+    "gif": {
+      "play": "ניגון האנימציה"
+    }
   },
   "likers": {
     "title": "לייקים",

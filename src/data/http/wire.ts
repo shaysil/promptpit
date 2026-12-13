@@ -48,6 +48,9 @@ const repo = z.looseObject({
 })
 const preview = z.looseObject({ url: str, title: opt, description: opt, image: opt, siteName: opt, favicon: opt, fetchedAt: str })
 
+// What a reader gets for a post image (PostImageView): the media id and its description, and the size and type the grid needs.
+const postImages = z.array(z.looseObject({ mediaId: str, alt: opt, width: z.number(), height: z.number(), mime: z.enum(['image/webp', 'image/gif']) }))
+
 const base = {
   id: str,
   authorId: str,
@@ -60,13 +63,14 @@ const base = {
 
 export const post: z.ZodType<Post> = z.discriminatedUnion('type', [
   z.looseObject({ ...base, type: z.literal('text') }),
+  z.looseObject({ ...base, type: z.literal('image'), images: postImages }),
   z.looseObject({
     ...base,
     type: z.literal('video'),
     video: z.looseObject({ source: z.enum(['youtube', 'vimeo']), id: str, url: str }),
   }),
-  z.looseObject({ ...base, type: z.literal('link'), url: str, preview: preview.optional(), repo: repo.optional() }),
-  z.looseObject({ ...base, type: z.literal('prompt'), prompt: str, model: opt, output: opt, repo: repo.optional() }),
+  z.looseObject({ ...base, type: z.literal('link'), url: str, preview: preview.optional(), repo: repo.optional(), images: postImages.optional() }),
+  z.looseObject({ ...base, type: z.literal('prompt'), prompt: str, model: opt, output: opt, repo: repo.optional(), images: postImages.optional() }),
 ])
 
 export const comment: z.ZodType<Comment> = z.looseObject({

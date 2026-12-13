@@ -15,6 +15,8 @@ interface PostCardProps {
   post: Post
   /** The post page: nothing is clamped, and Comment moves focus to the comment field. */
   full?: boolean
+  /** The first card of a page: its images load at once instead of lazily. */
+  eager?: boolean
   onComment?: () => void
   /** After the viewer deleted this post from its menu. */
   onDeleted?: () => void
@@ -43,7 +45,7 @@ export function PostCardSkeleton({ className }: { className?: string }) {
 }
 
 /** The one post card for the feed, the profile and the post page (SPEC §6.4.3, NETWORK §4). */
-export function PostCard({ post, full, onComment, onDeleted, children, className }: PostCardProps) {
+export function PostCard({ post, full, eager, onComment, onDeleted, children, className }: PostCardProps) {
   const author = useAuthor(post.authorId)
   const liked = useHasLiked(post.id) ?? false
   const liker = useLatestLiker(post.id)
@@ -66,6 +68,8 @@ export function PostCard({ post, full, onComment, onDeleted, children, className
       live
       onViewCode={() => open({ view: 'code', postId: post.id })}
       onOpenLive={() => open({ view: 'live', postId: post.id })}
+      onOpenImage={(index) => open({ view: 'image', postId: post.id, index })}
+      eager={eager}
       className={className}
     >
       {children}

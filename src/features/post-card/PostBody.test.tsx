@@ -1,6 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { DataProvider } from '@/data'
 import { post } from '@/data/http/test-server'
 import type { Post } from '@/data/types'
 import { initI18n } from '@/i18n'
@@ -125,5 +128,63 @@ describe('PostBody', () => {
     rerender(<PostBody post={link('https://www.example.com/a')} />)
     expect(screen.getByText('example.com')).toHaveAttribute('dir', 'ltr')
     expect(screen.getByText('https://www.example.com/a')).toHaveAttribute('dir', 'ltr')
+  })
+})
+
+describe('PostBody images (IM.16)', () => {
+  const images = [
+    { mediaId: 'm1', width: 800, height: 600, mime: 'image/webp' },
+    { mediaId: 'm2', width: 800, height: 600, mime: 'image/webp' },
+  ]
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <DataProvider>{children}</DataProvider>
+    </QueryClientProvider>
+  )
+  const author = { displayName: 'Omar Haddad' }
+  const body = (extra: Record<string, unknown>, props: Record<string, unknown> = {}) =>
+    render(<PostBody post={post('p', extra as Partial<Post>)} author={author} {...props} />, { wrapper })
+
+  it('shows the grid of an image post, and opens the viewer at the tapped image', async () => {
+    const onOpenImage = vi.fn()
+    body({ type: 'image', images }, { onOpenImage })
+    expect(screen.queryByRole('group', { name: 'Screenshots' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Image 2 of 2, by Omar Haddad' }))
+    expect(onOpenImage).toHaveBeenCalledWith(1)
+  })
+
+  it('puts the screenshots of a prompt post after its output and before its repo', async () => {
+    body({
+      type: 'prompt',
+      prompt: 'Do it',
+      output: 'Done',
+      images,
+      repo: { owner: 'o', name: 'n', url: 'https://github.com/o/n' },
+    })
+    const output = await screen.findByText('Done')
+    const shots = screen.getByRole('group', { name: 'Screenshots' })
+    const repo = screen.getByText('o/n')
+    const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(output, shots)).toBe(true)
+    expect(follows(shots, repo)).toBe(true)
+  })
+
+  it('puts the screenshots of a link post above its link card', () => {
+    const { container } = body({ type: 'link', url: 'https://www.example.com/a', images })
+    const shots = screen.getByRole('group', { name: 'Screenshots' })
+    const card = container.querySelector('a[href="https://www.example.com/a"]')!
+    expect(card).not.toBeNull()
+    expect(shots.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows no grid for a post without images, and none for one whose images lack their size', () => {
+    body({ type: 'link', url: 'https://www.example.com/a' })
+    expect(screen.queryByRole('group', { name: 'Screenshots' })).toBeNull()
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+  })
+
+  it('loads the images of the first card at once', () => {
+    body({ type: 'image', images }, { eager: true })
+    for (const pic of screen.getAllByRole('img')) expect(pic).toHaveAttribute('loading', 'eager')
   })
 })

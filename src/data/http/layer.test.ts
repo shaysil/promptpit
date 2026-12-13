@@ -769,6 +769,18 @@ describe('transport', () => {
     expect(await layer.posts.get('nope')).toBeUndefined()
   })
 
+  it('reads image posts with the size and type of each image, on image, prompt and link posts (IM.16)', async () => {
+    const images = [{ mediaId: 'm1', alt: 'Dash', width: 800, height: 600, mime: 'image/webp' }, { mediaId: 'm2', width: 64, height: 64, mime: 'image/gif' }]
+    server.use(
+      http.get('*/api/data/posts/i1', () => data({ ...post('i1', { type: 'image' } as Partial<Post>), images, latestLiker: {} } as never)),
+      http.get('*/api/data/posts/i2', () => data({ ...post('i2', { type: 'prompt', prompt: 'p' } as Partial<Post>), images: [images[0]], latestLiker: {} } as never)),
+      http.get('*/api/data/posts/i3', () => data({ ...post('i3', { type: 'link', url: 'https://a.co' } as Partial<Post>), images, latestLiker: {} } as never)),
+    )
+    expect(await layer.posts.get('i1')).toMatchObject({ type: 'image', images })
+    expect(await layer.posts.get('i2')).toMatchObject({ type: 'prompt', images: [images[0]] })
+    expect(await layer.posts.get('i3')).toMatchObject({ type: 'link', images })
+  })
+
   it('adds the query option to the path', async () => {
     server.use(http.get('*/api/data/x', () => data(1)))
     await request('GET', '/api/data/x', { schema: z.number(), query: { a: 1, b: undefined } })
