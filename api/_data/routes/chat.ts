@@ -24,7 +24,8 @@ import type { RouteDeps } from './deps.ts'
 export function chatRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
-  const chat = () => createChatServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}) })
+  const chat = () =>
+    createChatServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}), blobs: blobStoreOf(deps) })
   const groups = () =>
     createGroupsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}), blobs: blobStoreOf(deps) })
   const done = () => json(null, { status: 204 })

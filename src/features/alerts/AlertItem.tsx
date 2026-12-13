@@ -57,10 +57,17 @@ function Answer({ userId, name, onFocus }: { userId: string; name: string; onFoc
   )
 }
 
-/** The post, or the person for the friend alerts (SPEC §6.10); a mention in a comment lands on that comment (IM-spec §5). */
+/**
+ * The post, or the person for the friend alerts (SPEC §6.10); a mention in a comment lands on that comment (IM-spec §5), a
+ * mention in a chat message on that message of its conversation (`/messages/:id#m-<messageId>`, RC-spec §6).
+ */
 function pathOf(n: NotificationWire, actor: User | undefined): string {
   if (n.type === 'friend_request' || n.type === 'friend_accept') {
     return actor?.handle ? `/u/${encodeURIComponent(actor.handle)}` : '/people'
+  }
+  if (n.type === 'mention' && n.conversationId) {
+    const thread = `/messages/${encodeURIComponent(n.conversationId)}`
+    return n.messageId ? `${thread}#m-${encodeURIComponent(n.messageId)}` : thread
   }
   if (!n.postId) return '/'
   const post = `/p/${encodeURIComponent(n.postId)}`
@@ -79,7 +86,7 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const link = useRef<HTMLAnchorElement>(null)
-  const { key, values } = describeNotification(alert, actors, { requestStatus: alert.requestStatus })
+  const { key, values } = describeNotification(alert, actors, { requestStatus: alert.requestStatus, conversationName: alert.conversationName })
   const unread = !alert.readAt
   const answerable = alert.type === 'friend_request' && alert.requestStatus === 'pending'
   const actor = actors[0]

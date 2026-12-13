@@ -119,11 +119,13 @@ export interface IncomingRequest {
 /**
  * One row of `GET /notifications`. `requestStatus` is the linked friend request's status, absent without one. Only
  * `pending` can be answered; `accepted` stays after a later unfriend. `quote` is the start of the comment a comment
- * alert is about.
+ * alert is about. `conversationName` is the name of the group a chat `mention` was made in (none for a direct conversation);
+ * `conversationId` and `messageId` (from `Notification`) name the message (RC-spec §6).
  */
 export interface NotificationWire extends Notification {
   requestStatus?: FriendRequest['status']
   quote?: string
+  conversationName?: string
 }
 
 /** `GET /notifications/unread-count`: unread rows, so a group counts once (SPEC §6.10). */
@@ -180,7 +182,7 @@ export interface ResetResult {
 
 /** `POST /media/uploads`: what the browser says it will send. The server checks the limits (`checkUpload`) and then the object. */
 export const uploadRequestSchema = z.strictObject({
-  kind: z.enum(['post', 'avatar']),
+  kind: z.enum(['post', 'avatar', 'message']),
   mime: z.enum(['image/webp', 'image/gif']),
   bytes: z.number().int().min(1),
   width: z.number().int().min(1),

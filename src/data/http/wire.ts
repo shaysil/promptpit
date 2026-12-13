@@ -126,6 +126,8 @@ export const notifications: z.ZodType<NotificationWire[]> = z.array(
     actorIds: z.array(str),
     postId: opt,
     commentId: opt,
+    conversationId: opt,
+    messageId: opt,
     requestId: opt,
     createdAt: str,
     updatedAt: str,
@@ -133,6 +135,7 @@ export const notifications: z.ZodType<NotificationWire[]> = z.array(
     groupKey: opt,
     requestStatus: requestStatus.optional(),
     quote: opt,
+    conversationName: opt,
   }),
 )
 export const unreadCount: z.ZodType<UnreadCount> = z.looseObject({ count: z.number() })

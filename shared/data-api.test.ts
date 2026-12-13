@@ -114,6 +114,8 @@ describe('media wire (IM.9)', () => {
   it('checks the upload request shape (the limits are checkUpload, on the server)', () => {
     const ok = { kind: 'post', mime: 'image/webp', bytes: 1000, width: 800, height: 600 }
     expect(uploadRequestSchema.parse(ok)).toEqual(ok)
+    // A chat image is a kind of its own (RC.8): same caps and quota, read by the members of the conversation.
+    expect(uploadRequestSchema.parse({ ...ok, kind: 'message' })).toEqual({ ...ok, kind: 'message' })
     for (const bad of [
       { ...ok, kind: 'banner' },
       { ...ok, mime: 'image/png' },

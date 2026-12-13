@@ -8,7 +8,7 @@
 // `joined_at` / `left_at` of the row and the `created_at` of the system line it writes. So "Omar added Maya" is visible to Maya
 // (a message exactly at `joinedAt` is) and "Maya left" / "Omar removed Maya" is not (a message exactly at `leftAt` is not):
 // `visibleIn` in shared/rules/chat.ts is the rule, `visibleToSql` in chat.ts its SQL.
-import { and, eq, inArray, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { ConversationWire, MessageWire, NewGroupInput } from '../../../shared/chat-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -17,7 +17,7 @@ import { canAddMember, countsTowardLimit, nextOwner, type ChatSystem } from '../
 import type { SessionUser } from '../../_auth/session.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
-import { conversationMembers, conversations, friendships, media, mentions, messageImages, messages } from '../../_db/schema.ts'
+import { conversationMembers, conversations, friendships, media, mentions, messageImages, messages, notifications } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import { flushOutbox } from './events.ts'
 import type { RouteDeps } from '../routes/deps.ts'
@@ -38,9 +38,10 @@ interface Opts {
 /**
  * Deletes a conversation with everything that points at it without a foreign key: the mention rows of its messages
  * (`mentions.source_id` has none) and the media rows of its message images. Messages, seats, message-image rows and mention
- * alerts go with the conversation row (cascades). Returns the media ids, so the caller can delete the objects after the commit.
+ * alerts go with the conversation row (cascades; the people who had an unread one get `alert.changed` through `outbox`). Returns the
+ * media ids, so the caller can delete the objects after the commit.
  */
-export async function deleteConversation(tx: DbOrTx, conversationId: ID): Promise<string[]> {
+export async function deleteConversation(tx: DbOrTx, conversationId: ID, outbox?: Outbox): Promise<string[]> {
   const ids = (
     await tx
       .select({ id: messageImages.mediaId })
@@ -52,6 +53,12 @@ export async function deleteConversation(tx: DbOrTx, conversationId: ID): Promis
     .delete(mentions)
     .where(and(eq(mentions.sourceType, 'message'), inArray(mentions.sourceId, tx.select({ id: messages.id }).from(messages).where(eq(messages.conversationId, conversationId)))))
   if (ids.length > 0) await tx.delete(media).where(inArray(media.id, ids))
+  // The alerts about this conversation's messages go with it (foreign key): their unread recipients get a new count.
+  const alerted = await tx
+    .select({ id: notifications.recipientId })
+    .from(notifications)
+    .where(and(eq(notifications.conversationId, conversationId), isNull(notifications.readAt)))
+  for (const { id } of alerted) outbox?.alertChanged(id)
   await tx.delete(conversations).where(eq(conversations.id, conversationId))
   return ids
 }
@@ -245,7 +252,7 @@ export function createGroupsServer(db: Db, opts: Opts = {}) {
         outbox.invalidate(conversationId)
         // The person who left or was removed hears of it by name, after the invalidation: their other tabs refresh. They get nothing else.
         outbox.addTo(seat.userId, { t: 'conversation.changed', conversationId })
-        if (remaining.length === 0) return deleteConversation(tx, conversationId)
+        if (remaining.length === 0) return deleteConversation(tx, conversationId, outbox)
 
         await tx.update(conversationMembers).set({ leftAt: at }).where(eq(conversationMembers.id, seat.id))
         if (owner?.id === seat.id) {
