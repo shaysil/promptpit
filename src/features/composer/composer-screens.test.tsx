@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
 import { createMemoryRouter, Link } from 'react-router'
@@ -85,6 +85,13 @@ describe('on a phone', () => {
     open('/compose?type=link')
     expect(await screen.findByRole('textbox', { name: en.composer.link.label })).toBeInTheDocument()
   })
+
+  it('/compose?type=image selects Image and shows Add images', async () => {
+    width(false)
+    open('/compose?type=image')
+    expect(await screen.findByRole('button', { name: en.composer.images.add })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.composer.type.image })).toHaveAttribute('aria-pressed', 'true')
+  })
 })
 
 describe('from 640 px', () => {
@@ -107,6 +114,14 @@ describe('from 640 px', () => {
     expect(router.state.historyAction).toBe(action)
     expect(router.state.location.search).toBe('?view=compose&type=video')
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
+  it('/?view=compose&type=image opens the dialog on Image', async () => {
+    width(true)
+    open('/?view=compose&type=image')
+    const dialog = await screen.findByRole('dialog', { name: en.composer.title })
+    expect(within(dialog).getByRole('button', { name: en.composer.type.image })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dialog).getByRole('button', { name: en.composer.images.add })).toBeInTheDocument()
   })
 
   it('opens from Post, and Escape closes it and returns focus to the button', async () => {

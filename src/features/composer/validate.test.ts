@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_STATE, buildInput, fieldErrors, isBlank, issueError, type ComposerState } from './validate'
+import { EMPTY_STATE, buildInput, effectiveType, fieldErrors, isBlank, issueError, readyImages, type ComposerImage, type ComposerState } from './validate'
 
-const state = (type: ComposerState['type'], caption = '', fields: Record<string, string> = {}): ComposerState => ({ type, caption, fields })
+const state = (type: ComposerState['type'], caption = '', fields: Record<string, string> = {}): ComposerState => ({ type, caption, fields, images: [] })
 
 describe('text posts', () => {
   it('need words', () => {
@@ -115,5 +115,58 @@ describe('isBlank', () => {
     expect(isBlank(EMPTY_STATE)).toBe(true)
     expect(isBlank(state('prompt', ' ', { prompt: '  ' }))).toBe(true)
     expect(isBlank(state('video', '', { video: 'x' }))).toBe(false)
+  })
+})
+
+describe('images', () => {
+  const image = (mediaId: string, extra: Partial<ComposerImage> = {}): ComposerImage => ({ key: mediaId, status: 'ready', progress: 1, mediaId, alt: '', ...extra })
+  const withImages = (type: ComposerState['type'], images: ComposerImage[], caption = '', fields: Record<string, string> = {}): ComposerState => ({ type, caption, fields, images })
+
+  it('sends an Image post with its caption and the uploaded images in order, descriptions trimmed and empty ones left out', () => {
+    const state = withImages('image', [image('m1', { alt: '  A cat  ' }), image('m2', { alt: '   ' })], ' Hi ')
+    expect(buildInput(state)).toEqual({ type: 'image', caption: 'Hi', images: [{ mediaId: 'm1', alt: 'A cat' }, { mediaId: 'm2' }] })
+    expect(readyImages(state)).toEqual([{ mediaId: 'm1', alt: 'A cat' }, { mediaId: 'm2' }])
+  })
+
+  it('needs at least one image, and every image uploaded', () => {
+    expect(fieldErrors(withImages('image', []))).toEqual({ images: 'composer.error.images' })
+    expect(buildInput(withImages('image', []))).toBeNull()
+    for (const status of ['processing', 'uploading', 'failed'] as const) {
+      const state = withImages('image', [image('m1'), { key: 'k', status, progress: 0.4, alt: '' }])
+      expect(fieldErrors(state)).toEqual({ images: 'composer.error.images' })
+      expect(buildInput(state)).toBeNull()
+    }
+  })
+
+  it('reads a text post with images as an Image post, so a caption is not required', () => {
+    const state = withImages('text', [image('m1')])
+    expect(effectiveType(state)).toBe('image')
+    expect(buildInput(state)).toEqual({ type: 'image', images: [{ mediaId: 'm1' }] })
+    expect(effectiveType(withImages('text', []))).toBe('text')
+  })
+
+  it('adds images to a Prompt and a Link post as they are, and none when there are none', () => {
+    expect(buildInput(withImages('prompt', [image('m1')], '', { prompt: 'Do it' }))).toEqual({ type: 'prompt', prompt: 'Do it', images: [{ mediaId: 'm1' }] })
+    expect(buildInput(withImages('link', [image('m1')], '', { url: 'https://a.example/x' }))).toEqual({ type: 'link', url: 'https://a.example/x', images: [{ mediaId: 'm1' }] })
+    expect(buildInput(withImages('prompt', [], '', { prompt: 'Do it' }))).toEqual({ type: 'prompt', prompt: 'Do it' })
+    // An image still on its way blocks a Prompt post as well.
+    expect(fieldErrors(withImages('prompt', [{ key: 'k', status: 'uploading', progress: 0.1, alt: '' }], '', { prompt: 'Do it' }))).toEqual({ images: 'composer.error.images' })
+  })
+
+  it('keeps the images unsent on a Video post and does not let them block it', () => {
+    const url = 'https://youtu.be/dQw4w9WgXcQ'
+    const state = withImages('video', [image('m1'), { key: 'k', status: 'failed', progress: 0, alt: '' }], '', { video: url })
+    expect(fieldErrors(state)).toEqual({})
+    expect(buildInput(state)).toEqual({ type: 'video', video: { source: 'youtube', id: 'dQw4w9WgXcQ', url } })
+  })
+
+  it('counts an image as content, so there is a draft to discard', () => {
+    expect(isBlank(EMPTY_STATE)).toBe(true)
+    expect(isBlank(withImages('image', [image('m1')]))).toBe(false)
+  })
+
+  it('names the images field for a schema issue on them', () => {
+    expect(issueError('image', ['images'])).toEqual(['images', 'composer.error.images'])
+    expect(issueError('prompt', ['images', 0, 'alt'])).toEqual(['images', 'composer.error.images'])
   })
 })

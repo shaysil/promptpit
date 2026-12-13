@@ -455,3 +455,83 @@ describe('deleting from the feed', () => {
     expect(screen.getByText('First words')).toBeInTheDocument()
   })
 })
+
+describe('editing the images of a post (IM-spec §1 Editing)', () => {
+  const view = (mediaId: string, alt?: string) => ({ mediaId, ...(alt ? { alt } : {}), width: 80, height: 60, mime: 'image/webp', thumbReady: true })
+  const imagePost = (extra: Record<string, unknown> = {}) => mine({ type: 'image', images: [view('m1', 'A desk'), view('m2')], ...extra } as Partial<Post>)
+  /** The server's PATCH for images: the stored views of the ids it was sent. */
+  const patchingImages = () =>
+    http.patch(`*${PATHS.post}`, async ({ request }) => {
+      const patch = (await request.json()) as { images?: { mediaId: string; alt?: string }[] }
+      const next = { ...posts[0]!, ...(patch.images ? { images: patch.images.map((i) => view(i.mediaId, i.alt)) } : {}), editedAt: '2026-01-05T00:00:00.000Z' } as Post
+      posts = [next, ...posts.slice(1)]
+      return data(next as never)
+    })
+  const thumbs = (dialog: HTMLElement) => within(dialog).getAllByRole('listitem')
+
+  it('removes one of two images, sends the new list, and deletes nothing itself (the save does)', async () => {
+    posts = [imagePost()]
+    server.use(patchingImages())
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    await waitFor(() => expect(thumbs(dialog)).toHaveLength(2))
+    expect(within(dialog).getByRole('textbox', { name: 'Description of image 1' })).toHaveValue('A desk')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove image 1' }))
+    expect(thumbs(dialog)).toHaveLength(1)
+    await userEvent.click(save(dialog))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(sent('PATCH').map((r) => r.body)).toEqual([{ images: [{ mediaId: 'm2' }] }])
+    expect(sent('DELETE')).toEqual([])
+  })
+
+  it('keeps Save for a changed caption from sending the images', async () => {
+    posts = [imagePost()]
+    server.use(patchingImages())
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    await retype(await waitFor(() => box(dialog, en.composer.caption.optional)), 'Better words')
+    await userEvent.click(save(dialog))
+    await waitFor(() => expect(sent('PATCH')).toHaveLength(1))
+    expect(sent('PATCH')[0]!.body).toEqual({ caption: 'Better words' })
+  })
+
+  it('reorders with the keyboard-reachable buttons and sends the new order', async () => {
+    posts = [imagePost()]
+    server.use(patchingImages())
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    await waitFor(() => expect(thumbs(dialog)).toHaveLength(2))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Move image 2 earlier' }))
+    await userEvent.click(save(dialog))
+    await waitFor(() => expect(sent('PATCH')).toHaveLength(1))
+    expect(sent('PATCH')[0]!.body).toEqual({ images: [{ mediaId: 'm2' }, { mediaId: 'm1', alt: 'A desk' }] })
+  })
+
+  it('does not let an Image post lose its last image', async () => {
+    posts = [imagePost({ images: [view('m1')] })]
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    await waitFor(() => expect(thumbs(dialog)).toHaveLength(1))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove image 1' }))
+    expect(save(dialog)).toBeDisabled()
+  })
+
+  it('offers Screenshots on a Prompt post, and none on a Text post', async () => {
+    posts = [mine({ type: 'prompt', prompt: 'Do it', images: [view('m1')] } as Partial<Post>)]
+    open()
+    await choose(en.post.edit)
+    expect(await within(await editDialog()).findByRole('group', { name: en.composer.images.screenshots })).toBeInTheDocument()
+  })
+
+  it('shows no image controls for a Text post', async () => {
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    await waitFor(() => box(dialog, en.composer.caption.text))
+    expect(within(dialog).queryByRole('button', { name: en.composer.images.add })).toBeNull()
+  })
+})

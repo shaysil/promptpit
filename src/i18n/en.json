@@ -205,7 +205,8 @@
       "share": "Share a prompt or a project",
       "prompt": "Prompt",
       "repo": "Repo",
-      "video": "Video"
+      "video": "Video",
+      "image": "Image"
     },
     "side": {
       "profileLabel": "Your profile",
@@ -294,9 +295,11 @@
     "type": {
       "label": "Post type",
       "text": "Text",
+      "image": "Image",
       "video": "Video",
       "link": "Link",
-      "prompt": "Prompt"
+      "prompt": "Prompt",
+      "removeImagesFirst": "Remove the images to make a Text post"
     },
     "caption": {
       "text": "Your post",
@@ -331,8 +334,49 @@
       "quota": "Your device storage is full, so this draft isn't saved. You can still post it.",
       "discard": "Discard draft",
       "discardTitle": "Discard this draft?",
-      "discardBody": "What you wrote is deleted from this device. This cannot be undone.",
+      "discardBody": "What you wrote is deleted from this device, and the images you uploaded are deleted too. This cannot be undone.",
       "discardConfirm": "Discard"
+    },
+    "images": {
+      "label": "Images",
+      "screenshots": "Screenshots (optional)",
+      "hintRequired": "Add 1 to {{max}} images. JPEG, PNG, WebP or GIF.",
+      "hint": "Up to {{max}} images. JPEG, PNG, WebP or GIF.",
+      "add": "Add images",
+      "max": "A post can have up to {{max}} images.",
+      "waiting": "Post is available when every image has uploaded.",
+      "expired": "Some images in your draft expired",
+      "processing": "Preparing the image",
+      "uploading": "Uploading {{percent}}%",
+      "uploadProgress": "Upload progress",
+      "item": "Image {{index}} of {{total}}",
+      "remove": "Remove image {{index}}",
+      "earlier": "Move image {{index}} earlier",
+      "later": "Move image {{index}} later",
+      "moved": "Image moved to place {{index}} of {{total}}",
+      "addDescription": "Add description",
+      "description": "Description of image {{index}}",
+      "descriptionPlaceholder": "Describe the image for people who can't see it",
+      "retry": "Retry",
+      "fail": {
+        "unsupported": "This format isn't supported. Use JPEG, PNG, WebP or GIF.",
+        "tooLarge": "This image is too large (max 15 MB).",
+        "gifTooLarge": "Animated GIFs can be up to 2 MB.",
+        "gifTooWide": "Animated GIFs can be up to 1600 px wide or tall.",
+        "tooLargeOutput": "This image is still too large after shrinking. Try a smaller one.",
+        "noEncoder": "This browser can't prepare images. Try another browser.",
+        "encodeFailed": "The image couldn't be prepared. Try again.",
+        "quota": "You've used your 40 MB of images. Delete some older image posts to add new ones.",
+        "paused": "Image uploads are paused: the shared storage is full. Tell the course admin.",
+        "refused": "This image was refused. Pick another one.",
+        "uploadFailed": "The upload failed. Check the connection and retry.",
+        "offline": "You're offline. Retry when the connection is back.",
+        "rateLimited": "You're uploading fast. Wait a few minutes and retry.",
+        "signedOut": "Your session ended. Sign in again, then retry.",
+        "generic": "The image couldn't be uploaded. Try again."
+      },
+      "dropNone": "No image was added. Drop JPEG, PNG, WebP or GIF files.",
+      "dropVideo": "Video posts don't take images."
     },
     "error": {
       "captionRequired": "Write something to post",
@@ -347,7 +391,10 @@
       "offlineUnsaved": "You're offline, and your device storage is full, so the draft isn't saved. Keep this open and try again.",
       "rateLimited": "You're posting fast. Wait a few minutes and try again.",
       "signedOut": "Your session ended. Your draft is saved and waits here after signing in again.",
-      "signedOutUnsaved": "Your session ended, and your device storage is full, so the draft isn't saved. Copy what you wrote before signing in again."
+      "signedOutUnsaved": "Your session ended, and your device storage is full, so the draft isn't saved. Copy what you wrote before signing in again.",
+      "images": "Add an image, and wait for each one to finish uploading.",
+      "imagesPaused": "Image uploads are paused: the shared storage is full. Tell the course admin.",
+      "imageExpired": "An image in this post expired. Remove it and add it again."
     }
   },
   "auth": {

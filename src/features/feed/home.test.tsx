@@ -129,14 +129,14 @@ const tabs = () => screen.getByRole('group', { name: 'Whose posts' })
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 
 describe('composer card', () => {
-  it('from 640 px has the avatar, the pill and the three shortcuts', async () => {
+  it('from 640 px has the avatar, the pill and the four shortcuts', async () => {
     setWidth(820)
     open()
     await loaded()
     const card = composerCard()!
     await waitFor(() => expect(card.querySelector('[data-slot="avatar"]')).toHaveClass('size-12'))
     expect(within(card).getByRole('button', { name: 'Share a prompt or a project' })).toHaveClass('h-12', 'rounded-pill')
-    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Share a prompt or a project', 'Prompt', 'Repo', 'Video'])
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Share a prompt or a project', 'Prompt', 'Repo', 'Video', 'Image'])
   })
 
   it.each([
@@ -144,6 +144,7 @@ describe('composer card', () => {
     ['Prompt', '?view=compose&type=prompt'],
     ['Repo', '?view=compose&type=link'],
     ['Video', '?view=compose&type=video'],
+    ['Image', '?view=compose&type=image'],
   ])('"%s" opens the composer', async (name, search) => {
     const router = open()
     await loaded()

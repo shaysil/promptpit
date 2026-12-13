@@ -2,18 +2,41 @@
 // the field rules here only choose which message says how to fix a field.
 import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { newPostInputSchema } from '@shared/domain/schemas.ts'
-import type { NewPostInput, PostType, RepoRef } from '@shared/domain/types.ts'
+import type { NewPostInput, PostImage, PostType, RepoRef } from '@shared/domain/types.ts'
 import { repoRefFromUrl } from '@shared/rules/github.ts'
 import { isHttpUrl, parseVideoUrl } from '@/lib/urls'
+import type { ImageFailure } from './image-failure'
+
+/** Where an image of the form is: being prepared on the device, being sent, done, or stopped (see `failure`). */
+export type ImageStatus = 'processing' | 'uploading' | 'ready' | 'failed'
+
+/** One image of the form (IM-spec §1). Only `ready` images have a `mediaId` and are sent. */
+export interface ComposerImage {
+  /** Names this image on this screen only. */
+  key: string
+  status: ImageStatus
+  /** The fraction of the bytes sent, while `uploading`. */
+  progress: number
+  mediaId?: string
+  /** The description (alt text), as typed. */
+  alt: string
+  /** An address the thumbnail can show; without one the thumbnail asks for the server's. */
+  preview?: string
+  /** Already on the post being edited: removing it from the list does not delete the stored image (the save does). */
+  attached?: boolean
+  failure?: ImageFailure
+}
 
 export interface ComposerState {
   type: PostType
   caption: string
   /** Every type-specific field by name (`video`, `url`, `prompt`, `model`, `output`, `repo`, `liveUrl`), kept across type switches. */
   fields: Record<string, string>
+  /** The images in order (Image, Prompt and Link posts; kept, unsent, on a Video post). */
+  images: ComposerImage[]
 }
 
-export type FieldName = 'caption' | 'video' | 'url' | 'prompt' | 'model' | 'output' | 'repo' | 'liveUrl'
+export type FieldName = 'caption' | 'video' | 'url' | 'prompt' | 'model' | 'output' | 'repo' | 'liveUrl' | 'images'
 
 /** The i18n key of the message that fixes a field. */
 export type ErrorKey =
@@ -24,13 +47,29 @@ export type ErrorKey =
   | 'composer.error.promptRequired'
   | 'composer.error.repo'
   | 'composer.error.liveUrl'
+  | 'composer.error.images'
   | 'composer.error.invalid'
 
 export type FieldErrors = Partial<Record<FieldName, ErrorKey>>
 
 export { repoRefFromUrl }
 
-export const EMPTY_STATE: ComposerState = { type: 'text', caption: '', fields: {} }
+export const EMPTY_STATE: ComposerState = { type: 'text', caption: '', fields: {}, images: [] }
+
+/** A text post with images is an Image post (IM-spec §1). */
+export const effectiveType = (state: ComposerState): PostType => (state.type === 'text' && state.images.length > 0 ? 'image' : state.type)
+
+/** The post types whose form takes images; a Video post has its preview already. */
+export const takesImages = (type: PostType): boolean => type !== 'video'
+
+/** The images that are uploaded and checked, as the server takes them (the description trimmed, an empty one left out). */
+export function readyImages(state: ComposerState): PostImage[] {
+  return state.images.flatMap(({ status, mediaId, alt }) => {
+    if (status !== 'ready' || !mediaId) return []
+    const text = alt.trim()
+    return [text ? { mediaId, alt: text } : { mediaId }]
+  })
+}
 
 const field = (state: ComposerState, name: string) => state.fields[name] ?? ''
 
@@ -62,6 +101,7 @@ function repoOf(state: ComposerState, detection: Detection): RepoRef | undefined
 /** The field a schema issue at `path` belongs to, and the message that says how to fix it. */
 export function issueError(type: PostType, path: readonly PropertyKey[]): [FieldName, ErrorKey] {
   const [head, next] = path
+  if (head === 'images') return ['images', 'composer.error.images']
   if (head === 'video') return ['video', 'composer.error.video']
   if (head === 'url') return ['url', 'composer.error.url']
   if (head === 'repo') {
@@ -77,9 +117,13 @@ export function issueError(type: PostType, path: readonly PropertyKey[]): [Field
 function candidate(state: ComposerState, detection: Detection): unknown {
   const caption = state.caption.trim()
   const common = caption ? { caption } : {}
-  switch (state.type) {
+  const images = readyImages(state)
+  const withImages = images.length > 0 ? { images } : {}
+  switch (effectiveType(state)) {
     case 'text':
       return { type: 'text', ...common }
+    case 'image':
+      return { type: 'image', ...common, images }
     case 'video': {
       const url = field(state, 'video').trim()
       const video = parseVideoUrl(url)
@@ -88,7 +132,7 @@ function candidate(state: ComposerState, detection: Detection): unknown {
     case 'link': {
       const repo = repoOf(state, detection)
       // The preview is not sent: the server reads the page itself and stores its own (SPEC §6.6).
-      return { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}) }
+      return { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}), ...withImages }
     }
     case 'prompt': {
       const model = field(state, 'model').trim()
@@ -101,6 +145,7 @@ function candidate(state: ComposerState, detection: Detection): unknown {
         ...(model ? { model } : {}),
         ...(output.trim() ? { output } : {}),
         ...(repo ? { repo } : {}),
+        ...withImages,
       }
     }
   }
@@ -109,7 +154,7 @@ function candidate(state: ComposerState, detection: Detection): unknown {
 /** Every problem the current input has, required fields included (the screen shows those of fields the person touched). */
 export function fieldErrors(state: ComposerState, detection: Detection = {}): FieldErrors {
   const errors: FieldErrors = {}
-  const { type } = state
+  const type = effectiveType(state)
   if (charCount(state.caption) > LIMITS.caption) errors.caption = 'composer.error.tooLong'
   else if (type === 'text' && !state.caption.trim()) errors.caption = 'composer.error.captionRequired'
 
@@ -123,6 +168,10 @@ export function fieldErrors(state: ComposerState, detection: Detection = {}): Fi
     if (charCount(field(state, 'model')) > LIMITS.model) errors.model = 'composer.error.tooLong'
     if (charCount(field(state, 'output')) > LIMITS.output) errors.output = 'composer.error.tooLong'
     if (field(state, 'repo').trim() && !repoRefFromUrl(field(state, 'repo'))) errors.repo = 'composer.error.repo'
+  }
+  // Every image must be uploaded and checked (a failed one is removed or retried first); an Image post needs at least one.
+  if (takesImages(type) && (state.images.some((image) => image.status !== 'ready') || (type === 'image' && state.images.length === 0))) {
+    errors.images = 'composer.error.images'
   }
   // The live site belongs to a repository: with none named by the current source it is not sent, so it cannot block.
   const ref = repoRefFromUrl(repoSource(state))
@@ -150,5 +199,5 @@ export function buildInput(state: ComposerState, detection: Detection = {}): New
 
 /** Nothing typed anywhere: there is no draft worth keeping. */
 export function isBlank(state: ComposerState): boolean {
-  return !state.caption.trim() && Object.values(state.fields).every((value) => !value.trim())
+  return !state.caption.trim() && Object.values(state.fields).every((value) => !value.trim()) && state.images.length === 0
 }
