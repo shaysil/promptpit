@@ -7,7 +7,7 @@ import { createTestDb, resetTestDb } from '../api/_test/db.ts'
 import { makePost, makeUser } from '../api/_test/factories.ts'
 import { MemoryBlobStore } from '../api/_test/memory-blob-store.ts'
 // @ts-expect-error plain .mjs without declarations
-import { idOfKey, parseArgs, resolveStorage, runOrphans, scanOrphans } from './media-orphans.mjs'
+import { describeError, e2eDatabaseUrl, idOfKey, parseArgs, removeOrphans, resolveStorage, runOrphans, scanOrphans } from './media-orphans.mjs'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle
@@ -22,12 +22,12 @@ beforeEach(async () => {
 })
 
 const HOUR = 3_600_000
-const NOW = new Date('2026-12-13T12:00:00Z')
 const bytes = (n: number) => new Uint8Array(n).fill(7)
-const ago = (hours: number) => new Date(NOW.getTime() - hours * HOUR)
+// The script reads the age of a row from the database clock, so the rows are dated from the real clock too.
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR)
 
-async function row(ownerId: string, id: string, o: { status?: 'pending' | 'ready'; createdAt?: Date; attachedAt?: Date | null; bytes?: number } = {}) {
-  await handle.db.insert(media).values({
+async function row(ownerId: string, id: string, o: { status?: 'pending' | 'ready'; createdAt?: Date; attachedAt?: Date | null; bytes?: number; db?: Handle['db'] } = {}) {
+  await (o.db ?? handle.db).insert(media).values({
     id,
     ownerId,
     kind: 'post',
@@ -43,7 +43,7 @@ async function row(ownerId: string, id: string, o: { status?: 'pending' | 'ready
 
 async function run(blobs: MemoryBlobStore, remove = false) {
   const lines: string[] = []
-  const result = await runOrphans({ db: handle.db, blobs, remove, now: NOW, log: (line: string) => lines.push(line) })
+  const result = await runOrphans({ dbs: [handle.db], blobs, remove, log: (line: string) => lines.push(line) })
   return { lines, result }
 }
 
@@ -94,7 +94,7 @@ describe('media:orphans', () => {
     const blobs = new MemoryBlobStore()
     await blobs.put('thumbs/present.webp', bytes(3), 'image/webp', 'attached')
     await blobs.put('thumbs/gone.webp', bytes(4), 'image/webp', 'attached')
-    const found = await scanOrphans({ db: handle.db, blobs, now: NOW })
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
     expect(found.orphans).toEqual([{ key: 'thumbs/gone.webp', bytes: 4 }])
   })
 
@@ -132,7 +132,7 @@ describe('media:orphans', () => {
     const blobs = new MemoryBlobStore()
     await blobs.put('media/in-post', bytes(1), 'image/webp', 'attached')
 
-    const found = await scanOrphans({ db: handle.db, blobs, now: NOW })
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
     expect(found.stale).toEqual([])
     await run(blobs, true)
     expect(blobs.keys()).toEqual(['media/in-post'])
@@ -146,7 +146,7 @@ describe('media:orphans', () => {
     await blobs.put('media/of-owner', bytes(40), 'image/webp', 'attached')
     await blobs.put('thumbs/of-owner.webp', bytes(6), 'image/webp', 'attached')
     await handle.db.delete(user).where(eq(user.id, owner.id))
-    const found = await scanOrphans({ db: handle.db, blobs, now: NOW })
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
     expect(found.orphans.map((o: { key: string }) => o.key)).toEqual(['media/of-owner', 'thumbs/of-owner.webp'])
   })
 
@@ -155,13 +155,122 @@ describe('media:orphans', () => {
     for (let i = 0; i < 5; i++) await blobs.put(`media/stray-${i}`, bytes(i + 1), 'image/webp', 'attached')
     const owner = await makeUser(handle.db)
     await row(owner.id, 'stray-2')
-    const found = await scanOrphans({ db: handle.db, blobs, now: NOW })
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
     expect(found.orphans.map((o: { key: string }) => o.key)).toEqual(['media/stray-0', 'media/stray-1', 'media/stray-3', 'media/stray-4'])
+  })
+
+  it('keeps a row that the scan listed as stale when it was attached since, and keeps its objects', async () => {
+    const owner = await makeUser(handle.db)
+    const post = await makePost(handle.db, owner.id)
+    const blobs = new MemoryBlobStore()
+    const cases: Record<string, () => Promise<unknown>> = {
+      attached: () => handle.db.update(media).set({ attachedAt: new Date() }).where(eq(media.id, 'attached')),
+      'on-post': () => handle.db.insert(postImages).values({ postId: post.id, mediaId: 'on-post', position: 0 }),
+      'is-avatar': () => handle.db.update(profiles).set({ avatarMediaId: 'is-avatar' }).where(eq(profiles.userId, owner.id)),
+      renewed: () => handle.db.update(media).set({ createdAt: new Date() }).where(eq(media.id, 'renewed')),
+    }
+    for (const id of Object.keys(cases)) {
+      await row(owner.id, id, { attachedAt: null, createdAt: ago(25) })
+      for (const key of [`uploads/${id}`, `media/${id}`, `thumbs/${id}.webp`]) await blobs.put(key, bytes(4), 'image/webp', 'attached')
+    }
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
+    expect(found.stale.map((s: { id: string }) => s.id).sort()).toEqual(Object.keys(cases).sort())
+    for (const change of Object.values(cases)) await change()
+
+    const done = await removeOrphans({ blobs, found })
+    expect(done).toEqual({ requested: 0, staleRows: 0 })
+    expect(blobs.keys()).toHaveLength(12)
+    expect(await handle.db.select({ id: media.id }).from(media)).toHaveLength(4)
+  })
+
+  it('keeps the objects of a stale row that was deleted after the scan', async () => {
+    const owner = await makeUser(handle.db)
+    await row(owner.id, 'vanished', { attachedAt: null, createdAt: ago(25) })
+    const blobs = new MemoryBlobStore()
+    await blobs.put('media/vanished', bytes(4), 'image/webp', 'attached')
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
+    expect(found.stale).toHaveLength(1)
+    await handle.db.delete(media).where(eq(media.id, 'vanished'))
+    await row(owner.id, 'late', { attachedAt: null, createdAt: ago(26) }) // stale too, but not in `found`: only listed ids go
+    expect(await removeOrphans({ blobs, found })).toEqual({ requested: 0, staleRows: 0 })
+    expect(blobs.keys()).toEqual(['media/vanished'])
+    expect((await handle.db.select({ id: media.id }).from(media)).map((r) => r.id)).toEqual(['late'])
+  })
+
+  it('never lists or deletes a key outside uploads/, media/ and thumbs/', async () => {
+    const blobs = new MemoryBlobStore()
+    await blobs.put('test/run1/media/x', bytes(2), 'image/webp', 'attached')
+    await blobs.put('other/x', bytes(2), 'image/webp', 'attached')
+    await blobs.put('media/stray', bytes(2), 'image/webp', 'attached')
+    const dry = await run(blobs)
+    expect(dry.lines.filter((l) => l.startsWith('orphan '))).toEqual(['orphan media/stray 2'])
+    await run(blobs, true)
+    expect(blobs.keys()).toEqual(['other/x', 'test/run1/media/x'])
+  })
+
+  it('a thumbs/ key that is not <id>.webp is an orphan, even when its name matches a row', async () => {
+    const owner = await makeUser(handle.db)
+    await row(owner.id, 'present')
+    const blobs = new MemoryBlobStore()
+    await blobs.put('thumbs/present', bytes(1), 'image/webp', 'attached')
+    await blobs.put('thumbs/present.webp.bak', bytes(2), 'image/webp', 'attached')
+    await blobs.put('thumbs/.webp', bytes(3), 'image/webp', 'attached')
+    const found = await scanOrphans({ dbs: [handle.db], blobs })
+    expect(found.orphans.map((o: { key: string }) => o.key)).toEqual(['thumbs/.webp', 'thumbs/present', 'thumbs/present.webp.bak'])
+  })
+
+  it('reports the keys it asked the store to delete', async () => {
+    const owner = await makeUser(handle.db)
+    await row(owner.id, 'old', { attachedAt: null, createdAt: ago(25) })
+    const blobs = new MemoryBlobStore()
+    await blobs.put('media/stray', bytes(2), 'image/webp', 'attached')
+    const { lines } = await run(blobs, true)
+    expect(lines.at(-1)).toBe('Requested deletion of 4 keys and deleted 1 stale rows.')
   })
 
   it('prints no "Dry run" hint and no lines when there is nothing to do', async () => {
     const { lines } = await run(new MemoryBlobStore())
     expect(lines).toEqual(['Total: 0 orphan objects (0 bytes), 0 stale rows (0 bytes).'])
+  })
+})
+
+describe('media:orphans with two databases on one bucket', () => {
+  let other: Handle
+  beforeAll(async () => {
+    other = await createTestDb()
+  })
+  afterAll(async () => {
+    await other.drop()
+  })
+  beforeEach(async () => {
+    await resetTestDb(other)
+  })
+
+  it('an object is an orphan only when neither database has its row; each stale row is judged and deleted in its own database', async () => {
+    const mine = await makeUser(handle.db)
+    const theirs = await makeUser(other.db)
+    await row(mine.id, 'in-dev')
+    await row(theirs.id, 'in-e2e', { db: other.db })
+    await row(mine.id, 'stale-dev', { attachedAt: null, createdAt: ago(25) })
+    await row(theirs.id, 'stale-e2e', { db: other.db, attachedAt: null, createdAt: ago(25) })
+    const blobs = new MemoryBlobStore()
+    for (const key of ['media/in-dev', 'media/in-e2e', 'thumbs/in-e2e.webp', 'media/nobody']) await blobs.put(key, bytes(3), 'image/webp', 'attached')
+
+    const alone = await scanOrphans({ dbs: [handle.db], blobs })
+    expect(alone.orphans.map((o: { key: string }) => o.key)).toEqual(['media/in-e2e', 'media/nobody', 'thumbs/in-e2e.webp'])
+
+    const lines: string[] = []
+    await runOrphans({ dbs: [handle.db, other.db], blobs, remove: true, log: (l: string) => lines.push(l) })
+    expect(lines.filter((l) => l.startsWith('orphan '))).toEqual(['orphan media/nobody 3'])
+    expect(lines.filter((l) => l.startsWith('stale '))).toEqual(['stale stale-dev 10', 'stale stale-e2e 10'])
+    expect(blobs.keys()).toEqual(['media/in-dev', 'media/in-e2e', 'thumbs/in-e2e.webp'])
+    expect((await handle.db.select({ id: media.id }).from(media)).map((r) => r.id)).toEqual(['in-dev'])
+    expect((await other.db.select({ id: media.id }).from(media)).map((r) => r.id)).toEqual(['in-e2e'])
+  })
+
+  it('finds the e2e database next to the dev one, and none when the URL already is it', () => {
+    expect(e2eDatabaseUrl('postgres://u:p@127.0.0.1:5432/promptpit')).toBe('postgres://u:p@127.0.0.1:5432/promptpit_e2e')
+    expect(e2eDatabaseUrl('postgres://u:p@127.0.0.1:5432/promptpit_e2e')).toBeNull()
   })
 })
 
@@ -203,5 +312,27 @@ describe('media:orphans arguments and bucket', () => {
     expect(idOfKey('uploads/abc-1')).toBe('abc-1')
     expect(idOfKey('media/abc-1')).toBe('abc-1')
     expect(idOfKey('thumbs/abc-1.webp')).toBe('abc-1')
+    expect(idOfKey('thumbs/abc-1')).toBeNull()
+    expect(idOfKey('thumbs/.webp')).toBeNull()
+  })
+
+  it('refuses a BLOB_STORE other than s3, naming the variable and not its value', () => {
+    expect(resolveStorage([], { ...env, BLOB_STORE: 's3' }).bucket).toBe('promptpit-k7q2x-dev')
+    expect(resolveStorage([], { ...env, BLOB_STORE: ' ' }).bucket).toBe('promptpit-k7q2x-dev')
+    let message = ''
+    try {
+      resolveStorage([], { ...env, BLOB_STORE: 'db-value-xyz' })
+    } catch (e) {
+      message = (e as Error).message
+    }
+    expect(message).toContain('BLOB_STORE')
+    expect(message).not.toContain('db-value-xyz')
+  })
+
+  it('prints only the name of an AWS error and the message of our own', () => {
+    const aws = Object.assign(new Error('Access denied for AKIAEXAMPLE on arn:aws:s3:::bucket'), { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } })
+    expect(describeError(aws)).toBe('AccessDenied')
+    expect(describeError(new Error('Unknown argument --force.'))).toBe('Unknown argument --force.')
+    expect(describeError('boom')).toBe('unknown error')
   })
 })
