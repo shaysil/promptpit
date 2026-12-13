@@ -1,6 +1,6 @@
 // Conversation and message routes (PLAN RC.6, RC-spec "HTTP routes"): real Better Auth, real sessions, the test database. The
 // events go to a recording publisher, except in "with a real hub", which runs the real hub with fake sockets.
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTES, type ConversationPageWire, type ConversationWire, type DirectSendResultWire, type MessagePageWire, type MessageWire } from '../../../shared/chat-api.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -872,11 +872,14 @@ describe('a read-only or newer caller never learns what happened after their per
     const early = await put(id, a, ago(4 * DAY))
     const late = await put(id, a, ago(2 * DAY)) // after b left
     await db().update(conversationMembers).set({ lastReadMessageId: late }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, c.id)))
-    await db().update(conversationMembers).set({ lastReadMessageId: early }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, a.id)))
+    await db().update(conversationMembers).set({ lastReadMessageId: early }).where(and(eq(conversationMembers.conversationId, id), inArray(conversationMembers.userId, [a.id, b.id])))
 
     const t = (await thread(b, id)).data
     expect(t.members.map((m) => m.userId)).toEqual([a.id, b.id])
-    expect(t.members.find((m) => m.userId === a.id)).toMatchObject({ active: true, lastReadMessageId: early })
+    // other people's read marks are not shown to someone who left; their own is
+    expect(t.members.find((m) => m.userId === a.id)).toMatchObject({ active: true })
+    expect(t.members.find((m) => m.userId === a.id)).not.toHaveProperty('lastReadMessageId')
+    expect(t.members.find((m) => m.userId === b.id)).toMatchObject({ lastReadMessageId: early })
     expect(t.avatars.map((u) => u.id)).toEqual([a.id])
     const row = (await list(b)).data.items[0]!
     expect(row.avatars.map((u) => u.id)).toEqual([a.id])
@@ -893,6 +896,22 @@ describe('a read-only or newer caller never learns what happened after their per
     expect(t.members.find((m) => m.userId === a.id)).not.toHaveProperty('lastReadMessageId')
     await db().update(conversationMembers).set({ lastReadMessageId: after }).where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, a.id)))
     expect((await thread(c, id)).data.members.find((m) => m.userId === a.id)).toMatchObject({ lastReadMessageId: after })
+  })
+})
+
+describe('a person who left sees the others as they were when they left', () => {
+  it('avatars and members agree, and do not change when someone else leaves later', async () => {
+    const id = await group('Project X', [
+      { p: a, joinedAt: ago(6 * DAY), leftAt: ago(DAY) }, // leaves after b did
+      { p: b, joinedAt: ago(5 * DAY), leftAt: ago(3 * DAY) },
+      { p: c, joinedAt: ago(5 * DAY) },
+    ])
+    await put(id, c, ago(4 * DAY))
+    const row = (await list(b)).data.items[0]!
+    expect(row.avatars.map((u) => u.id)).toEqual([a.id, c.id])
+    const t = (await thread(b, id)).data
+    expect(t.avatars.map((u) => u.id)).toEqual([a.id, c.id])
+    expect(t.members.map((m) => [m.userId, m.active])).toEqual([[a.id, true], [c.id, true], [b.id, false]])
   })
 })
 

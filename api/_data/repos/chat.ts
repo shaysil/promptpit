@@ -243,7 +243,8 @@ async function rowsFor(x: DbOrTx, me: ID, ids: readonly ID[], online: ReadonlySe
   const wanted = new Set<ID>()
   for (const id of ids) {
     const rows = knownRows(byConv.get(id) ?? [], me)
-    const active = [...new Map(rows.filter((r) => r.leftAt === null).sort(byJoined).map((r) => [r.userId, r])).values()]
+    const wasIn = wasInFor(rows, me)
+    const active = [...new Map(rows.filter(wasIn).sort(byJoined).map((r) => [r.userId, r])).values()]
     const others = active.filter((r) => r.userId !== me)
     const pick =
       convs.get(id)?.kind === 'direct'
@@ -297,6 +298,17 @@ function knownRows(rows: readonly ConversationMemberRow[], me: ID): Conversation
   const mine = rows.filter((r) => r.userId === me)
   const inNow = mine.some((r) => r.leftAt === null)
   return rows.filter((r) => r.userId === me || (inNow && r.leftAt === null) || overlaps(r, mine))
+}
+
+/**
+ * Whether a row counts as "in the conversation" for `me`: now, for someone who is in it; as they were when `me` left, for
+ * someone who left (never the other people as they are now, and never `me`). The one rule behind `active` and the avatars.
+ */
+function wasInFor(rows: readonly ConversationMemberRow[], me: ID): (r: ConversationMemberRow) => boolean {
+  const mine = rows.filter((r) => r.userId === me)
+  if (mine.length === 0 || mine.some((r) => r.leftAt === null)) return (r) => r.leftAt === null
+  const left = Math.max(...mine.map((r) => r.leftAt!.getTime()))
+  return (r) => r.userId !== me && (r.leftAt === null || r.leftAt.getTime() > left)
 }
 
 const byJoined = (a: ConversationMemberRow, b: ConversationMemberRow) =>
@@ -448,11 +460,11 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       for (const r of all) (perUser.get(r.userId) ?? perUser.set(r.userId, []).get(r.userId)!).push(r)
       const listed = [...perUser.entries()]
       const inNow = mine.some((r) => r.leftAt === null)
-      // A caller who left sees people as they were when they left, never as they are now.
-      const leftAt = inNow ? undefined : new Date(Math.max(...mine.map((r) => r.leftAt!.getTime())))
-      const wasIn = (r: ConversationMemberRow) => (leftAt === undefined ? r.leftAt === null : r.userId !== me.userId && (r.leftAt === null || r.leftAt > leftAt))
-      // A read mark is a message id (a ULID, so a time): shown only when it names a message the caller can see.
-      const marks = [...new Set(all.map((r) => r.lastReadMessageId).filter((v): v is string => !!v))]
+      const wasIn = wasInFor(all, me.userId)
+      // A read mark is a message id (a ULID, so a time): shown only when it names a message the caller can see. A caller who
+      // left sees their own mark only: the others' marks are from after they left.
+      const markOf = (r: ConversationMemberRow) => (inNow || r.userId === me.userId ? r.lastReadMessageId : null)
+      const marks = [...new Set(all.map(markOf).filter((v): v is string => !!v))]
       const seen = new Set(
         marks.length === 0
           ? []
@@ -470,7 +482,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
           const person = people.get(userId)
           if (!person) return undefined
           const active = rows.find(wasIn)
-          const lastRead = rows.map((r) => r.lastReadMessageId).filter((v): v is string => !!v && seen.has(v)).sort().at(-1)
+          const lastRead = rows.map(markOf).filter((v): v is string => !!v && seen.has(v)).sort().at(-1)
           const first = [...rows].sort(byJoined)[0]!
           return {
             at: first.joinedAt.getTime(),
@@ -540,7 +552,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       const outbox = new Outbox()
       const result = await recovering(() => db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
-        // One `now` for the write, taken inside the lock: ids, `created_at` and the rate window agree with each other.
+        // One `now` for the write, taken inside the lock: `created_at` and the rate window use it.
         const at = now()
         const seats = await requireSeat(tx, me.userId, conversationId)
         const hit = await findByClientId(tx, me.userId, input.clientId)
