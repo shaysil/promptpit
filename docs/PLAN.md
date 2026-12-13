@@ -676,7 +676,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   - **Tests:** each state (processing, uploading 40%, failed + Retry, HEIC refused, GIF too large, quota, paused); keyboard Move later reorders and announces; 5th pick refused; restored draft with expired id toasts "Some images in your draft expired"; Text→Image→Text keeps caption; edit dialog removes 1 of 2.
   - **Check:** `npm run check`. Commit `feat(IM.17): images in the composer and post editing (IM-spec §1)`.
 
-- [ ] **IM.18 Avatars and storage usage**
+- [x] **IM.18 Avatars and storage usage**
   - **Files:** `src/features/settings/sections/{ProfileSection,AvatarCrop}.tsx`, `src/features/settings/AdminAccounts.tsx`, `src/components/Avatar.tsx`, overlay `avatar`, i18n, tests.
   - **Produces:** Change photo → crop overlay (drag, zoom slider, arrows move, `+`/`-` zoom) → 256×256 upload → profile patch; Remove photo when set; "Images: 12.4 MB of 40 MB"; admin sees cohort total and "N of 400 uploads this month".
   - **Tests:** arrows move 8 px, zoom 0.1; uploaded blob 256×256 (fake MediaRepo); Remove patches `null`; Avatar `onError` chain uploaded → GitHub → initials; usage line in `he`.
@@ -2414,3 +2414,4 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - The hub remembers closes for 60 s: an upgrade that checked its session before a `closeSession`/`closeUser` is refused (4001/4003). Shutdown: upgrades in progress get 503, sockets 1001, stragglers terminated after 2 s. Admin reset closes sockets right after the first session revoke.
   - CSP `connect-src` gets the `wss://` (or `ws://` for http) origin via `socketOrigin()`. The origin is read on every response; a misconfigured production process exits at its first request.
   - `vitest.config.ts` `DB_TESTS` += `server/**/*.db.test.ts` — **RC.24:** name it in CLAUDE.md's `db` project description.
+- **2026-12-13 IM.18 ticked** (2 review rounds; `npm run check` on phase-1 after the merge: 210 files, 4570 tests). Crop overlay `avatar` (drag computed from the drag start, zoom 1–4, arrows move 8 **preview** px — what the person sees — `+`/`-` 0.1); 256×256 avatar upload then profile patch; every failure path discards the upload; Cancel held while the patch runs; Remove photo is a danger outline behind `ConfirmDialog`; files > 15 MB refused before the crop; `avatarSources(user)` replaces `avatarSrc` (uploaded → GitHub → initials, no loop). New admin-only `GET /api/data/media/cohort` (`usedBytes`, `cap`, `uploadsThisMonth`, `uploadsCap`; seed excluded; UTC month) with `useMediaCohort`; `keys.mediaCohort` invalidated with every `keys.mediaUsage`. Under reduced motion a picked animated GIF previews as its first frame.
