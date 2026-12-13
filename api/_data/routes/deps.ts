@@ -30,8 +30,9 @@ export interface RouteDeps {
   /**
    * The live hub (RC-spec "Hub"): repositories publish through it AFTER their transaction commits. A thunk like the others; when
    * absent there is no hub and publishing does nothing (`publisherOf`, `api/_realtime/publisher.ts`). The chat routes also read
-   * `onlineFriends` (presence) from it; tests pass a real hub, or a recording publisher with those two reads added.
+   * `onlineFriends` (presence) from it; tests pass a real hub, or a recording publisher with those two reads added. `isOnline`
+   * (RC.7: who to announce as online after a friendship or the online setting changes) is optional: without it nothing is announced.
    */
-  hub?: () => Publisher & Pick<Hub, 'onlineFriends' | 'isMember'>
+  hub?: () => Publisher & Pick<Hub, 'onlineFriends' | 'isMember'> & Partial<Pick<Hub, 'isOnline'>>
   linkPreview?: (url: string) => Promise<LinkPreviewResponse>
 }

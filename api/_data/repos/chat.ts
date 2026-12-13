@@ -20,7 +20,7 @@ import type {
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import type { ID, MessageImageView, PostImageView, PostType, User } from '../../../shared/domain/types.ts'
-import { CHAT_LIMITS, canEdit, canSendDirect, directKey, messageHasContent, PREVIEW_MAX, previewOf } from '../../../shared/rules/chat.ts'
+import { CHAT_LIMITS, canEdit, canSendDirect, directKey, messageHasContent, nextOwner, PREVIEW_MAX, previewOf } from '../../../shared/rules/chat.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
 import { pairOf } from '../../../shared/rules/friends.ts'
 import { displayText, mentionIds } from '../../../shared/rules/mentions.ts'
@@ -93,7 +93,7 @@ const stamp = (column: SQL | typeof conversations.createdAt) =>
   sql<string>`to_char((${column}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
 
 /** The newest-first membership rows of one person in one conversation (every period). */
-async function myRows(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
+export async function myRows(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
   return x
     .select()
     .from(conversationMembers)
@@ -101,13 +101,13 @@ async function myRows(x: DbOrTx, userId: ID, conversationId: ID): Promise<Conver
     .orderBy(desc(conversationMembers.joinedAt), desc(conversationMembers.id))
 }
 
-async function requireSeat(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
+export async function requireSeat(x: DbOrTx, userId: ID, conversationId: ID): Promise<ConversationMemberRow[]> {
   const rows = await myRows(x, userId, conversationId)
   if (rows.length === 0) throw new DataError('not_found', 'Conversation not found')
   return rows
 }
 
-const notAMember = () => new DataError('forbidden', 'You are not in this conversation', 'not_member')
+export const notAMember = () => new DataError('forbidden', 'You are not in this conversation', 'not_member')
 
 // --- Reading people, posts and message parts -----------------------------------------------------------------------------
 
@@ -129,7 +129,7 @@ async function handlesOf(x: DbOrTx, texts: readonly (string | null | undefined)[
   return (id) => found.get(id)
 }
 
-async function bannedAmong(x: DbOrTx, ids: readonly ID[]): Promise<Set<ID>> {
+export async function bannedAmong(x: DbOrTx, ids: readonly ID[]): Promise<Set<ID>> {
   if (ids.length === 0) return new Set()
   const rows = await x.select({ id: user.id, banned: user.banned }).from(user).where(inArray(user.id, [...new Set(ids)]))
   return new Set(rows.filter((r) => r.banned === true).map((r) => r.id))
@@ -311,6 +311,19 @@ function wasInFor(rows: readonly ConversationMemberRow[], me: ID): (r: Conversat
   return (r) => r.userId !== me && (r.leftAt === null || r.leftAt.getTime() > left)
 }
 
+/**
+ * The row that owns a group now: the active owner, or (when no active member is the owner, because an owner's account was
+ * deleted and its membership cascaded away) the one `nextOwner` names, so a group is never left without someone to rename it
+ * and remove members. Nothing is written for it here; the next change of the group writes the role down.
+ */
+export function currentOwner(rows: readonly ConversationMemberRow[], banned: ReadonlySet<ID>): ConversationMemberRow | undefined {
+  const active = rows.filter((r) => r.leftAt === null)
+  const stored = active.find((r) => r.role === 'owner')
+  if (stored) return stored
+  const next = nextOwner(active.map((r) => ({ id: r.id, joinedAt: iso(r.joinedAt), leftAt: null, blocked: banned.has(r.userId) })))
+  return next && active.find((r) => r.id === next.id)
+}
+
 const byJoined = (a: ConversationMemberRow, b: ConversationMemberRow) =>
   a.joinedAt.getTime() - b.joinedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
@@ -461,6 +474,8 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
       const listed = [...perUser.entries()]
       const inNow = mine.some((r) => r.leftAt === null)
       const wasIn = wasInFor(all, me.userId)
+      const banned = await bannedAmong(db, [...perUser.keys()])
+      const owner = inNow && row.kind === 'group' ? currentOwner(all, banned) : undefined
       // A read mark is a message id (a ULID, so a time): shown only when it names a message the caller can see. A caller who
       // left sees their own mark only: the others' marks are from after they left.
       const markOf = (r: ConversationMemberRow) => (inNow || r.userId === me.userId ? r.lastReadMessageId : null)
@@ -476,7 +491,6 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
             ).map((r) => r.id),
       )
       const people = await peopleOf(db, listed.map(([id]) => id))
-      const banned = await bannedAmong(db, listed.map(([id]) => id))
       const members: MemberWire[] = listed
         .map(([userId, rows]) => {
           const person = people.get(userId)
@@ -490,7 +504,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
             wire: {
               userId,
               user: person,
-              role: active?.role === 'owner' ? 'owner' : 'member',
+              role: (owner ? owner.userId === userId : active?.role === 'owner') ? 'owner' : 'member',
               active: active !== undefined,
               blocked: banned.has(userId),
               ...(lastRead ? { lastReadMessageId: lastRead } : {}),
@@ -511,7 +525,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
         })
         if (reason) readOnly = reason
       }
-      return { ...row, members, myRole: mySeat?.role === 'owner' ? 'owner' : 'member', ...(readOnly ? { readOnly } : {}) }
+      return { ...row, members, myRole: (owner ? owner.userId === me.userId : mySeat?.role === 'owner') ? 'owner' : 'member', ...(readOnly ? { readOnly } : {}) }
     },
 
     /**
@@ -755,7 +769,7 @@ export type ChatServer = ReturnType<typeof createChatServer>
 
 // --- Shared checks ----------------------------------------------------------------------------------------------------
 
-async function areFriends(x: DbOrTx, a: ID, b: ID): Promise<boolean> {
+export async function areFriends(x: DbOrTx, a: ID, b: ID): Promise<boolean> {
   const pair = pairOf(a, b)
   const [row] = await x
     .select({ a: friendships.userA })

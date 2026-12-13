@@ -14,7 +14,7 @@ import type { RouteDeps } from './deps.ts'
 export function devRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const enabled = () => (deps.env?.() ?? serverEnv()).devTools
-  const demo = () => createDemoServer(deps.db(), { auth: deps.auth(), now })
+  const demo = () => createDemoServer(deps.db(), { auth: deps.auth(), now, ...(deps.hub ? { hub: deps.hub } : {}) })
   /** The 404 gate around every handler. */
   const devOnly =
     (handler: (ctx: RouteCtx) => Promise<Response>) =>

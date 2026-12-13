@@ -56,6 +56,8 @@ export interface Hub extends Publisher {
   isMember(userId: ID, conversationId: ID): Promise<boolean>
   /** The friends of a person who are online (a socket heard within `REALTIME.presenceMs`), when both have "Show when I'm online" on. */
   onlineFriends(userId: ID): Promise<ID[]>
+  /** Whether the person has a socket heard within `REALTIME.presenceMs`, whatever their "Show when I'm online" setting. */
+  isOnline(userId: ID): boolean
   /** The number of open sockets. */
   size(): number
   /** Closes every socket (server shutdown, tests). */
@@ -395,16 +397,18 @@ export function createHub(initial: HubLoaders, now: () => number = () => Date.no
       return (await members.current(conversationId)).some((m) => m.userId === userId)
     },
 
+    isOnline(userId) {
+      const t = now()
+      return [...(byUser.get(userId) ?? [])].some((s) => {
+        const c = conns.get(s)
+        return c !== undefined && t - c.lastSeen <= REALTIME.presenceMs
+      })
+    },
+
     async onlineFriends(userId) {
       const [mine, list] = await Promise.all([showsOnline.current(userId), friends.current(userId)])
       if (!mine) return []
-      const t = now()
-      const live = list.filter((id) =>
-        [...(byUser.get(id) ?? [])].some((s) => {
-          const c = conns.get(s)
-          return c !== undefined && t - c.lastSeen <= REALTIME.presenceMs
-        }),
-      )
+      const live = list.filter((id) => hub.isOnline(id))
       const shown = await Promise.all(live.map((id) => showsOnline.current(id)))
       return live.filter((_, i) => shown[i])
     },
