@@ -61,7 +61,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     test('creates a text post that shows first in the feed and survives a reload', async ({ page }, testInfo) => {
       const form = await openComposer(page, testInfo, t)
       const caption = `e2e text ${lang} ${Date.now()}`
-      await form.getByRole('textbox', { name: t.composer.caption.text }).fill(caption)
+      await form.getByRole('combobox', { name: t.composer.caption.text }).fill(caption)
       await post(page, form, caption)
     })
 
@@ -69,7 +69,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const form = await openComposer(page, testInfo, t)
       const caption = `e2e video ${lang} ${Date.now()}`
       await form.getByRole('button', { name: t.composer.type.video, exact: true }).click()
-      await form.getByRole('textbox', { name: t.composer.caption.optional }).fill(caption)
+      await form.getByRole('combobox', { name: t.composer.caption.optional }).fill(caption)
       const link = form.getByRole('textbox', { name: t.composer.video.label })
       await link.fill('https://example.com/v.mp4')
       await expect(form.getByText(t.composer.error.video)).toBeVisible()
@@ -83,7 +83,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const form = await openComposer(page, testInfo, t)
       const caption = `e2e link ${lang} ${Date.now()}`
       await form.getByRole('button', { name: t.composer.type.link, exact: true }).click()
-      await form.getByRole('textbox', { name: t.composer.caption.optional }).fill(caption)
+      await form.getByRole('combobox', { name: t.composer.caption.optional }).fill(caption)
       await form.getByRole('textbox', { name: t.composer.link.label }).fill('https://example.com/some/page')
       await post(page, form, caption)
     })
@@ -92,7 +92,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const form = await openComposer(page, testInfo, t)
       const caption = `e2e prompt ${lang} ${Date.now()}`
       await form.getByRole('button', { name: t.composer.type.prompt, exact: true }).click()
-      await form.getByRole('textbox', { name: t.composer.caption.optional }).fill(caption)
+      await form.getByRole('combobox', { name: t.composer.caption.optional }).fill(caption)
       await form.getByRole('textbox', { name: t.composer.prompt.label }).fill('Refactor this function.\nKeep the tests green.')
       await form.getByRole('combobox', { name: t.composer.prompt.model }).fill('Claude Sonnet 5.5')
       await form.getByRole('textbox', { name: t.composer.prompt.output }).fill('## Result\n\nDone.')
@@ -121,17 +121,17 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
     test('keeps a draft across closing the composer, and Discard removes it', async ({ page }, testInfo) => {
       const form = await openComposer(page, testInfo, t)
       const caption = `e2e draft ${lang}`
-      await form.getByRole('textbox', { name: t.composer.caption.text }).fill(caption)
+      await form.getByRole('combobox', { name: t.composer.caption.text }).fill(caption)
       await expect(form.getByText(t.composer.draft.saved)).toBeVisible()
       await page.reload()
       // The phone page reloads in place; the dialog is part of the URL too.
       const again = testInfo.project.name === 'phone' ? page.locator('main') : page.getByRole('dialog')
-      await expect(again.getByRole('textbox', { name: t.composer.caption.text })).toHaveValue(caption)
+      await expect(again.getByRole('combobox', { name: t.composer.caption.text })).toHaveValue(caption)
       await again.getByRole('button', { name: t.composer.draft.discard }).click()
       await page.getByRole('dialog').getByRole('button', { name: t.composer.draft.discardConfirm }).click()
       await expect(page).toHaveURL(/\/$/)
       const reopened = await openComposer(page, testInfo, t)
-      await expect(reopened.getByRole('textbox', { name: t.composer.caption.text })).toHaveValue('')
+      await expect(reopened.getByRole('combobox', { name: t.composer.caption.text })).toHaveValue('')
     })
   })
 }
@@ -152,14 +152,14 @@ test.describe('where the composer lives', () => {
     await expect(page).toHaveURL(/\/\?view=compose$/)
     const dialog = page.getByRole('dialog', { name: en.composer.title })
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('textbox', { name: en.composer.caption.text })).toBeFocused()
+    await expect(dialog.getByRole('combobox', { name: en.composer.caption.text })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(/\/$/)
     // Opened from the button, the dialog starts in the caption and gives focus back to the button.
     const button = page.getByRole('banner').getByRole('button', { name: en.nav.post })
     await button.click()
-    await expect(dialog.getByRole('textbox', { name: en.composer.caption.text })).toBeFocused()
+    await expect(dialog.getByRole('combobox', { name: en.composer.caption.text })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(button).toBeFocused()
   })

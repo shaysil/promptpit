@@ -4,6 +4,7 @@ import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { newPostInputSchema } from '@shared/domain/schemas.ts'
 import type { NewPostInput, PostImage, PostType, RepoRef } from '@shared/domain/types.ts'
 import { repoRefFromUrl } from '@shared/rules/github.ts'
+import { displayLength, floorLength, type HandleOf } from '@shared/rules/mentions.ts'
 import { isHttpUrl, parseVideoUrl } from '@/lib/urls'
 import type { ImageFailure } from './image-failure'
 
@@ -82,6 +83,8 @@ export function repoSource(state: ComposerState): string {
 /** What GitHub detection said (SPEC §6.4.2): the lower-case `owner/name` of the repository found with a live site. */
 export interface Detection {
   liveDetectedFor?: string | null
+  /** Current handles, to measure the caption as it is shown (a mention counts as `@handle`). Without it the shortest handle is assumed, so nothing is refused wrongly. */
+  handleOf?: HandleOf
 }
 
 /** True when GitHub found a live site for the repository named now: the author's own live site is then not used. */
@@ -155,7 +158,8 @@ function candidate(state: ComposerState, detection: Detection): unknown {
 export function fieldErrors(state: ComposerState, detection: Detection = {}): FieldErrors {
   const errors: FieldErrors = {}
   const type = effectiveType(state)
-  if (charCount(state.caption) > LIMITS.caption) errors.caption = 'composer.error.tooLong'
+  const captionLength = detection.handleOf ? displayLength(state.caption, detection.handleOf) : floorLength(state.caption)
+  if (captionLength > LIMITS.caption) errors.caption = 'composer.error.tooLong'
   else if (type === 'text' && !state.caption.trim()) errors.caption = 'composer.error.captionRequired'
 
   if (type === 'video' && !parseVideoUrl(field(state, 'video').trim())) errors.video = 'composer.error.video'

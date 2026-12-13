@@ -1,31 +1,28 @@
-import type { ComponentProps } from 'react'
 import { LIMITS } from '@shared/domain/limits.ts'
-import { Textarea } from '@/components/ui/textarea'
+import { MentionInput, type MentionInputProps } from '@/components/mentions/MentionInput'
+import { useHandleOf } from '@/components/mentions/useMentionState'
 import { cn } from '@/lib/utils'
 import { COUNTER_FROM, commentLength } from './commentText'
 
-interface CommentFieldProps extends Omit<ComponentProps<typeof Textarea>, 'value' | 'onChange' | 'dir'> {
-  value: string
-  onChange(value: string): void
+interface CommentFieldProps extends Omit<MentionInputProps, 'maxLength'> {
   /** Read-only, not disabled, while sending: focus stays in the field. */
   sending?: boolean
 }
 
 /**
- * The one comment input, for writing and for editing (it becomes the mention input later). `dir="auto"` while typing
- * (SPEC §9); marked invalid past the limit.
+ * The one comment input, for writing and for editing: a mention input (IM-spec §4), so `value` is the stored text. `dir="auto"`
+ * while typing (SPEC §9); marked invalid past the limit.
  */
-export function CommentField({ value, onChange, sending, className, ...props }: CommentFieldProps) {
+export function CommentField({ value, onChange, sending, wrapperClassName, ...props }: CommentFieldProps) {
   return (
-    <Textarea
-      dir="auto"
+    <MentionInput
       rows={1}
       value={value}
+      onChange={onChange}
+      maxLength={LIMITS.comment}
       readOnly={sending}
       aria-busy={sending || undefined}
-      aria-invalid={commentLength(value).tooLong || undefined}
-      onChange={(event) => onChange(event.target.value)}
-      className={cn('min-w-0 flex-1', className)}
+      wrapperClassName={cn('flex-1', wrapperClassName)}
       {...props}
     />
   )
@@ -33,7 +30,7 @@ export function CommentField({ value, onChange, sending, className, ...props }: 
 
 /** "1801 / 2000", from 1,800 characters; red past the limit. */
 export function CommentCounter({ value }: { value: string }) {
-  const { length, tooLong } = commentLength(value)
+  const { length, tooLong } = commentLength(value, useHandleOf())
   if (length < COUNTER_FROM) return null
   return (
     <p className={tooLong ? 'm-0 text-meta text-danger' : 'm-0 text-meta text-muted'}>

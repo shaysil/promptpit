@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataError, lastSignedInId, useCurrentUser, useData, useOnline, type Post, type PostType } from '@/data'
 import type { PostImage } from '@/data/types'
+import { useHandleOf } from '@/components/mentions/useMentionState'
 import { toast } from '@/lib/toast'
 import { useImages, type ImagesController } from './useImages'
 import {
@@ -110,6 +111,7 @@ export function useComposer(initialType?: PostType): Composer {
   const [draftStatus, setDraftStatus] = useState<DraftStatus>('idle')
   const [loaded, setLoaded] = useState(false)
   const [liveDetectedFor, setLiveDetected] = useState<string | null>(null)
+  const handleOf = useHandleOf()
 
   // Offline the session has no person; the last known one still owns the draft. Opened offline (after a reload), that is
   // the member who last used this device (§6.13): their draft shows and keeps saving, and Post is refused as offline.
@@ -278,12 +280,12 @@ export function useComposer(initialType?: PostType): Composer {
   )
   const touch = useCallback((name: FieldName) => setTouched((current) => (current.has(name) ? current : new Set(current).add(name))), [])
 
-  const allErrors = useMemo(() => fieldErrors(state, { liveDetectedFor }), [state, liveDetectedFor])
+  const allErrors = useMemo(() => fieldErrors(state, { liveDetectedFor, handleOf }), [state, liveDetectedFor, handleOf])
   const errors = useMemo(
     () => Object.fromEntries(Object.entries(allErrors).filter(([name]) => touched.has(name))) as FieldErrors,
     [allErrors, touched],
   )
-  const input = useMemo(() => buildInput(state, { liveDetectedFor }), [state, liveDetectedFor])
+  const input = useMemo(() => buildInput(state, { liveDetectedFor, handleOf }), [state, liveDetectedFor, handleOf])
 
   const submit = useCallback(async (): Promise<Post | null> => {
     const body = input

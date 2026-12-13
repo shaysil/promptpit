@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton'
 import { DataError, useData, usePost, useSession } from '@/data'
 import type { Post } from '@/data/types'
+import { useHandleOf } from '@/components/mentions/useMentionState'
 import { CaptionField } from '@/features/composer/fields/CaptionField'
 import { ImagesField } from '@/features/composer/fields/ImagesField'
 import { LinkField } from '@/features/composer/fields/LinkField'
@@ -37,7 +38,8 @@ function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps
   const [failure, setFailure] = useState<'states.offline' | 'common.actionFailed'>()
   const imgs = useImages({ initial: initial.images, onChange: () => setFailure(undefined) })
   const state = useMemo(() => ({ ...typed, images: imgs.images }), [typed, imgs.images])
-  const errors = editErrors(state)
+  const handleOf = useHandleOf()
+  const errors = editErrors(state, handleOf)
   const valid = Object.keys(errors).length === 0
 
   // The post may arrive after the dialog opened, so the field takes the focus when it appears.

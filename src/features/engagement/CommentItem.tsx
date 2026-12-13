@@ -7,6 +7,7 @@ import { textDirection } from '@shared/rules/direction.ts'
 import { canDeleteComment, canEditComment } from '@shared/rules/permissions.ts'
 import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { useHandleOf } from '@/components/mentions/useMentionState'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, useData } from '@/data'
@@ -28,11 +29,12 @@ function CommentEditForm({ comment, onDone }: EditFormProps) {
   const { t } = useTranslation()
   const data = useData()
   const me = useCurrentUser()
+  const handleOf = useHandleOf()
   const [value, setValue] = useState(comment.body)
   const [saving, setSaving] = useState(false)
   const inFlight = useRef(false)
   const [failure, setFailure] = useState<ReturnType<typeof commentErrorKey>>()
-  const ready = Boolean(me) && value.trim().length > 0 && !commentLength(value).tooLong && !saving
+  const ready = Boolean(me) && value.trim().length > 0 && !commentLength(value, handleOf).tooLong && !saving
 
   // Focus once, with the caret after the text.
   const focusAtEnd = useCallback((el: HTMLTextAreaElement | null) => {

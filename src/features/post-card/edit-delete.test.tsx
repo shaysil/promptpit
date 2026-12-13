@@ -100,7 +100,9 @@ async function choose(item: string, text = 'First words') {
   await userEvent.click(await screen.findByRole('menuitem', { name: item }))
 }
 const editDialog = () => screen.findByRole('dialog', { name: en.post.edit })
-const box = (dialog: HTMLElement, name: string) => within(dialog).getByRole('textbox', { name })
+// The caption is a mention input, so its role is combobox.
+const CAPTIONS = [en.composer.caption.text, en.composer.caption.optional]
+const box = (dialog: HTMLElement, name: string) => within(dialog).getByRole(CAPTIONS.includes(name) ? 'combobox' : 'textbox', { name })
 const save = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: en.common.save })
 async function retype(element: HTMLElement, value: string) {
   await userEvent.clear(element)
@@ -352,7 +354,7 @@ describe('editing', () => {
     open('/?view=edit&post=p1')
     const dialog = await editDialog()
     expect(within(dialog).getByRole('status', { name: en.post.loading })).toBeInTheDocument()
-    expect(await within(dialog).findByRole('textbox', { name: en.composer.caption.text })).toHaveValue('First words')
+    expect(await within(dialog).findByRole('combobox', { name: en.composer.caption.text })).toHaveValue('First words')
   })
 
   it.each([
@@ -363,6 +365,7 @@ describe('editing', () => {
     const dialog = await editDialog()
     expect(await within(dialog).findByText(message)).toBeInTheDocument()
     expect(within(dialog).queryByRole('textbox')).toBeNull()
+    expect(within(dialog).queryByRole('combobox')).toBeNull()
     expect(within(dialog).queryByRole('button', { name: en.common.save })).toBeNull()
   })
 
@@ -373,6 +376,7 @@ describe('editing', () => {
     await screen.findByText('First words')
     expect(within(dialog).getByText(en.post.notFound)).toBeInTheDocument()
     expect(within(dialog).queryByRole('textbox')).toBeNull()
+    expect(within(dialog).queryByRole('combobox')).toBeNull()
     expect(seen.filter((r) => /^\/api\/data\/posts\/?$/.test(r.path))).toEqual([])
   })
 
@@ -383,6 +387,7 @@ describe('editing', () => {
     expect(await within(dialog).findByText(en.post.cantChange)).toBeInTheDocument()
     expect(within(dialog).queryByRole('status')).toBeNull()
     expect(within(dialog).queryByRole('textbox')).toBeNull()
+    expect(within(dialog).queryByRole('combobox')).toBeNull()
   })
 })
 

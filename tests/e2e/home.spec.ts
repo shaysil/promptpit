@@ -202,7 +202,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       // A dialog from 640 px, the composer screen on phones; the prompt type is chosen either way.
       const form = phone ? page.locator('main') : page.getByRole('dialog', { name: t.composer.title })
       await expect(form.getByRole('textbox', { name: t.composer.prompt.label })).toBeVisible()
-      await form.getByRole('textbox', { name: t.composer.caption.optional }).fill(`first prompt ${who}`)
+      await form.getByRole('combobox', { name: t.composer.caption.optional }).fill(`first prompt ${who}`)
       await form.getByRole('textbox', { name: t.composer.prompt.label }).fill('Summarise this repository in three lines.')
       await form.getByRole('button', { name: t.composer.post, exact: true }).click()
       await expect(page.getByText(t.composer.posted, { exact: true })).toBeVisible()

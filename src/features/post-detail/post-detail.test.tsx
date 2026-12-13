@@ -83,7 +83,7 @@ function Shell() {
 }
 
 const card = () => screen.findByRole('article')
-const field = () => screen.getByRole('textbox', { name: en.comments.field })
+const field = () => screen.getByRole('combobox', { name: en.comments.field })
 const sent = (method: string) => seen.filter((r) => r.method === method)
 
 const originalMatchMedia = window.matchMedia
@@ -317,7 +317,7 @@ describe('comments', () => {
     }))
     open()
     await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
-    const editField = screen.getByRole('textbox', { name: en.comments.editField })
+    const editField = screen.getByRole('combobox', { name: en.comments.editField })
     expect(editField).toHaveValue('Mine')
     expect(editField).toHaveFocus()
     expect(editField).toHaveAttribute('dir', 'auto')
@@ -328,7 +328,7 @@ describe('comments', () => {
     await userEvent.click(screen.getByRole('button', { name: en.common.save }))
     const item = await screen.findByText('Mine, better')
     expect(within(item.closest('article')!).getByText(en.comments.edited)).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: en.comments.editField })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: en.comments.editField })).toBeNull()
     expect(sent('PATCH')).toEqual([expect.objectContaining({ path: PATHS.comment.replace(':id', 'c2'), body: { body: 'Mine, better' } })])
     await waitFor(() => expect(screen.getByRole('button', { name: en.comments.edit })).toHaveFocus())
   })
@@ -342,7 +342,7 @@ describe('comments', () => {
     }))
     open()
     await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
-    await userEvent.type(screen.getByRole('textbox', { name: en.comments.editField }), ', at once')
+    await userEvent.type(screen.getByRole('combobox', { name: en.comments.editField }), ', at once')
     await userEvent.click(screen.getByRole('button', { name: en.common.save }))
     expect(await screen.findByText('Mine, at once')).toBeInTheDocument()
     expect(screen.queryByText('Mine')).toBeNull()
@@ -352,15 +352,15 @@ describe('comments', () => {
     comments = [comment('c2', 'me', 'Mine')]
     open()
     await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
-    await userEvent.type(screen.getByRole('textbox', { name: en.comments.editField }), ' more')
+    await userEvent.type(screen.getByRole('combobox', { name: en.comments.editField }), ' more')
     await userEvent.click(screen.getByRole('button', { name: en.common.cancel }))
     expect(screen.getByText('Mine')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: en.comments.edit })).toHaveFocus()
 
     await userEvent.click(screen.getByRole('button', { name: en.comments.edit }))
-    expect(screen.getByRole('textbox', { name: en.comments.editField })).toHaveValue('Mine')
+    expect(screen.getByRole('combobox', { name: en.comments.editField })).toHaveValue('Mine')
     await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('textbox', { name: en.comments.editField })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: en.comments.editField })).toBeNull()
     expect(sent('PATCH')).toHaveLength(0)
   })
 
@@ -369,7 +369,7 @@ describe('comments', () => {
     server.use(http.patch(`*${PATHS.comment}`, () => failure(429, 'rate_limited')))
     open()
     await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
-    const editField = screen.getByRole('textbox', { name: en.comments.editField })
+    const editField = screen.getByRole('combobox', { name: en.comments.editField })
     await userEvent.type(editField, ' again')
     await userEvent.click(screen.getByRole('button', { name: en.common.save }))
     expect(await screen.findByRole('alert')).toHaveTextContent(en.comments.rateLimited)
@@ -380,7 +380,7 @@ describe('comments', () => {
     comments = [comment('c2', 'me', 'Mine')]
     open()
     await userEvent.click(await screen.findByRole('button', { name: en.comments.edit }))
-    const editField = screen.getByRole('textbox', { name: en.comments.editField })
+    const editField = screen.getByRole('combobox', { name: en.comments.editField })
     await userEvent.clear(editField)
     expect(screen.getByRole('button', { name: en.common.save })).toBeDisabled()
     await userEvent.paste('a'.repeat(2001))

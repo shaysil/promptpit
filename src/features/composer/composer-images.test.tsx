@@ -357,25 +357,25 @@ describe('Text and Image', () => {
   it('keeps the caption from Text to Image and back', async () => {
     mount()
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.caption.text }), 'My words')
+    await userEvent.type(screen.getByRole('combobox', { name: en.composer.caption.text }), 'My words')
     await pill(en.composer.type.image)
     expect(screen.getByRole('button', { name: en.composer.type.image })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveValue('My words')
+    expect(screen.getByRole('combobox', { name: en.composer.caption.optional })).toHaveValue('My words')
     await pill(en.composer.type.text)
-    expect(screen.getByRole('textbox', { name: en.composer.caption.text })).toHaveValue('My words')
+    expect(screen.getByRole('combobox', { name: en.composer.caption.text })).toHaveValue('My words')
     expect(screen.getByRole('button', { name: en.composer.type.text })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('turns a Text post into an Image post when images are added, and back when the last one is removed', async () => {
     mount()
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.caption.text }), 'Look at this')
+    await userEvent.type(screen.getByRole('combobox', { name: en.composer.caption.text }), 'Look at this')
     await pickFiles(file())
     await settledReady()
     expect(screen.getByRole('button', { name: en.composer.type.image })).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(named('Remove image 1'))
     expect(screen.getByRole('button', { name: en.composer.type.text })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('textbox', { name: en.composer.caption.text })).toHaveValue('Look at this')
+    expect(screen.getByRole('combobox', { name: en.composer.caption.text })).toHaveValue('Look at this')
   })
 
   it('stays an Image post when the person chose Image and removed the last image', async () => {
@@ -391,7 +391,7 @@ describe('Text and Image', () => {
   it('sends an Image post with its caption, and needs at least one image', async () => {
     mount('image')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.caption.optional }), 'Hello')
+    await userEvent.type(screen.getByRole('combobox', { name: en.composer.caption.optional }), 'Hello')
     expect(postButton()).toBeDisabled()
     await pickFiles(file())
     await settledReady()
@@ -486,7 +486,7 @@ describe('Discard and drafts', () => {
     const get = vi.fn()
     mount(undefined, { restore, get })
     expect(await screen.findByText(en.composer.images.expired)).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: en.composer.caption.optional })).toHaveValue('From before')
+    expect(screen.getByRole('combobox', { name: en.composer.caption.optional })).toHaveValue('From before')
     expect(restore).toHaveBeenCalledWith(INFO.user.id)
     expect(get).not.toHaveBeenCalled()
     expect(images()).toHaveLength(1)
@@ -507,7 +507,7 @@ describe('paste and drop', () => {
   it('takes an image pasted into the caption, and leaves pasted text alone', async () => {
     mount('image')
     await ready()
-    const caption = screen.getByRole('textbox', { name: en.composer.caption.optional })
+    const caption = screen.getByRole('combobox', { name: en.composer.caption.optional })
     fireEvent.paste(caption, { clipboardData: { files: [], getData: () => 'plain' } })
     expect(media.process).not.toHaveBeenCalled()
     fireEvent.paste(caption, { clipboardData: { files: [file('shot.png', 'image/png')], getData: () => '' } })
@@ -518,7 +518,7 @@ describe('paste and drop', () => {
   it('lets text through when a paste into a field carries both text and an image file (a copied spreadsheet range)', async () => {
     mount('image')
     await ready()
-    const caption = screen.getByRole('textbox', { name: en.composer.caption.optional })
+    const caption = screen.getByRole('combobox', { name: en.composer.caption.optional })
     const data = { files: [file('cells.png', 'image/png')], getData: (type: string) => (type === 'text/plain' ? 'a\tb' : '') }
     // fireEvent returns false when the default was prevented: the text must be left to paste.
     expect(fireEvent.paste(caption, { clipboardData: data })).toBe(true)
@@ -647,7 +647,7 @@ describe('hints and refused posts', () => {
     server.use(http.post(`*${PATHS.posts}`, () => failure(400, 'invalid')))
     mount('text')
     await ready()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.caption.text }), 'Hi')
+    await userEvent.type(screen.getByRole('combobox', { name: en.composer.caption.text }), 'Hi')
     await settledReady()
     await userEvent.click(postButton())
     expect(await screen.findByRole('alert')).toHaveTextContent(en.common.actionFailed)
