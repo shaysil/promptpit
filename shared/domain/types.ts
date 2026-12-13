@@ -185,7 +185,7 @@ export interface Message {
   clientId: string // unique per author: a retry is idempotent
   body?: string // at most 4,000 displayed characters, mention tokens as in posts
   code?: { text: string; label?: string } // at most 20,000 and 30 characters
-  images?: PostImage[] // 1 to 4, media of kind 'message'
+  images?: MessageImageView[] // 1 to 4, media of kind 'message' (no description)
   sharedPostId?: ID
   system?: ChatSystem
   createdAt: string

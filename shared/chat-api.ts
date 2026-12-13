@@ -21,6 +21,8 @@ export interface ChatPreview {
   text?: string
   /** For `chat.preview.system`: the UI renders it with `chat.system.<kind>`. */
   system?: ChatSystem
+  /** For `chat.preview.system`: the people it names (the actor, then each target) so the UI can show their names. */
+  users?: User[]
 }
 
 /** One row of the conversation list (`GET conversations`). */
@@ -30,7 +32,7 @@ export interface ConversationRowWire {
   name?: string
   /** The other person of a direct conversation. */
   other?: User
-  /** Up to a few members for the group avatar (a direct conversation: the other person). */
+  /** At most 2 members for the group avatar (a direct conversation: `[other]`). */
   avatars: User[]
   preview: ChatPreview
   lastMessageAt?: string
@@ -44,6 +46,8 @@ export interface ConversationRowWire {
 /** One person's seat in a conversation, as the caller may see it. */
 export interface MemberWire {
   userId: ID
+  /** The person's public profile, former members included (their old messages and system lines still name them). */
+  user: User
   role: 'owner' | 'member'
   /** In the conversation now (false: a former member, listed so old messages have an author). */
   active: boolean
@@ -211,7 +215,12 @@ export const directMessageSchema = z
   .refine(hasContent, { message: 'message_empty' })
 export type DirectMessageInput = z.infer<typeof directMessageSchema>
 
-/** `PATCH messages/:id`: the text and/or the code (images cannot be edited). A blank part is not a change. */
+/**
+ * `PATCH messages/:id`: the text and/or the code (images cannot be edited). A text that is blank after trimming (`''`) and a
+ * code whose text is blank mean "remove it". The schema cannot tell whether that leaves the message empty, so RC.6 must run
+ * `messageHasContent` (shared/rules/chat.ts) on the MERGED message (stored parts, images and shared post, plus this edit) and
+ * answer `invalid_input` when nothing is left.
+ */
 export const editMessageSchema = z
   .strictObject({ body: messageBodySchema.optional(), code: messageCodeSchema.optional() })
   .refine((m) => m.body !== undefined || m.code !== undefined, { message: 'nothing_to_edit' })

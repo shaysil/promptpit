@@ -361,7 +361,7 @@ export const conversationMembers = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     role: text('role').notNull(), // 'owner' | 'member'
-    joinedAt: ts('joined_at').notNull().defaultNow(),
+    joinedAt: ts('joined_at').notNull(), // no default: the server stamps it from one JS `now`
     leftAt: ts('left_at'),
     // A message id (ULID) used as a cursor, so no foreign key: messages are never hard-deleted except with their conversation.
     lastReadMessageId: text('last_read_message_id'),
@@ -394,7 +394,7 @@ export const messages = pgTable(
     codeLabel: text('code_label'),
     sharedPostId: text('shared_post_id'), // no foreign key: a deleted post shows "no longer available"
     system: jsonb('system').$type<ChatSystem>(),
-    createdAt: createdAt(),
+    createdAt: ts('created_at').notNull(), // no default: the server stamps it from the same JS `now` as the period rows
     editedAt: ts('edited_at'),
     deletedAt: ts('deleted_at'),
     isSeed: isSeed(),

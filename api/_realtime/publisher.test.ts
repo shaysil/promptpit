@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ServerEvent } from '../../shared/realtime/events.ts'
 import { noopPublisher, Outbox, publisherOf, recordingPublisher, type Publisher } from './publisher.ts'
 
 afterEach(() => vi.restoreAllMocks())
 
-const typing = (conversationId: string): ServerEvent => ({ t: 'typing', conversationId, userId: 'u1' })
-const read = (conversationId: string): ServerEvent => ({ t: 'read', conversationId, userId: 'u1', messageId: 'm1' })
+type Queued = Parameters<Outbox['add']>[0]
+const typing = (conversationId: string): Queued => ({ t: 'typing', conversationId, userId: 'u1' })
+const read = (conversationId: string): Queued => ({ t: 'read', conversationId, userId: 'u1', messageId: 'm1' })
 const unreadOf = async () => 0
 
 describe('recordingPublisher', () => {
@@ -55,6 +55,52 @@ describe('Outbox', () => {
     expect(p.calls.map((c) => c.op)).toEqual(['invalidateConversation', 'publish', 'publish'])
     expect(p.calls[0]).toEqual({ op: 'invalidateConversation', conversationId: 'c1' })
     expect(p.events).toEqual([read('c1'), typing('c2')])
+  })
+
+  it('invalidates people together with conversations, all before any event, and each once', async () => {
+    const p = recordingPublisher()
+    const box = new Outbox()
+    box.add(read('c1'))
+    box.invalidateUser('u7')
+    box.invalidateUser('u7')
+    box.add({ t: 'presence', userId: 'u7', online: true })
+    box.invalidate('c1')
+    box.alertChanged('u2')
+    await box.flush(p, unreadOf)
+    expect(p.calls).toEqual([
+      { op: 'invalidateConversation', conversationId: 'c1' },
+      { op: 'invalidateUser', userId: 'u7' },
+      { op: 'publish', event: read('c1') },
+      { op: 'publish', event: { t: 'presence', userId: 'u7', online: true } },
+      { op: 'publish', event: { t: 'alert.changed', unread: 0 }, recipientId: 'u2' },
+    ])
+  })
+
+  it('does not publish presence of a person whose invalidation failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const p = recordingPublisher()
+    const failing: Publisher = {
+      ...p,
+      invalidateUser(id) {
+        if (id === 'u7') throw new Error('cache is broken')
+        p.invalidateUser(id)
+      },
+    }
+    const box = new Outbox()
+    box.invalidateUser('u7')
+    box.add({ t: 'presence', userId: 'u7', online: true })
+    box.add({ t: 'presence', userId: 'u8', online: true })
+    await box.flush(failing, unreadOf)
+    expect(p.events).toEqual([{ t: 'presence', userId: 'u8', online: true }])
+  })
+
+  it('takes only events that name their own audience: alert.changed and pong are refused by the type', () => {
+    const box = new Outbox()
+    // @ts-expect-error alert.changed names no person: use alertChanged(userId)
+    box.add({ t: 'alert.changed', unread: 1 })
+    // @ts-expect-error pong is answered on the one socket, never queued
+    box.add({ t: 'pong' })
+    box.add(typing('c1'))
   })
 
   it('invalidates each conversation once', async () => {

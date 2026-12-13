@@ -460,6 +460,7 @@ describe('chat tables (RC.4)', () => {
     conversationId,
     userId,
     role: 'member',
+    joinedAt: new Date('2026-12-01T10:00:00.000Z'),
     ...over,
   })
   const message = (id: string, conversationId: string, authorId: string | null, over: Partial<typeof messages.$inferInsert> = {}) => ({
@@ -468,6 +469,7 @@ describe('chat tables (RC.4)', () => {
     authorId,
     clientId: `c-${id}`,
     body: 'hi',
+    createdAt: new Date('2026-12-01T10:00:00.000Z'),
     ...over,
   })
 
@@ -480,11 +482,24 @@ describe('chat tables (RC.4)', () => {
     await handle.db.insert(messages).values(message('x1', 'g1', a.id))
     const [m] = await handle.db.select().from(conversationMembers)
     expect(m).toMatchObject({ muted: false, leftAt: null, lastReadMessageId: null, isSeed: false })
-    expect(m.joinedAt).toBeInstanceOf(Date)
     const [msg] = await handle.db.select().from(messages)
     expect(msg).toMatchObject({ editedAt: null, deletedAt: null, system: null, sharedPostId: null, isSeed: false })
     const [c] = await handle.db.select().from(conversations)
     expect(c).toMatchObject({ lastMessageAt: null, createdBy: null, isSeed: false })
+  })
+
+  it('has no SQL default for joined_at or a message created_at: a missing JS timestamp fails (visibleIn compares milliseconds, now() has microseconds)', async () => {
+    const a = await makeUser(handle.db)
+    await handle.db.insert(conversations).values(group('g1'))
+    const NOT_NULL = '23502'
+    expect(
+      await pgCode(handle.db.execute(sql`insert into conversation_members (id, conversation_id, user_id, role) values ('m1', 'g1', ${a.id}, 'member')`)),
+    ).toBe(NOT_NULL)
+    expect(
+      await pgCode(handle.db.execute(sql`insert into messages (id, conversation_id, author_id, client_id, body) values ('x1', 'g1', ${a.id}, 'k1', 'hi')`)),
+    ).toBe(NOT_NULL)
+    expect(await count('conversation_members')).toBe(0)
+    expect(await count('messages')).toBe(0)
   })
 
   describe('conversations', () => {

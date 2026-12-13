@@ -77,22 +77,29 @@ function logFailure(what: string, error: unknown): void {
 
 /**
  * What a write wants to tell the hub, collected while its transaction runs and sent by `flush` after the commit. Order in
- * `flush`: every conversation invalidation first (so a person just removed no longer receives the event, and a person just
- * added does), then the added events in the order given, then one `alert.changed` per person. `flush` never throws: a
- * failing step is logged by name and the others still run, except that a conversation whose invalidation failed gets no
- * events (its cached members may be stale, and publishing could reach a former member).
+ * `flush`: every conversation and person invalidation first (so a person just removed no longer receives the event, and a
+ * person just added does; a changed friend list or "Show when I'm online" counts at once), then the added events in the order given, then one `alert.changed` per person. `flush` never throws: a
+ * failing step is logged by name and the others still run, except that a conversation (or a person, for `presence`) whose
+ * invalidation failed gets no events: the cache may be stale, and publishing could reach a former member.
  */
 export class Outbox {
   private events: ServerEvent[] = []
   private conversations = new Set<ID>()
+  private users = new Set<ID>()
   private alerts = new Set<ID>()
 
-  add(e: ServerEvent): void {
+  /** `alert.changed` is not added here (`alertChanged` carries the recipient) and `pong` is never queued. */
+  add(e: Exclude<ServerEvent, { t: 'alert.changed' | 'pong' }>): void {
     this.events.push(e)
   }
 
   invalidate(conversationId: ID): void {
     this.conversations.add(conversationId)
+  }
+
+  /** What the hub cached about `userId` (friends, "Show when I'm online") changed: `flush` invalidates it before any event. */
+  invalidateUser(userId: ID): void {
+    this.users.add(userId)
   }
 
   /** `userId` has a new unread alert count: `flush` reads it with `unreadOf` and sends `alert.changed` to them. */
@@ -101,12 +108,14 @@ export class Outbox {
   }
 
   async flush(p: Publisher, unreadOf: (userId: ID) => Promise<number>): Promise<void> {
-    const { events, conversations, alerts } = this
+    const { events, conversations, users, alerts } = this
     this.events = []
     this.conversations = new Set()
+    this.users = new Set()
     this.alerts = new Set()
 
     const stale = new Set<ID>()
+    const staleUsers = new Set<ID>()
     for (const id of conversations) {
       try {
         p.invalidateConversation(id)
@@ -115,9 +124,18 @@ export class Outbox {
         logFailure('invalidate conversation', error)
       }
     }
+    for (const id of users) {
+      try {
+        p.invalidateUser(id)
+      } catch (error) {
+        staleUsers.add(id)
+        logFailure('invalidate user', error)
+      }
+    }
     for (const e of events) {
       const audience = audienceFor(e)
       if (audience?.kind === 'members' && stale.has(audience.conversationId)) continue
+      if (audience?.kind === 'presence' && staleUsers.has(audience.userId)) continue
       try {
         p.publish(e)
       } catch (error) {

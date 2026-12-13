@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { newId } from './domain/ids.ts'
+import type { Message, MessageImageView, User } from './domain/types.ts'
 import {
   addMemberSchema,
   CHAT_ROUTES,
@@ -15,6 +16,7 @@ import {
   renameSchema,
   sendMessageSchema,
   type ConversationRowWire,
+  type ConversationWire,
   type MessageWire,
 } from './chat-api.ts'
 import { CHAT_LIMITS } from './rules/chat.ts'
@@ -97,6 +99,13 @@ describe('directMessageSchema, addMemberSchema, editMessageSchema', () => {
     expect(directMessageSchema.safeParse({ ...send(), userId: 'u2' }).success).toBe(true)
     expect(directMessageSchema.safeParse(send()).success).toBe(false)
     expect(directMessageSchema.safeParse({ clientId: clientId(), userId: 'u2' }).success).toBe(false)
+  })
+
+  it('editMessageSchema: a blank text or blank code is a request to remove it, not an error', () => {
+    expect(editMessageSchema.parse({ body: '   \n ' })).toEqual({ body: '' })
+    expect(editMessageSchema.parse({ body: '' })).toEqual({ body: '' })
+    expect(editMessageSchema.parse({ code: { text: '  \n' } })).toEqual({ code: { text: '  \n' } })
+    expect(editMessageSchema.parse({ body: '', code: { text: '' } })).toEqual({ body: '', code: { text: '' } })
   })
 
   it('addMemberSchema takes one userId', () => {
@@ -197,7 +206,7 @@ describe('CHAT_ROUTES', () => {
 })
 
 describe('messageWireSchema', () => {
-  const user = { id: 'u1', handle: 'omar', displayName: 'Omar', role: 'member', locale: 'en', createdAt: '2026-12-01T10:00:00.000Z' }
+  const user: User = { id: 'u1', handle: 'omar', displayName: 'Omar', role: 'member', locale: 'en', createdAt: '2026-12-01T10:00:00.000Z' }
   const wire = (over: Record<string, unknown> = {}) => ({
     id: newId(),
     conversationId: 'c1',
@@ -226,6 +235,11 @@ describe('messageWireSchema', () => {
     expect(parses(wire({ sharedPost: { id: 'p1', available: true } }))).toBe(false)
   })
 
+  it('a message image has no description: the type has no alt', () => {
+    expectTypeOf<MessageImageView>().not.toHaveProperty('alt')
+    expectTypeOf<Message['images']>().toEqualTypeOf<MessageImageView[] | undefined>()
+  })
+
   it('rejects a missing field, a wrong type and an unknown system kind', () => {
     expect(parses({ ...wire(), id: undefined })).toBe(false)
     expect(parses(wire({ images: undefined }))).toBe(false)
@@ -242,10 +256,30 @@ describe('messageWireSchema', () => {
       kind: 'group',
       name: 'Project X',
       avatars: [],
-      preview: { key: 'chat.preview.system', system: { kind: 'created', actorId: 'u1' } },
+      preview: { key: 'chat.preview.system', system: { kind: 'created', actorId: 'u1' }, users: [user] },
       unread: 0,
       muted: false,
     }
     expect(row.preview.system?.kind).toBe('created')
+    expect(row.preview.users?.[0]?.displayName).toBe('Omar')
+  })
+
+  it('a conversation lists every member with their profile, former members included', () => {
+    const former = { ...user, id: 'u2', handle: 'maya', displayName: 'Maya' }
+    const conversation: ConversationWire = {
+      id: 'c1',
+      kind: 'group',
+      name: 'Project X',
+      avatars: [former, user],
+      preview: { key: 'chat.preview.text', text: 'hi' },
+      unread: 0,
+      muted: false,
+      members: [
+        { userId: 'u1', user, role: 'owner', active: true, blocked: false },
+        { userId: 'u2', user: former, role: 'member', active: false, blocked: false, lastReadMessageId: 'm1' },
+      ],
+      myRole: 'owner',
+    }
+    expect(conversation.members.map((m) => m.user.displayName)).toEqual(['Omar', 'Maya'])
   })
 })
