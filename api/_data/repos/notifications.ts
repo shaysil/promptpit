@@ -1,6 +1,6 @@
 // The caller's alerts (PLAN M2.9, SPEC §6.10). `events.ts` creates them; here they are read and marked. A group is one
 // row, so it counts once. Server-only; takes an injected Db.
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NotificationWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { FriendRequest } from '../../../shared/domain/types.ts'
@@ -11,7 +11,7 @@ import { toNotification } from '../../_db/mappers.ts'
 import { comments, friendRequests, notifications } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
-import { flushOutbox } from './events.ts'
+import { flushOutbox, unreadAlerts } from './events.ts'
 
 /**
  * Characters of a comment that a comment alert quotes (SPEC §7.4); also what the direction rule reads (§9). The quote is
@@ -66,8 +66,7 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?
     },
 
     async unreadCount(me: SessionUser): Promise<number> {
-      const [row] = await db.select({ n: count() }).from(notifications).where(unread(me))
-      return row?.n ?? 0
+      return unreadAlerts(db, me.userId)
     },
 
     /**

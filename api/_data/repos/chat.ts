@@ -34,7 +34,6 @@ import {
   media,
   messageImages,
   messages,
-  notifications,
   postImages,
   posts,
   profiles,
@@ -43,8 +42,8 @@ import {
   type MessageRow,
 } from '../../_db/schema.ts'
 import type { RouteDeps } from '../routes/deps.ts'
-import { Outbox, publisherOf } from '../../_realtime/publisher.ts'
-import { RATE } from './events.ts'
+import { Outbox } from '../../_realtime/publisher.ts'
+import { flushOutbox, RATE } from './events.ts'
 import { lockPerson } from './locks.ts'
 import { selectPeople } from './people.ts'
 
@@ -345,15 +344,12 @@ function previewWire(m: MessageRow, hasImage: boolean, handleOf: (id: string) =>
   return { ...p, users }
 }
 
-const unreadAlerts = async (db: Db, userId: ID): Promise<number> =>
-  (await db.select({ n: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.recipientId, userId), isNull(notifications.readAt))))[0]?.n ?? 0
-
 // --- The repository --------------------------------------------------------------------------------------------------------
 
 export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
   const now = () => opts.now?.() ?? new Date()
   /** After the commit, with nothing awaited in between: the invalidations, then the events. Never throws. */
-  const flush = (outbox: Outbox) => outbox.flush(publisherOf(opts), (id) => unreadAlerts(db, id))
+  const flush = (outbox: Outbox) => flushOutbox(db, opts, outbox)
 
   async function onlineSet(me: ID): Promise<Set<ID> | undefined> {
     const hub = opts.hub?.()

@@ -18,7 +18,8 @@ import type { SessionUser } from '../../_auth/session.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { conversationMembers, conversations, friendships, media, mentions, messageImages, messages } from '../../_db/schema.ts'
-import { Outbox, publisherOf } from '../../_realtime/publisher.ts'
+import { Outbox } from '../../_realtime/publisher.ts'
+import { flushOutbox } from './events.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { areFriends, bannedAmong, createChatServer, currentOwner, notAMember } from './chat.ts'
 import { lockPerson } from './locks.ts'
@@ -80,8 +81,8 @@ export async function repairConversations(tx: Tx, conversationIds: readonly ID[]
 
 export function createGroupsServer(db: Db, opts: Opts = {}) {
   const now = () => opts.now?.() ?? new Date()
-  /** After the commit, with nothing awaited in between. Never throws. These writes make no alerts. */
-  const flush = (outbox: Outbox) => outbox.flush(publisherOf(opts), async () => 0)
+  /** After the commit, with nothing awaited in between. Never throws. */
+  const flush = (outbox: Outbox) => flushOutbox(db, opts, outbox)
   const chat = () => createChatServer(db, { ...(opts.now ? { now: opts.now } : {}), ...(opts.hub ? { hub: opts.hub } : {}) })
 
   /**

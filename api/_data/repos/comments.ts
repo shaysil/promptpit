@@ -87,7 +87,11 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date; hub?: Rou
       const text = parseBody(body)
       const at = now()
       const outbox = new Outbox()
+      // Lock order post, then comment: the same as `remove`, so the two never wait for each other. The post is found first, unlocked.
+      const [known] = await db.select({ postId: comments.postId }).from(comments).where(eq(comments.id, id))
+      if (!known) throw new DataError('not_found', 'Comment not found')
       const edited = await db.transaction(async (tx) => {
+        await lockPost(tx, known.postId)
         const [row] = await tx.select().from(comments).where(eq(comments.id, id)).for('no key update')
         if (!row) throw new DataError('not_found', 'Comment not found')
         if (!canEditComment({ id: me.userId, role: me.role }, toComment(row))) throw new DataError('forbidden', 'Only the author can edit a comment')
@@ -95,7 +99,7 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date; hub?: Rou
         if (stored === row.body) return toComment(row)
         const [updated] = await tx.update(comments).set({ body: stored, editedAt: at }).where(eq(comments.id, id)).returning()
         if (!updated) throw new DataError('not_found', 'Comment not found')
-        // The post row is not locked here (the lock order is post, then comment, in `remove`); an edit changes no counter.
+        // The counters are read with the post locked: the event carries what is stored, though an edit moves no counter.
         await changed(tx, outbox, row.postId, me.userId)
         return toComment(updated)
       })
@@ -116,6 +120,8 @@ export function createCommentsServer(db: Db, opts: { now?: () => Date; hub?: Rou
       const outbox = new Outbox()
       await db.transaction(async (tx) => {
         const post = await lockPost(tx, found.postId)
+        // The comment row too (post, then comment): an edit that is adding a mention alert finishes first, and its alert is counted below.
+        await tx.select({ id: comments.id }).from(comments).where(eq(comments.id, id)).for('update')
         // The mention alerts of the comment go with it (foreign key): their people get a new count.
         const mentioned = await tx.select({ id: notifications.recipientId }).from(notifications).where(eq(notifications.commentId, id))
         const deleted = await tx.delete(comments).where(eq(comments.id, id)).returning({ id: comments.id })

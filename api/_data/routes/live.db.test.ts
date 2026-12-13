@@ -1,16 +1,16 @@
 // Live events of posts, comments, likes, alerts and friend requests (PLAN RC.10, RC-spec §7): every write publishes through an
 // `Outbox` AFTER its commit. A recording publisher shows exactly what each request sent; one test runs a real hub.
-import { eq, sql } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { eq, inArray, sql } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_ROUTES, type LikeResult, type UnreadCount } from '../../../shared/data-api.ts'
 import type { Comment, FriendRequest, Post } from '../../../shared/domain/types.ts'
 import type { ServerEvent } from '../../../shared/realtime/events.ts'
-import { alertPrefs, comments, notifications, posts } from '../../_db/schema.ts'
+import { alertPrefs, comments, notifications, posts, user } from '../../_db/schema.ts'
 import { createHub, type Hub, type HubLoaders, type SocketLike } from '../../_realtime/hub.ts'
 import { recordingPublisher, type PublisherCall } from '../../_realtime/publisher.ts'
 import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
-import { befriend } from '../../_test/factories.ts'
+import { befriend, makeUser } from '../../_test/factories.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -379,6 +379,68 @@ describe('friend requests', () => {
   })
 })
 
+describe('unread counts', () => {
+  /** The grouped count queries the pool ran (the one `flush` makes), not the ones inside a transaction. */
+  const countQueries = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.filter(([q]) => /count\(\*\)/.test(String((q as { text?: string })?.text ?? q)) && /from "notifications"/.test(String((q as { text?: string })?.text ?? q)))
+
+  it('a post by someone with 5 friends reads all the unread counts in one query', async () => {
+    const friends = await Promise.all([1, 2, 3, 4, 5].map((n) => makeUser(db(), { displayName: `Friend ${n}` })))
+    for (const f of friends) await befriend(db(), a.id, f.id)
+    const spy = vi.spyOn(db().$client, 'query')
+    try {
+      quiet()
+      await mkPost(a)
+      expect(countQueries(spy)).toHaveLength(1)
+      expect(alertsTo({ id: friends[0]!.id } as Person)).toEqual([1])
+      expect(ofType('alert.changed')).toHaveLength(5)
+    } finally {
+      spy.mockRestore()
+      await db().delete(user).where(inArray(user.id, friends.map((f) => f.id)))
+    }
+  })
+
+  it('reads no count at all when there is no hub', async () => {
+    const quietApp = createTestApp(db(), {})
+    const spy = vi.spyOn(db().$client, 'query')
+    try {
+      const res = await client(quietApp, b.cookie)('PUT', DATA_ROUTES.postLike(await mkPost(a)))
+      expect(res.status).toBe(200)
+      expect(countQueries(spy)).toHaveLength(0)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('comment locks', () => {
+  it('an edit and a delete of one comment, at once, never deadlock', async () => {
+    const postId = await mkPost(a)
+    for (let i = 0; i < 6; i++) {
+      const comment = (await as(b)<Comment>('POST', DATA_ROUTES.postComments(postId), { body: `c${i}` })).data
+      const [edit, del] = await Promise.all([
+        as(b)('PATCH', DATA_ROUTES.comment(comment.id), { body: `edited ${i} ${tok(c)}` }),
+        as(b)('DELETE', DATA_ROUTES.comment(comment.id)),
+      ])
+      expect([200, 404]).toContain(edit.status)
+      expect([204, 404]).toContain(del.status)
+    }
+    // Whatever order they ran in, c holds no alert of a comment that is gone, and the counters equal the rows.
+    expect(await unreadOf(c)).toBe(0)
+    const row = (await db().select().from(posts).where(eq(posts.id, postId)))[0]!
+    expect(row.commentCount).toBe((await db().select().from(comments).where(eq(comments.postId, postId))).length)
+  })
+
+  it('a delete counts the mention alert an edit made just before it', async () => {
+    const postId = await mkPost(a)
+    const comment = (await as(b)<Comment>('POST', DATA_ROUTES.postComments(postId), { body: 'plain' })).data
+    await as(b)('PATCH', DATA_ROUTES.comment(comment.id), { body: `hey ${tok(c)}` })
+    quiet()
+    await as(b)('DELETE', DATA_ROUTES.comment(comment.id))
+    expect(alertsTo(c)).toEqual([0])
+  })
+})
+
 describe('publish only after the commit', () => {
   // A trigger that fails the alert insert of one person makes the request fail AFTER the like or comment rows were written.
   const failAlertsOf = async (p: Person) => {
@@ -444,17 +506,16 @@ describe('publish only after the commit', () => {
 
   it('the events leave only after the data is committed: a reader inside publish sees the new count', async () => {
     const postId = await mkPost(a)
-    let seen: number | undefined
+    let seen: Promise<number> | undefined
     const spying = makeRecorder()
     const publish = spying.publish.bind(spying)
     spying.publish = (e, r) => {
       publish(e, r)
-      if (e.t === 'post.counts') void db().select().from(posts).where(eq(posts.id, postId)).then((rows) => (seen = rows[0]!.likeCount))
+      if (e.t === 'post.counts') seen = db().select().from(posts).where(eq(posts.id, postId)).then((rows) => rows[0]!.likeCount)
     }
     current = () => spying
     await as(b)('PUT', DATA_ROUTES.postLike(postId))
-    await new Promise((r) => setTimeout(r, 50))
-    expect(seen).toBe(1)
+    expect(await seen).toBe(1)
   })
 
   it('a publisher that throws never changes the answer or the stored data', async () => {

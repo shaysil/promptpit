@@ -6,6 +6,7 @@ import { comments, friendRequests, friendships, likes, notifications, posts, ses
 import { applyWelcomePackage, SEED_POSTS, SEED_USERS, seed, unseed, WELCOME_PACKAGE } from '../../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../../_test/db.ts'
 import { makePost, makeUser } from '../../_test/factories.ts'
+import { recordingPublisher } from '../../_realtime/publisher.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
 import { createCommentsServer } from './comments.ts'
 import { createDemoServer } from './demo.ts'
@@ -65,6 +66,17 @@ describe('actAs', () => {
 })
 
 describe('simulate', () => {
+  it('publishes like the real people: the target hears alert.changed with their unread count (RC.10)', async () => {
+    await seed(db(), NOW)
+    const rec = Object.assign(recordingPublisher(), { onlineFriends: async () => [] as string[], isMember: async () => true })
+    await createDemoServer(db(), { auth: app.auth, now: () => NOW, rng: fixedRng(), hub: () => rec }).simulate('u-dana')
+    const heard = rec.calls.filter((c) => c.op === 'publish' && c.event.t === 'alert.changed' && c.recipientId === 'u-dana')
+    expect(heard.length).toBeGreaterThan(0)
+    const last = heard.at(-1)!
+    expect(last).toMatchObject({ event: { t: 'alert.changed', unread: await unreadRows('u-dana') } })
+    expect(rec.events.some((e) => e.t === 'post.counts')).toBe(true)
+  })
+
   it('has seeded people like, comment and send a request to Dana: at least 3 actions and a new unread alert', async () => {
     await seed(db(), NOW)
     const before = await unreadRows('u-dana')

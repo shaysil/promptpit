@@ -50,13 +50,24 @@ export async function unreadAlerts(db: DbOrTx, userId: string): Promise<number> 
   return row?.n ?? 0
 }
 
+/** The unread count of each person, in one grouped query. A person with none is missing from the map (read as 0). */
+export async function unreadAlertCounts(db: DbOrTx, userIds: readonly string[]): Promise<Map<string, number>> {
+  if (userIds.length === 0) return new Map()
+  const rows = await db
+    .select({ id: notifications.recipientId, n: count() })
+    .from(notifications)
+    .where(and(inArray(notifications.recipientId, [...userIds]), isNull(notifications.readAt)))
+    .groupBy(notifications.recipientId)
+  return new Map(rows.map((r) => [r.id, r.n]))
+}
+
 /**
  * Sends what a write collected in its `Outbox` (RC.10): call it right after the commit, with nothing awaited in between, so the
  * invalidations run before the first `await`. Each `alert.changed` carries the person's unread count read after the commit. A
  * missing hub is a no-op, and a failing step is logged by name (`Outbox.flush`); it never throws.
  */
 export function flushOutbox(db: Db, opts: { hub?: () => Publisher }, outbox: Outbox): Promise<void> {
-  return outbox.flush(publisherOf(opts), (id) => unreadAlerts(db, id))
+  return outbox.flush(publisherOf(opts), (ids) => unreadAlertCounts(db, ids))
 }
 
 /** A missing preferences row reads as all on. */
