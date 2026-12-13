@@ -8,7 +8,7 @@ import { cutQuote } from '../../../shared/rules/mentions.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
-import { comments, friendRequests, notifications } from '../../_db/schema.ts'
+import { comments, conversations, friendRequests, notifications } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { flushOutbox, unreadAlerts } from './events.ts'
@@ -46,12 +46,16 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?
   }
 
   return {
-    /** Newest activity first, with a friend alert's request status and a comment alert's quote (one query). */
+    /**
+     * Newest activity first, with a friend alert's request status, a comment alert's quote and a chat mention's group name (one query).
+     * The name is the group's current name; a direct conversation has none.
+     */
     async list(me: SessionUser, limit: number): Promise<NotificationWire[]> {
       const rows = await db
-        .select({ n: notifications, requestStatus: friendRequests.status, quote })
+        .select({ n: notifications, requestStatus: friendRequests.status, quote, conversationName: conversations.name })
         .from(notifications)
         .leftJoin(friendRequests, eq(friendRequests.id, notifications.requestId))
+        .leftJoin(conversations, eq(conversations.id, notifications.conversationId))
         .where(mine(me))
         .orderBy(desc(notifications.updatedAt), desc(notifications.id))
         .limit(limit)
@@ -61,6 +65,7 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?
           ...toNotification(row.n),
           ...(row.requestStatus ? { requestStatus: row.requestStatus as FriendRequest['status'] } : {}),
           ...(text ? { quote: text } : {}),
+          ...(row.conversationName ? { conversationName: row.conversationName } : {}),
         }
       })
     },

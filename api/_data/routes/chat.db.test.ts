@@ -239,10 +239,11 @@ describe('POST conversations/direct/messages', () => {
     expect(res.error?.code).toBe('invalid_input')
   })
 
-  it('refuses images until messages can hold them (RC.8)', async () => {
+  it('refuses an image that is not the sender\'s ready chat image (RC.8) and creates nothing', async () => {
     await befriend(db(), a.id, b.id)
     const res = await sendDirect(a, b, { body: 'look', images: [{ mediaId: newId() }] })
     expect(res.status).toBe(400)
+    expect(res.error).toMatchObject({ code: 'invalid_input', reason: 'media_invalid' })
     expect(await db().select().from(conversations)).toHaveLength(0)
   })
 })
@@ -374,7 +375,7 @@ describe('POST conversations/:id/messages', () => {
     expect(blocked.error).toMatchObject({ code: 'forbidden', reason: 'blocked' })
   })
 
-  it('refuses an empty message, extra fields, a bad clientId and images', async () => {
+  it('refuses an empty message, extra fields, a bad clientId and an image that does not exist', async () => {
     const id = await group('Project X', [{ p: a }, { p: b }])
     for (const body of [{ clientId: newId() }, { clientId: newId(), body: '   ' }, { clientId: 'short', body: 'x' }, { clientId: newId(), body: 'x', authorId: b.id }, { clientId: newId(), body: 'x', images: [{ mediaId: newId() }] }]) {
       expect((await as(a)('POST', CHAT_ROUTES.messages(id), body)).status, JSON.stringify(body)).toBe(400)
@@ -438,7 +439,7 @@ describe('GET conversations/:id/messages', () => {
     expect([row!.body, row!.codeText, row!.codeLabel]).toEqual([null, null, null])
   })
 
-  it('a message with images reads them (RC.8 writes them)', async () => {
+  it('a message with images reads them', async () => {
     const id = await group('Project X', [{ p: a }, { p: b }])
     const m = await put(id, a, ago(5000))
     const mediaId = newId()

@@ -11,8 +11,9 @@ import { newId } from '../../../shared/domain/ids.ts'
 import { checkUpload, limitFor, mediaKey, MEDIA_LIMITS, sniffImage, thumbKey, uploadKey, type MediaKind } from '../../../shared/rules/media.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, Tx } from '../../_db/client.ts'
-import { media, mediaUploads, type MediaRow } from '../../_db/schema.ts'
+import { media, mediaUploads, messageImages, messages, type MediaRow } from '../../_db/schema.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
+import { visibleToSql } from './chat-visible.ts'
 import { lockPerson } from './locks.ts'
 
 /** Tickets one person may take: 30 in any 10 minutes (counted from `media_uploads`, so discarded uploads count). */
@@ -375,8 +376,11 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
     },
 
     /**
-     * The bucket key a reader is sent to. Chat images (kind `message`) are `not_found` until RC.8. Attached images (post images, avatars) are for every member; ready but
-     * unattached ones only for their owner; anything else, a pending row included, is `not_found`. `thumb` asks for the thumbnail: the state
+     * The bucket key a reader is sent to. Attached images (post images, avatars) are for every member; ready but
+     * unattached ones only for their owner; anything else, a pending row included, is `not_found`. A chat image (kind `message`)
+     * is read only by someone whose membership periods in the message's conversation cover the message's `createdAt`
+     * (`visibleToSql`, the rule behind every message read; RC-spec §4), whatever its owner; before it is sent, only by its owner.
+     * `thumb` asks for the thumbnail: the state
      * machine looks for it (once a minute per id, from 10 s after the upload) and falls back to the original.
      */
     async readKey(me: SessionUser, id: string, variant?: 'thumb'): Promise<string> {
@@ -385,10 +389,21 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
       if (!row) throw new DataError('not_found', 'Image not found')
       // A pending row has no `media/<id>` yet (the upload sits at the staging key, which is never served): nobody can read it.
       if (row.status !== 'ready') throw new DataError('not_found', 'Image not found')
-      // Chat images (RC.4): readable only by those who were members when the message was sent. RC.8 adds that rule; until then
-      // nobody reads one, so a message image can never leak to every member the way an attached post image is.
-      if (row.kind === 'message') throw new DataError('not_found', 'Image not found')
-      if (row.ownerId !== me.userId && row.attachedAt === null) throw new DataError('not_found', 'Image not found')
+      if (row.kind === 'message') {
+        // Chat images (RC-spec §4): not "every member" like a post image, but those who were in the conversation when the message
+        // was sent. Not yet sent (no `attached_at`): the owner only. Attached to no message (or to one the reader cannot see):
+        // nobody, so a gap in a person's membership never leaks an image.
+        if (row.attachedAt === null) {
+          if (row.ownerId !== me.userId) throw new DataError('not_found', 'Image not found')
+        } else {
+          const [seen] = await db
+            .select({ id: messages.id })
+            .from(messageImages)
+            .innerJoin(messages, eq(messages.id, messageImages.messageId))
+            .where(and(eq(messageImages.mediaId, id), isNull(messages.deletedAt), visibleToSql(me.userId)))
+          if (!seen) throw new DataError('not_found', 'Image not found')
+        }
+      } else if (row.ownerId !== me.userId && row.attachedAt === null) throw new DataError('not_found', 'Image not found')
       if (variant !== 'thumb') return mediaKey(id)
 
       let thumb = row.thumb as ThumbState

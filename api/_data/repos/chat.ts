@@ -41,33 +41,19 @@ import {
   type ConversationMemberRow,
   type MessageRow,
 } from '../../_db/schema.ts'
+import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import { flushOutbox, RATE } from './events.ts'
+import { visibleToSql } from './chat-visible.ts'
 import { lockPerson } from './locks.ts'
+import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
+import { applyMentions, deleteMessageMentions, mentionableIn, resolveMentions, syncMentions } from './mentions.ts'
 import { selectPeople } from './people.ts'
 
 // --- Who sees which message ----------------------------------------------------------------------------------------
 
-/**
- * Whether a message is visible to `userId`, as SQL for a query FROM `messages`: its `created_at` lies in one of the person's
- * membership periods (`conversation_members` rows of that conversation).
- *
- * `visibleIn` in shared/rules/chat.ts is THE rule (`joinedAt <= t && (!leftAt || t < leftAt)`: a message exactly at `joinedAt`
- * is visible, exactly at `leftAt` is not, a person who rejoined sees both periods and never the gap) and this SQL mirrors it.
- * `chat.db.test.ts` runs the same table of cases (shared/rules/__fixtures__/visibility-cases.ts) against both, so they cannot
- * drift. It is applied in the query that pages the messages: nothing is filtered in JavaScript after a page is read. Times are
- * stamped from one JS `Date` (milliseconds), so Postgres compares exactly what `visibleIn` compares. It is an EXISTS, so a
- * message is listed once whatever the number of periods.
- */
-export function visibleToSql(userId: ID): SQL {
-  return sql`exists (
-    select 1 from ${conversationMembers} as vcm
-    where vcm.conversation_id = ${messages.conversationId} and vcm.user_id = ${userId}
-      and ${messages.createdAt} >= vcm.joined_at
-      and (vcm.left_at is null or ${messages.createdAt} < vcm.left_at)
-  )`
-}
+export { visibleToSql } // defined in chat-visible.ts (the media read rule needs it too, and chat.ts imports media.ts)
 
 /**
  * The messages that count as unread for `userId` (`unreadIn` in shared/rules/chat.ts is the rule): visible, not mine (an
@@ -346,8 +332,13 @@ function previewWire(m: MessageRow, hasImage: boolean, handleOf: (id: string) =>
 
 // --- The repository --------------------------------------------------------------------------------------------------------
 
-export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
+/**
+ * `blobs` is a thunk, called only when images are involved (an attach on send, the objects of a deleted message), so a server
+ * with no storage configured still serves every message that has none (as in posts.ts).
+ */
+export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub']; blobs?: () => BlobStore | undefined } = {}) {
   const now = () => opts.now?.() ?? new Date()
+  const store = () => opts.blobs?.()
   /** After the commit, with nothing awaited in between: the invalidations, then the events. Never throws. */
   const flush = (outbox: Outbox) => flushOutbox(db, opts, outbox)
 
@@ -400,9 +391,33 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
     return row
   }
 
-  /** Message images arrive with RC.8; until then a send that names some is refused rather than stored without them. */
-  function refuseImages(input: { images?: unknown }): void {
-    if (input.images !== undefined) throw new DataError('invalid', 'Images in messages are not available yet')
+  /**
+   * Inserts the message with everything that belongs to it, in the caller's transaction (the person and the conversation are
+   * already locked, `at` is the one stamp of the write): the text with its mentions resolved against the conversation's active,
+   * unblocked members (a token of anyone else is plain text), the row, the mention alerts, and the images (`attachMedia`: locks the
+   * sender's rows in id order, then one `update … returning`; any image that is not the sender's ready, unattached chat image
+   * is `invalid`/`media_invalid`). `attached` are the media ids the caller tags with `tagAttached` as the LAST statement of its
+   * transaction (IM.10).
+   */
+  async function insertWithParts(
+    tx: Tx,
+    me: ID,
+    conversationId: ID,
+    input: SendMessageInput,
+    at: Date,
+    outbox: Outbox,
+  ): Promise<{ row: MessageRow; attached: string[] }> {
+    const resolved = input.body ? await resolveMentions(tx, 'message', input.body, await mentionableIn(tx, conversationId, at)) : undefined
+    const row = await insertMessage(tx, me, conversationId, resolved ? { ...input, body: resolved.text } : input, at)
+    if (resolved) {
+      await applyMentions(tx, { type: 'message', id: row.id, conversationId, authorId: me }, resolved.ids, row.createdAt, outbox)
+    }
+    const attached = (input.images ?? []).map((i) => i.mediaId)
+    if (attached.length > 0) {
+      await attachMedia(tx, me, 'message', attached, row.createdAt)
+      await tx.insert(messageImages).values(attached.map((mediaId, position) => ({ messageId: row.id, mediaId, position })))
+    }
+    return { row, attached }
   }
 
   return {
@@ -559,7 +574,6 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
      * limit, then the insert.
      */
     async send(me: SessionUser, conversationId: ID, input: SendMessageInput): Promise<MessageWire> {
-      refuseImages(input)
       const outbox = new Outbox()
       const result = await recovering(() => db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
@@ -578,9 +592,10 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
         const [conv] = await tx.select().from(conversations).where(eq(conversations.id, conversationId))
         if (!conv) throw new DataError('not_found', 'Conversation not found')
         if (conv.kind === 'direct') await requireCanSendDirect(tx, me.userId, conversationId)
-        const row = await insertMessage(tx, me.userId, conversationId, input, await notBeforeSeats(tx, conversationId, at, me.userId))
+        const { row, attached } = await insertWithParts(tx, me.userId, conversationId, input, await notBeforeSeats(tx, conversationId, at, me.userId), outbox)
         const message = (await wiresOf(tx, [row]))[0]!
         outbox.add({ t: 'message.new', message })
+        await tagAttached(store, attached) // last: before the commit, after everything that can fail on the input
         return { message, fresh: true }
       }), async () => {
         const hit = await findByClientId(db, me.userId, input.clientId)
@@ -598,7 +613,6 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
      * first sends racing (either person) meet at the unique `direct_key`: one conversation. A retry returns the stored message.
      */
     async sendDirect(me: SessionUser, input: DirectMessageInput): Promise<DirectSendResultWire> {
-      refuseImages(input)
       const { userId, ...send } = input
       const outbox = new Outbox()
       const key = directKey(me.userId, userId)
@@ -640,9 +654,10 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
           if (!seats.some((s) => s.leftAt === null)) throw notAMember()
         }
         // A racing first send found the winner's seats, which began at the winner's `now`: never stamp before them.
-        const row = await insertMessage(tx, me.userId, conversationId, send, await notBeforeSeats(tx, conversationId, at))
+        const { row, attached } = await insertWithParts(tx, me.userId, conversationId, send, await notBeforeSeats(tx, conversationId, at), outbox)
         const message = (await wiresOf(tx, [row]))[0]!
         outbox.add({ t: 'message.new', message })
+        await tagAttached(store, attached) // last, as in `send`
         return { conversationId, message, fresh: true }
       }), async () => {
         const hit = await findByClientId(db, me.userId, send.clientId)
@@ -674,7 +689,7 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
         if (!seats.some((s) => s.leftAt === null)) throw notAMember()
         if (refusal === 'edit_window') throw new DataError('forbidden', 'Messages can be edited for 15 minutes', 'edit_window')
 
-        const body = input.body !== undefined ? (input.body === '' ? null : input.body) : row.body
+        let body = input.body !== undefined ? (input.body === '' ? null : input.body) : row.body
         let codeText = row.codeText
         let codeLabel = row.codeLabel
         if (input.code !== undefined) {
@@ -692,6 +707,13 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
         if (!has) throw new DataError('invalid', 'A message cannot be empty')
         if (body === row.body && codeText === row.codeText && codeLabel === row.codeLabel) {
           return { message: (await wiresOf(tx, [row]))[0]!, changed: false }
+        }
+        if (body !== row.body) {
+          // The new text's mentions, against the conversation's people as they are now: added people are alerted once, removed
+          // people lose the alert they have not read, and a token of someone who is no longer a member becomes plain text.
+          const source = { type: 'message', id: row.id, conversationId: row.conversationId, authorId: me.userId } as const
+          if (body === null) await applyMentions(tx, source, [], at, outbox)
+          else body = await syncMentions(tx, source, body, at, outbox, await mentionableIn(tx, row.conversationId, row.createdAt))
         }
         const [updated] = await tx
           .update(messages)
@@ -713,21 +735,28 @@ export function createChatServer(db: Db, opts: { now?: () => Date; hub?: RouteDe
      */
     async remove(me: SessionUser, messageId: ID): Promise<void> {
       const outbox = new Outbox()
-      const changed = await db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const at = await lockForWrite(tx, me.userId, messageId, now)
         const row = await lockVisible(tx, me.userId, messageId)
         if (row.system != null || row.authorId !== me.userId) throw new DataError('not_found', 'Message not found')
         // A person who left is read-only (RC-spec §5): they cannot delete either.
         if (!(await myRows(tx, me.userId, row.conversationId)).some((s) => s.leftAt === null)) throw notAMember()
-        if (row.deletedAt) return false
+        if (row.deletedAt) return { changed: false, mediaIds: [] as string[] }
         await tx.update(messages).set({ deletedAt: at, body: null, codeText: null, codeLabel: null, sharedPostId: null }).where(eq(messages.id, row.id))
-        // Only the rows go here. The media rows and their objects are RC.8's to clean up: attached media keep `attached_at`, so the
-        // IM.11 stale sweep never removes them.
+        // A deleted message mentions nobody: its unread alerts go, a read one stays.
+        await deleteMessageMentions(tx, row.id, outbox)
+        // The images go with it: the rows (in id order after the person and the conversation, as in IM.10) and, after the commit, the
+        // objects. Attached media keep `attached_at`, so the IM.11 stale sweep would never remove them.
+        const mediaIds = (await tx.select({ id: messageImages.mediaId }).from(messageImages).where(eq(messageImages.messageId, row.id))).map((r) => r.id)
+        await lockMedia(tx, me.userId, mediaIds)
         await tx.delete(messageImages).where(eq(messageImages.messageId, row.id))
+        if (mediaIds.length > 0) await tx.delete(media).where(inArray(media.id, mediaIds))
         outbox.add({ t: 'message.deleted', conversationId: row.conversationId, id: row.id })
-        return true
+        return { changed: true, mediaIds }
       })
-      if (changed) await flush(outbox)
+      if (!result.changed) return
+      await flush(outbox)
+      await deleteMediaObjects(store, result.mediaIds) // a failure is logged by name and left for media:orphans
     },
 
     /**
