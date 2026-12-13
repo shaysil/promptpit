@@ -7,10 +7,10 @@ import { Switch } from '@/components/ui/switch'
 import { DataError, useAlertPrefs, useCurrentUser, useData, type AlertPrefs } from '@/data'
 import { SettingsSection } from './SettingsSection'
 
-const TYPES = ['like', 'comment', 'friend_request', 'friend_accept', 'friend_post'] as const
+const TYPES = ['like', 'comment', 'mention', 'friend_request', 'friend_accept', 'friend_post'] as const
 type AlertType = (typeof TYPES)[number]
 
-/** A switch per alert type (SPEC §6.10, §6.11). An alert type that is off creates no alerts for you, on the server. */
+/** A switch per alert type (SPEC §6.10, §6.11; Mentions, IM-spec §5, is on until it is turned off). An alert type that is off creates no alerts for you, on the server. */
 export function AlertsSection() {
   const { t } = useTranslation()
   const { prefs } = useData()
@@ -42,7 +42,7 @@ export function AlertsSection() {
       ) : alerts.status === 'error' ? (
         <ErrorState onRetry={alerts.refetch} />
       ) : alerts.data === undefined ? (
-        // As tall as the five rows, so the cards below do not move when they arrive.
+        // As tall as the rows, so the cards below do not move when they arrive.
         <div role="status" aria-label={t('auth.loading')} className="flex flex-col">
           {TYPES.map((type) => (
             <div key={type} className="flex min-h-14 items-center border-t border-line py-2 first:border-t-0">
