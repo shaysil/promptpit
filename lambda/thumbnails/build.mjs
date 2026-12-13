@@ -7,7 +7,7 @@
 //    platform's @img/* package, and these flags pick the linux-arm64 sharp binary and its libvips, not the Windows one;
 //    then `npm audit signatures` there, so the shipped binaries are signature-checked; a failure stops the build;
 // 3. zip it. Windows: the system `tar -a -c -f x.zip` (bsdtar, in System32). Others: `zip`.
-// The owner uploads the file: `aws lambda update-function-code --function-name <name> --zip-file fileb://lambda/thumbnails/dist/thumbnails.zip`.
+// The owner deploys the file with `npm run aws:setup -- ... --apply` (infra/s3/README.md), not by hand.
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'

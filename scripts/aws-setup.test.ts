@@ -25,11 +25,12 @@ const SECRET = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYSECRETKEY'
 const KEY_ID = 'AKIAIOSFODNN7ABCD'
 const ACCOUNT = '123456789012'
 
-const fail = (code: string, operation = 'Something'): Result => ({
+const fail = (code: string, operation = 'Something', message = 'nope'): Result => ({
   code: 254,
   stdout: '',
-  stderr: `\nAn error occurred (${code}) when calling the ${operation} operation: nope`,
+  stderr: `\nAn error occurred (${code}) when calling the ${operation} operation: ${message}`,
 })
+const NOT_ASSUMABLE = 'The role defined for the function cannot be assumed by Lambda.'
 
 /** The first two words of an aws command are the service and the operation. */
 const keyOf = (args: string[]) => `${args[0]} ${args[1]}`
@@ -82,8 +83,10 @@ let stdout: string[]
 let stderr: string[]
 let written: Map<string, string>
 let zipPresent: boolean
+let zipHash: string
 let sleeps: number[]
 const ZIP = 'lambda/thumbnails/dist/thumbnails.zip'
+const ZIP_HASH = 'c29tZS16aXAtaGFzaA=='
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'aws-setup-test-'))
@@ -94,6 +97,7 @@ beforeEach(() => {
   stderr = []
   written = new Map()
   zipPresent = true
+  zipHash = ZIP_HASH
   sleeps = []
 })
 
@@ -107,6 +111,7 @@ function deps(handlers: Record<string, Handler>, now = new Date('2026-12-11T10:0
   const fs = {
     ...real,
     exists: (path: string) => (path === ZIP ? zipPresent : real.exists(path)),
+    sha256Base64: (path: string) => (path === ZIP ? zipHash : real.sha256Base64(path)),
     writeTemp(name: string, content: string) {
       const path = real.writeTemp(name, content)
       written.set(path, content)
@@ -500,8 +505,8 @@ describe('dry run', () => {
     expect(text).toContain('aws s3api put-public-access-block --bucket promptpit-abc-dev')
     expect(text).toContain('aws iam create-user --user-name promptpit-dev')
     expect(text).toContain('aws budgets create-budget')
-    expect(text).toContain('Lambda role promptpit-thumbnails-role: new')
-    expect(text).toContain('Lambda promptpit-thumbnails in eu-central-1: new')
+    expect(text).toContain('Lambda role promptpit-thumbnails-dev-role: new')
+    expect(text).toContain('Lambda promptpit-thumbnails-dev in eu-central-1: new')
     expect(text).toContain('.env.local')
     expect(text).not.toContain(SECRET)
   })
@@ -533,32 +538,39 @@ function fullAccount(): Record<string, Handler> {
 }
 
 const REGION = 'eu-central-1'
-const FN_ARN = `arn:aws:lambda:${REGION}:${ACCOUNT}:function:promptpit-thumbnails`
-const ROLE_ARN = `arn:aws:iam::${ACCOUNT}:role/promptpit-thumbnails-role`
+// A --dev run owns promptpit-thumbnails-dev, a production run owns promptpit-thumbnails (owner decision 2026-12-13).
+const FN = 'promptpit-thumbnails-dev'
+const ROLE = 'promptpit-thumbnails-dev-role'
+const FN_ARN = `arn:aws:lambda:${REGION}:${ACCOUNT}:function:${FN}`
+const ROLE_ARN = `arn:aws:iam::${ACCOUNT}:role/${ROLE}`
+const PROD_FN_ARN = `arn:aws:lambda:${REGION}:${ACCOUNT}:function:promptpit-thumbnails`
+const PROD_ROLE_ARN = `arn:aws:iam::${ACCOUNT}:role/promptpit-thumbnails-role`
 const BASIC = 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
 const TRUST = { Version: '2012-10-17', Statement: [{ Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' }] }
 const bucketOf = (a: string[]) => a[a.indexOf('--bucket') + 1] as string
 /** What S3 answers for a correct trigger (it capitalises the rule name). */
-const trigger = (over: Record<string, unknown> = {}) => ({
+const trigger = (over: Record<string, unknown> = {}, fnArn = FN_ARN) => ({
   Id: 'promptpit-thumbnails-media',
-  LambdaFunctionArn: FN_ARN,
+  LambdaFunctionArn: fnArn,
   Events: ['s3:ObjectCreated:*'],
   Filter: { Key: { FilterRules: [{ Name: 'Prefix', Value: 'media/' }] } },
   ...over,
 })
-const permissionStatement = (bucket: string, over: Record<string, unknown> = {}) => ({
+const permissionStatement = (bucket: string, over: Record<string, unknown> = {}, fnArn = FN_ARN) => ({
   Sid: `s3-invoke-${bucket}`,
   Effect: 'Allow',
   Principal: { Service: 's3.amazonaws.com' },
   Action: 'lambda:InvokeFunction',
-  Resource: FN_ARN,
+  Resource: fnArn,
   Condition: { StringEquals: { 'AWS:SourceAccount': ACCOUNT }, ArnLike: { 'AWS:SourceArn': `arn:aws:s3:::${bucket}` } },
   ...over,
 })
-const rolePolicyFor = (bucket = 'promptpit-abc') => renderLambdaPolicy(readLambdaPolicyTemplate(), [bucket, `${bucket}-dev`])
+const rolePolicyFor = (bucket = 'promptpit-abc-dev') => renderLambdaPolicy(readLambdaPolicyTemplate(), [bucket])
 const functionConfig = (over: Record<string, unknown> = {}) => ({
-  FunctionName: 'promptpit-thumbnails',
-  Runtime: 'nodejs24.x',
+  FunctionName: FN,
+  PackageType: 'Zip',
+  CodeSha256: ZIP_HASH,
+  Runtime: 'nodejs26.x',
   Architectures: ['arm64'],
   MemorySize: 512,
   Timeout: 15,
@@ -569,15 +581,20 @@ const functionConfig = (over: Record<string, unknown> = {}) => ({
 })
 
 /** The Lambda, its role, log group, permissions and triggers all set up correctly (triggers on the given buckets). */
-function lambdaSetUp(triggered: string[]): Record<string, Handler> {
+function lambdaSetUp(triggered: string[], prod = false): Record<string, Handler> {
+  const fnArn = prod ? PROD_FN_ARN : FN_ARN
+  const name = prod ? 'promptpit-thumbnails' : FN
+  const bucket = prod ? 'promptpit-abc' : 'promptpit-abc-dev'
   return {
-    'iam get-role': () => ({ Role: { RoleName: 'promptpit-thumbnails-role', AssumeRolePolicyDocument: TRUST } }),
-    'iam get-role-policy': () => ({ PolicyDocument: rolePolicyFor() }),
+    'iam get-role': () => ({ Role: { RoleName: `${name}-role`, AssumeRolePolicyDocument: TRUST } }),
+    'iam get-role-policy': () => ({ PolicyDocument: rolePolicyFor(bucket) }),
     'iam list-attached-role-policies': () => ({ AttachedPolicies: [{ PolicyName: 'AWSLambdaBasicExecutionRole', PolicyArn: BASIC }] }),
-    'lambda get-function-configuration': () => functionConfig(),
-    'lambda get-policy': () => ({ Policy: JSON.stringify({ Version: '2012-10-17', Id: 'default', Statement: triggered.map((b) => permissionStatement(b)) }) }),
-    'logs describe-log-groups': () => ({ logGroups: [{ logGroupName: '/aws/lambda/promptpit-thumbnails', retentionInDays: 3 }] }),
-    's3api get-bucket-notification-configuration': (a) => (triggered.includes(bucketOf(a)) ? { LambdaFunctionConfigurations: [trigger()] } : {}),
+    'lambda get-function-configuration': () => functionConfig({ FunctionName: name, Role: prod ? PROD_ROLE_ARN : ROLE_ARN }),
+    'lambda get-policy': () => ({
+      Policy: JSON.stringify({ Version: '2012-10-17', Id: 'default', Statement: triggered.map((b) => permissionStatement(b, {}, fnArn)) }),
+    }),
+    'logs describe-log-groups': () => ({ logGroups: [{ logGroupName: `/aws/lambda/${name}`, retentionInDays: 3 }] }),
+    's3api get-bucket-notification-configuration': (a) => (triggered.includes(bucketOf(a)) ? { LambdaFunctionConfigurations: [trigger({}, fnArn)] } : {}),
   }
 }
 
@@ -1093,7 +1110,7 @@ describe('verify', () => {
       's3api get-bucket-cors': () => corsConfig('prod', 'https://app.example.com'),
       'iam get-user-policy': () => ({ PolicyDocument: userPolicy(plan) }),
       'iam list-access-keys': () => ({ AccessKeyMetadata: [{ AccessKeyId: KEY_ID, Status: 'Active' }] }),
-      ...lambdaSetUp(['promptpit-abc']),
+      ...lambdaSetUp(['promptpit-abc'], true),
     }
     expect(await runSetup(options, deps(handlers))).toBe(0)
     expect(stdout).toContain('ok promptpit-abc: CORS')
@@ -1124,35 +1141,27 @@ describe('thumbnail Lambda: apply', () => {
   const callsOf = (key: string) => calls.filter((c) => c.key === key)
   const arg = (c: Call, name: string) => c.args[c.args.indexOf(name) + 1]
 
-  it('creates the role with the Lambda trust, its policy for the production and -dev bucket, and the basic logs policy', async () => {
+  it('creates the dev role with the Lambda trust, a policy for the -dev bucket only, and the basic logs policy', async () => {
     expect(await runSetup(applyDev(), deps(emptyAccount()))).toBe(0)
     const create = callOf('iam create-role')
-    expect(arg(create, '--role-name')).toBe('promptpit-thumbnails-role')
+    expect(arg(create, '--role-name')).toBe('promptpit-thumbnails-dev-role')
     expect(Object.values(create.docs)[0]).toEqual(TRUST)
     const put = callOf('iam put-role-policy')
-    expect(arg(put, '--role-name')).toBe('promptpit-thumbnails-role')
+    expect(arg(put, '--role-name')).toBe('promptpit-thumbnails-dev-role')
     expect(arg(put, '--policy-name')).toBe('promptpit-thumbnails-s3')
     const policy = Object.values(put.docs)[0] as { Statement: { Resource: string[] }[] }
     expect(policy).toEqual(rolePolicyFor())
     const resources = policy.Statement.flatMap((s) => s.Resource)
-    expect(resources).toEqual(
-      expect.arrayContaining([
-        'arn:aws:s3:::promptpit-abc/media/*',
-        'arn:aws:s3:::promptpit-abc-dev/media/*',
-        'arn:aws:s3:::promptpit-abc/thumbs/*',
-        'arn:aws:s3:::promptpit-abc-dev/thumbs/*',
-      ]),
-    )
+    expect(resources.sort()).toEqual(['arn:aws:s3:::promptpit-abc-dev/media/*', 'arn:aws:s3:::promptpit-abc-dev/thumbs/*'])
     expect(JSON.stringify(policy)).not.toContain('<bucket>')
-    expect(resources.some((r) => r.includes('-test'))).toBe(false)
     expect(arg(callOf('iam attach-role-policy'), '--policy-arn')).toBe(BASIC)
   })
 
   it('creates the function: Node LTS, arm64, 512 MB, 15 s, the zip, in the run region', async () => {
     expect(await runSetup(applyDev(['--region', 'eu-north-1']), deps(emptyAccount()))).toBe(0)
     const create = callOf('lambda create-function')
-    expect(arg(create, '--function-name')).toBe('promptpit-thumbnails')
-    expect(arg(create, '--runtime')).toBe('nodejs24.x')
+    expect(arg(create, '--function-name')).toBe('promptpit-thumbnails-dev')
+    expect(arg(create, '--runtime')).toBe('nodejs26.x')
     expect(arg(create, '--architectures')).toBe('arm64')
     expect(arg(create, '--memory-size')).toBe('512')
     expect(arg(create, '--timeout')).toBe('15')
@@ -1160,22 +1169,22 @@ describe('thumbnail Lambda: apply', () => {
     expect(arg(create, '--role')).toBe(ROLE_ARN)
     expect(arg(create, '--zip-file')).toBe(`fileb://${ZIP}`)
     expect(arg(create, '--region')).toBe('eu-north-1')
-    expect(arg(callOf('lambda wait'), '--function-name')).toBe('promptpit-thumbnails')
+    expect(arg(callOf('lambda wait'), '--function-name')).toBe('promptpit-thumbnails-dev')
     expect(callOf('lambda wait').args[2]).toBe('function-active-v2')
   })
 
-  it('sets the log retention to 3 days on /aws/lambda/promptpit-thumbnails', async () => {
+  it('sets the log retention to 3 days on /aws/lambda/promptpit-thumbnails-dev', async () => {
     await runSetup(applyDev(), deps(emptyAccount()))
-    expect(arg(callOf('logs create-log-group'), '--log-group-name')).toBe('/aws/lambda/promptpit-thumbnails')
+    expect(arg(callOf('logs create-log-group'), '--log-group-name')).toBe('/aws/lambda/promptpit-thumbnails-dev')
     const retention = callOf('logs put-retention-policy')
-    expect(arg(retention, '--log-group-name')).toBe('/aws/lambda/promptpit-thumbnails')
+    expect(arg(retention, '--log-group-name')).toBe('/aws/lambda/promptpit-thumbnails-dev')
     expect(arg(retention, '--retention-in-days')).toBe('3')
   })
 
   it('lets only the trigger bucket of this account invoke the function', async () => {
     await runSetup(applyDev(), deps(emptyAccount()))
     const permission = callOf('lambda add-permission')
-    expect(arg(permission, '--function-name')).toBe('promptpit-thumbnails')
+    expect(arg(permission, '--function-name')).toBe('promptpit-thumbnails-dev')
     expect(arg(permission, '--statement-id')).toBe('s3-invoke-promptpit-abc-dev')
     expect(arg(permission, '--action')).toBe('lambda:InvokeFunction')
     expect(arg(permission, '--principal')).toBe('s3.amazonaws.com')
@@ -1200,11 +1209,29 @@ describe('thumbnail Lambda: apply', () => {
     expect(arg(notifications[0], '--region')).toBe('eu-central-1')
   })
 
-  it('puts the trigger on the production bucket only in a production run, and still lets the role reach -dev', async () => {
+  it('a production run makes its own function, role and log group, for the production bucket only', async () => {
     expect(await runSetup(prodApply(), deps(emptyAccount()))).toBe(0)
     expect(callsOf('s3api put-bucket-notification-configuration').map((c) => arg(c, '--bucket'))).toEqual(['promptpit-abc'])
     expect(arg(callOf('lambda add-permission'), '--source-arn')).toBe('arn:aws:s3:::promptpit-abc')
-    expect(Object.values(callOf('iam put-role-policy').docs)[0]).toEqual(rolePolicyFor())
+    expect(arg(callOf('lambda add-permission'), '--function-name')).toBe('promptpit-thumbnails')
+    expect(arg(callOf('iam create-role'), '--role-name')).toBe('promptpit-thumbnails-role')
+    expect(arg(callOf('lambda create-function'), '--function-name')).toBe('promptpit-thumbnails')
+    expect(arg(callOf('lambda create-function'), '--role')).toBe(PROD_ROLE_ARN)
+    expect(arg(callOf('logs put-retention-policy'), '--log-group-name')).toBe('/aws/lambda/promptpit-thumbnails')
+    expect(Object.values(callOf('iam put-role-policy').docs)[0]).toEqual(rolePolicyFor('promptpit-abc'))
+    const notification = Object.values(callOf('s3api put-bucket-notification-configuration').docs)[0] as { LambdaFunctionConfigurations: { LambdaFunctionArn: string }[] }
+    expect(notification.LambdaFunctionConfigurations[0].LambdaFunctionArn).toBe(PROD_FN_ARN)
+  })
+
+  it('a run never reads or changes the other environment: no call names its function, role or log group', async () => {
+    const other = (text: string) => /promptpit-thumbnails(-role)?(\s|$)|\/aws\/lambda\/promptpit-thumbnails$/.test(text)
+    await runSetup(applyDev(), deps(emptyAccount()))
+    expect(calls.flatMap((c) => c.args).filter(other)).toEqual([])
+    expect(calls.map((c) => JSON.stringify(c.docs)).filter((t) => t.includes('arn:aws:s3:::promptpit-abc/'))).toEqual([])
+    calls = []
+    await runSetup(prodApply(), deps(emptyAccount()))
+    expect(calls.flatMap((c) => c.args).filter((a) => /promptpit-thumbnails-dev/.test(a))).toEqual([])
+    expect(calls.map((c) => JSON.stringify(c.docs)).filter((t) => t.includes('promptpit-abc-dev'))).toEqual([])
   })
 
   it('runs IAM calls in the global region and Lambda, logs and S3 calls in the run region', async () => {
@@ -1217,9 +1244,14 @@ describe('thumbnail Lambda: apply', () => {
     for (const c of roleCalls) expect(arg(c, '--region')).toBe('us-east-1')
   })
 
+  const existing = (over: Record<string, unknown> = {}) => ({
+    ...emptyAccount(),
+    'iam get-role': () => ({ Role: {} }),
+    'lambda get-function-configuration': () => functionConfig(over),
+  })
+
   it('updates the code and settings of an existing function instead of creating it', async () => {
-    const handlers = { ...emptyAccount(), 'lambda get-function-configuration': () => functionConfig({ MemorySize: 128 }), 'iam get-role': () => ({ Role: {} }) }
-    expect(await runSetup(applyDev(), deps(handlers))).toBe(0)
+    expect(await runSetup(applyDev(), deps(existing({ MemorySize: 128, CodeSha256: 'OLD' })))).toBe(0)
     expect(keys()).not.toContain('lambda create-function')
     expect(keys()).not.toContain('iam create-role')
     const code = callOf('lambda update-function-code')
@@ -1228,17 +1260,48 @@ describe('thumbnail Lambda: apply', () => {
     const config = callOf('lambda update-function-configuration')
     expect(arg(config, '--memory-size')).toBe('512')
     expect(arg(config, '--timeout')).toBe('15')
-    expect(arg(config, '--runtime')).toBe('nodejs24.x')
+    expect(arg(config, '--runtime')).toBe('nodejs26.x')
     const order = keys().filter((k) => k.startsWith('lambda '))
     expect(order.indexOf('lambda update-function-code')).toBeLessThan(order.indexOf('lambda wait'))
     expect(order.indexOf('lambda wait')).toBeLessThan(order.indexOf('lambda update-function-configuration'))
     expect(keys()).toContain('iam update-assume-role-policy')
   })
 
-  it('on a fully set up account changes no resource: no create, no permission, no new trigger', async () => {
-    expect(await runSetup(applyDev(), deps(fullAccount()))).toBe(0)
-    expect(keys().filter((k) => /create-|add-permission|put-bucket-notification/.test(k))).toEqual([])
+  it('skips the code update when the zip hash equals CodeSha256, and the settings update when they match', async () => {
+    expect(await runSetup(applyDev(), deps(existing()))).toBe(0)
+    expect(keys().filter((k) => k.startsWith('lambda '))).not.toContain('lambda update-function-code')
+    expect(keys()).not.toContain('lambda update-function-configuration')
+    expect(keys()).not.toContain('lambda wait')
+  })
+
+  it('updates only the code when only the zip changed, and only the settings when only they differ', async () => {
+    await runSetup(applyDev(), deps(existing({ CodeSha256: 'OLD' })))
     expect(keys()).toContain('lambda update-function-code')
+    expect(keys()).not.toContain('lambda update-function-configuration')
+    calls = []
+    await runSetup(applyDev(), deps(existing({ Timeout: 3, Runtime: 'nodejs18.x' })))
+    expect(keys()).not.toContain('lambda update-function-code')
+    expect(keys()).toContain('lambda update-function-configuration')
+  })
+
+  it('updates the code when the architecture is not arm64, even with the same hash', async () => {
+    await runSetup(applyDev(), deps(existing({ Architectures: ['x86_64'] })))
+    expect(arg(callOf('lambda update-function-code'), '--architectures')).toBe('arm64')
+  })
+
+  it('says "code unchanged" in the dry run when the hash matches, and "will update its code" when not', async () => {
+    await runSetup(dev(), deps(existing()))
+    expect(stdout.join('\n')).toContain('Lambda promptpit-thumbnails-dev in eu-central-1: exists, code unchanged, settings unchanged')
+    expect(stdout.join('\n')).not.toContain('update-function-code')
+    stdout.length = 0
+    await runSetup(dev(), deps(existing({ CodeSha256: 'OLD', Timeout: 3 })))
+    expect(stdout.join('\n')).toContain('exists, will update its code, will update its settings')
+    expect(stdout.join('\n')).toContain('aws lambda update-function-code')
+  })
+
+  it('on a fully set up account changes no resource: no create, no permission, no trigger, no code or settings update', async () => {
+    expect(await runSetup(applyDev(), deps(fullAccount()))).toBe(0)
+    expect(keys().filter((k) => /create-|add-permission|put-bucket-notification|update-function|lambda wait/.test(k))).toEqual([])
     expect(keys()).toContain('logs put-retention-policy')
   })
 
@@ -1283,7 +1346,7 @@ describe('thumbnail Lambda: apply', () => {
     let tries = 0
     const handlers = {
       ...emptyAccount(),
-      'lambda create-function': () => (++tries < 3 ? fail('InvalidParameterValueException', 'CreateFunction') : functionConfig()),
+      'lambda create-function': () => (++tries < 3 ? fail('InvalidParameterValueException', 'CreateFunction', NOT_ASSUMABLE) : functionConfig()),
     }
     expect(await runSetup(applyDev(), deps(handlers))).toBe(0)
     expect(callsOf('lambda create-function')).toHaveLength(3)
@@ -1292,11 +1355,44 @@ describe('thumbnail Lambda: apply', () => {
   })
 
   it('stops after the last retry and names the step', async () => {
-    const handlers = { ...emptyAccount(), 'lambda create-function': () => fail('InvalidParameterValueException', 'CreateFunction') }
+    const handlers = { ...emptyAccount(), 'lambda create-function': () => fail('InvalidParameterValueException', 'CreateFunction', NOT_ASSUMABLE) }
     expect(await runSetup(applyDev(), deps(handlers))).toBe(1)
-    expect(stderr.join('\n')).toContain('create-function promptpit-thumbnails')
+    expect(stderr.join('\n')).toContain('create-function promptpit-thumbnails-dev')
     expect(stderr.join('\n')).toContain('InvalidParameterValueException')
+    expect(callsOf('lambda create-function')).toHaveLength(9)
     expect(keys()).not.toContain('s3api put-bucket-notification-configuration')
+  })
+
+  it('does not retry another InvalidParameterValueException: it fails at once, with no sleep', async () => {
+    const handlers = { ...emptyAccount(), 'lambda create-function': () => fail('InvalidParameterValueException', 'CreateFunction', 'Value nodejs99.x at runtime is not supported') }
+    expect(await runSetup(applyDev(), deps(handlers))).toBe(1)
+    expect(callsOf('lambda create-function')).toHaveLength(1)
+    expect(sleeps).toEqual([])
+  })
+
+  it('does not retry when the role already existed before this run', async () => {
+    const handlers = { ...emptyAccount(), 'iam get-role': () => ({ Role: {} }), 'lambda create-function': () => fail('InvalidParameterValueException', 'CreateFunction', NOT_ASSUMABLE) }
+    expect(await runSetup(applyDev(), deps(handlers))).toBe(1)
+    expect(callsOf('lambda create-function')).toHaveLength(1)
+    expect(sleeps).toEqual([])
+  })
+
+  it('stops before any write when the permission statement exists with wrong conditions, and prints the remove-permission hint', async () => {
+    const wide = permissionStatement('promptpit-abc-dev', { Condition: { StringEquals: { 'AWS:SourceAccount': ACCOUNT } } })
+    const handlers = { ...fullAccount(), 'lambda get-policy': () => ({ Policy: JSON.stringify({ Statement: [wide] }) }) }
+    for (const options of [applyDev(['--profile', 'lesson', '--region', 'eu-north-1']), dev()]) {
+      calls = []
+      stderr.length = 0
+      expect(await runSetup(options, deps(handlers))).toBe(1)
+      const err = stderr.join('\n')
+      expect(err).toContain('aws lambda remove-permission --function-name promptpit-thumbnails-dev --statement-id s3-invoke-promptpit-abc-dev')
+      expect(err).toContain('then run again with --apply')
+      for (const c of calls) expect(READ_ONLY.has(c.key)).toBe(true)
+    }
+    expect(stderr.join('\n')).not.toContain('--profile lesson')
+    stderr.length = 0
+    await runSetup(applyDev(['--profile', 'lesson', '--region', 'eu-north-1']), deps(handlers))
+    expect(stderr.join('\n')).toContain('--statement-id s3-invoke-promptpit-abc-dev --profile lesson --region eu-north-1')
   })
 
   it('stops on a denied call with the step name, before the trigger', async () => {
@@ -1341,10 +1437,10 @@ describe('thumbnail Lambda: zip and dry run', () => {
   it('lists the Lambda commands without running them, with no secret', async () => {
     expect(await runSetup(dev(), deps(emptyAccount()))).toBe(0)
     const text = stdout.join('\n')
-    expect(text).toMatch(/aws iam create-role --role-name promptpit-thumbnails-role/)
-    expect(text).toMatch(/aws lambda create-function --function-name promptpit-thumbnails --runtime nodejs24\.x --architectures arm64/)
-    expect(text).toMatch(/aws logs put-retention-policy --log-group-name \/aws\/lambda\/promptpit-thumbnails --retention-in-days 3/)
-    expect(text).toMatch(/aws lambda add-permission --function-name promptpit-thumbnails --statement-id s3-invoke-promptpit-abc-dev .*--principal s3\.amazonaws\.com .*--source-account 123456789012/)
+    expect(text).toMatch(/aws iam create-role --role-name promptpit-thumbnails-dev-role/)
+    expect(text).toMatch(/aws lambda create-function --function-name promptpit-thumbnails-dev --runtime nodejs26\.x --architectures arm64/)
+    expect(text).toMatch(/aws logs put-retention-policy --log-group-name \/aws\/lambda\/promptpit-thumbnails-dev --retention-in-days 3/)
+    expect(text).toMatch(/aws lambda add-permission --function-name promptpit-thumbnails-dev --statement-id s3-invoke-promptpit-abc-dev .*--principal s3\.amazonaws\.com .*--source-account 123456789012/)
     expect(text).toMatch(/aws s3api put-bucket-notification-configuration --bucket promptpit-abc-dev/)
     expect(text).not.toMatch(/put-bucket-notification-configuration --bucket promptpit-abc-test/)
     expect(text).toContain('Trigger on promptpit-abc-dev (s3:ObjectCreated:*, prefix media/): new')
@@ -1354,8 +1450,8 @@ describe('thumbnail Lambda: zip and dry run', () => {
   it('shows an existing setup as existing', async () => {
     expect(await runSetup(dev(), deps(fullAccount()))).toBe(0)
     const text = stdout.join('\n')
-    expect(text).toContain('Lambda role promptpit-thumbnails-role: exists')
-    expect(text).toContain('Lambda promptpit-thumbnails in eu-central-1: exists')
+    expect(text).toContain('Lambda role promptpit-thumbnails-dev-role: exists')
+    expect(text).toContain('Lambda promptpit-thumbnails-dev in eu-central-1: exists')
     expect(text).toContain('Trigger on promptpit-abc-dev (s3:ObjectCreated:*, prefix media/): exists')
     expect(text).not.toContain('create-function')
     expect(text).not.toContain('add-permission')
@@ -1399,11 +1495,11 @@ describe('thumbnail Lambda: verify', () => {
     const text = stdout.join('\n')
     expect(text).toContain('ok promptpit-abc-dev: trigger is s3:ObjectCreated:* on prefix media/ only')
     expect(text).toContain('ok promptpit-abc-test: no thumbnail trigger')
-    expect(text).toMatch(/ok Lambda promptpit-thumbnails: runtime is nodejs24\.x/)
-    expect(text).toMatch(/ok Lambda promptpit-thumbnails: architecture is arm64/)
-    expect(text).toMatch(/ok Lambda promptpit-thumbnails: memory is 512 MB/)
-    expect(text).toMatch(/ok Lambda promptpit-thumbnails: timeout is 15 s/)
-    expect(text).toMatch(/ok log group \/aws\/lambda\/promptpit-thumbnails: retention is 3 days/)
+    expect(text).toMatch(/ok Lambda promptpit-thumbnails-dev: runtime is nodejs26\.x/)
+    expect(text).toMatch(/ok Lambda promptpit-thumbnails-dev: architecture is arm64/)
+    expect(text).toMatch(/ok Lambda promptpit-thumbnails-dev: memory is 512 MB/)
+    expect(text).toMatch(/ok Lambda promptpit-thumbnails-dev: timeout is 15 s/)
+    expect(text).toMatch(/ok log group \/aws\/lambda\/promptpit-thumbnails-dev: retention is 3 days/)
     expect(text).toMatch(/ok Lambda permission s3-invoke-promptpit-abc-dev/)
     expect(text).toMatch(/ok Lambda role policy promptpit-thumbnails-s3 matches/)
     for (const c of calls) expect(c.key).toMatch(/ (get|list|describe|head)-/)
@@ -1450,12 +1546,12 @@ describe('thumbnail Lambda: verify', () => {
   })
 
   it('FAILs when the function does not exist', async () => {
-    await failsWith({ ...good(), 'lambda get-function-configuration': () => fail('ResourceNotFoundException', 'GetFunctionConfiguration') }, /Lambda promptpit-thumbnails/)
+    await failsWith({ ...good(), 'lambda get-function-configuration': () => fail('ResourceNotFoundException', 'GetFunctionConfiguration') }, /Lambda promptpit-thumbnails-dev/)
   })
 
   it('FAILs when the log retention is not 3 days or the log group is missing', async () => {
-    await failsWith({ ...good(), 'logs describe-log-groups': () => ({ logGroups: [{ logGroupName: '/aws/lambda/promptpit-thumbnails' }] }) }, /retention/)
-    await failsWith({ ...good(), 'logs describe-log-groups': () => ({ logGroups: [{ logGroupName: '/aws/lambda/promptpit-thumbnails', retentionInDays: 14 }] }) }, /retention/)
+    await failsWith({ ...good(), 'logs describe-log-groups': () => ({ logGroups: [{ logGroupName: '/aws/lambda/promptpit-thumbnails-dev' }] }) }, /retention/)
+    await failsWith({ ...good(), 'logs describe-log-groups': () => ({ logGroups: [{ logGroupName: '/aws/lambda/promptpit-thumbnails-dev', retentionInDays: 14 }] }) }, /retention/)
     await failsWith({ ...good(), 'logs describe-log-groups': () => ({ logGroups: [] }) }, /retention/)
   })
 
@@ -1483,6 +1579,70 @@ describe('thumbnail Lambda: verify', () => {
     await failsWith({ ...good(), 'iam get-role': () => fail('NoSuchEntity', 'GetRole') }, /Lambda role/)
   })
 
+  it('prints the remove-permission hint for a statement with the right id but missing conditions', async () => {
+    const wide = permissionStatement('promptpit-abc-dev', { Condition: { StringEquals: { 'AWS:SourceAccount': ACCOUNT } } })
+    await failsWith({ ...good(), 'lambda get-policy': () => ({ Policy: JSON.stringify({ Statement: [wide] }) }) }, /permission/)
+    const hint = stdout.find((l) => l.includes('remove-permission'))
+    expect(hint).toContain('aws lambda remove-permission --function-name promptpit-thumbnails-dev --statement-id s3-invoke-promptpit-abc-dev --region eu-central-1')
+    expect(hint).toContain('then run with --apply')
+  })
+
+  it('prints no hint when the statement is missing altogether', async () => {
+    await failsWith({ ...good(), 'lambda get-policy': () => ({ Policy: JSON.stringify({ Statement: [] }) }) }, /permission/)
+    expect(stdout.some((l) => l.includes('remove-permission'))).toBe(false)
+  })
+
+  it('FAILs when the package type is not Zip', async () => {
+    await failsWith({ ...good(), 'lambda get-function-configuration': () => functionConfig({ PackageType: 'Image' }) }, /package type/)
+  })
+
+  it('prints an info line (never a FAIL) on whether the deployed code matches the local zip', async () => {
+    expect(await runSetup(verifyOptions(), deps(good()))).toBe(0)
+    expect(stdout).toContain(`info Lambda promptpit-thumbnails-dev: deployed code matches ${ZIP}`)
+    stdout.length = 0
+    const handlers = { ...good(), 'lambda get-function-configuration': () => functionConfig({ CodeSha256: 'OLD' }) }
+    expect(await runSetup(verifyOptions(), deps(handlers))).toBe(0)
+    expect(stdout).toContain(`info Lambda promptpit-thumbnails-dev: deployed code differs from ${ZIP}`)
+    expect(stdout.some((l) => l.startsWith('FAIL'))).toBe(false)
+  })
+
+  it('prints no code info line when the zip does not exist', async () => {
+    zipPresent = false
+    expect(await runSetup(verifyOptions(), deps(good()))).toBe(0)
+    expect(stdout.some((l) => l.startsWith('info '))).toBe(false)
+  })
+
+  it('FAILs when the role policy reaches the other environment, and checks only its own function', async () => {
+    await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: rolePolicyFor('promptpit-abc') }) }, /role policy/)
+    expect(stdout).toContain('FAIL Lambda role policy: no access to promptpit-abc')
+    const both = renderLambdaPolicy(readLambdaPolicyTemplate(), ['promptpit-abc-dev', 'promptpit-abc'])
+    await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: both }) }, /no access to promptpit-abc/)
+    stdout.length = 0
+    expect(await runSetup(verifyOptions(), deps(good()))).toBe(0)
+    expect(stdout).toContain('ok Lambda role policy: no access to promptpit-abc')
+    expect(calls.flatMap((c) => c.args).filter((a) => /promptpit-thumbnails(-role)?$/.test(a))).toEqual([])
+  })
+
+  it('verifies the production function and role in a production run, and that its role cannot reach -dev', async () => {
+    const options = parseArgs(['--bucket', 'promptpit-abc', '--email', 'me@example.com', '--origin', 'https://app.example.com', '--verify'])
+    writeFileSync(join(dir, '.env.production.local'), `AWS_REGION=eu-central-1\nS3_BUCKET=promptpit-abc\nAWS_ACCESS_KEY_ID=${KEY_ID}\nAWS_SECRET_ACCESS_KEY=${SECRET}\n`)
+    const handlers: Record<string, Handler> = {
+      ...good(),
+      's3api get-bucket-lifecycle-configuration': () => lifecycleFor('prod'),
+      's3api get-bucket-cors': () => corsConfig('prod', 'https://app.example.com'),
+      'iam get-user-policy': () => ({ PolicyDocument: userPolicy(bucketPlan(options)) }),
+      ...lambdaSetUp(['promptpit-abc'], true),
+    }
+    expect(await runSetup(options, deps(handlers))).toBe(0)
+    expect(stdout).toContain('ok Lambda role policy: no access to promptpit-abc-dev')
+    expect(stdout.some((l) => l.includes('Lambda promptpit-thumbnails: runtime is nodejs26.x'))).toBe(true)
+    expect(calls.flatMap((c) => c.args).filter((a) => a.includes('thumbnails-dev'))).toEqual([])
+    handlers['iam get-role-policy'] = () => ({ PolicyDocument: rolePolicyFor('promptpit-abc-dev') })
+    stdout.length = 0
+    expect(await runSetup(options, deps(handlers))).toBe(1)
+    expect(stdout).toContain('FAIL Lambda role policy: no access to promptpit-abc-dev')
+  })
+
   it('checks the production bucket trigger in a production run', async () => {
     const options = parseArgs(['--bucket', 'promptpit-abc', '--email', 'me@example.com', '--origin', 'https://app.example.com', '--verify'])
     writeFileSync(join(dir, '.env.production.local'), `AWS_REGION=eu-central-1\nS3_BUCKET=promptpit-abc\nAWS_ACCESS_KEY_ID=${KEY_ID}\nAWS_SECRET_ACCESS_KEY=${SECRET}\n`)
@@ -1491,7 +1651,7 @@ describe('thumbnail Lambda: verify', () => {
       's3api get-bucket-lifecycle-configuration': () => lifecycleFor('prod'),
       's3api get-bucket-cors': () => corsConfig('prod', 'https://app.example.com'),
       'iam get-user-policy': () => ({ PolicyDocument: userPolicy(bucketPlan(options)) }),
-      ...lambdaSetUp(['promptpit-abc']),
+      ...lambdaSetUp(['promptpit-abc'], true),
     }
     expect(await runSetup(options, deps(handlers))).toBe(0)
     expect(stdout).toContain('ok promptpit-abc: trigger is s3:ObjectCreated:* on prefix media/ only')

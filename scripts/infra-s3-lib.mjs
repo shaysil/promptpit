@@ -1,5 +1,6 @@
 // The thumbnail Lambda role policy (IM.5): `infra/s3/iam-lambda-policy.json` with `<bucket>` placeholders.
-// IM.23 renders it for the production bucket and the `-dev` bucket (one Lambda serves both).
+// IM.23 renders it for the one bucket of the run: production has its own Lambda and role (the production bucket only),
+// `--dev` has its own (the `-dev` bucket only). Neither role can reach the other environment's bucket.
 import { readFileSync } from 'node:fs'
 
 export const LAMBDA_POLICY_PATH = new URL('../infra/s3/iam-lambda-policy.json', import.meta.url)

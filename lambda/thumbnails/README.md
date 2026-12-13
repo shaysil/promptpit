@@ -26,12 +26,14 @@ The tests need the install. Without `lambda/thumbnails/node_modules/sharp` they 
 
 ```
 npm run lambda:build
-aws lambda update-function-code --function-name <name> --zip-file fileb://lambda/thumbnails/dist/thumbnails.zip
+npm run aws:setup -- --dev --bucket promptpit-<suffix> --email <address> --profile <profile> --region <region> --apply
 ```
+
+`aws:setup` deploys the zip (and skips the upload when the code is unchanged). Production is the same command without `--dev` and with `--origin`. `infra/s3/README.md` has the full section. Do not call `aws lambda update-function-code` by hand.
 
 `lambda:build` copies the sources to a temporary folder, runs `npm ci --omit=dev --os=linux --cpu=arm64 --libc=glibc --ignore-scripts` there (so the zip holds the linux-arm64 `sharp` binary and its libvips, not this machine's), then runs `npm audit signatures` in that folder and stops the build when it fails. This is the only signature check of `@img/sharp-linux-arm64` and `@img/sharp-libvips-linux-arm64`: `npm run deps:check` installs for this machine, so it never sees them. The lockfile lists `@img/sharp-wasm32` with no os or cpu limit, so the build deletes that folder and `@emnapi` (only the wasm build needs it) before it zips (sharp uses the wasm build only when no native binary loads). The build zips with the system tool (`tar -a` on Windows, `zip` elsewhere) and checks the zip against `zip-rules.mjs`: under 30 MB, the arm64 packages present, and no `@img/sharp-*` or `@img/sharp-libvips-*` folder of any other platform (x64, wasm32, darwin, win32, musl). It needs the network.
 
-Lambda settings (set by `npm run aws:setup`, IM.23; `infra/s3/README.md` has the deploy commands): Node.js 24 (`nodejs24.x`, the current LTS), architecture `arm64`, 512 MB, 15 s timeout, in the bucket's region. The role is `infra/s3/iam-lambda-policy.json`: `GetObject` and `GetObjectTagging` on `media/*`, `PutObject` and `PutObjectTagging` on `thumbs/*`, and CloudWatch logs. The handler uses nothing else.
+Lambda settings (set by `npm run aws:setup`, IM.23; `infra/s3/README.md` has the deploy commands): Node.js 26 (`nodejs26.x`, the active LTS), architecture `arm64`, 512 MB, 15 s timeout, in the bucket's region, one function and role per environment (`promptpit-thumbnails` for production, `promptpit-thumbnails-dev` for `--dev`). The role is `infra/s3/iam-lambda-policy.json`: `GetObject` and `GetObjectTagging` on `media/*`, `PutObject` and `PutObjectTagging` on `thumbs/*`, and CloudWatch logs. The handler uses nothing else.
 
 ## Dependencies
 
