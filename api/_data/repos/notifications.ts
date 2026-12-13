@@ -1,6 +1,6 @@
 // The caller's alerts (PLAN M2.9, SPEC §6.10). `events.ts` creates them; here they are read and marked. A group is one
 // row, so it counts once. Server-only; takes an injected Db.
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NotificationWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { FriendRequest } from '../../../shared/domain/types.ts'
@@ -9,6 +9,9 @@ import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
 import { comments, friendRequests, notifications } from '../../_db/schema.ts'
+import { Outbox } from '../../_realtime/publisher.ts'
+import type { RouteDeps } from '../routes/deps.ts'
+import { flushOutbox, unreadAlerts } from './events.ts'
 
 /**
  * Characters of a comment that a comment alert quotes (SPEC §7.4); also what the direction rule reads (§9). The quote is
@@ -30,10 +33,17 @@ const quote = sql<string | null>`case when ${notifications.type} = 'comment' the
   limit 1
 ) end`
 
-export function createNotificationsServer(db: Db, opts: { now?: () => Date } = {}) {
+export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
   const now = () => opts.now?.() ?? new Date()
   const mine = (me: SessionUser) => eq(notifications.recipientId, me.userId)
   const unread = (me: SessionUser) => and(mine(me), isNull(notifications.readAt))
+  /** Right after the update: when it read something, the person's tabs learn the new unread count. */
+  const changed = async (me: SessionUser, rows: number): Promise<void> => {
+    if (rows === 0) return
+    const outbox = new Outbox()
+    outbox.alertChanged(me.userId)
+    await flushOutbox(db, opts, outbox)
+  }
 
   return {
     /** Newest activity first, with a friend alert's request status and a comment alert's quote (one query). */
@@ -56,25 +66,30 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date } = {
     },
 
     async unreadCount(me: SessionUser): Promise<number> {
-      const [row] = await db.select({ n: count() }).from(notifications).where(unread(me))
-      return row?.n ?? 0
+      return unreadAlerts(db, me.userId)
     },
 
-    /** Somebody else's alert is `not_found`. The first read time is kept, and the alert keeps its place in the list. */
+    /**
+     * Somebody else's alert is `not_found`. The first read time is kept, and the alert keeps its place in the list. When it was
+     * unread, the person's other tabs get `alert.changed` (RC.10).
+     */
     async markRead(me: SessionUser, id: string): Promise<void> {
       const [row] = await db
         .select({ id: notifications.id })
         .from(notifications)
         .where(and(eq(notifications.id, id), mine(me)))
       if (!row) throw new DataError('not_found', 'Alert not found')
-      await db
+      const read = await db
         .update(notifications)
         .set({ readAt: now() })
         .where(and(eq(notifications.id, id), unread(me)))
+        .returning({ id: notifications.id })
+      await changed(me, read.length)
     },
 
     async markAllRead(me: SessionUser): Promise<void> {
-      await db.update(notifications).set({ readAt: now() }).where(unread(me))
+      const read = await db.update(notifications).set({ readAt: now() }).where(unread(me)).returning({ id: notifications.id })
+      await changed(me, read.length)
     },
   }
 }

@@ -1,13 +1,14 @@
 // Alerts caused by posts, comments and likes (PLAN M2.8, SPEC §6.10). Every function takes the caller's transaction, so
 // an alert is written, grouped or retracted in the same transaction as the change that caused it. Server-only.
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import type { NotificationType } from '../../../shared/domain/types.ts'
 import { addActor, groupKeyFor, removeActor } from '../../../shared/rules/notifications.ts'
-import type { Tx } from '../../_db/client.ts'
+import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
 import { alertPrefs, friendships, notifications } from '../../_db/schema.ts'
+import { type Outbox, type Publisher, publisherOf } from '../../_realtime/publisher.ts'
 
 /**
  * Per-person creation limits: at most `max` new rows in any `windowMin` minutes. Posts and comments are SPEC §6.4.4;
@@ -40,6 +41,35 @@ export interface NotifyEvent {
   requestId?: string
 }
 
+/** How many alerts the person has not read: a group counts once (SPEC §6.10). */
+export async function unreadAlerts(db: DbOrTx, userId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(notifications)
+    .where(and(eq(notifications.recipientId, userId), isNull(notifications.readAt)))
+  return row?.n ?? 0
+}
+
+/** The unread count of each person, in one grouped query. A person with none is missing from the map (read as 0). */
+export async function unreadAlertCounts(db: DbOrTx, userIds: readonly string[]): Promise<Map<string, number>> {
+  if (userIds.length === 0) return new Map()
+  const rows = await db
+    .select({ id: notifications.recipientId, n: count() })
+    .from(notifications)
+    .where(and(inArray(notifications.recipientId, [...userIds]), isNull(notifications.readAt)))
+    .groupBy(notifications.recipientId)
+  return new Map(rows.map((r) => [r.id, r.n]))
+}
+
+/**
+ * Sends what a write collected in its `Outbox` (RC.10): call it right after the commit, with nothing awaited in between, so the
+ * invalidations run before the first `await`. Each `alert.changed` carries the person's unread count read after the commit. A
+ * missing hub is a no-op, and a failing step is logged by name (`Outbox.flush`); it never throws.
+ */
+export function flushOutbox(db: Db, opts: { hub?: () => Publisher }, outbox: Outbox): Promise<void> {
+  return outbox.flush(publisherOf(opts), (ids) => unreadAlertCounts(db, ids))
+}
+
 /** A missing preferences row reads as all on. */
 async function wantsAlert(tx: Tx, recipientId: string, type: NotificationType): Promise<boolean> {
   const [row] = await tx.select({ on: PREF_COLUMN[type] }).from(alertPrefs).where(eq(alertPrefs.userId, recipientId))
@@ -54,8 +84,15 @@ const unreadGroup = (recipientId: string, groupKey: string) =>
  * join the recipient's unread group for the post (`addActor`: newest actor first, moved to the top); every other type
  * inserts a new row. Two writers racing to create the same group meet at the unique unread-group index: the loser's
  * insert does nothing, and it joins the winner's row on the next pass. Answers whether the person got (or joined) an alert.
+ * With an `outbox` the recipient gets `alert.changed` after the commit (RC.10), also when they only joined a group: the list changed.
  */
-export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<boolean> {
+export async function notify(tx: Tx, e: NotifyEvent, now: Date, outbox?: Outbox): Promise<boolean> {
+  const sent = await notifyRow(tx, e, now)
+  if (sent) outbox?.alertChanged(e.recipientId)
+  return sent
+}
+
+async function notifyRow(tx: Tx, e: NotifyEvent, now: Date): Promise<boolean> {
   if (e.recipientId === e.actorId) return false
   if (!(await wantsAlert(tx, e.recipientId, e.type))) return false
 
@@ -105,6 +142,7 @@ export async function notify(tx: Tx, e: NotifyEvent, now: Date): Promise<boolean
 export async function retract(
   tx: Tx,
   e: { recipientId: string; type: 'like' | 'comment'; postId: string; actorId: string },
+  outbox?: Outbox,
 ): Promise<void> {
   const groupKey = groupKeyFor(e.type, e.postId)
   if (!groupKey) return
@@ -114,11 +152,12 @@ export async function retract(
   if (next === null) await tx.delete(notifications).where(eq(notifications.id, row.id))
   else if (next.actorIds.length !== row.actorIds.length) {
     await tx.update(notifications).set({ actorIds: next.actorIds }).where(eq(notifications.id, row.id))
-  }
+  } else return
+  outbox?.alertChanged(e.recipientId)
 }
 
 /** A `friend_post` alert to each friend of `authorId` whose preference is on: one query for the friends, one for the insert. */
-export async function notifyFriendsOfPost(tx: Tx, authorId: string, postId: string, now: Date): Promise<number> {
+export async function notifyFriendsOfPost(tx: Tx, authorId: string, postId: string, now: Date, outbox?: Outbox): Promise<number> {
   const pairs = await tx
     .select({ a: friendships.userA, b: friendships.userB })
     .from(friendships)
@@ -143,5 +182,6 @@ export async function notifyFriendsOfPost(tx: Tx, authorId: string, postId: stri
       updatedAt: now,
     })),
   )
+  for (const id of recipients) outbox?.alertChanged(id)
   return recipients.length
 }

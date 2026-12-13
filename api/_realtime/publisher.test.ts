@@ -6,7 +6,9 @@ afterEach(() => vi.restoreAllMocks())
 type Queued = Parameters<Outbox['add']>[0]
 const typing = (conversationId: string): Queued => ({ t: 'typing', conversationId, userId: 'u1' })
 const read = (conversationId: string): Queued => ({ t: 'read', conversationId, userId: 'u1', messageId: 'm1' })
-const unreadOf = async () => 0
+const unreadOf = async () => new Map<string, number>()
+/** A batch reader answering `count` for each person (or the count `by` names). */
+const counts = (count: number, by: Record<string, number> = {}) => async (ids: readonly string[]) => new Map(ids.map((id) => [id, by[id] ?? count]))
 
 describe('recordingPublisher', () => {
   it('records every call in order', () => {
@@ -122,12 +124,12 @@ describe('Outbox', () => {
     box.alertChanged('u2')
     box.alertChanged('u3')
     box.alertChanged('u2')
-    const asked: string[] = []
-    await box.flush(p, async (userId) => {
-      asked.push(userId)
-      return userId === 'u2' ? 4 : 1
+    const asked: (readonly string[])[] = []
+    await box.flush(p, async (ids) => {
+      asked.push(ids)
+      return counts(1, { u2: 4 })(ids)
     })
-    expect(asked).toEqual(['u2', 'u3'])
+    expect(asked).toEqual([['u2', 'u3']]) // one read for everybody
     expect(p.calls).toEqual([
       { op: 'publish', event: { t: 'alert.changed', unread: 4 }, recipientId: 'u2' },
       { op: 'publish', event: { t: 'alert.changed', unread: 1 }, recipientId: 'u3' },
@@ -197,7 +199,7 @@ describe('Outbox', () => {
     box.add(typing('c1'))
     box.add(read('c1'))
     box.alertChanged('u2')
-    await expect(box.flush(failing, async () => 2)).resolves.toBeUndefined()
+    await expect(box.flush(failing, counts(2))).resolves.toBeUndefined()
     expect(p.events.map((e) => e.t)).toEqual(['read', 'alert.changed'])
     const text = log.mock.calls.flat().join(' ')
     expect(text).toContain('TypeError')
@@ -220,21 +222,41 @@ describe('Outbox', () => {
     box.add(read('c1'))
     box.add(read('c2'))
     box.alertChanged('u2')
-    await box.flush(failing, async () => 1)
+    await box.flush(failing, counts(1))
     expect(p.events.map((e) => e.t)).toEqual(['read', 'alert.changed'])
     expect(p.events[0]).toEqual(read('c2'))
   })
 
-  it('skips one person when unreadOf fails, and still sends the others', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+  it('sends no alert when the count read fails, logs only the error name, and still sends the events', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const p = recordingPublisher()
+    const box = new Outbox()
+    box.add(read('c1'))
+    box.alertChanged('u2')
+    box.alertChanged('u3')
+    await expect(
+      box.flush(p, async () => {
+        throw new TypeError('select secret from notifications')
+      }),
+    ).resolves.toBeUndefined()
+    expect(p.calls).toEqual([{ op: 'publish', event: read('c1') }])
+    expect(log.mock.calls.flat().join(' ')).not.toContain('secret')
+  })
+
+  it('reads a person the batch does not name as 0 unread', async () => {
     const p = recordingPublisher()
     const box = new Outbox()
     box.alertChanged('u2')
-    box.alertChanged('u3')
-    await box.flush(p, async (userId) => {
-      if (userId === 'u2') throw new Error('db down')
-      return 5
-    })
-    expect(p.calls).toEqual([{ op: 'publish', event: { t: 'alert.changed', unread: 5 }, recipientId: 'u3' }])
+    await box.flush(p, async () => new Map())
+    expect(p.calls).toEqual([{ op: 'publish', event: { t: 'alert.changed', unread: 0 }, recipientId: 'u2' }])
+  })
+
+  it('does not read any count when there is no hub (the no-op publisher), and not when nobody has an alert', async () => {
+    const read1 = vi.fn(counts(1))
+    const box = new Outbox()
+    box.alertChanged('u2')
+    await box.flush(noopPublisher, read1)
+    await new Outbox().flush(recordingPublisher(), read1)
+    expect(read1).not.toHaveBeenCalled()
   })
 })

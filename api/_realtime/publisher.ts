@@ -112,12 +112,12 @@ export class Outbox {
     this.users.add(userId)
   }
 
-  /** `userId` has a new unread alert count: `flush` reads it with `unreadOf` and sends `alert.changed` to them. */
+  /** `userId` has a new unread alert count: `flush` reads it with `unreadOf` (one call for all) and sends `alert.changed` to them. */
   alertChanged(userId: ID): void {
     this.alerts.add(userId)
   }
 
-  async flush(p: Publisher, unreadOf: (userId: ID) => Promise<number>): Promise<void> {
+  async flush(p: Publisher, unreadOf: (userIds: readonly ID[]) => Promise<ReadonlyMap<ID, number>>): Promise<void> {
     const { events, conversations, users, alerts, named } = this
     this.events = []
     this.named = []
@@ -160,9 +160,18 @@ export class Outbox {
         logFailure('publish', error)
       }
     }
+    // With no hub nobody can hear: no query. Otherwise one read for all recipients; when it fails, no alert goes (logged by name).
+    if (alerts.size === 0 || p === noopPublisher) return
+    let counts: ReadonlyMap<ID, number>
+    try {
+      counts = await unreadOf([...alerts])
+    } catch (error) {
+      logFailure('alert', error)
+      return
+    }
     for (const userId of alerts) {
       try {
-        p.publish({ t: 'alert.changed', unread: await unreadOf(userId) }, userId)
+        p.publish({ t: 'alert.changed', unread: counts.get(userId) ?? 0 }, userId)
       } catch (error) {
         logFailure('alert', error)
       }

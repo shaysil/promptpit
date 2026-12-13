@@ -65,9 +65,11 @@ function serializeCookie(
 export function createDemoServer(db: Db, opts: { auth: Auth; rng?: () => number; now?: () => Date; hub?: RouteDeps['hub'] }) {
   const now = () => opts.now?.() ?? new Date()
   const rng = opts.rng ?? Math.random
-  const likesServer = createLikesServer(db, { now })
-  const commentsServer = createCommentsServer(db, { now })
-  const friendsServer = createFriendsServer(db, { now })
+  // The simulated people publish like the real ones: the target's tabs hear of the alerts (RC.10).
+  const live = { now, ...(opts.hub ? { hub: opts.hub } : {}) }
+  const likesServer = createLikesServer(db, live)
+  const commentsServer = createCommentsServer(db, live)
+  const friendsServer = createFriendsServer(db, live)
 
   /** Runs one simulated action; a refusal by the rules (rate limit, gone post) is skipped, not an error. */
   const attempt = async (action: () => Promise<unknown>): Promise<boolean> => {

@@ -14,9 +14,9 @@ import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { toFriendRequest, toUser } from '../../_db/mappers.ts'
 import { conversations, type FriendRequestRow, friendRequests, friendships, notifications, profiles, user } from '../../_db/schema.ts'
-import { Outbox, publisherOf } from '../../_realtime/publisher.ts'
+import { Outbox } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
-import { notify, RATE } from './events.ts'
+import { flushOutbox, notify, RATE } from './events.ts'
 import { byName, requirePerson, selectPeople } from './people.ts'
 
 /** Locks both profile rows. False when either person does not exist. */
@@ -78,13 +78,19 @@ async function acceptPending(tx: Tx, request: FriendRequestRow, at: Date, outbox
     .insert(friendships)
     .values({ ...pairOf(updated.fromId, updated.toId), since: at, isSeed: false })
     .onConflictDoNothing({ target: [friendships.userA, friendships.userB] })
-  await notify(tx, { recipientId: updated.fromId, type: 'friend_accept', actorId: updated.toId, requestId: updated.id }, at)
+  await notify(tx, { recipientId: updated.fromId, type: 'friend_accept', actorId: updated.toId, requestId: updated.id }, at, outbox)
   await friendshipChanged(tx, outbox, updated.fromId, updated.toId)
   return updated
 }
 
-const deleteRequestAlert = (tx: Tx, requestId: string) =>
-  tx.delete(notifications).where(and(eq(notifications.requestId, requestId), eq(notifications.type, 'friend_request')))
+/** Deletes the alert a request made for its recipient; their tabs get the new unread count (RC.10). */
+async function deleteRequestAlert(tx: Tx, requestId: string, outbox: Outbox): Promise<void> {
+  const gone = await tx
+    .delete(notifications)
+    .where(and(eq(notifications.requestId, requestId), eq(notifications.type, 'friend_request')))
+    .returning({ recipientId: notifications.recipientId })
+  for (const { recipientId } of gone) outbox.alertChanged(recipientId)
+}
 
 /** The request the caller is answering, read again after locking the pair. Only its recipient gets it. */
 async function lockIncoming(tx: Tx, me: SessionUser, requestId: string): Promise<FriendRequestRow> {
@@ -102,12 +108,11 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
   const now = () => opts.now?.() ?? new Date()
 
   /**
-   * Right after the commit, with nothing awaited in between: the invalidations, then the events. Then each of the two people who
-   * is connected is announced to their (new) friends as online. Never throws.
+   * Right after the commit, with nothing awaited in between: the invalidations, then the events and the `alert.changed` of each
+   * person whose alerts changed. Then each of `people` who is connected is announced to their (new) friends as online. Never throws.
    */
   async function flush(outbox: Outbox, people: readonly string[]): Promise<void> {
-    const publisher = publisherOf(opts)
-    await outbox.flush(publisher, async () => 0)
+    await flushOutbox(db, opts, outbox)
     try {
       const hub = opts.hub?.()
       if (hub?.isOnline) for (const id of people) if (hub.isOnline(id)) hub.publish({ t: 'presence', userId: id, online: true })
@@ -190,16 +195,17 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
           .insert(friendRequests)
           .values({ id: newId(), fromId: me.userId, toId, status: 'pending', createdAt: at, isSeed: false })
           .returning()
-        await notify(tx, { recipientId: toId, type: 'friend_request', actorId: me.userId, requestId: created!.id }, at)
+        await notify(tx, { recipientId: toId, type: 'friend_request', actorId: me.userId, requestId: created!.id }, at, outbox)
         return { request: toFriendRequest(created!), accepted: false }
       })
-      if (sent.accepted) await flush(outbox, [me.userId, toId])
+      await flush(outbox, sent.accepted ? [me.userId, toId] : [])
       return sent.request
     },
 
     /** Cancels the caller's own pending request to `toId` and removes its alert; nothing pending is fine. */
     async cancel(me: SessionUser, toId: string): Promise<void> {
       const at = now()
+      const outbox = new Outbox()
       await db.transaction(async (tx) => {
         await lockPair(tx, me.userId, toId)
         const cancelled = await tx
@@ -207,8 +213,9 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
           .set({ status: 'cancelled', respondedAt: at })
           .where(and(eq(friendRequests.fromId, me.userId), eq(friendRequests.toId, toId), eq(friendRequests.status, 'pending')))
           .returning({ id: friendRequests.id })
-        for (const { id } of cancelled) await deleteRequestAlert(tx, id)
+        for (const { id } of cancelled) await deleteRequestAlert(tx, id, outbox)
       })
+      await flush(outbox, [])
     },
 
     /** Recipient only. Accepting again changes nothing (and does not undo a later unfriend). */
@@ -226,13 +233,15 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
     /** Recipient only. Declining a declined or cancelled request changes nothing. */
     async decline(me: SessionUser, requestId: string): Promise<void> {
       const at = now()
+      const outbox = new Outbox()
       await db.transaction(async (tx) => {
         const request = await lockIncoming(tx, me, requestId)
         if (request.status === 'accepted') throw new DataError('conflict', 'This request was already accepted')
         if (request.status !== 'pending') return
         await tx.update(friendRequests).set({ status: 'declined', respondedAt: at }).where(eq(friendRequests.id, request.id))
-        await deleteRequestAlert(tx, request.id)
+        await deleteRequestAlert(tx, request.id, outbox)
       })
+      await flush(outbox, [])
     },
 
     /** Ends a friendship. Between people who are not friends nothing changes and nothing is published. */

@@ -824,12 +824,14 @@ describe('unfriend and accept tell the hub', () => {
     rec.calls.length = 0
     const res = await as(b)('POST', '/api/data/friends/requests', { toId: a.id })
     expect(res.status).toBe(200)
-    expect(rec.calls.map((x) => x.op)).toEqual(['invalidateUser', 'invalidateUser'])
+    // The two invalidations come first; the first sender then hears of the new friend_accept alert (RC.10).
+    expect(rec.calls.map((x) => x.op)).toEqual(['invalidateUser', 'invalidateUser', 'publish'])
+    expect(rec.calls[2]).toEqual({ op: 'publish', event: { t: 'alert.changed', unread: 1 }, recipientId: a.id })
   })
 
-  it('a send that only makes a pending request invalidates nothing', async () => {
+  it('a send that only makes a pending request invalidates nothing (the person asked only gets their alert count, RC.10)', async () => {
     await as(a)('POST', '/api/data/friends/requests', { toId: b.id })
-    expect(rec.calls).toEqual([])
+    expect(rec.calls).toEqual([{ op: 'publish', event: { t: 'alert.changed', unread: 1 }, recipientId: b.id }])
     expect(await db().select().from(friendRequests)).toHaveLength(1)
   })
 

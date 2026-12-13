@@ -9,7 +9,7 @@ import type { RouteDeps } from './deps.ts'
 export function likesRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
-  const likes = () => createLikesServer(deps.db(), deps.now ? { now: deps.now } : {})
+  const likes = () => createLikesServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}) })
 
   return [
     {

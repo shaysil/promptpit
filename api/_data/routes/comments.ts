@@ -9,7 +9,7 @@ import type { RouteDeps } from './deps.ts'
 export function commentsRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
-  const comments = () => createCommentsServer(deps.db(), deps.now ? { now: deps.now } : {})
+  const comments = () => createCommentsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}) })
 
   return [
     {

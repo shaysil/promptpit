@@ -6,7 +6,7 @@
 // Lock order, to rule out deadlocks: the person (`lockPerson`) before the post (`lockPost`), never the reverse.
 import { eq, sql } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
-import type { Tx } from '../../_db/client.ts'
+import type { DbOrTx, Tx } from '../../_db/client.ts'
 import { comments, likes, posts, profiles } from '../../_db/schema.ts'
 
 /** Locks the post row (`FOR NO KEY UPDATE`: foreign-key checks by other writers are not blocked). 404 when it is gone. */
@@ -47,4 +47,10 @@ export async function recountComments(tx: Tx, postId: string): Promise<number> {
     .where(eq(posts.id, postId))
     .returning({ n: posts.commentCount })
   return row?.n ?? 0
+}
+
+/** The two counters of a post as stored now (the `post.counts` event carries both). */
+export async function postCounts(tx: DbOrTx, postId: string): Promise<{ likeCount: number; commentCount: number }> {
+  const [row] = await tx.select({ likeCount: posts.likeCount, commentCount: posts.commentCount }).from(posts).where(eq(posts.id, postId))
+  return row ?? { likeCount: 0, commentCount: 0 }
 }

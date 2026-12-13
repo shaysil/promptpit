@@ -9,6 +9,7 @@ import type { Db } from '../../_db/client.ts'
 import { type AlertPrefsRow, alertPrefs, conversationMembers, conversations, friendships, profiles } from '../../_db/schema.ts'
 import { Outbox, publisherOf } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
+import { flushOutbox } from './events.ts'
 
 const toAlertPrefs = (userId: string, row?: AlertPrefsRow): AlertPrefs => ({
   userId,
@@ -68,7 +69,7 @@ export function createPrefsServer(db: Db, opts: { now?: () => Date; hub?: RouteD
       })
       if (changed) {
         const hub = publisherOf(opts)
-        await outbox.flush(hub, async () => 0)
+        await flushOutbox(db, opts, outbox)
         if (showOnline && opts.hub?.()?.isOnline?.(me.userId)) hub.publish({ t: 'presence', userId: me.userId, online: true })
       }
       return { showOnline }
