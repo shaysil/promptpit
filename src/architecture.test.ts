@@ -99,6 +99,13 @@ const RULES: Rule[] = [
     pattern: /\/api\/(?:data|auth)\b|\bfetch\(/,
   },
   {
+    // IM.14: the browser's POST to the presigned bucket URL is a storage request, so it stays in src/data/ with the rest of the
+    // data layer's network calls (`src/data/http/media.ts`).
+    name: 'XMLHttpRequest appears only under src/data/',
+    applies: (file) => file.startsWith('src/') && !file.startsWith('src/data/') && file !== THIS_FILE,
+    pattern: /\bXMLHttpRequest\b/,
+  },
+  {
     // §8.3, §6.13: drafts are read and written through `data.drafts`, never by their storage key.
     name: 'the draft storage key pp.draft appears only under src/data/',
     applies: (file) => !file.startsWith('src/data/') && file !== THIS_FILE,
@@ -365,6 +372,18 @@ describe('architecture', () => {
           'src/lib/b.ts': 'const key = `pp.draft.${id}`',
           'src/features/c.tsx': `const k = 'pp.ui'; const drafts = data.drafts`,
           'src/data/http/drafts.ts': 'const key = `pp.draft.${id}`',
+        }),
+      ).toEqual(['src/features/a.tsx', 'src/lib/b.ts'])
+    })
+
+    it('XMLHttpRequest rule flags it outside src/data/ (IM.14), in tests too', () => {
+      const rule = RULES.find((r) => r.name.startsWith('XMLHttpRequest'))!
+      expect(
+        findViolations(rule, {
+          'src/features/a.tsx': `const xhr = new XMLHttpRequest()`,
+          'src/lib/b.ts': `vi.stubGlobal('XMLHttpRequest', Fake)`,
+          'src/data/http/media.ts': `const xhr = new XMLHttpRequest()`,
+          'src/features/c.tsx': `const ok = 'XMLHttpRequestLike'`,
         }),
       ).toEqual(['src/features/a.tsx', 'src/lib/b.ts'])
     })

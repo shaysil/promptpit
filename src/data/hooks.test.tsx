@@ -11,6 +11,7 @@ import {
   useComments,
   useConnectedProviders,
   useFeed,
+  useMediaUsage,
   useHasLiked,
   useLatestLiker,
   usePost,
@@ -526,5 +527,25 @@ describe('usePrefetchFeed (SPEC §10.2)', () => {
     renderHook(() => usePrefetchFeed('everyone', 'all'), { wrapper })
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(seen).toEqual([])
+  })
+})
+
+describe('useMediaUsage', () => {
+  it('reads GET /media/usage for the signed-in person and refreshes after an upload is removed', async () => {
+    let used = 100
+    server.use(http.get('*/api/data/media/usage', () => wire({ usedBytes: used, quota: 41943040 })))
+    server.use(http.delete('*/api/data/media/:id', () => wire({ ok: true })))
+    const { result } = render(() => useMediaUsage())
+    await waitFor(() => expect(result.current.data).toEqual({ usedBytes: 100, quota: 41943040 }))
+    used = 0
+    await act(() => layer.media.remove('m1'))
+    await waitFor(() => expect(result.current.data?.usedBytes).toBe(0))
+  })
+
+  it('is offline with no data when the browser is offline', async () => {
+    onlineManager.setOnline(false)
+    const { result } = render(() => useMediaUsage())
+    await waitFor(() => expect(result.current.status).toBe('offline'))
+    expect(result.current.data).toBeUndefined()
   })
 })

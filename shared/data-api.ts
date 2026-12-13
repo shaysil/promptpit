@@ -204,6 +204,27 @@ export interface MediaWire {
   bytes: number
 }
 
+/** The browser reads the ticket, the checked image and the usage with these (the server builds them from its own types). */
+export const uploadTicketSchema = z.object({
+  mediaId: z.string(),
+  upload: z.object({ url: z.string(), fields: z.record(z.string(), z.string()) }),
+}) satisfies z.ZodType<UploadTicketWire>
+export const mediaWireSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['post', 'avatar', 'message']),
+  mime: z.enum(['image/webp', 'image/gif']),
+  width: z.number(),
+  height: z.number(),
+  bytes: z.number(),
+}) satisfies z.ZodType<MediaWire>
+export const mediaUsageSchema = z.object({ usedBytes: z.number(), quota: z.number() }) satisfies z.ZodType<MediaUsageWire>
+
+/** `GET /media/usage`: the caller's stored image bytes (ready and pending, seed rows excluded) and the per-person quota. */
+export interface MediaUsageWire {
+  usedBytes: number
+  quota: number
+}
+
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) if (value !== undefined) search.set(key, String(value))
@@ -254,6 +275,7 @@ export const DATA_ROUTES = {
   alertPrefs: () => '/api/data/prefs/alerts',
   // Images (IM.9). `media(id, 'thumb')` answers a 302 to a signed URL of the thumbnail.
   mediaUploads: () => '/api/data/media/uploads',
+  mediaUsage: () => '/api/data/media/usage',
   mediaComplete: (mediaId: string) => `/api/data/media/${id(mediaId)}/complete`,
   media: (mediaId: string, variant?: 'thumb') => `/api/data/media/${id(mediaId)}${query({ v: variant })}`,
   // The proxy routes (M6, mounted in the data router; responses in shared/api.ts)

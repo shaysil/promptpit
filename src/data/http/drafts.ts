@@ -2,7 +2,9 @@
 // session has expired or while offline (Review focus 3).
 import { z } from 'zod'
 import { DataError } from '@shared/domain/errors.ts'
+import { MEDIA_LIMITS } from '@shared/rules/media.ts'
 import type { DraftsRepo } from '../repos'
+import type { Draft } from '../types'
 
 // Exported so tests name the stored entry without repeating the literal (src/architecture.test.ts keeps it under src/data/).
 export const draftKey = (userId: string) => `pp.draft.${userId}`
@@ -17,28 +19,49 @@ const isQuota = (error: unknown) =>
     error.code === 1014)
 
 const draft = z.object({
-  type: z.enum(['text', 'video', 'link', 'prompt']),
+  type: z.enum(['text', 'video', 'link', 'prompt', 'image']),
   caption: z.string(),
   fields: z.record(z.string(), z.string()),
+  // The uploaded media ids and their descriptions, never the bytes (IM-spec §1 Drafts). Drafts from before images have none.
+  images: z
+    .array(z.object({ mediaId: z.string().min(1), alt: z.string().optional() }))
+    .max(MEDIA_LIMITS.maxImages)
+    .optional(),
   savedAt: z.string(),
 })
 
-export function createDrafts(): DraftsRepo {
+export function createDrafts(deps: {
+  /** Whether the server still has this media id for the person: `undefined` when that cannot be told. */
+  exists: (mediaId: string) => Promise<boolean | undefined>
+}): DraftsRepo {
+  async function get(userId: string): Promise<Draft | undefined> {
+    try {
+      const text = localStorage.getItem(key(userId))
+      return text === null ? undefined : (draft.parse(JSON.parse(text)) as Draft)
+    } catch {
+      return undefined
+    }
+  }
+  async function save(userId: string, value: Draft): Promise<void> {
+    try {
+      localStorage.setItem(key(userId), JSON.stringify(value))
+    } catch (error) {
+      throw new DataError(isQuota(error) ? 'quota' : 'server', 'The draft was not saved')
+    }
+  }
   return {
-    async get(userId) {
-      try {
-        const text = localStorage.getItem(key(userId))
-        return text === null ? undefined : draft.parse(JSON.parse(text))
-      } catch {
-        return undefined
-      }
-    },
-    async save(userId, value) {
-      try {
-        localStorage.setItem(key(userId), JSON.stringify(value))
-      } catch (error) {
-        throw new DataError(isQuota(error) ? 'quota' : 'server', 'The draft was not saved')
-      }
+    get,
+    save,
+    async restore(userId) {
+      const saved = await get(userId)
+      if (!saved?.images?.length) return { draft: saved, expired: false }
+      // Only a `not_found` drops an id: offline or a server error says nothing about the image.
+      const states = await Promise.all(saved.images.map((image) => deps.exists(image.mediaId)))
+      const images = saved.images.filter((_, i) => states[i] !== false)
+      if (images.length === saved.images.length) return { draft: saved, expired: false }
+      const cleaned: Draft = { ...saved, images }
+      await save(userId, cleaned).catch(() => undefined) // not saved: the next open finds them gone again
+      return { draft: cleaned, expired: true }
     },
     async clear(userId) {
       try {

@@ -574,6 +574,24 @@ describe('quota, rate and the shared caps', () => {
   })
 })
 
+describe('GET /media/usage', () => {
+  it('sums the caller\'s own ready and pending bytes against the 40 MB quota, seed rows and other people excluded', async () => {
+    expect((await as(a)<{ usedBytes: number; quota: number }>('GET', DATA_ROUTES.mediaUsage())).data).toEqual({ usedBytes: 0, quota: MEDIA_LIMITS.personQuota })
+    await uploaded(a, fx.webpVp8x(40, 30), { bytes: fx.webpVp8x(40, 30).length })
+    await ticket(a, { bytes: 5000 }) // pending, still counts
+    await ticket(b, { bytes: 7000 })
+    await db().insert(media).values({ id: 'seed-u', ownerId: a.id, kind: 'post', mime: 'image/webp', width: 1, height: 1, bytes: 9999, status: 'ready', isSeed: true })
+    const mine = await as(a)<{ usedBytes: number; quota: number }>('GET', DATA_ROUTES.mediaUsage())
+    expect(mine.status).toBe(200)
+    expect(mine.data).toEqual({ usedBytes: fx.webpVp8x(40, 30).length + 5000, quota: MEDIA_LIMITS.personQuota })
+    expect((await as(b)<{ usedBytes: number }>('GET', DATA_ROUTES.mediaUsage())).data.usedBytes).toBe(7000)
+  })
+
+  it('needs a session, and is not mistaken for a media id', async () => {
+    expect((await client(app)('GET', DATA_ROUTES.mediaUsage())).status).toBe(401)
+  })
+})
+
 describe('GET /media/:id', () => {
   it('shows a ready but unattached image only to its owner, and an attached one to every member', async () => {
     const t = await uploaded(a, fx.webpVp8x(40, 30))

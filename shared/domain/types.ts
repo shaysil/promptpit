@@ -243,5 +243,7 @@ export interface Draft {
   type: PostType
   caption: string
   fields: Record<string, string>
+  /** The uploaded images (media ids and descriptions), in order; the bytes are never kept on the device (IM-spec §1 Drafts). */
+  images?: PostImage[]
   savedAt: string
 }

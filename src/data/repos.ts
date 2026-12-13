@@ -1,7 +1,9 @@
 // Repository interfaces: the Phase 2 boundary (SPEC §8.3, PLAN M2.2). The UI depends only on these.
 // UI prefs are synchronous (localStorage); everything else is async. The implementation is src/data/http/.
 
-import type { AccountSummary, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
+import type { AccountSummary, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
+import type { CropBox, ProcessedImage } from '@/lib/image/types'
+import type { MediaKind } from '@shared/rules/media.ts'
 import type { SocialProvider } from '@shared/domain/social.ts'
 import type {
   AlertPrefs,
@@ -114,8 +116,37 @@ export interface NotificationsRepo {
 
 export interface DraftsRepo {
   get(userId: string): Promise<Draft | undefined>
+  /**
+   * The draft for the composer: like `get`, but a draft's uploaded images that the server no longer has (swept after 24 h,
+   * discarded) are dropped from it, and `expired` says so, so the composer can tell the person. An image whose state cannot
+   * be learned (offline, a server error) stays. The cleaned draft is saved again.
+   */
+  restore(userId: string): Promise<{ draft: Draft | undefined; expired: boolean }>
   save(userId: string, d: Draft): Promise<void>
   clear(userId: string): Promise<void>
+}
+
+/** Images (IM-spec "Client"): the device pipeline, the upload to the bucket, discards and read URLs. */
+export interface MediaRepo {
+  /** Resizes and re-encodes on the device (`src/lib/image/process.ts`); rejects `ImageError`, which the UI maps to copy. */
+  process(file: Blob, kind: Exclude<MediaKind, 'message'>, crop?: CropBox): Promise<ProcessedImage>
+  /**
+   * Ticket, then the file to the bucket, then the server's check. `onProgress` gets 0, then fractions of the bytes sent, then 1
+   * when the image is ready. Rejects `quota_exceeded`, `uploads_paused`, `media_invalid` (refused), `upload_failed` (the bucket
+   * refused, the network failed, or the file never arrived), `offline`, or `AbortError` when `signal` aborts.
+   */
+  upload(
+    image: ProcessedImage,
+    kind: Exclude<MediaKind, 'message'>,
+    onProgress: (fraction: number) => void,
+    signal?: AbortSignal,
+  ): Promise<MediaWire>
+  /** Discards the person's own unattached upload. An image that is already gone counts as removed. */
+  remove(mediaId: string): Promise<void>
+  /** The URL of an image for `<img src>`: the browser follows the redirect to the bucket. No request is made. */
+  urlFor(mediaId: string, variant?: 'thumb'): string
+  /** The person's stored image bytes and their quota. */
+  usage(): Promise<MediaUsageWire>
 }
 
 export interface PrefsRepo {
@@ -154,6 +185,7 @@ export interface DataLayer {
   friends: FriendsRepo
   notifications: NotificationsRepo
   drafts: DraftsRepo
+  media: MediaRepo
   prefs: PrefsRepo
   admin: AdminRepo
   demo: DemoRepo

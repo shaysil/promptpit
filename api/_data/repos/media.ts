@@ -5,7 +5,7 @@
 // Each function takes the acting person from the route's `requireMember`, never from input. Server-only; takes an
 // injected Db and an optional BlobStore (undefined = no storage configured).
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
-import type { MediaWire, UploadRequest, UploadTicketWire } from '../../../shared/data-api.ts'
+import type { MediaUsageWire, MediaWire, UploadRequest, UploadTicketWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import { checkUpload, limitFor, mediaKey, MEDIA_LIMITS, sniffImage, thumbKey, uploadKey, type MediaKind } from '../../../shared/rules/media.ts'
@@ -180,6 +180,15 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
   }
 
   return {
+    /** What counts against the person's quota: their own ready and pending bytes, seed rows excluded (as in `requestUpload`). */
+    async usage(me: SessionUser): Promise<MediaUsageWire> {
+      const [mine] = await db
+        .select({ n: sql<number>`coalesce(sum(${media.bytes}), 0)::float8` })
+        .from(media)
+        .where(and(eq(media.ownerId, me.userId), eq(media.isSeed, false)))
+      return { usedBytes: mine?.n ?? 0, quota: MEDIA_LIMITS.personQuota }
+    },
+
     /**
      * Checks the declared limits, the rate, the person's quota and the shared caps, then inserts a pending row and a
      * ticket row and returns the presigned POST (valid 10 minutes). Everything that counts runs under one advisory lock,
