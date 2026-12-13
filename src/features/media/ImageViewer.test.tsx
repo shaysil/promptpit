@@ -17,10 +17,19 @@ import { ImageGrid } from '@/features/post-card/ImageGrid'
 import { initI18n } from '@/i18n'
 import { ImageViewer } from './ImageViewer'
 
-const img = (n: number, extra: Partial<PostImageView> = {}): PostImageView => ({ mediaId: `m${n}`, width: 800, height: 600, mime: 'image/webp', ...extra })
+const img = (n: number, extra: Partial<PostImageView> = {}): PostImageView => ({ mediaId: `m${n}`, width: 800, height: 600, mime: 'image/webp', thumbReady: true, ...extra })
 const imagePost = (images: PostImageView[]): Post => post('p1', { type: 'image', authorId: 'u2', images } as Partial<Post>)
 
 let current: Post
+const originalMatchMedia = window.matchMedia
+const reduceMotion = (reduce: boolean) => {
+  window.matchMedia = ((query: string) => ({
+    matches: reduce && query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as never
+}
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
@@ -39,6 +48,7 @@ beforeEach(() => {
   )
 })
 afterEach(async () => {
+  window.matchMedia = originalMatchMedia
   server.resetHandlers()
   server.events.removeAllListeners()
   await initI18n('en')
@@ -55,6 +65,8 @@ async function open(index = 0) {
   render(<ImageViewer overlay={{ view: 'image', postId: 'p1', index }} onClose={onClose} />, { wrapper })
   const dialog = screen.getByRole('dialog')
   await within(dialog).findByRole('img')
+  // The dialog moves the focus into itself; key presses then start inside the popup, as in a browser.
+  await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
   return { onClose, dialog }
 }
 const shown = (dialog: HTMLElement) => within(dialog).getByRole('img')
@@ -87,7 +99,9 @@ describe('ImageViewer', () => {
     expect(counter(dialog)).toHaveTextContent('3 / 4')
     await userEvent.keyboard('{ArrowRight}{ArrowRight}')
     expect(counter(dialog)).toHaveTextContent('4 / 4')
-    expect(within(dialog).queryByRole('button', { name: 'Next image' })).toBeNull()
+    // At the end the button stays (focus must not fall out of the viewer), marked as unavailable.
+    expect(within(dialog).getByRole('button', { name: 'Next image' })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(dialog).getByRole('button', { name: 'Previous image' })).not.toHaveAttribute('aria-disabled', 'true')
     await userEvent.keyboard('{ArrowLeft}')
     expect(counter(dialog)).toHaveTextContent('3 / 4')
   })
@@ -111,6 +125,53 @@ describe('ImageViewer', () => {
     expect(counter(dialog)).toHaveTextContent('4 / 4')
     expect(within(dialog).getByText('צילום מסך', { selector: 'p' })).toHaveAttribute('dir', 'rtl')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Previous image' }))
+    expect(counter(dialog)).toHaveTextContent('3 / 4')
+  })
+
+  it('keeps the focus on a button when Next reaches the last image, and announces the counter politely', async () => {
+    const { dialog } = await open(2)
+    expect(counter(dialog)).toHaveAttribute('aria-live', 'polite')
+    const next = within(dialog).getByRole('button', { name: 'Next image' })
+    await userEvent.click(next)
+    expect(counter(dialog)).toHaveTextContent('4 / 4')
+    expect(next).toBeInTheDocument()
+    expect(next).toHaveFocus()
+    expect(next).toHaveAttribute('aria-disabled', 'true')
+    // Pressing it again goes nowhere.
+    await userEvent.click(next)
+    expect(counter(dialog)).toHaveTextContent('4 / 4')
+    // The same at the first image.
+    const previous = within(dialog).getByRole('button', { name: 'Previous image' })
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}')
+    expect(counter(dialog)).toHaveTextContent('1 / 4')
+    expect(previous).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(previous)
+    expect(previous).toHaveFocus()
+  })
+
+  it('reads the arrow keys from the viewer itself, and not while someone types or composes text', async () => {
+    const { dialog } = await open(1)
+    // The popup itself has the key (nothing inside is focused).
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+    expect(counter(dialog)).toHaveTextContent('3 / 4')
+    // A field inside the viewer keeps its arrow keys.
+    const field = document.createElement('input')
+    dialog.appendChild(field)
+    fireEvent.keyDown(field, { key: 'ArrowRight' })
+    const editable = document.createElement('div')
+    editable.setAttribute('contenteditable', 'true')
+    dialog.appendChild(editable)
+    fireEvent.keyDown(editable, { key: 'ArrowLeft' })
+    for (const tag of ['textarea', 'select']) {
+      const el = document.createElement(tag)
+      dialog.appendChild(el)
+      fireEvent.keyDown(el, { key: 'ArrowRight' })
+    }
+    // An input method picking a candidate.
+    fireEvent.keyDown(dialog, { key: 'ArrowRight', isComposing: true })
+    expect(counter(dialog)).toHaveTextContent('3 / 4')
+    // Nothing outside the viewer is listened to.
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
     expect(counter(dialog)).toHaveTextContent('3 / 4')
   })
 
@@ -161,6 +222,58 @@ describe('ImageViewer', () => {
     fireEvent.pointerUp(stage, { pointerId: 1, clientX: 100, clientY: 100 })
     // A pinch is not a tap or a swipe: still on the same image.
     expect(counter(dialog)).toHaveTextContent('1 / 4')
+  })
+
+  describe('an animated GIF', () => {
+    const gifPost = (extra: Partial<PostImageView> = {}) => imagePost([img(1, { mime: 'image/gif', ...extra }), img(2)])
+    const originalOf = /\/api\/data\/media\/m1$/
+
+    it('plays at once without the preference, and has no play control', async () => {
+      reduceMotion(false)
+      current = gifPost()
+      const { dialog } = await open(0)
+      expect(shown(dialog).getAttribute('src')).toMatch(originalOf)
+      expect(within(dialog).queryByRole('button', { name: /animation/ })).toBeNull()
+    })
+
+    it('under reduced motion shows the still thumbnail with Play, and Pause goes back to the still', async () => {
+      reduceMotion(true)
+      current = gifPost()
+      const { dialog } = await open(0)
+      expect(shown(dialog).getAttribute('src')).toMatch(/\/m1\?v=thumb$/)
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Play animation' }))
+      expect(shown(dialog).getAttribute('src')).toMatch(originalOf)
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Pause animation' }))
+      expect(shown(dialog).getAttribute('src')).toMatch(/\/m1\?v=thumb$/)
+    })
+
+    it('under reduced motion without a ready thumbnail shows a placeholder with the description, and requests nothing until Play', async () => {
+      reduceMotion(true)
+      current = gifPost({ thumbReady: false, alt: 'A demo' })
+      const { dialog } = await open(0)
+      await within(dialog).findByRole('button', { name: 'Play animation' })
+      expect(dialog.querySelector('img')).toBeNull()
+      expect(within(dialog).getByRole('img', { name: 'A demo' })).toHaveClass('bg-surface')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Play animation' }))
+      expect(dialog.querySelector('img')!.getAttribute('src')).toMatch(originalOf)
+    })
+
+    it('starts paused again on the next visit to the image', async () => {
+      reduceMotion(true)
+      current = gifPost()
+      const { dialog } = await open(0)
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Play animation' }))
+      await userEvent.keyboard('{ArrowRight}{ArrowLeft}')
+      expect(shown(dialog).getAttribute('src')).toMatch(/\/m1\?v=thumb$/)
+    })
+
+    it('has no play control on a still image under reduced motion', async () => {
+      reduceMotion(true)
+      current = gifPost()
+      const { dialog } = await open(1)
+      expect(shown(dialog).getAttribute('src')).toMatch(/\/m2$/)
+      expect(within(dialog).queryByRole('button', { name: /animation/ })).toBeNull()
+    })
   })
 
   it('shows no counter or arrows for a single image', async () => {

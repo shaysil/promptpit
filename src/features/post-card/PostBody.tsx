@@ -47,7 +47,7 @@ export function PostBody({
   live?: boolean
   onViewCode?: () => void
   onOpenLive?: () => void
-  author?: Pick<User, 'displayName'>
+  author: Pick<User, 'displayName'>
   onOpenImage?: (index: number) => void
   eager?: boolean
 }) {
@@ -56,7 +56,7 @@ export function PostBody({
   const openLive = onOpenLive ? () => onOpenLive() : openExternal
   const images = imagesOf(post)
   const grid = (label?: 'screenshots') =>
-    images.length ? <ImageGrid images={images} author={author ?? { displayName: '' }} eager={eager} label={label} onOpen={onOpenImage} /> : null
+    images.length ? <ImageGrid images={images} author={author} eager={eager} label={label} onOpen={onOpenImage} /> : null
   switch (post.type) {
     case 'text':
       return null

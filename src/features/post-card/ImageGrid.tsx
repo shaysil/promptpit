@@ -3,7 +3,7 @@
 // a 2 x 2 grid. The cells are laid out by CSS grid, so the first image is at the inline-start in Hebrew too, and an image
 // itself is never mirrored. Every `<img>` has its stored size, `decoding="async"` and, but for the first card, lazy loading.
 import { useId, useState, type CSSProperties } from 'react'
-import { PlayIcon } from 'lucide-react'
+import { PauseIcon, PlayIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PostImageView, User } from '@shared/domain/types.ts'
 import { altFallback, gridLayout, singleAspect, type GridLayout } from '@shared/rules/media.ts'
@@ -60,6 +60,7 @@ export function ImageGrid({ images, author, eager = false, label, onOpen, classN
           key={image.mediaId}
           image={image}
           alt={image.alt ?? describe(index + 1)}
+          position={{ index: index + 1, total: shown.length }}
           single={layout === 'single'}
           className={cn(layout === 'one-two' && index === 0 && 'row-span-2', layout === 'pair' && 'aspect-square')}
           eager={eager}
@@ -82,6 +83,7 @@ export function ImageGrid({ images, author, eager = false, label, onOpen, classN
 function ImageCell({
   image,
   alt,
+  position,
   single,
   className,
   eager,
@@ -89,6 +91,7 @@ function ImageCell({
 }: {
   image: PostImageView
   alt: string
+  position: { index: number; total: number }
   single: boolean
   className?: string
   eager: boolean
@@ -101,23 +104,38 @@ function ImageCell({
   const [playing, setPlaying] = useState(false)
   const gif = image.mime === 'image/gif'
   // The grid shows the thumbnail; an animated GIF shows its original, which moves, unless the person asked for less
-  // motion: then it shows the still thumbnail with a play button until it is pressed.
-  const still = gif && reduced && !playing
+  // motion: then it shows its still thumbnail and a play button, and plays only while it is pressed on. Without a ready
+  // thumbnail `?v=thumb` would redirect to the animation, so a placeholder stands in and no image is requested.
+  const toggle = gif && reduced
+  const still = toggle && !playing
+  const placeholder = still && !image.thumbReady
   const src = gif && !still ? media.urlFor(image.mediaId) : media.urlFor(image.mediaId, 'thumb')
-  const picture = (
+  const description = image.alt ? textDirection(image.alt, uiDir) : undefined
+  const picture = placeholder ? (
+    <div
+      role="img"
+      aria-label={alt}
+      dir={description}
+      className="flex size-full items-center justify-center overflow-hidden bg-surface p-3 text-center text-meta text-muted"
+    >
+      {image.alt ? <span aria-hidden>{image.alt}</span> : null}
+    </div>
+  ) : (
     <img
       src={src}
       width={image.width}
       height={image.height}
       alt={alt}
       // The description is the author's own text: its direction comes from its letters.
-      dir={image.alt ? textDirection(image.alt, uiDir) : undefined}
+      dir={description}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
       draggable={false}
       className={cn('block size-full', single ? 'object-contain' : 'object-cover')}
     />
   )
+  const label = (kind: 'play' | 'pause') =>
+    position.total > 1 ? t(`media.gif.${kind}Of`, position) : t(`media.gif.${kind}`)
   return (
     <div data-slot="image-cell" className={cn('relative min-h-0 min-w-0 overflow-hidden bg-surface', className)}>
       {onOpen ? (
@@ -127,14 +145,14 @@ function ImageCell({
       ) : (
         picture
       )}
-      {still ? (
+      {toggle ? (
         <button
           type="button"
-          onClick={() => setPlaying(true)}
+          onClick={() => setPlaying(still)}
           className="absolute start-1/2 top-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-pill border border-line-strong bg-bg text-ink rtl:translate-x-1/2"
         >
-          <PlayIcon aria-hidden className="size-5" />
-          <span className="sr-only">{t('media.gif.play')}</span>
+          {still ? <PlayIcon aria-hidden className="size-5" /> : <PauseIcon aria-hidden className="size-5" />}
+          <span className="sr-only">{label(still ? 'play' : 'pause')}</span>
         </button>
       ) : null}
     </div>

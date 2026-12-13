@@ -515,7 +515,10 @@
       "unavailable": "This image is not available."
     },
     "gif": {
-      "play": "Play animation"
+      "play": "Play animation",
+      "pause": "Pause animation",
+      "playOf": "Play animation {{index}} of {{total}}",
+      "pauseOf": "Pause animation {{index}} of {{total}}"
     }
   },
   "likers": {

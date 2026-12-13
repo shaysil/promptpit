@@ -49,7 +49,7 @@ const repo = z.looseObject({
 const preview = z.looseObject({ url: str, title: opt, description: opt, image: opt, siteName: opt, favicon: opt, fetchedAt: str })
 
 // What a reader gets for a post image (PostImageView): the media id and its description, and the size and type the grid needs.
-const postImages = z.array(z.looseObject({ mediaId: str, alt: opt, width: z.number(), height: z.number(), mime: z.enum(['image/webp', 'image/gif']) }))
+const postImages = z.array(z.looseObject({ mediaId: str, alt: opt, width: z.number(), height: z.number(), mime: z.enum(['image/webp', 'image/gif']), thumbReady: z.boolean() }))
 
 const base = {
   id: str,

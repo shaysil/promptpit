@@ -29,6 +29,7 @@ const img = (n: number, extra: Partial<PostImageView> = {}): PostImageView => ({
   width: 800,
   height: 600,
   mime: 'image/webp',
+  thumbReady: true,
   ...extra,
 })
 const many = (n: number) => Array.from({ length: n }, (_, i) => img(i + 1))
@@ -95,7 +96,7 @@ describe('ImageGrid pictures', () => {
     expect(pic).toHaveAttribute('height', '480')
     expect(pic).toHaveAttribute('decoding', 'async')
     expect(pic).toHaveAttribute('loading', 'lazy')
-    expect(pic.getAttribute('src')).toMatch(/\/api\/data\/media\/m1\?v=thumb$/)
+    expect(pic.getAttribute('src')).toMatch(/\/media\/m1\?v=thumb$/)
   })
 
   it('loads at once on the first card', () => {
@@ -149,25 +150,58 @@ describe('ImageGrid in Hebrew', () => {
 })
 
 describe('ImageGrid animated GIFs', () => {
-  const gif = (n = 1) => img(n, { mime: 'image/gif' })
+  const gif = (n = 1, extra: Partial<PostImageView> = {}) => img(n, { mime: 'image/gif', ...extra })
+  const originalOf = (id: string) => new RegExp(`/media/${id}$`)
 
   it('plays an animated GIF at once (the original) without the preference, and shows no play button', () => {
     reduceMotion(false)
     render(<ImageGrid images={[gif()]} author={AUTHOR} />, { wrapper })
-    expect(screen.getByRole('img').getAttribute('src')).toMatch(/\/api\/data\/media\/m1$/)
-    expect(screen.queryByRole('button', { name: 'Play animation' })).toBeNull()
+    expect(screen.getByRole('img').getAttribute('src')).toMatch(originalOf('m1'))
+    expect(screen.queryByRole('button', { name: /animation/ })).toBeNull()
   })
 
-  it('under reduced motion shows the still thumbnail and a play button, and loads the animation only when pressed', async () => {
+  it('under reduced motion shows the still thumbnail and a play button named by its place, and plays and pauses on press', async () => {
     reduceMotion(true)
-    render(<ImageGrid images={[gif(1), img(2)]} author={AUTHOR} />, { wrapper })
-    const [first, second] = screen.getAllByRole('img')
-    expect(first!.getAttribute('src')).toMatch(/\?v=thumb$/)
-    expect(second!.getAttribute('src')).toMatch(/\?v=thumb$/)
-    // One play button: for the GIF only.
-    const play = screen.getByRole('button', { name: 'Play animation' })
-    await userEvent.click(play)
-    expect(screen.getAllByRole('img')[0]!.getAttribute('src')).toMatch(/\/api\/data\/media\/m1$/)
-    expect(screen.queryByRole('button', { name: 'Play animation' })).toBeNull()
+    render(<ImageGrid images={[img(1), gif(2), img(3)]} author={AUTHOR} />, { wrapper })
+    for (const pic of screen.getAllByRole('img')) expect(pic.getAttribute('src')).toMatch(/\?v=thumb$/)
+    // One button: for the GIF only, named "2 of 3".
+    expect(screen.getAllByRole('button', { name: /animation/ })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Play animation 2 of 3' }))
+    expect(screen.getAllByRole('img')[1]!.getAttribute('src')).toMatch(originalOf('m2'))
+    await userEvent.click(screen.getByRole('button', { name: 'Pause animation 2 of 3' }))
+    expect(screen.getAllByRole('img')[1]!.getAttribute('src')).toMatch(/\?v=thumb$/)
+    expect(screen.getByRole('button', { name: 'Play animation 2 of 3' })).toBeInTheDocument()
+  })
+
+  it('names the play button without a position when the GIF is the only image', () => {
+    reduceMotion(true)
+    render(<ImageGrid images={[gif()]} author={AUTHOR} />, { wrapper })
+    expect(screen.getByRole('button', { name: 'Play animation' })).toBeInTheDocument()
+  })
+
+  it('under reduced motion, a GIF without a ready thumbnail shows a placeholder with its description, and no <img> until pressed', async () => {
+    reduceMotion(true)
+    const { container } = render(<ImageGrid images={[gif(1, { thumbReady: false, alt: 'A demo' })]} author={AUTHOR} />, { wrapper })
+    // The thumbnail address would redirect to the animated original: nothing is requested.
+    expect(container.querySelector('img')).toBeNull()
+    const placeholder = screen.getByRole('img', { name: 'A demo' })
+    expect(placeholder).toHaveClass('bg-surface')
+    expect(placeholder).toHaveTextContent('A demo')
+    await userEvent.click(screen.getByRole('button', { name: 'Play animation' }))
+    expect(container.querySelector('img')!.getAttribute('src')).toMatch(originalOf('m1'))
+    await userEvent.click(screen.getByRole('button', { name: 'Pause animation' }))
+    expect(container.querySelector('img')).toBeNull()
+  })
+
+  it('a placeholder without a description is named "Image n of N, by <name>" and shows no text', () => {
+    reduceMotion(true)
+    render(<ImageGrid images={[gif(1, { thumbReady: false }), img(2)]} author={AUTHOR} />, { wrapper })
+    expect(screen.getByRole('img', { name: 'Image 1 of 2, by Omar Haddad' })).toHaveTextContent('')
+  })
+
+  it('a still image uses the thumbnail address whatever thumbReady says (the original is a picture too)', () => {
+    reduceMotion(true)
+    render(<ImageGrid images={[img(1, { thumbReady: false })]} author={AUTHOR} />, { wrapper })
+    expect(screen.getByRole('img').getAttribute('src')).toMatch(/\?v=thumb$/)
   })
 })

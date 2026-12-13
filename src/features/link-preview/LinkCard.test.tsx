@@ -10,6 +10,8 @@ import { initI18n } from '@/i18n'
 import { PostBody } from '@/features/post-card/PostBody'
 import { SAMPLE_SITES } from '@shared/link-fixtures.ts'
 
+const AUTHOR = { displayName: 'Omar Haddad' }
+
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
@@ -28,7 +30,7 @@ function mount(ui: Post) {
   return render(
     <QueryClientProvider client={queryClient}>
       <DataProvider layer={createHttpDataLayer({ queryClient })}>
-        <PostBody post={ui} live />
+        <PostBody author={AUTHOR} post={ui} live />
       </DataProvider>
     </QueryClientProvider>,
   )

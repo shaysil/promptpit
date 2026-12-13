@@ -121,7 +121,7 @@ describe('create with images', () => {
   it('attaches an image post: sets attachedAt, tags the original and the thumbnail attached, and returns the images with their size', async () => {
     const id = await ready(me.userId, { thumb: true })
     const post = await server().create(me, { type: 'image', caption: 'Look', images: [img(id, 'A chart')] })
-    expect(post).toMatchObject({ type: 'image', images: [{ mediaId: id, alt: 'A chart', width: 40, height: 30, mime: 'image/webp' }] })
+    expect(post).toMatchObject({ type: 'image', images: [{ mediaId: id, alt: 'A chart', width: 40, height: 30, mime: 'image/webp', thumbReady: false }] })
     expect((await rowOf(id))!.attachedAt).toBeInstanceOf(Date)
     expect(blobs.stateOf(mediaKey(id))).toBe('attached')
     expect(blobs.stateOf(thumbKey(id))).toBe('attached')
