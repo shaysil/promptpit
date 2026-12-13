@@ -48,6 +48,12 @@ export function useMentionDirectory() {
   return { ...people, friendIds }
 }
 
+/** The current handles, for showing a stored text to a reader (`MentionText`): `ready` is false until the cohort has arrived. */
+export function useMentionNames(): { ready: boolean; handleOf: HandleOf } {
+  const { ready, handleOf } = usePeople()
+  return { ready, handleOf }
+}
+
 // While the people are not known the shortest handle is assumed, so a length is never counted too high.
 const SHORTEST: HandleOf = () => 'xyz'
 

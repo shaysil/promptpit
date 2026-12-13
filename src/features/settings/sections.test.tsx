@@ -326,7 +326,19 @@ describe('alerts', () => {
     expect(within(card).getByText(/Push notifications arrive in a later update/)).toBeInTheDocument()
     expect(await toggle('Likes on your posts')).toBeChecked()
     expect(await toggle('Comments on your posts')).not.toBeChecked()
-    expect(within(card).getAllByRole('switch')).toHaveLength(5)
+    expect(within(card).getAllByRole('switch')).toHaveLength(6)
+  })
+
+  it('has a Mentions switch, on by default, and turning it off sends only that (IM-spec §5)', async () => {
+    open()
+    const mentions = await toggle('Mentions in posts and comments')
+    expect(mentions).toBeChecked()
+    await userEvent.click(mentions)
+    await waitFor(() => expect(mentions).not.toBeChecked())
+    expect(asked(PATHS.alertPrefs, 'PATCH')).toHaveLength(1)
+    expect(asked(PATHS.alertPrefs, 'PATCH')[0]!.body).toEqual({ mention: false })
+    expect(alertPrefs.mention).toBe(false)
+    expect(alertPrefs.like).toBe(true)
   })
 
   it('turning a type off sends it, and stays off', async () => {

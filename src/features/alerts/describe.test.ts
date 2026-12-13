@@ -53,11 +53,18 @@ describe('describeNotification (SPEC §6.10)', () => {
     expect(text(request, ['Omar'], 'accepted')).toBe(`You and ${omar} are now friends`)
   })
 
-  it('has a neutral mention sentence that does not claim a comment, in English and Hebrew', () => {
-    const mention = alert('mention', ['a'])
-    expect(text(mention, ['Omar'])).toBe(`${omar} mentioned you`)
-    expect(text(mention, ['Omar'], undefined, 'he')).toBe(he.alerts.mentionFallback.replace('{{a}}', omar))
-    expect(text(mention, ['Omar'])).not.toMatch(/comment/i)
+  it('says where a mention was, in a post or in a comment, in English and Hebrew', () => {
+    const post = alert('mention', ['a'])
+    const inComment = { ...post, commentId: 'c1' }
+    expect(text(post, ['Omar'])).toBe(`${omar} mentioned you in a post`)
+    expect(text(inComment, ['Omar'])).toBe(`${omar} mentioned you in a comment`)
+    expect(text(post, ['Omar'], undefined, 'he')).toBe(he.alerts.mention.post.replace('{{a}}', omar))
+    expect(text(inComment, ['Omar'], undefined, 'he')).toBe(he.alerts.mention.comment.replace('{{a}}', omar))
+    expect(text(inComment, ['Omar'], undefined, 'he')).not.toBe(text(post, ['Omar'], undefined, 'he'))
+  })
+
+  it('never groups a mention: it names one person whatever the actor list holds', () => {
+    expect(describeNotification(alert('mention', ['a', 'b', 'c']), people('Omar', 'Maya', 'Ben'), {}).values).toEqual({ a: omar })
   })
 
   it('has the accept and new-post sentences', () => {

@@ -410,6 +410,86 @@ describe('reading', () => {
   })
 })
 
+describe('mention alerts (IM-spec §5)', () => {
+  const ZED = person('01J00000000000000000000009', 'zed2', 'Zed Quill')
+  const token = `<@${ZED.id}>`
+
+  it('says where it happened and opens the post, or the comment for a mention in a comment', async () => {
+    alerts = [
+      alert('m1', 'mention', [OMAR.id], { postId: 'p5', updatedAt: at(1) }),
+      alert('m2', 'mention', [YAEL.id], { postId: 'p6', commentId: 'c9', updatedAt: at(2) }),
+    ]
+    const { router } = open()
+    const list = await unreadList()
+    expect(sentences(list)).toEqual([
+      `${isolate('Omar Haddad')} mentioned you in a post`,
+      `${isolate('יעל כהן')} mentioned you in a comment`,
+    ])
+    const links = within(list).getAllByRole('link')
+    expect(links[0]).toHaveAttribute('href', '/p/p5')
+    expect(links[1]).toHaveAttribute('href', '/p/p6#c-c9')
+    await userEvent.click(links[1]!)
+    expect(router.state.location.pathname).toBe('/p/p6')
+    expect(router.state.location.hash).toBe('#c-c9')
+    await waitFor(() => expect(writes()).toEqual([`POST ${DATA_ROUTES.notificationRead('m2')}`]))
+  })
+
+  it('shows a mention alert and a comment alert for the same comment as two rows', async () => {
+    alerts = [
+      alert('m1', 'mention', [OMAR.id], { postId: 'p5', commentId: 'c9', updatedAt: at(1) }),
+      alert('n1', 'comment', [OMAR.id], { postId: 'p5', quote: 'Hi', updatedAt: at(2) }),
+    ]
+    open()
+    expect(sentences(await unreadList())).toEqual([
+      `${isolate('Omar Haddad')} mentioned you in a comment`,
+      `${isolate('Omar Haddad')} commented on your post`,
+    ])
+  })
+
+  it('quotes a comment with each mention as its current @handle, not as a token', async () => {
+    people = [ME, OMAR, ZED]
+    alerts = [alert('n1', 'comment', [OMAR.id], { postId: 'p5', quote: `thanks ${token} for this`, updatedAt: at(1) })]
+    open()
+    const quote = within(rows(await unreadList())[0]!).getByText(/thanks/)
+    await waitFor(() => expect(quote).toHaveTextContent('thanks @zed2 for this'))
+    expect(quote.textContent).not.toContain('<@')
+    expect(quote.querySelector('a')).toBeNull()
+  })
+
+  it('shows @unknown in a quote for a person nobody knows', async () => {
+    alerts = [alert('n1', 'comment', [OMAR.id], { postId: 'p5', quote: `cc ${token}`, updatedAt: at(1) })]
+    open()
+    const quote = within(rows(await unreadList())[0]!).getByText(/cc/)
+    await waitFor(() => expect(quote).toHaveTextContent('cc @unknown'))
+  })
+
+  it('reads the direction of a quote from its words, not from the mention tokens', async () => {
+    people = [ME, OMAR, ZED]
+    alerts = [alert('n1', 'comment', [OMAR.id], { postId: 'p5', quote: `תודה ${token} על העזרה`, updatedAt: at(1) })]
+    open()
+    const quote = within(rows(await unreadList())[0]!).getByText(/תודה/)
+    expect(quote).toHaveAttribute('dir', 'rtl')
+  })
+
+  it('has the Hebrew mention sentences', async () => {
+    await initI18n('he')
+    try {
+      alerts = [
+        alert('m1', 'mention', [OMAR.id], { postId: 'p5', updatedAt: at(1) }),
+        alert('m2', 'mention', [OMAR.id], { postId: 'p6', commentId: 'c9', updatedAt: at(2) }),
+      ]
+      open()
+      const list = await screen.findByRole('list', { name: he.alerts.new })
+      expect(sentences(list)).toEqual([
+        he.alerts.mention.post.replace('{{a}}', isolate('Omar Haddad')),
+        he.alerts.mention.comment.replace('{{a}}', isolate('Omar Haddad')),
+      ])
+    } finally {
+      await initI18n('en')
+    }
+  })
+})
+
 describe('Hebrew', () => {
   it('has the Hebrew sections, sentences and plural for two', async () => {
     await initI18n('he')

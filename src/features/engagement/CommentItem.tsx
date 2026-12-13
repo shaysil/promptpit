@@ -7,6 +7,7 @@ import { textDirection } from '@shared/rules/direction.ts'
 import { canDeleteComment, canEditComment } from '@shared/rules/permissions.ts'
 import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { MentionText } from '@/components/mentions/MentionText'
 import { useHandleOf } from '@/components/mentions/useMentionState'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,6 +18,7 @@ import { isolate } from '@/lib/bidi'
 import { shortAgo } from '@/lib/time'
 import { useUiDir } from '@/lib/useUiDir'
 import { CommentCounter, CommentField } from './CommentField'
+import { commentAnchor } from './commentAnchor'
 import { commentErrorKey, commentLength } from './commentText'
 
 interface EditFormProps {
@@ -99,7 +101,16 @@ function CommentEditForm({ comment, onDone }: EditFormProps) {
  * One comment (NETWORK §7): avatar 32 and a `--surface` bubble with the name, time, "edited" and the text. The author
  * edits it in place; the author or an admin deletes it after a confirmation (SPEC §6.4.3, §6.12).
  */
-export function CommentItem({ comment, onRemoved }: { comment: Comment; onRemoved?: () => void }) {
+export function CommentItem({
+  comment,
+  onRemoved,
+  highlighted = false,
+}: {
+  comment: Comment
+  onRemoved?: () => void
+  /** A mention alert opened this comment (`/p/:postId#c-<id>`): its bubble is marked for a moment (IM-spec §6). */
+  highlighted?: boolean
+}) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const data = useData()
@@ -128,11 +139,22 @@ export function CommentItem({ comment, onRemoved }: { comment: Comment; onRemove
   }
 
   return (
-    <article data-slot="comment" className="flex gap-2.5">
+    <article
+      id={commentAnchor(comment.id)}
+      aria-labelledby={`${commentAnchor(comment.id)}-author`}
+      data-slot="comment"
+      tabIndex={-1}
+      className="flex scroll-mt-20 gap-2.5 outline-offset-2 outline-focus focus-visible:outline-2"
+    >
       <Avatar name={author.displayName} handle={author.handle} {...avatarSources(author)} size={32} decorative />
-      <div data-slot="comment-bubble" className="min-w-0 flex-1 rounded-panel bg-surface px-3 py-2">
+      <div
+        data-slot="comment-bubble"
+        data-highlighted={highlighted ? 'true' : undefined}
+        className="min-w-0 flex-1 rounded-panel bg-surface px-3 py-2 transition-colors duration-700 motion-reduce:transition-none data-[highlighted=true]:bg-brand-soft"
+      >
         <div className="flex flex-wrap items-baseline gap-x-2">
           <Link
+            id={`${commentAnchor(comment.id)}-author`}
             to={`/u/${encodeURIComponent(author.handle)}`}
             dir={textDirection(author.displayName, uiDir)}
             className="relative max-w-full text-label break-words hit-area"
@@ -148,7 +170,7 @@ export function CommentItem({ comment, onRemoved }: { comment: Comment; onRemove
           <CommentEditForm comment={comment} onDone={stopEditing} />
         ) : (
           <p dir={textDirection(comment.body, uiDir)} className="m-0 text-body break-words whitespace-pre-wrap">
-            {comment.body}
+            <MentionText text={comment.body} />
           </p>
         )}
       </div>

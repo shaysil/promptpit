@@ -6,9 +6,11 @@ import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { Avatar } from '@/components/Avatar'
+import { MentionPreview } from '@/components/mentions/MentionText'
 import { Card } from '@/components/ui/card'
 import { useFriendState } from '@/data'
 import type { User } from '@/data/types'
+import { commentAnchor } from '@/features/engagement/commentAnchor'
 import { FriendButton } from '@/features/people/FriendButton'
 import { BLEED } from '@/features/profile/styles'
 import { shortAgoPhrase } from '@/lib/time'
@@ -55,12 +57,14 @@ function Answer({ userId, name, onFocus }: { userId: string; name: string; onFoc
   )
 }
 
-/** The post, or the person for the friend alerts (SPEC §6.10). */
+/** The post, or the person for the friend alerts (SPEC §6.10); a mention in a comment lands on that comment (IM-spec §5). */
 function pathOf(n: NotificationWire, actor: User | undefined): string {
   if (n.type === 'friend_request' || n.type === 'friend_accept') {
     return actor?.handle ? `/u/${encodeURIComponent(actor.handle)}` : '/people'
   }
-  return n.postId ? `/p/${encodeURIComponent(n.postId)}` : '/'
+  if (!n.postId) return '/'
+  const post = `/p/${encodeURIComponent(n.postId)}`
+  return n.type === 'mention' && n.commentId ? `${post}#${commentAnchor(n.commentId)}` : post
 }
 
 interface AlertItemProps {
@@ -115,7 +119,7 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
               dir={textDirection(alert.quote, uiDir)}
               className="m-0 line-clamp-2 self-stretch rounded-panel border border-line bg-bg px-3 py-2 text-meta break-words"
             >
-              {alert.quote}
+              <MentionPreview text={alert.quote} />
             </p>
           ) : null}
           {answerable && actor ? (

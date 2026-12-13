@@ -105,6 +105,7 @@
       "hint": "Choose which alerts you get. Push notifications arrive in a later update.",
       "like": "Likes on your posts",
       "comment": "Comments on your posts",
+      "mention": "Mentions in posts and comments",
       "friend_request": "Friend requests",
       "friend_accept": "Accepted friend requests",
       "friend_post": "New posts from friends"
@@ -186,7 +187,10 @@
     "nowFriends": "You and {{a}} are now friends",
     "friendAccept": "{{a}} accepted your friend request",
     "friendPost": "{{a}} shared a new post",
-    "mentionFallback": "{{a}} mentioned you"
+    "mention": {
+      "post": "{{a}} mentioned you in a post",
+      "comment": "{{a}} mentioned you in a comment"
+    }
   },
   "feed": {
     "title": "Feed",
