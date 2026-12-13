@@ -2,7 +2,7 @@
 // server (server/): IncomingMessage -> Request, Response -> ServerResponse, the JSON error envelope and the
 // failure log line. Node built-ins only, so it runs under Node's type stripping.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { Readable } from 'node:stream'
+import { Readable, type Duplex } from 'node:stream'
 
 export const API_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 
@@ -53,4 +53,14 @@ export function logFailure(what: string, error: unknown): void {
   // ConfigError messages name a variable and never hold a value (api/_lib/env.ts); others may hold SQL, so only the name.
   const detail = name === 'ConfigError' && error instanceof Error ? `: ${error.message}` : ''
   console.error(`[api] ${what} failed (${name})${detail}`)
+}
+
+/**
+ * Answers a connection upgrade (`/api/ws`) with a plain HTTP error and closes the connection, for a request that must not
+ * become a socket: no session (401), a wrong Origin or a blocked account (403), a failure (500). No body, no detail.
+ */
+export function refuseUpgrade(socket: Duplex, status: number, text: string): void {
+  if (socket.destroyed) return
+  socket.on('error', () => {})
+  socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n`, () => socket.destroy())
 }

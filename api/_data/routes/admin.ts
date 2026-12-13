@@ -7,6 +7,8 @@ import { adminPasswordBodySchema, type AccountSummary } from '../../../shared/da
 import { account, profiles, user } from '../../_db/schema.ts'
 import { json, parseBody } from '../../_lib/http.ts'
 import { requireAdmin } from '../../_auth/session.ts'
+import { WS_CLOSE } from '../../../shared/rules/realtime.ts'
+import { publisherOf } from '../../_realtime/publisher.ts'
 import type { Route } from '../router.ts'
 import type { RouteDeps } from './deps.ts'
 
@@ -77,6 +79,8 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         // with no session nothing new can be connected (the library checks that when the provider returns), and the
         // second round ends a session that a provider sign-in opened before its row was gone.
         await endSessions()
+        // The password has changed and the sessions are gone: the live connections close now, so a later step that fails leaves none open.
+        publisherOf(deps).closeUser(userId, WS_CLOSE.sessionEnded)
         // Together: a verified email would let a provider with that address link itself back at its next sign-in
         // (the owner connects again from Settings instead). A provider sign-in already in flight, past its own lookups,
         // can still write the link or the flag back within milliseconds; that race is accepted.
@@ -86,6 +90,8 @@ export function adminRoutes(deps: RouteDeps): Route[] {
           await tx.update(user).set({ emailVerified: false, role: 'user' }).where(eq(user.id, userId))
         })
         await endSessions()
+        // Once more, for a connection that a provider sign-in opened in between (RC.9).
+        publisherOf(deps).closeUser(userId, WS_CLOSE.sessionEnded)
         return json(null, { status: 204 })
       },
     },
@@ -99,6 +105,7 @@ export function adminRoutes(deps: RouteDeps): Route[] {
         await requireAccount(userId)
         // The library's ban: no end date, and it deletes the person's sessions.
         await deps.auth().api.banUser({ body: { userId }, headers: request.headers })
+        publisherOf(deps).closeUser(userId, WS_CLOSE.blocked)
         return json(null, { status: 204 })
       },
     },

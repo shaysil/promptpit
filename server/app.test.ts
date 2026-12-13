@@ -41,10 +41,10 @@ afterEach(async () => {
   server = undefined
 })
 
-async function start(handlers: { data?: Handlers; auth?: Handlers; blobOrigin?: () => string | undefined } = {}) {
+async function start(handlers: { data?: Handlers; auth?: Handlers; blobOrigin?: () => string | undefined; origin?: () => string } = {}) {
   const app = createApp({
     distDir,
-    origin: () => ORIGIN,
+    origin: handlers.origin ?? (() => ORIGIN),
     data: handlers.data ?? {},
     auth: handlers.auth ?? {},
     // Not from the process environment: a developer's `.env.local` must not change what these tests expect.
@@ -72,7 +72,7 @@ function send(pathname: string, init: { method?: string; headers?: Record<string
 const ok = (body: unknown = { data: 'ok' }) => async () => Response.json(body)
 
 function expectSecurityHeaders(raw: Raw) {
-  for (const [name, value] of Object.entries(securityHeaders())) expect(raw.headers[name.toLowerCase()]).toBe(value)
+  for (const [name, value] of Object.entries(securityHeaders({ connectSrc: ['wss://pp.test'] }))) expect(raw.headers[name.toLowerCase()]).toBe(value)
 }
 
 describe('static files and the SPA fallback', () => {
@@ -279,16 +279,30 @@ describe('security headers', () => {
     expectSecurityHeaders(await send('/api/data/x'))
   })
 
-  it('put the bucket origin in connect-src of every response when configured, and nothing extra otherwise (IM.9)', async () => {
+  it('put the bucket origin and the wss origin in connect-src of every response (IM.9, RC.9)', async () => {
     const bucket = 'https://promptpit-k7q2x.s3.eu-north-1.amazonaws.com'
     await start({ data: { GET: ok() }, blobOrigin: () => bucket })
     for (const pathname of ['/', '/api/data/x', '/api/nope']) {
       const raw = await send(pathname)
-      expect(raw.headers['content-security-policy'], pathname).toBe(securityHeaders({ connectSrc: [bucket] })['Content-Security-Policy'])
-      expect(String(raw.headers['content-security-policy'])).toContain(`connect-src 'self' ${bucket};`)
+      expect(raw.headers['content-security-policy'], pathname).toBe(securityHeaders({ connectSrc: [bucket, 'wss://pp.test'] })['Content-Security-Policy'])
+      expect(String(raw.headers['content-security-policy'])).toContain(`connect-src 'self' ${bucket} wss://pp.test;`)
     }
     await new Promise<void>((resolve) => server!.close(() => resolve()))
-    await start({ data: { GET: ok() } })
+    await start({ data: { GET: ok() }, blobOrigin: () => undefined })
+    expect(String((await send('/')).headers['content-security-policy'])).toContain("connect-src 'self' wss://pp.test;")
+  })
+
+  it('names ws: for an http origin and no socket origin while the configuration is incomplete (RC.9)', async () => {
+    await start({ data: { GET: ok() }, origin: () => 'http://localhost:3000', blobOrigin: () => undefined })
+    expect(String((await send('/')).headers['content-security-policy'])).toContain("connect-src 'self' ws://localhost:3000;")
+    await new Promise<void>((resolve) => server!.close(() => resolve()))
+    await start({
+      data: { GET: ok() },
+      origin: () => {
+        throw new Error('not configured')
+      },
+      blobOrigin: () => undefined,
+    })
     expect(String((await send('/')).headers['content-security-policy'])).toContain("connect-src 'self';")
   })
 })

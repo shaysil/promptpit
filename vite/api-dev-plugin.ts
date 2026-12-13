@@ -5,12 +5,18 @@
 //
 // `/api/data/a/b` therefore runs api/data/index.ts with the original URL, which is the shape the router reads
 // (api/_data/router.ts). The export named after the request method handles the request (405 + Allow if missing).
+// The live link: a connection upgrade for `/api/ws` (and only that path) goes to server/realtime.ts, with the Origin `http://<Host>`
+// (the same check as production, against the origin the page was served from). The module is loaded with `ssrLoadModule`, like the
+// handlers; the hub is a `globalThis` singleton, so both copies of it reach the same sockets (RC ruling 14). Vite's own HMR upgrade
+// and every other path are left alone.
 // Never served: anything under api/_*/ (helpers, db, tests' support code), api/_test/, and *.test.ts files.
 import { existsSync, statSync } from 'node:fs'
+import type { IncomingMessage } from 'node:http'
 import { isIP } from 'node:net'
 import path from 'node:path'
+import type { Duplex } from 'node:stream'
 import { loadEnv, type Plugin, type ViteDevServer } from 'vite'
-import { API_METHODS, logFailure, sendJson, toRequest, writeResponse } from '../server/adapter.ts'
+import { API_METHODS, logFailure, refuseUpgrade, sendJson, toRequest, writeResponse } from '../server/adapter.ts'
 
 export { API_METHODS }
 
@@ -89,6 +95,12 @@ export function hostAllowed(hostHeader: string | undefined, allowedHosts: true |
   })
 }
 
+/** The path of the live link (`SOCKET_PATH` in server/realtime.ts, which this file does not import: it is loaded on demand). */
+const SOCKET_PATH = '/api/ws'
+const REALTIME_MODULE = '/server/realtime.ts'
+
+type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean
+
 export function apiDevPlugin(options: { apiDir?: string } = {}): Plugin {
   let root = process.cwd()
   let mode = 'development'
@@ -107,6 +119,24 @@ export function apiDevPlugin(options: { apiDir?: string } = {}): Plugin {
       const apiRoot = path.resolve(root, options.apiDir ?? 'api')
       const configured = server.config.server.allowedHosts
       const allowedHosts = configured === true ? true : Array.isArray(configured) ? configured : undefined
+
+      // Only the path /api/ws is taken; Vite's HMR socket (`sec-websocket-protocol: vite-hmr`) and any other upgrade pass untouched.
+      server.httpServer?.on('upgrade', (req, socket, head) => {
+        if ((req.url ?? '').split('?')[0] !== SOCKET_PATH) return
+        if (!hostAllowed(req.headers.host, allowedHosts)) return refuseUpgrade(socket, 403, 'Forbidden')
+        const origin = `http://${req.headers.host}`
+        server
+          .ssrLoadModule(REALTIME_MODULE)
+          .then((mod) => {
+            const make = mod.realtimeFromEnv as ((origin: () => string) => UpgradeHandler) | undefined
+            if (typeof make !== 'function' || !make(() => origin)(req, socket, head)) refuseUpgrade(socket, 404, 'Not Found')
+          })
+          .catch((error: unknown) => {
+            if (error instanceof Error) server.ssrFixStacktrace(error)
+            logFailure(`UPGRADE ${SOCKET_PATH}`, error)
+            refuseUpgrade(socket, 500, 'Internal Server Error')
+          })
+      })
 
       server.middlewares.use(async (req, res, next) => {
         const rawPath = (req.url ?? '').split('?')[0] ?? ''

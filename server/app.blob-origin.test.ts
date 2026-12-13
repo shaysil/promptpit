@@ -43,19 +43,19 @@ async function csp(): Promise<string> {
 describe('createApp default blobOrigin', () => {
   it('adds the bucket origin of the environment to connect-src', async () => {
     state.env = { blobStore: 's3', s3: { region: 'eu-north-1', bucket: 'promptpit-k7q2x', accessKeyId: 'x', secretAccessKey: 'y' } }
-    expect(await csp()).toContain("connect-src 'self' https://promptpit-k7q2x.s3.eu-north-1.amazonaws.com;")
+    expect(await csp()).toContain("connect-src 'self' https://promptpit-k7q2x.s3.eu-north-1.amazonaws.com wss://pp.test;")
   })
 
-  it('adds nothing without S3 or with the database store', async () => {
+  it('adds no bucket without S3 or with the database store (the live link stays)', async () => {
     state.env = { blobStore: 's3', s3: undefined }
-    expect(await csp()).toContain("connect-src 'self';")
+    expect(await csp()).toContain("connect-src 'self' wss://pp.test;")
     await new Promise<void>((resolve) => server!.close(() => resolve()))
     state.env = { blobStore: 'db', s3: { region: 'r', bucket: 'b-dev', accessKeyId: 'x', secretAccessKey: 'y' } }
-    expect(await csp()).toContain("connect-src 'self';")
+    expect(await csp()).toContain("connect-src 'self' wss://pp.test;")
   })
 
-  it('adds nothing, and still answers, while the configuration is incomplete', async () => {
+  it('adds no bucket, and still answers, while the configuration is incomplete', async () => {
     state.env = new ConfigError('BETTER_AUTH_URL is not set')
-    expect(await csp()).toContain("connect-src 'self';")
+    expect(await csp()).toContain("connect-src 'self' wss://pp.test;")
   })
 })

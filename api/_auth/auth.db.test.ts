@@ -1,11 +1,13 @@
 import { eq, like } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '../../shared/data-api.ts'
-import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, user } from '../_db/schema.ts'
+import { account, alertPrefs, friendRequests, friendships, profiles, rateLimit, session, user } from '../_db/schema.ts'
 import { seed } from '../_db/seed/index.ts'
 import { createTestDb, resetTestDb } from '../_test/db.ts'
 import { fakeProvider, socialFlow, TEST_OAUTH } from '../_test/oauth.ts'
 import { cookieOf, createTestApp, type TestApp } from '../_test/request.ts'
+import { WS_CLOSE } from '../../shared/rules/realtime.ts'
+import { recordingPublisher } from '../_realtime/publisher.ts'
 import { RATE_LIMIT_RULES } from './auth.ts'
 import * as lockout from './lockout.ts'
 import { getSessionUser, requireAdmin, requireMember, requireSession, withSession } from './session.ts'
@@ -603,6 +605,37 @@ describe('URL shapes and the endpoint allow-list', () => {
     })
     expect(wrong.status).toBe(400)
     expect((await errorOf(wrong)).reason).toBe('bad_credentials')
+  })
+})
+
+describe('live connections (RC.9)', () => {
+  const sessionIdOf = async (userId: string) => (await db().select().from(session).where(eq(session.userId, userId)))[0]!.id
+
+  it('sign-out closes that session only; a sign-out with no session closes nothing', async () => {
+    const rec = recordingPublisher()
+    const live = createTestApp(db(), { hub: () => ({ ...rec, onlineFriends: async () => [], isMember: async () => true }) })
+    const res = await live.signUp()
+    const cookie = cookieOf(res)
+    const id = (await body<{ user: { id: string } }>(res)).user.id
+    const sessionId = await sessionIdOf(id)
+    await live.authFetch('/api/auth/sign-out', { cookie: 'better-auth.session_token=forged', body: {} })
+    expect(rec.calls).toEqual([])
+    expect((await live.authFetch('/api/auth/sign-out', { cookie, body: {} })).status).toBe(200)
+    expect(rec.calls).toEqual([{ op: 'closeSession', sessionId }])
+  })
+
+  it('a changed password closes every connection of the person with 4001; a wrong current password closes none', async () => {
+    const rec = recordingPublisher()
+    const live = createTestApp(db(), { hub: () => ({ ...rec, onlineFriends: async () => [], isMember: async () => true }) })
+    const res = await live.signUp()
+    const cookie = cookieOf(res)
+    const id = (await body<{ user: { id: string } }>(res)).user.id
+    const wrong = await live.authFetch('/api/auth/change-password', { cookie, body: { currentPassword: 'nope-nope-nope', newPassword: 'another-password' } })
+    expect(wrong.status).toBe(400)
+    expect(rec.calls).toEqual([])
+    const ok = await live.authFetch('/api/auth/change-password', { cookie, body: { currentPassword: 'longenough', newPassword: 'another-password' } })
+    expect(ok.status).toBe(200)
+    expect(rec.calls).toEqual([{ op: 'closeUser', userId: id, code: WS_CLOSE.sessionEnded }])
   })
 })
 

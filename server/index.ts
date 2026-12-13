@@ -7,14 +7,16 @@ import * as data from '../api/data/index.ts'
 import { ConfigError, serverEnv } from '../api/_lib/env.ts'
 import { logFailure } from './adapter.ts'
 import { createApp } from './app.ts'
+import { closeRealtime, realtimeFromEnv } from './realtime.ts'
 import { shutdown } from './shutdown.ts'
 
 const distDir = path.resolve(import.meta.dirname, '..', 'dist')
 
 /**
- * The public origin (BETTER_AUTH_URL). The configuration is read at the first API request, as in the entries. If it is
- * incomplete the process stops with the ConfigError (it names the variable, never a value), so a deploy with a missing
- * variable fails its health check instead of answering 500s.
+ * The public origin (BETTER_AUTH_URL), read on every response (`createApp` builds the security headers from it) and on every
+ * upgrade. If the configuration is incomplete the process stops with the ConfigError (it names the variable, never a value) at the
+ * first request of any kind, static files included, so a deploy with a missing variable fails its health check instead of
+ * answering 500s.
  */
 function origin(): string {
   try {
@@ -43,5 +45,11 @@ const server = createServer((req, res) => {
 // reuse a connection that Node just closed and answer 502. headersTimeout must be larger than keepAliveTimeout.
 server.keepAliveTimeout = 120_000
 server.headersTimeout = 121_000
-for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => shutdown(server))
+// The live link (RC.9): `/api/ws` upgrades go to the realtime handler; any other upgrade is not ours and is cut. `createApp` is unchanged.
+// `realtimeFromEnv` also sets the hub's database loaders, once, here at startup.
+const upgrade = realtimeFromEnv(origin)
+server.on('upgrade', (req, socket, head) => {
+  if (!upgrade(req, socket, head)) socket.destroy()
+})
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => shutdown(server, { beforeClose: closeRealtime }))
 server.listen(port, '0.0.0.0', () => console.log(`[server] listening on port ${port}`))

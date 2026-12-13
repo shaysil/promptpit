@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer, type ViteDevServer } from 'vite'
 import { http as mswHttp, passthrough } from 'msw'
+import { WebSocket } from 'ws'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { server as msw } from '../api/_test/setup.ts'
 import { apiDevPlugin, hostAllowed, loadServerEnv, resolveApiFile } from './api-dev-plugin.ts'
@@ -266,5 +267,149 @@ describe('resolveApiFile', () => {
     expect(resolveApiFile(dir, ['..', 'a'])).toBeUndefined()
     expect(resolveApiFile(dir, [])).toBeUndefined()
     rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+// The live link (RC.9): a connection upgrade for /api/ws goes to server/realtime.ts (here a stand-in that records what it was
+// given); Vite's own HMR socket and every other upgrade are left alone. Needs a Vite server with its own http server.
+describe('upgrade for /api/ws', () => {
+  let liveRoot: string
+  let live: ViteDevServer
+  let livePort: number
+
+  const seen = () => (globalThis as { __ppUpgrade?: { url: string; origin: string; calls: number } }).__ppUpgrade
+
+  beforeAll(async () => {
+    liveRoot = mkdtempSync(path.join(tmpdir(), 'pp-api-ws-'))
+    const put = (rel: string, content: string) => {
+      mkdirSync(path.dirname(path.join(liveRoot, rel)), { recursive: true })
+      writeFileSync(path.join(liveRoot, rel), content)
+    }
+    put('api/ping.ts', "export const GET = () => new Response('pong')")
+    put(
+      'server/realtime.ts',
+      `export function realtimeFromEnv(origin) {
+         return (req, socket) => {
+           const g = globalThis
+           g.__ppUpgrade = { url: req.url, origin: origin(), calls: (g.__ppUpgrade?.calls ?? 0) + 1 }
+           socket.end('HTTP/1.1 401 Unauthorized\\r\\nContent-Length: 0\\r\\n\\r\\n')
+           return true
+         }
+       }`,
+    )
+    live = await createServer({
+      root: liveRoot,
+      configFile: false,
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { host: '127.0.0.1', port: 0, strictPort: false },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      plugins: [apiDevPlugin()],
+    })
+    await live.listen()
+    livePort = (live.httpServer!.address() as AddressInfo).port
+  })
+
+  beforeEach(() => {
+    delete (globalThis as { __ppUpgrade?: unknown }).__ppUpgrade
+    msw.use(mswHttp.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()))
+  })
+
+  afterAll(async () => {
+    await live?.close()
+    rmSync(liveRoot, { recursive: true, force: true })
+  })
+
+  /** Opens a socket and resolves with how the server answered: `101` or the status of a refusal. */
+  function attempt(urlPath: string, options: { protocol?: string; headers?: Record<string, string> } = {}): Promise<number> {
+    return new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${livePort}${urlPath}`, options.protocol ? [options.protocol] : [], { headers: options.headers })
+      ws.on('open', () => {
+        ws.close()
+        resolve(101)
+      })
+      ws.on('unexpected-response', (_req, res) => {
+        res.resume()
+        resolve(res.statusCode ?? 0)
+      })
+      ws.on('error', () => resolve(0))
+    })
+  }
+
+  it('hands /api/ws to server/realtime.ts with the Origin http://<Host>, and sends back what it answers', async () => {
+    expect(await attempt('/api/ws?x=1')).toBe(401)
+    expect(seen()).toEqual({ url: '/api/ws?x=1', origin: `http://127.0.0.1:${livePort}`, calls: 1 })
+  })
+
+  it('refuses a Host that is not allowed with 403 before loading anything', async () => {
+    expect(await attempt('/api/ws', { headers: { host: 'evil.test:5173' } })).toBe(403)
+    expect(seen()).toBeUndefined()
+  })
+
+  it('ignores an upgrade for / with sec-websocket-protocol: vite-hmr: Vite answers it, the bridge does not', async () => {
+    expect(await attempt('/', { protocol: 'vite-hmr' })).toBe(101)
+    expect(seen()).toBeUndefined()
+  })
+
+  it('ignores a look-alike path and keeps serving plain requests', async () => {
+    // Nothing takes this upgrade (Vite wants its protocol), so no answer comes: the bridge must not have answered it either.
+    const result = await Promise.race([attempt('/api/ws/extra'), new Promise<string>((resolve) => setTimeout(() => resolve('no answer'), 400))])
+    expect(result).toBe('no answer')
+    expect(seen()).toBeUndefined()
+    expect(await (await fetch(`http://127.0.0.1:${livePort}/api/ping`)).text()).toBe('pong')
+  })
+})
+
+// The real server/realtime.ts through the bridge (ssrLoadModule of the repository's own file, with `ws` and the api/ modules behind it).
+// No Origin: the real handler answers 403 before it reads a session or the database.
+describe('upgrade for /api/ws with the real server/realtime.ts', () => {
+  let repoVite: ViteDevServer
+  let repoPort: number
+  let emptyEnv: string
+
+  beforeAll(async () => {
+    emptyEnv = mkdtempSync(path.join(tmpdir(), 'pp-api-ws-env-'))
+    repoVite = await createServer({
+      root: path.resolve(import.meta.dirname, '..'),
+      configFile: false,
+      envDir: emptyEnv, // no .env file of the repository is read
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { host: '127.0.0.1', port: 0, watch: null },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      plugins: [apiDevPlugin()],
+    })
+    await repoVite.listen()
+    repoPort = (repoVite.httpServer!.address() as AddressInfo).port
+  })
+
+  beforeEach(() => {
+    msw.use(mswHttp.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()))
+  })
+
+  afterAll(async () => {
+    await repoVite?.close()
+    rmSync(emptyEnv, { recursive: true, force: true })
+  })
+
+  function status(headers: Record<string, string>): Promise<number> {
+    return new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${repoPort}/api/ws`, { headers })
+      ws.on('open', () => {
+        ws.close()
+        resolve(101)
+      })
+      ws.on('unexpected-response', (_req, res) => {
+        res.resume()
+        resolve(res.statusCode ?? 0)
+      })
+      ws.on('error', () => resolve(0))
+    })
+  }
+
+  it('answers 403 for a missing Origin and for a foreign one, and 401 for the right Origin with no cookie', async () => {
+    expect(await status({})).toBe(403)
+    expect(await status({ origin: 'https://evil.test' })).toBe(403)
+    expect(await status({ origin: `http://127.0.0.1:${repoPort}` })).toBe(401)
   })
 })
