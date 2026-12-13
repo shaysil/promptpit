@@ -6,6 +6,7 @@ import { githubRepoRoutes } from '../../_proxy/github-repo.ts'
 import { linkPreviewRoutes } from '../../_proxy/link-preview.ts'
 import type { Route } from '../router.ts'
 import { adminRoutes } from './admin.ts'
+import { chatRoutes } from './chat.ts'
 import { commentsRoutes } from './comments.ts'
 import type { RouteDeps } from './deps.ts'
 import { devRoutes } from './dev.ts'
@@ -32,6 +33,7 @@ export function createDataRoutes(deps: RouteDeps): Route[] {
     ...postsRoutes(deps),
     ...commentsRoutes(deps),
     ...likesRoutes(deps),
+    ...chatRoutes(deps),
     ...mediaRoutes(deps),
     // Proxy routes (PLAN M6): session-gated GETs that fetch outside sites.
     ...embedCheckRoutes(deps),

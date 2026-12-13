@@ -1,6 +1,7 @@
 import type { Auth } from '../../_auth/auth.ts'
 import type { LinkPreviewResponse } from '../../../shared/api.ts'
 import type { Db } from '../../_db/client.ts'
+import type { Hub } from '../../_realtime/hub.ts'
 import type { Publisher } from '../../_realtime/publisher.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { ServerEnv } from '../../_lib/env.ts'
@@ -28,8 +29,9 @@ export interface RouteDeps {
   blobs?: () => BlobStore
   /**
    * The live hub (RC-spec "Hub"): repositories publish through it AFTER their transaction commits. A thunk like the others; when
-   * absent there is no hub and publishing does nothing (`publisherOf`, `api/_realtime/publisher.ts`).
+   * absent there is no hub and publishing does nothing (`publisherOf`, `api/_realtime/publisher.ts`). The chat routes also read
+   * `onlineFriends` (presence) from it; tests pass a real hub, or a recording publisher with those two reads added.
    */
-  hub?: () => Publisher
+  hub?: () => Publisher & Pick<Hub, 'onlineFriends' | 'isMember'>
   linkPreview?: (url: string) => Promise<LinkPreviewResponse>
 }

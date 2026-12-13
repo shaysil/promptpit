@@ -17,6 +17,8 @@ export const RATE = {
   posts: { max: 10, windowMin: 10 },
   comments: { max: 30, windowMin: 10 },
   friendRequests: { max: 20, windowMin: 10 },
+  /** Chat messages (RC-spec Constraints): 60 a minute per person; a retry of a stored `clientId` is not counted. */
+  messages: { max: 60, windowMin: 1 },
 } as const
 
 const PREF_COLUMN = {

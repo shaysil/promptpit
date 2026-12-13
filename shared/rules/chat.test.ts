@@ -15,6 +15,7 @@ import {
   visibleIn,
   type Period,
 } from './chat.ts'
+import { J1, L1, J2, L2, ONE as one, TWO as two, VISIBILITY_CASES } from './__fixtures__/visibility-cases.ts'
 
 const OMAR = '01ARZ3NDEKTSV4RRFFQ69G5FAV'
 const handleOf = (id: string): string | undefined => (id === OMAR ? 'omar' : undefined)
@@ -47,29 +48,7 @@ describe('directKey', () => {
 })
 
 describe('visibleIn (membership periods)', () => {
-  const J1 = '2026-12-01T10:00:00.000Z'
-  const L1 = '2026-12-02T10:00:00.000Z'
-  const J2 = '2026-12-05T10:00:00.000Z'
-  const L2 = '2026-12-06T10:00:00.000Z'
-  const one: Period[] = [{ joinedAt: J1, leftAt: L1 }]
-  const two: Period[] = [
-    { joinedAt: J1, leftAt: L1 },
-    { joinedAt: J2, leftAt: L2 },
-  ]
-
-  it.each([
-    ['one millisecond before joinedAt', one, '2026-12-01T09:59:59.999Z', false],
-    ['exactly at joinedAt', one, J1, true],
-    ['inside the period', one, '2026-12-01T18:00:00.000Z', true],
-    ['one millisecond before leftAt', one, '2026-12-02T09:59:59.999Z', true],
-    ['exactly at leftAt', one, L1, false],
-    ['after leftAt', one, '2026-12-03T00:00:00.000Z', false],
-    ['rejoin: first period', two, '2026-12-01T12:00:00.000Z', true],
-    ['rejoin: in the gap', two, '2026-12-03T12:00:00.000Z', false],
-    ['rejoin: exactly at the second joinedAt', two, J2, true],
-    ['rejoin: second period', two, '2026-12-05T12:00:00.000Z', true],
-    ['rejoin: exactly at the second leftAt', two, L2, false],
-  ] as const)('%s', (_name, periods, t, expected) => {
+  it.each(VISIBILITY_CASES)('%s', (_name, periods, t, expected) => {
     expect(visibleIn(periods, t)).toBe(expected)
   })
 
