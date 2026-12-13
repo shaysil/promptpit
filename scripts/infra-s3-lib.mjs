@@ -10,15 +10,15 @@ export function readLambdaPolicyTemplate() {
   return JSON.parse(readFileSync(LAMBDA_POLICY_PATH, 'utf8'))
 }
 
-/** Each resource that names `<bucket>` is repeated once per bucket. No placeholder is left. */
-export function renderLambdaPolicy(template, buckets) {
-  if (!Array.isArray(buckets) || buckets.length === 0) throw new Error('renderLambdaPolicy needs at least one bucket.')
-  for (const bucket of buckets) if (!BUCKET_RE.test(bucket)) throw new Error(`Not a bucket name: ${bucket}`)
+/** Each resource that names `<bucket>` gets the one bucket. Exactly one bucket (a string): no placeholder is left. */
+export function renderLambdaPolicy(template, bucket) {
+  if (typeof bucket !== 'string') throw new Error('renderLambdaPolicy takes exactly one bucket name (a string).')
+  if (!BUCKET_RE.test(bucket)) throw new Error(`Not a bucket name: ${bucket}`)
   return {
     ...template,
-    Statement: template.Statement.map((statement) => {
-      const resources = [statement.Resource].flat()
-      return { ...statement, Resource: resources.flatMap((r) => buckets.map((bucket) => r.replaceAll('<bucket>', bucket))) }
-    }),
+    Statement: template.Statement.map((statement) => ({
+      ...statement,
+      Resource: [statement.Resource].flat().map((r) => r.replaceAll('<bucket>', bucket)),
+    })),
   }
 }

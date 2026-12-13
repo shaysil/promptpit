@@ -56,31 +56,30 @@ describe('infra/s3/iam-lambda-policy.json', () => {
 })
 
 describe('renderLambdaPolicy', () => {
-  const prod = 'promptpit-k7q2x'
-  const rendered: Policy = renderLambdaPolicy(template, [prod, `${prod}-dev`])
+  const bucket = 'promptpit-k7q2x-dev'
+  const rendered: Policy = renderLambdaPolicy(template, bucket)
   const resources = rendered.Statement.flatMap((s) => arr(s.Resource))
 
-  it('fills the placeholder for the production and the -dev bucket', () => {
-    expect(resources.sort()).toEqual(
-      [
-        `arn:aws:s3:::${prod}-dev/media/*`,
-        `arn:aws:s3:::${prod}-dev/thumbs/*`,
-        `arn:aws:s3:::${prod}/media/*`,
-        `arn:aws:s3:::${prod}/thumbs/*`,
-      ].sort(),
-    )
+  it('fills the placeholder with the one bucket', () => {
+    expect(resources.sort()).toEqual([`arn:aws:s3:::${bucket}/media/*`, `arn:aws:s3:::${bucket}/thumbs/*`])
     expect(JSON.stringify(rendered)).not.toContain('<bucket>')
   })
 
-  it('keeps writes on thumbs/* of each bucket only', () => {
+  it('keeps writes on thumbs/* of the bucket only', () => {
     const put = rendered.Statement.find((s) => arr(s.Action).includes('s3:PutObject'))!
-    expect(arr(put.Resource).sort()).toEqual([`arn:aws:s3:::${prod}-dev/thumbs/*`, `arn:aws:s3:::${prod}/thumbs/*`])
+    expect(arr(put.Resource)).toEqual([`arn:aws:s3:::${bucket}/thumbs/*`])
+  })
+
+  it('takes exactly one bucket: two (or a list) are refused', () => {
+    expect(() => renderLambdaPolicy(template, [bucket, 'promptpit-k7q2x'])).toThrow(/one bucket/)
+    expect(() => renderLambdaPolicy(template, [bucket])).toThrow(/one bucket/)
+    expect(() => renderLambdaPolicy(template)).toThrow(/one bucket/)
   })
 
   it('does not change the template and refuses bad input', () => {
     expect(JSON.stringify(template)).toContain('<bucket>')
-    expect(() => renderLambdaPolicy(template, [])).toThrow()
-    expect(() => renderLambdaPolicy(template, ['*'])).toThrow()
-    expect(() => renderLambdaPolicy(template, ['a/../b'])).toThrow()
+    expect(() => renderLambdaPolicy(template, '')).toThrow()
+    expect(() => renderLambdaPolicy(template, '*')).toThrow()
+    expect(() => renderLambdaPolicy(template, 'a/../b')).toThrow()
   })
 })

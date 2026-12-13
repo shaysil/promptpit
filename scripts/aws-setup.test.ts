@@ -45,6 +45,8 @@ const READ_ONLY = new Set([
   'budgets describe-budget',
   'configure get',
   'iam get-role',
+  'iam get-role-policy',
+  'iam list-attached-role-policies',
   'lambda get-function-configuration',
   'lambda get-policy',
   'logs describe-log-groups',
@@ -565,7 +567,7 @@ const permissionStatement = (bucket: string, over: Record<string, unknown> = {},
   Condition: { StringEquals: { 'AWS:SourceAccount': ACCOUNT }, ArnLike: { 'AWS:SourceArn': `arn:aws:s3:::${bucket}` } },
   ...over,
 })
-const rolePolicyFor = (bucket = 'promptpit-abc-dev') => renderLambdaPolicy(readLambdaPolicyTemplate(), [bucket])
+const rolePolicyFor = (bucket = 'promptpit-abc-dev') => renderLambdaPolicy(readLambdaPolicyTemplate(), bucket)
 const functionConfig = (over: Record<string, unknown> = {}) => ({
   FunctionName: FN,
   PackageType: 'Zip',
@@ -589,6 +591,7 @@ function lambdaSetUp(triggered: string[], prod = false): Record<string, Handler>
     'iam get-role': () => ({ Role: { RoleName: `${name}-role`, AssumeRolePolicyDocument: TRUST } }),
     'iam get-role-policy': () => ({ PolicyDocument: rolePolicyFor(bucket) }),
     'iam list-attached-role-policies': () => ({ AttachedPolicies: [{ PolicyName: 'AWSLambdaBasicExecutionRole', PolicyArn: BASIC }] }),
+    'iam list-role-policies': () => ({ PolicyNames: ['promptpit-thumbnails-s3'] }),
     'lambda get-function-configuration': () => functionConfig({ FunctionName: name, Role: prod ? PROD_ROLE_ARN : ROLE_ARN }),
     'lambda get-policy': () => ({
       Policy: JSON.stringify({ Version: '2012-10-17', Id: 'default', Statement: triggered.map((b) => permissionStatement(b, {}, fnArn)) }),
@@ -1299,10 +1302,47 @@ describe('thumbnail Lambda: apply', () => {
     expect(stdout.join('\n')).toContain('aws lambda update-function-code')
   })
 
-  it('on a fully set up account changes no resource: no create, no permission, no trigger, no code or settings update', async () => {
+  it('on a fully set up account the Lambda step writes nothing', async () => {
     expect(await runSetup(applyDev(), deps(fullAccount()))).toBe(0)
-    expect(keys().filter((k) => /create-|add-permission|put-bucket-notification|update-function|lambda wait/.test(k))).toEqual([])
-    expect(keys()).toContain('logs put-retention-policy')
+    const lambdaWrites = /create-role|create-function|create-log-group|add-permission|put-bucket-notification|update-function|lambda wait|update-assume-role-policy|put-role-policy|attach-role-policy|put-retention-policy/
+    expect(keys().filter((k) => lambdaWrites.test(k))).toEqual([])
+    expect(keys()).toContain('iam put-user-policy') // the AWS.1 steps still repair their settings
+  })
+
+  describe('writes only the part that drifted', () => {
+    const writes = () => keys().filter((k) => /assume-role|put-role-policy|attach-role-policy|put-retention/.test(k))
+    const run = async (over: Record<string, Handler>) => {
+      calls = []
+      expect(await runSetup(applyDev(), deps({ ...fullAccount(), ...over }))).toBe(0)
+      return writes()
+    }
+
+    it('trust policy', async () => {
+      const trust = { Version: '2012-10-17', Statement: [{ Effect: 'Allow', Principal: { Service: 'ec2.amazonaws.com' }, Action: 'sts:AssumeRole' }] }
+      expect(await run({ 'iam get-role': () => ({ Role: { AssumeRolePolicyDocument: trust } }) })).toEqual(['iam update-assume-role-policy'])
+    })
+
+    it('inline role policy', async () => {
+      expect(await run({ 'iam get-role-policy': () => ({ PolicyDocument: rolePolicyFor('promptpit-abc') }) })).toEqual(['iam put-role-policy'])
+      expect(await run({ 'iam get-role-policy': () => fail('NoSuchEntity', 'GetRolePolicy') })).toEqual(['iam put-role-policy'])
+    })
+
+    it('managed logs policy', async () => {
+      expect(await run({ 'iam list-attached-role-policies': () => ({ AttachedPolicies: [] }) })).toEqual(['iam attach-role-policy'])
+    })
+
+    it('log retention', async () => {
+      const groups = (retentionInDays?: number) => ({ logGroups: [{ logGroupName: '/aws/lambda/promptpit-thumbnails-dev', retentionInDays }] })
+      expect(await run({ 'logs describe-log-groups': () => groups(14) })).toEqual(['logs put-retention-policy'])
+      expect(await run({ 'logs describe-log-groups': () => groups() })).toEqual(['logs put-retention-policy'])
+    })
+
+    it('a new role gets every IAM write', async () => {
+      const handlers = { ...emptyAccount() }
+      await runSetup(applyDev(), deps(handlers))
+      expect(keys()).toEqual(expect.arrayContaining(['iam create-role', 'iam put-role-policy', 'iam attach-role-policy', 'logs put-retention-policy']))
+      expect(keys()).not.toContain('iam get-role-policy')
+    })
   })
 
   it('repairs a trigger with the wrong prefix and keeps the other notifications of the bucket', async () => {
@@ -1576,6 +1616,10 @@ describe('thumbnail Lambda: verify', () => {
     await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: rolePolicyFor('promptpit-zzz') }) }, /role policy/)
     await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: { Version: '2012-10-17', Statement: [] } }) }, /role policy/)
     await failsWith({ ...good(), 'iam list-attached-role-policies': () => ({ AttachedPolicies: [] }) }, /AWSLambdaBasicExecutionRole/)
+    const full = { PolicyName: 'AmazonS3FullAccess', PolicyArn: 'arn:aws:iam::aws:policy/AmazonS3FullAccess' }
+    await failsWith({ ...good(), 'iam list-attached-role-policies': () => ({ AttachedPolicies: [{ PolicyName: 'AWSLambdaBasicExecutionRole', PolicyArn: BASIC }, full] }) }, /only AWSLambdaBasicExecutionRole/)
+    await failsWith({ ...good(), 'iam list-role-policies': () => ({ PolicyNames: ['promptpit-thumbnails-s3', 'extra'] }) }, /only the inline policy promptpit-thumbnails-s3/)
+    await failsWith({ ...good(), 'iam list-role-policies': () => ({ PolicyNames: [] }) }, /only the inline policy promptpit-thumbnails-s3/)
     await failsWith({ ...good(), 'iam get-role': () => fail('NoSuchEntity', 'GetRole') }, /Lambda role/)
   })
 
@@ -1615,7 +1659,9 @@ describe('thumbnail Lambda: verify', () => {
   it('FAILs when the role policy reaches the other environment, and checks only its own function', async () => {
     await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: rolePolicyFor('promptpit-abc') }) }, /role policy/)
     expect(stdout).toContain('FAIL Lambda role policy: no access to promptpit-abc')
-    const both = renderLambdaPolicy(readLambdaPolicyTemplate(), ['promptpit-abc-dev', 'promptpit-abc'])
+    const own = rolePolicyFor('promptpit-abc-dev')
+    const theirs = rolePolicyFor('promptpit-abc')
+    const both = { ...own, Statement: own.Statement.map((st: { Resource: string[] }, i: number) => ({ ...st, Resource: [...st.Resource, ...theirs.Statement[i].Resource] })) }
     await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: both }) }, /no access to promptpit-abc/)
     stdout.length = 0
     expect(await runSetup(verifyOptions(), deps(good()))).toBe(0)
@@ -1641,6 +1687,38 @@ describe('thumbnail Lambda: verify', () => {
     stdout.length = 0
     expect(await runSetup(options, deps(handlers))).toBe(1)
     expect(stdout).toContain('FAIL Lambda role policy: no access to promptpit-abc-dev')
+  })
+
+  it('treats a wildcard in the bucket part of a role policy resource as reaching the other bucket', async () => {
+    const own = rolePolicyFor('promptpit-abc-dev')
+    for (const resource of ['arn:aws:s3:::*', 'arn:aws:s3:::promptpit-*', 'arn:aws:s3:::promptpit-abc*/media/*', 'arn:aws:s3:::promptpit-ab?/media/*', '*', 'arn:aws:s3:::*/thumbs/*']) {
+      const widened = { ...own, Statement: [...own.Statement, { Sid: 'Wide', Effect: 'Allow', Action: 's3:GetObject', Resource: resource }] }
+      stdout.length = 0
+      await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: widened }) }, /no access to promptpit-abc$/)
+    }
+    const notResource = { ...own, Statement: [...own.Statement, { Sid: 'Not', Effect: 'Allow', Action: 's3:GetObject', NotResource: 'arn:aws:s3:::other/*' }] }
+    await failsWith({ ...good(), 'iam get-role-policy': () => ({ PolicyDocument: notResource }) }, /no access to promptpit-abc$/)
+  })
+
+  it('FAILs on any thumbnail entry of the -test bucket: our Id, or a function of either environment', async () => {
+    const entries = [
+      { Id: 'promptpit-thumbnails-media', LambdaFunctionArn: 'arn:aws:lambda:eu-central-1:1:function:unrelated', Events: ['s3:ObjectCreated:*'] },
+      { Id: 'x', LambdaFunctionArn: PROD_FN_ARN, Events: ['s3:ObjectCreated:*'] },
+      { Id: 'x', LambdaFunctionArn: FN_ARN, Events: ['s3:ObjectCreated:*'] },
+      { Id: 'x', LambdaFunctionArn: `arn:aws:lambda:eu-north-1:${ACCOUNT}:function:promptpit-thumbnails-dev:live`, Events: ['s3:ObjectCreated:*'] },
+    ]
+    for (const entry of entries) {
+      const handlers = {
+        ...good(),
+        's3api get-bucket-notification-configuration': (a: string[]) =>
+          bucketOf(a).endsWith('-test') ? { LambdaFunctionConfigurations: [entry] } : { LambdaFunctionConfigurations: [trigger()] },
+      }
+      await failsWith(handlers, /promptpit-abc-test: no thumbnail trigger/)
+    }
+    const other = { Id: 'other', LambdaFunctionArn: 'arn:aws:lambda:eu-central-1:1:function:other', Events: ['s3:ObjectRemoved:*'] }
+    stdout.length = 0
+    const fine = { ...good(), 's3api get-bucket-notification-configuration': (a: string[]) => (bucketOf(a).endsWith('-test') ? { LambdaFunctionConfigurations: [other] } : { LambdaFunctionConfigurations: [trigger()] }) }
+    expect(await runSetup(verifyOptions(), deps(fine))).toBe(0)
   })
 
   it('checks the production bucket trigger in a production run', async () => {
