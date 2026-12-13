@@ -587,6 +587,19 @@ describe('GET /media/usage', () => {
     expect((await as(b)<{ usedBytes: number }>('GET', DATA_ROUTES.mediaUsage())).data.usedBytes).toBe(7000)
   })
 
+  it('does not count an unattached row older than the 24 h sweep, nor one that is attached', async () => {
+    const now = new Date()
+    const at = (hours: number) => new Date(now.getTime() - hours * 3_600_000)
+    const row = { ownerId: a.id, kind: 'post', mime: 'image/webp', width: 1, height: 1, status: 'ready', isSeed: false } as const
+    await db().insert(media).values([
+      { ...row, id: 'old-unattached', bytes: 1000, createdAt: at(25) },
+      { ...row, id: 'fresh-unattached', bytes: 200, createdAt: at(23) },
+      { ...row, id: 'old-attached', bytes: 30, createdAt: at(25), attachedAt: at(24) },
+    ])
+    clock = () => now
+    expect((await as(a)<{ usedBytes: number }>('GET', DATA_ROUTES.mediaUsage())).data.usedBytes).toBe(230)
+  })
+
   it('needs a session, and is not mistaken for a media id', async () => {
     expect((await client(app)('GET', DATA_ROUTES.mediaUsage())).status).toBe(401)
   })

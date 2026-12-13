@@ -4,7 +4,7 @@
 // only then makes the row `ready`. The app server never decodes an image.
 // Each function takes the acting person from the route's `requireMember`, never from input. Server-only; takes an
 // injected Db and an optional BlobStore (undefined = no storage configured).
-import { and, asc, count, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import type { MediaUsageWire, MediaWire, UploadRequest, UploadTicketWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -185,7 +185,14 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
       const [mine] = await db
         .select({ n: sql<number>`coalesce(sum(${media.bytes}), 0)::float8` })
         .from(media)
-        .where(and(eq(media.ownerId, me.userId), eq(media.isSeed, false)))
+        .where(
+          and(
+            eq(media.ownerId, me.userId),
+            eq(media.isSeed, false),
+            // An unattached row past the 24 h TTL is swept on the person's next ticket: it no longer counts.
+            or(isNotNull(media.attachedAt), gte(media.createdAt, new Date(now().getTime() - UNATTACHED_TTL_MS))),
+          ),
+        )
       return { usedBytes: mine?.n ?? 0, quota: MEDIA_LIMITS.personQuota }
     },
 

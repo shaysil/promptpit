@@ -57,9 +57,14 @@ export function createDrafts(deps: {
       if (!saved?.images?.length) return { draft: saved, expired: false }
       // Only a `not_found` drops an id: offline or a server error says nothing about the image.
       const states = await Promise.all(saved.images.map((image) => deps.exists(image.mediaId)))
-      const images = saved.images.filter((_, i) => states[i] !== false)
-      if (images.length === saved.images.length) return { draft: saved, expired: false }
-      const cleaned: Draft = { ...saved, images }
+      const swept = new Set(saved.images.filter((_, i) => states[i] === false).map((image) => image.mediaId))
+      if (swept.size === 0) return { draft: saved, expired: false }
+      // The person may have kept typing while the server answered: the draft as it is now loses the swept ids, nothing else.
+      const current = await get(userId)
+      if (!current) return { draft: undefined, expired: false }
+      const images = (current.images ?? []).filter((image) => !swept.has(image.mediaId))
+      if (images.length === (current.images ?? []).length) return { draft: current, expired: false }
+      const cleaned: Draft = { ...current, images }
       await save(userId, cleaned).catch(() => undefined) // not saved: the next open finds them gone again
       return { draft: cleaned, expired: true }
     },

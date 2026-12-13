@@ -4,11 +4,12 @@ import { QueryClient, onlineManager } from '@tanstack/react-query'
 import { HttpResponse, delay } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MediaWire } from '@shared/data-api.ts'
+import { uploadTicketSchema, type MediaWire } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { ProcessedImage } from '@/lib/image/types'
 import type { DataLayer } from '../repos'
 import { createHttpDataLayer } from './layer'
+import { mediaExists } from './media'
 import { data, failure, server, sessionHandlers } from './test-server'
 
 const processImage = vi.hoisted(() => vi.fn())
@@ -34,6 +35,8 @@ let calls: string[]
 let ticketBody: unknown
 let bucketFields: [string, string][]
 let completeStatuses: Array<() => Response>
+/** Ids the browser asked the server to discard. */
+let discarded: string[]
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterAll(() => server.close())
@@ -44,6 +47,7 @@ beforeEach(() => {
   ticketBody = undefined
   bucketFields = []
   completeStatuses = [() => data(READY)]
+  discarded = []
   server.use(
     ...sessionHandlers(),
     http.post('*/api/data/media/uploads', async ({ request }) => {
@@ -59,6 +63,7 @@ beforeEach(() => {
       bucketFields = [...text.matchAll(/name="([^"]+)"(?:; filename="[^"]*")?\r\n(?:[^\r\n]+\r\n)*\r\n([^\r]*)/g)].map(([, name, value]) => [name!, name === 'file' ? 'file' : value!])
       return new HttpResponse(null, { status: 204, headers: cors(request) })
     }),
+    http.delete('*/api/data/media/:id', ({ params }) => (discarded.push(String(params.id)), data({ ok: true }))),
     http.post('*/api/data/media/:id/complete', () => {
       calls.push('complete')
       const next = completeStatuses.length > 1 ? completeStatuses.shift()! : completeStatuses[0]!
@@ -127,16 +132,28 @@ describe('media.upload', () => {
     expect(calls).toEqual(['ticket', 'bucket', 'complete', 'complete', 'complete'])
   })
 
-  it('gives upload_failed when the image never arrives, after a few tries', async () => {
+  it('gives upload_failed when the image never arrives: 3 tries and one more look that is not a refusal', async () => {
     completeStatuses = [() => failure(400, 'invalid_input', 'media_invalid')]
     expect(await failureOf(upload())).toMatchObject({ reason: 'upload_failed' })
-    expect(calls.filter((c) => c === 'complete')).toHaveLength(3)
+    expect(calls.filter((c) => c === 'complete')).toHaveLength(4)
   })
 
   it('a refusal (media_invalid, then not_found because the row is gone) is media_invalid, not a retry loop', async () => {
     completeStatuses = [() => failure(400, 'invalid_input', 'media_invalid'), () => failure(404, 'not_found')]
     expect(await failureOf(upload())).toMatchObject({ code: 'invalid', reason: 'media_invalid' })
     expect(calls.filter((c) => c === 'complete')).toHaveLength(2)
+    expect(discarded).toEqual([]) // the row is already gone
+  })
+
+  it('a refusal on the last try is told from "never arrived" by one more call: not_found there is media_invalid', async () => {
+    completeStatuses = [
+      () => failure(400, 'invalid_input', 'media_invalid'),
+      () => failure(400, 'invalid_input', 'media_invalid'),
+      () => failure(400, 'invalid_input', 'media_invalid'),
+      () => failure(404, 'not_found'),
+    ]
+    expect(await failureOf(upload())).toMatchObject({ code: 'invalid', reason: 'media_invalid' })
+    expect(calls.filter((c) => c === 'complete')).toHaveLength(4)
   })
 
   it('does not retry other complete errors', async () => {
@@ -161,10 +178,103 @@ describe('media.upload', () => {
     expect(calls).not.toContain('complete')
   })
 
+  it('discards the pending row when the bucket refuses, and refreshes the usage', async () => {
+    server.use(http.post(BUCKET, ({ request }) => new HttpResponse('<Error/>', { status: 403, headers: cors(request) })))
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    expect(await failureOf(upload())).toMatchObject({ reason: 'upload_failed' })
+    await vi.waitFor(() => expect(discarded).toEqual(['m1']))
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['mediaUsage'] })
+  })
+
+  it('a failing discard does not change the error of a stopped upload', async () => {
+    server.use(
+      http.post(BUCKET, async ({ request }) => {
+        calls.push('bucket')
+        await delay(200)
+        return new HttpResponse(null, { status: 204, headers: cors(request) })
+      }),
+      http.delete('*/api/data/media/:id', () => failure(500, 'server_error')),
+    )
+    const controller = new AbortController()
+    const pending = failureOf(upload(() => {}, controller.signal))
+    await vi.waitFor(() => expect(calls).toContain('bucket'))
+    controller.abort()
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+  })
+
+  it('discards the pending row when the upload is stopped', async () => {
+    server.use(
+      http.post(BUCKET, async ({ request }) => {
+        calls.push('bucket')
+        await delay(200)
+        return new HttpResponse(null, { status: 204, headers: cors(request) })
+      }),
+    )
+    const controller = new AbortController()
+    const pending = failureOf(upload(() => {}, controller.signal))
+    await vi.waitFor(() => expect(calls).toContain('bucket'))
+    controller.abort()
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(discarded).toEqual(['m1']))
+  })
+
+  it('an abort while complete is running ends in AbortError and discards the image that became ready', async () => {
+    const controller = new AbortController()
+    server.use(
+      http.post('*/api/data/media/:id/complete', async () => {
+        calls.push('complete')
+        await delay(100)
+        controller.abort()
+        return data(READY)
+      }),
+    )
+    expect(await failureOf(upload(() => {}, controller.signal))).toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(discarded).toEqual(['m1']))
+  })
+
+  it('does not discard after a refusal of the complete call (the row is gone), nor after a ticket refusal', async () => {
+    completeStatuses = [() => failure(400, 'invalid_input', 'media_invalid'), () => failure(404, 'not_found')]
+    await failureOf(upload())
+    server.use(http.post('*/api/data/media/uploads', () => failure(409, 'conflict', 'quota_exceeded')))
+    await failureOf(upload())
+    expect(discarded).toEqual([])
+  })
+
+  it('discards after other complete failures (the row may still be pending)', async () => {
+    completeStatuses = [() => failure(500, 'server_error')]
+    await failureOf(upload())
+    await vi.waitFor(() => expect(discarded).toEqual(['m1']))
+  })
+
+  it('refuses a ticket whose upload URL is not https (http only for localhost and 127.0.0.1)', async () => {
+    const ticket = (url: string) => ({ ...TICKET, upload: { ...TICKET.upload, url } })
+    for (const url of ['http://evil.test/', 'javascript:alert(1)', 'ftp://bucket.test/', 'not a url', '//bucket.test/']) {
+      expect(uploadTicketSchema.safeParse(ticket(url)).success, url).toBe(false)
+    }
+    for (const url of ['https://bucket.test/', 'https://b.s3.eu-north-1.amazonaws.com/', 'http://localhost:9000/b', 'http://127.0.0.1:9000/b']) {
+      expect(uploadTicketSchema.safeParse(ticket(url)).success, url).toBe(true)
+    }
+    server.use(http.post('*/api/data/media/uploads', () => data(ticket('http://evil.test/'))))
+    expect(await failureOf(upload())).toMatchObject({ code: 'server' })
+    expect(calls).not.toContain('bucket')
+  })
+
   it('refreshes the usage after a completed upload', async () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries')
     await upload()
     expect(spy).toHaveBeenCalledWith({ queryKey: ['mediaUsage'] })
+  })
+})
+
+describe('mediaExists in a browser', () => {
+  const answering = (response: object) => mediaExists((async () => response) as unknown as typeof fetch)
+  it('an unfollowed redirect (opaqueredirect, status 0) means the image is there', async () => {
+    expect(await answering({ type: 'opaqueredirect', status: 0, ok: false })('x')).toBe(true)
+  })
+  it('404 means gone; 401 and 500 say nothing', async () => {
+    expect(await answering({ type: 'basic', status: 404, ok: false })('x')).toBe(false)
+    expect(await answering({ type: 'basic', status: 401, ok: false })('x')).toBeUndefined()
+    expect(await answering({ type: 'basic', status: 500, ok: false })('x')).toBeUndefined()
   })
 })
 

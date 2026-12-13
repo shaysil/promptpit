@@ -204,10 +204,20 @@ export interface MediaWire {
   bytes: number
 }
 
+/** The bucket URL the browser POSTs the file to: https, or http only on this machine (a local bucket in development). */
+const bucketUrl = z.string().refine((value) => {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'))
+  } catch {
+    return false
+  }
+})
+
 /** The browser reads the ticket, the checked image and the usage with these (the server builds them from its own types). */
 export const uploadTicketSchema = z.object({
   mediaId: z.string(),
-  upload: z.object({ url: z.string(), fields: z.record(z.string(), z.string()) }),
+  upload: z.object({ url: bucketUrl, fields: z.record(z.string(), z.string()) }),
 }) satisfies z.ZodType<UploadTicketWire>
 export const mediaWireSchema = z.object({
   id: z.string(),

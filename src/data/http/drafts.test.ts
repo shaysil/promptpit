@@ -70,6 +70,33 @@ describe('restore', () => {
     expect(await drafts.restore('me')).toMatchObject({ expired: false, draft: { images: [{ mediaId: 'm1' }] } })
   })
 
+  it('when the draft changed while the server was asked, the newer draft is kept and only the swept ids leave it', async () => {
+    let drafts: ReturnType<typeof createDrafts>
+    const exists = vi.fn(async (id: string) => {
+      // The person keeps typing and adds an image while the check runs.
+      if (id === 'm1') await drafts.save('me', { ...draft([{ mediaId: 'm1' }, { mediaId: 'm2' }, { mediaId: 'm3' }]), caption: 'newer', savedAt: '2026-02-02T00:00:00.000Z' })
+      return id !== 'm1'
+    })
+    drafts = createDrafts({ exists })
+    await drafts.save('me', draft([{ mediaId: 'm1' }, { mediaId: 'm2' }]))
+    const restored = await drafts.restore('me')
+    expect(restored).toMatchObject({ expired: true, draft: { caption: 'newer', images: [{ mediaId: 'm2' }, { mediaId: 'm3' }] } })
+    expect(await drafts.get('me')).toMatchObject({ caption: 'newer', savedAt: '2026-02-02T00:00:00.000Z', images: [{ mediaId: 'm2' }, { mediaId: 'm3' }] })
+  })
+
+  it('when the draft was cleared while the server was asked, nothing is saved back', async () => {
+    let drafts: ReturnType<typeof createDrafts>
+    drafts = createDrafts({
+      exists: async () => {
+        await drafts.clear('me')
+        return false
+      },
+    })
+    await drafts.save('me', draft([{ mediaId: 'm1' }]))
+    expect(await drafts.restore('me')).toEqual({ draft: undefined, expired: false })
+    expect(await drafts.get('me')).toBeUndefined()
+  })
+
   it('asks nothing for a draft with no images, and answers no draft when there is none', async () => {
     const exists = vi.fn(async () => true)
     const drafts = createDrafts({ exists })

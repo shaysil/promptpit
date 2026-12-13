@@ -107,9 +107,10 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
    */
   async function complete(mediaId: string, signal?: AbortSignal) {
     let refused: DataError | undefined
+    const call = () => ctx.call('POST', DATA_ROUTES.mediaComplete(mediaId), mediaWireSchema)
     for (let attempt = 1; ; attempt++) {
       try {
-        return await ctx.call('POST', DATA_ROUTES.mediaComplete(mediaId), mediaWireSchema)
+        return await call()
       } catch (error) {
         if (!(error instanceof DataError)) throw error
         if (error.code === 'not_found' && refused) throw refused
@@ -117,11 +118,29 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
         if (!again) throw error
         if (error.reason === 'media_invalid') refused = error
         if (attempt >= COMPLETE_TRIES) {
-          throw error.reason === 'media_invalid' ? new DataError('server', 'The upload did not arrive', 'upload_failed') : error
+          if (error.reason !== 'media_invalid') throw error
+          // `media_invalid` on the last try: one more call tells "refused" (the row is gone: `not_found`) from "never arrived".
+          try {
+            return await call()
+          } catch (last) {
+            if (last instanceof DataError && last.code === 'not_found') throw error
+            throw new DataError('server', 'The upload did not arrive', 'upload_failed')
+          }
         }
         await pause(retryMs * attempt, signal)
       }
     }
+  }
+
+  /** Discards a pending or unused upload in the background: its errors are ignored (the server sweeps it after 24 h). */
+  function discard(mediaId: string): void {
+    void remove(mediaId).catch(() => undefined)
+  }
+
+  async function remove(mediaId: string): Promise<void> {
+    // Already swept or discarded: the person wanted it gone.
+    await orUndefined(ctx.call('DELETE', DATA_ROUTES.media(mediaId), removed))
+    ctx.invalidate(keys.mediaUsage)
   }
 
   return {
@@ -140,19 +159,26 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
         width: image.width,
         height: image.height,
       })
-      if (signal?.aborted) throw abortError()
-      await postToBucket(ticket.upload, image.blob, onProgress, signal)
-      const checked = await complete(ticket.mediaId, signal)
-      onProgress(1)
-      ctx.invalidate(keys.mediaUsage)
-      return checked
+      // Everything from here on leaves a pending row that counts toward the quota for 24 h: a failure or a stop discards it,
+      // unless the server already refused it (the row is gone, `media_invalid`) or says it does not exist.
+      try {
+        if (signal?.aborted) throw abortError()
+        await postToBucket(ticket.upload, image.blob, onProgress, signal)
+        const checked = await complete(ticket.mediaId, signal)
+        // `complete` cannot be stopped once sent: if the person stopped meanwhile, the image that became ready is discarded.
+        if (signal?.aborted) throw abortError()
+        onProgress(1)
+        ctx.invalidate(keys.mediaUsage)
+        return checked
+      } catch (error) {
+        const gone = error instanceof DataError && (error.reason === 'media_invalid' || error.code === 'not_found')
+        if (!gone) discard(ticket.mediaId)
+        ctx.invalidate(keys.mediaUsage)
+        throw error
+      }
     },
 
-    async remove(mediaId) {
-      // Already swept or discarded: the person wanted it gone.
-      await orUndefined(ctx.call('DELETE', DATA_ROUTES.media(mediaId), removed))
-      ctx.invalidate(keys.mediaUsage)
-    },
+    remove,
 
     urlFor: (mediaId, variant) => DATA_ROUTES.media(mediaId, variant),
 
