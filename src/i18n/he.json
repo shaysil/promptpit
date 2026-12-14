@@ -8,13 +8,17 @@
   "nav": {
     "feed": "פיד",
     "people": "אנשים",
+    "messages": "הודעות",
     "post": "פרסום",
     "alerts": "התראות",
     "profile": "פרופיל",
     "myProfile": "הפרופיל שלי",
     "alertsUnread_one": "{{label}}, התראה אחת שלא נקראה",
     "alertsUnread_two": "{{label}}, שתי התראות שלא נקראו",
-    "alertsUnread_other": "{{label}}, {{count}} התראות שלא נקראו"
+    "alertsUnread_other": "{{label}}, {{count}} התראות שלא נקראו",
+    "messagesBadge_one": "{{label}}, שיחה אחת עם הודעות שלא נקראו",
+    "messagesBadge_two": "{{label}}, שתי שיחות עם הודעות שלא נקראו",
+    "messagesBadge_other": "{{label}}, {{count}} שיחות עם הודעות שלא נקראו"
   },
   "common": {
     "close": "סגירה",

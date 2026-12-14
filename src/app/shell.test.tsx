@@ -7,12 +7,16 @@ import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import { PATHS, data, page, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
+import { CHAT_ROUTES } from '@shared/chat-api.ts'
 import { Providers } from './providers'
 import { routes } from './router'
 
 // The unread count is a placeholder (0) until the notifications repository exists, so tests set it.
 const unread = vi.hoisted(() => ({ count: 0 }))
 vi.mock('./layouts/useUnreadAlerts', () => ({ useUnreadAlerts: () => unread.count }))
+// The Messages badge reads the number of unread, unmuted conversations from the chat repository; tests set the answer.
+const chatUnread = vi.hoisted(() => ({ count: 0 }))
+const chatUnreadHandler = () => http.get(`*${CHAT_ROUTES.unread()}`, () => data({ count: chatUnread.count }))
 
 // Every screen here is behind the route guard, so the server says someone is signed in.
 const signedOut = () => http.get(`*${PATHS.session}`, () => HttpResponse.json(null))
@@ -31,7 +35,7 @@ const emptyPeople = () => [http.get(`*${PATHS.users}`, () => data([])), http.get
 // The sign-in and create-account pages read which social providers are set up; here none is, so the page does not
 // wait on (or retry) a request nothing answers.
 const noProviders = () => http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: [] }))
-beforeEach(() => server.use(...sessionHandlers(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
+beforeEach(() => server.use(...sessionHandlers(), chatUnreadHandler(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {
@@ -48,6 +52,7 @@ beforeAll(async () => {
     import('@/features/people/PeoplePage'),
     import('@/features/profile/ProfilePage'),
     import('@/features/alerts/AlertsPage'),
+    import('@/features/messages/MessagesLayout'),
     import('@/features/settings/SettingsPage'),
     import('./NotFoundPage'),
   ])
@@ -122,16 +127,16 @@ async function renderAt(path: string) {
   return (await renderUnmountable(path)).router
 }
 
-const PHONE_ORDER = ['Feed', 'People', 'Post', 'Alerts', 'Profile'] // the phone's five tabs
+const PHONE_ORDER = ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'] // the phone's six tabs
 
 /**
- * The one control of each of the five items, in order: Profile (last) is a menu button, the rest are links (in the top
+ * The one control of each of the six items, in order: Profile (last) is a menu button, the rest are links (in the top
  * bar Post is a button too). The Profile avatar's initials are hidden from assistive tech, so not part of the name.
  */
-function navControls(nav: HTMLElement, buttons: number[] = [4]) {
+function navControls(nav: HTMLElement, buttons: number[] = [5]) {
   const items = within(nav).getAllByRole('listitem')
-  expect(items).toHaveLength(5)
-  expect(within(nav).getAllByRole('link')).toHaveLength(5 - buttons.length)
+  expect(items).toHaveLength(6)
+  expect(within(nav).getAllByRole('link')).toHaveLength(6 - buttons.length)
   return items.map((li, i) => within(li).getByRole(buttons.includes(i) ? 'button' : 'link'))
 }
 
@@ -162,7 +167,7 @@ describe('breakpoints', () => {
       ),
     )
     expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
-    // Phones: the tab bar below, and the top bar has the logo only. From 640 px the five items are in the top bar.
+    // Phones: the tab bar below, and the top bar has the logo only. From 640 px the six items are in the top bar.
     expect(bar.contains(nav)).toBe(kind === 'wide')
     expect(Boolean(within(bar).queryByRole('button', { name: 'Post' }))).toBe(kind === 'wide')
     expect(Boolean(within(bar).queryByRole('button', { name: 'Profile' }))).toBe(kind === 'wide')
@@ -173,7 +178,7 @@ describe('breakpoints', () => {
 })
 
 describe('phone layout (< 640 px)', () => {
-  it('shows a logo-only top bar and a tab bar with the five items in order: Feed, People, Post, Alerts, Profile', async () => {
+  it('shows a logo-only top bar and a tab bar with the six items in order: Feed, People, Messages, Post, Alerts, Profile', async () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
@@ -190,18 +195,18 @@ describe('phone layout (< 640 px)', () => {
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const links = within(nav).getAllByRole('link')
-    expect(links[2]).toHaveAccessibleName('Post')
-    expect(links[2]).toHaveAttribute('href', '/compose')
+    expect(links[3]).toHaveAccessibleName('Post')
+    expect(links[3]).toHaveAttribute('href', '/compose')
     expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
   })
 
-  it('has the five tabs on every main screen, and none on the full-screen composer', async () => {
+  it('has the six tabs on every main screen, and none on the full-screen composer', async () => {
     setWidth(390)
-    for (const path of ['/', '/people', '/alerts', '/u/maya', '/settings', '/p/abc']) {
+    for (const path of ['/', '/people', '/alerts', '/messages', '/u/maya', '/settings', '/p/abc']) {
       const { unmount } = await renderUnmountable(path)
       const nav = screen.getByRole('navigation', { name: 'Main' })
-      expect(navControls(nav), path).toHaveLength(5)
+      expect(navControls(nav), path).toHaveLength(6)
       unmount()
     }
     const { unmount } = await renderUnmountable('/compose')
@@ -239,7 +244,7 @@ describe('phone layout (< 640 px)', () => {
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav).toHaveClass('border-t', 'border-line', 'bg-panel', 'shadow-tabbar')
-    expect(within(nav).getByRole('list')).toHaveClass('h-[calc(var(--tabbar-h)-1px)]', 'grid-cols-5')
+    expect(within(nav).getByRole('list')).toHaveClass('h-[calc(var(--tabbar-h)-1px)]', 'grid-cols-6')
   })
 
   it('the active tab is violet (--nav-on), the others muted', async () => {
@@ -346,12 +351,12 @@ describe('phone /compose Close', () => {
 })
 
 describe.each([640, 800, 1119, 1280])('top bar layout at %i px', (width) => {
-  it('has Feed, People, Post, Alerts and Profile in order at the inline-end, and no New post button', async () => {
+  it('has Feed, People, Messages, Post, Alerts and Profile in order at the inline-end, and no New post button', async () => {
     setWidth(width)
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'Main' })
-    expectNames(navControls(nav, [2, 4]), ['Feed', 'People', 'Post', 'Alerts', 'Profile'])
+    expectNames(navControls(nav, [3, 5]), ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'])
     // The logo is the first thing in the row, then the nav; the row spreads them to the two ends.
     expect(bar.firstElementChild).toHaveClass('justify-between')
     expect(bar.firstElementChild!.firstElementChild).toBe(within(bar).getByRole('link', { name: 'PromptPit' }))
@@ -401,13 +406,13 @@ describe('top bar layout in Hebrew', () => {
     await initI18n('en')
   })
 
-  it('names the five items in the same order (the bar mirrors through CSS), with logical spacing only', async () => {
+  it('names the six items in the same order (the bar mirrors through CSS), with logical spacing only', async () => {
     await initI18n('he')
     setWidth(1280)
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'ראשי' })
-    expectNames(navControls(nav, [2, 4]), ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל'])
+    expectNames(navControls(nav, [3, 5]), ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'])
     expect(bar.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-/)
     expect(bar.outerHTML).not.toMatch(/text-left|text-right/)
   })
@@ -432,6 +437,62 @@ describe('the unread badge in the top bar at 640 px', () => {
     expect(within(alerts).getByText('99')).toBeVisible()
     expect(within(alerts).getByText('99').parentElement).toHaveClass('bg-brand', 'absolute', '-end-[9px]')
     expect(bar.querySelector('[data-slot="avatar"]')).toBeInTheDocument()
+  })
+})
+
+describe('the Messages item', () => {
+  afterEach(async () => {
+    chatUnread.count = 0
+    await initI18n('en')
+  })
+
+  it('has a plain name, no badge and a link to /messages when no conversation is unread', async () => {
+    setWidth(390)
+    await renderAt('/people')
+    const messages = screen.getByRole('link', { name: 'Messages' })
+    expect(messages).toHaveAttribute('href', '/messages')
+    expect(messages).toHaveTextContent(/^Messages$/)
+    expect(messages.querySelector('[data-slot="badge"]')).toBeNull()
+    // The chat unread poll answered 0; give it a moment to settle, then check again.
+    await act(async () => {})
+    expect(messages).toHaveTextContent(/^Messages$/)
+  })
+
+  it.each([
+    [390, 'en', 1, 'Messages, 1 unread conversation'],
+    [390, 'en', 3, 'Messages, 3 unread conversations'],
+    [800, 'en', 3, 'Messages, 3 unread conversations'],
+    [390, 'he', 1, 'הודעות, שיחה אחת עם הודעות שלא נקראו'],
+    [390, 'he', 2, 'הודעות, שתי שיחות עם הודעות שלא נקראו'],
+    [800, 'he', 5, 'הודעות, 5 שיחות עם הודעות שלא נקראו'],
+  ] as const)('at %i px (%s) shows %i on the brand fill and names it "%s"', async (width, lang, count, name) => {
+    await initI18n(lang)
+    chatUnread.count = count
+    setWidth(width)
+    await renderAt('/')
+    const link = await screen.findByRole('link', { name })
+    expect(link).toHaveAttribute('href', '/messages')
+    const shown = within(link).getByText(String(count))
+    expect(shown).toHaveAttribute('aria-hidden', 'true')
+    expect(shown.parentElement).toHaveClass('bg-brand')
+    // Only Messages carries this badge: Alerts (mocked at 0) has none.
+    expect(screen.getAllByRole('link').flatMap((l) => [...l.querySelectorAll('[data-slot="badge"]')])).toHaveLength(1)
+  })
+
+  it.each(['/messages', '/messages/c1', '/messages/c1/info'])('is the current item on %s, and only then', async (path) => {
+    setWidth(390)
+    await renderAt(path)
+    expect(screen.getByRole('link', { name: 'Messages' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'People' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Messages' })).toHaveClass('text-nav-on')
+  })
+
+  it('stays out of the way of the other tabs: six equal columns, each at least 44 px high', async () => {
+    setWidth(390)
+    await renderAt('/')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('list')).toHaveClass('grid-cols-6')
+    for (const control of navControls(nav)) expect(control).toHaveClass('h-full')
   })
 })
 
@@ -563,6 +624,11 @@ describe('routes', () => {
     ['/people', 'People'],
     ['/u/maya', 'Profile'],
     ['/alerts', 'Alerts'],
+    ['/messages', 'Messages'],
+    ['/messages/new', 'Messages'],
+    ['/messages/to/omar', 'Messages'],
+    ['/messages/c1', 'Messages'],
+    ['/messages/c1/info', 'Messages'],
     ['/settings', 'Settings'],
     ['/nope/nothing', 'Page not found'],
   ]

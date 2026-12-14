@@ -8,11 +8,11 @@ import { scrollTopIfHome } from './scrollHome'
 export type NavVariant = 'bottom' | 'top'
 
 /**
- * The top bar item (NETWORK §2): a 22 px icon over a 12 px label, at least 76 by 60 px, muted. The active one is
+ * The top bar item (NETWORK §2): a 22 px icon over a 12 px label, at least 64 by 60 px (six items fit a 640 px bar), muted. The active one is
  * `--brand-text` at 600 with a 2 px `--brand-mark` bar at the bottom. Shared with the Post button.
  */
 export const TOP_ITEM_CLASS =
-  'relative flex h-[60px] min-w-[76px] flex-col items-center justify-center gap-1 px-2 text-small text-muted-foreground transition-colors hover:text-ink'
+  'relative flex h-[60px] min-w-[64px] flex-col items-center justify-center gap-1 px-1.5 text-small text-muted-foreground transition-colors hover:text-ink'
 export const TOP_ITEM_ACTIVE_CLASS = 'font-semibold text-brand-text hover:text-brand-text'
 export const TOP_ICON_CLASS = 'size-[22px]'
 
@@ -39,7 +39,7 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
   const label = t(`nav.${item.id}`)
   const Icon = item.icon
   const bottom = variant === 'bottom'
-  const srLabel = badge > 0 ? t('nav.alertsUnread', { label, count: badge }) : undefined
+  const srLabel = badge > 0 ? t(item.id === 'messages' ? 'nav.messagesBadge' : 'nav.alertsUnread', { label, count: badge }) : undefined
 
   // Both bars pin the badge to the icon's top corner.
   const badgeEl =
@@ -66,7 +66,7 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
     >
       {({ isActive }) => (
         <>
-          {/* One 28 px box for icons (and the Profile menu's avatar), so the five labels share a baseline. */}
+          {/* One 28 px box for icons (and the Profile menu's avatar), so the six labels share a baseline. */}
           <span className={cn('relative inline-flex items-center', bottom ? 'h-7' : 'h-7 justify-center')}>
             <Icon
               className={cn(
