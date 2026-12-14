@@ -15,7 +15,7 @@ import { mentionIds } from '../../../shared/rules/mentions.ts'
 import { directKey, type ChatSystem } from '../../../shared/rules/chat.ts'
 import type { conversationMembers, conversations, mentions, messages, notifications } from '../schema.ts'
 import { mention } from './posts.ts'
-import { DEMO_USER_ID, U } from './users.ts'
+import { DEMO_USER_ID, SEED_USERS, U } from './users.ts'
 
 type Insert<T extends { $inferInsert: unknown }> = T['$inferInsert']
 
@@ -131,6 +131,13 @@ const fixedId = (prefix: string, n: number) => `${prefix}${String(n).padStart(16
 export const seedMessageId = (n: number) => fixedId('00SEEDMSG0', n)
 const conversationId = (n: number) => fixedId('00SEEDCNV0', n)
 const memberId = (n: number) => fixedId('00SEEDMEM0', n)
+
+/** The two handles of a seeded chat's people, `maya-rosen and dana-levi`, for the line that says a pair was skipped. */
+export function seedChatPair(id: string): string {
+  const chat = SEED_CHATS.find((_, c) => conversationId(c + 1) === id)
+  const handle = (userId: string) => SEED_USERS.find((u) => u.id === userId)?.handle ?? userId
+  return (chat?.members ?? []).map(handle).join(' and ')
+}
 
 /** The chat rows for `now`, without touching a database. Pure and deterministic: the ids never depend on `now`. */
 export function buildChat(now: Date): ChatRows {

@@ -4,12 +4,13 @@ import { newPostInputSchema } from '../../shared/domain/schemas.ts'
 import { mediaKey, thumbKey } from '../../shared/rules/media.ts'
 import { mentionIds } from '../../shared/rules/mentions.ts'
 import { createChatServer } from '../_data/repos/chat.ts'
+import { createNotificationsServer } from '../_data/repos/notifications.ts'
 import { createMediaServer } from '../_data/repos/media.ts'
 import { MemoryBlobStore } from '../_test/memory-blob-store.ts'
 import { createTestDb, resetTestDb } from '../_test/db.ts'
 import { befriend, makePost, makeUser } from '../_test/factories.ts'
 import { toNotification, toPost } from './mappers.ts'
-import { account, appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, media, mentions, messages, notifications, posts, profiles, user } from './schema.ts'
+import { account, appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, media, mentions, messageImages, messages, notifications, posts, profiles, user } from './schema.ts'
 import { DEMO_USER_ID, hasImages, SEED_AVATARS, SEED_MEDIA_FILES, SEED_POSTS, SEED_VERSION, SEED_USERS, seed, U, unseed } from './seed/index.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -570,9 +571,15 @@ describe('seed chats (RC.21)', () => {
     const list = (await chat.list(asDana)).items
     expect(list).toHaveLength(3)
     const unread = list.filter((c) => c.unread > 0)
-    expect(unread.length).toBeGreaterThanOrEqual(2)
-    expect(await chat.unreadCount(asDana)).toEqual({ count: unread.length })
-    expect(list.some((c) => c.kind === 'group' && c.name && c.unread > 0)).toBe(true)
+    // Exactly what the seed set up: Maya 2 (a text and a shared post), Yael 1, the group 3 (code, mention, Yael). Omar's is not Dana's.
+    expect(Object.fromEntries(list.map((c) => [c.name ?? c.other?.handle, c.unread]))).toEqual({ 'maya-rosen': 2, 'yael-cohen': 1, 'Cohort study group': 3 })
+    expect(await chat.unreadCount(asDana)).toEqual({ count: 3 })
+    // The mention reaches Dana's alerts: one unread mention that opens the group's message.
+    const alerts = await createNotificationsServer(handle.db, { now: () => NOW }).list(asDana, 50)
+    const mention = alerts.find((n) => n.type === 'mention' && n.messageId)
+    expect(mention).toMatchObject({ conversationId: list.find((c) => c.name)?.id, conversationName: 'Cohort study group' })
+    expect(mention?.readAt).toBeUndefined()
+    expect(alerts.filter((n) => n.readAt === undefined)).toHaveLength(5)
     const wires = (await Promise.all(list.map((c) => chat.messages(asDana, c.id)))).flatMap((p) => p.items)
     expect(wires.filter((m) => m.code)).toHaveLength(1)
     expect(wires.filter((m) => m.sharedPost)).toHaveLength(1)
@@ -618,7 +625,7 @@ describe('seed chats (RC.21)', () => {
     expect(tokens).toBeGreaterThan(0)
   })
 
-  it('writes English and Hebrew messages, and keeps a sender in their own seat', async () => {
+  it('writes English and Hebrew messages', async () => {
     await seed(handle.db, NOW)
     const bodies = (await handle.db.select({ body: messages.body }).from(messages)).map((m) => m.body ?? '')
     expect(bodies.some((b) => /[\u0590-\u05FF]/.test(b))).toBe(true)
@@ -648,12 +655,67 @@ describe('seed chats (RC.21)', () => {
     expect(left.map((c) => c.id)).toEqual([sent.conversationId])
   })
 
+  it('skips a seed direct chat whose pair already has a real chat, says which, and seeds the rest', async () => {
+    await seed(handle.db, NOW)
+    // A real direct chat between two seed people (made while acting as one): the seed's own chat for the pair goes, the real one stays.
+    const [pair] = await handle.db.select().from(conversations).where(sql`${conversations.directKey} = ${[U.maya, DEMO_USER_ID].sort().join(':')}`)
+    await handle.db.delete(conversations).where(eq(conversations.id, pair.id))
+    const realId = '01KD0000000000000000000009'
+    await handle.db.insert(conversations).values({ id: realId, kind: 'direct', directKey: pair.directKey, createdBy: U.maya, createdAt: NOW, lastMessageAt: NOW })
+    await handle.db.insert(conversationMembers).values([U.maya, DEMO_USER_ID].map((userId, i) => ({ id: `01KD000000000000000000010${i}`, conversationId: realId, userId, role: 'member', joinedAt: NOW })))
+    const before = await chatCounts()
+
+    const result = await seed(handle.db, new Date(NOW.getTime() + 60_000))
+    expect(result.skipped).toEqual(['maya-rosen and dana-levi'])
+    expect(await chatCounts()).toEqual(before)
+    expect((await handle.db.select({ id: conversations.id, seed: conversations.isSeed }).from(conversations).where(eq(conversations.directKey, pair.directKey as string)))).toEqual([{ id: realId, seed: false }])
+    expect(await count('conversations')).toBe(4) // 2 other seed directs, the group, the real one
+    // The run that has nothing to skip says nothing about it.
+    await handle.db.delete(conversations).where(eq(conversations.id, realId))
+    expect((await seed(handle.db, NOW)).skipped).toBeUndefined()
+    expect(await count('conversations')).toBe(4)
+  })
+
+  it('does not bring back a mention row or an alert that the server removed (a deleted message), when seeded again', async () => {
+    await seed(handle.db, NOW)
+    const chat = createChatServer(handle.db, { now: () => NOW })
+    const [mentioned] = await handle.db.select().from(mentions).where(eq(mentions.sourceType, 'message'))
+    await chat.remove({ userId: U.liam, email: 'liam@x.test', role: 'member' }, mentioned.sourceId)
+    expect(await chatCounts()).toMatchObject({ mentions: 0 })
+    expect((await handle.db.select().from(notifications).where(sql`${notifications.messageId} is not null`))).toEqual([])
+    const again = await seed(handle.db, new Date(NOW.getTime() + 3_600_000))
+    expect(again.inserted).toBe(0)
+    expect(await chatCounts()).toMatchObject({ mentions: 0 })
+    expect((await handle.db.select().from(notifications).where(sql`${notifications.messageId} is not null`))).toEqual([])
+    const alerts = await createNotificationsServer(handle.db, { now: () => NOW }).list(asDana, 50)
+    expect(alerts.filter((n) => n.type === 'mention' && n.messageId)).toEqual([])
+  })
+
   it('round-trips: unseed then seed restores the same chat counts', async () => {
     await seed(handle.db, NOW)
     const seeded = await chatCounts()
     await unseed(handle.db)
     await seed(handle.db, NOW)
     expect(await chatCounts()).toEqual(seeded)
+  })
+
+  it('unseed also removes the image a real person sent into a seed group: its media row, and its objects', async () => {
+    const blobs = new MemoryBlobStore()
+    await seed(handle.db, NOW, { blobs })
+    const real = await makeUser(handle.db)
+    const [group] = await handle.db.select().from(conversations).where(eq(conversations.kind, 'group'))
+    await handle.db.insert(conversationMembers).values({ id: '01KD0000000000000000000200', conversationId: group.id, userId: real.id, role: 'member', joinedAt: NOW })
+    await handle.db.insert(media).values({ id: 'real-chat-image', ownerId: real.id, kind: 'message', mime: 'image/webp', width: 10, height: 10, bytes: 5, status: 'ready', thumb: 'ready', attachedAt: NOW })
+    await handle.db.insert(messages).values({ id: '01KD0000000000000000000201', conversationId: group.id, authorId: real.id, clientId: '01KD0000000000000000000201', createdAt: NOW })
+    await handle.db.insert(messageImages).values({ messageId: '01KD0000000000000000000201', mediaId: 'real-chat-image', position: 0 })
+    await blobs.put(mediaKey('real-chat-image'), new Uint8Array([1]), 'image/webp', 'attached')
+    await blobs.put(thumbKey('real-chat-image'), new Uint8Array([1]), 'image/webp', 'attached')
+
+    await unseed(handle.db, blobs)
+    expect(await chatCounts()).toEqual({ conversations: 0, members: 0, messages: 0, mentions: 0 })
+    expect((await handle.db.select({ id: media.id }).from(media))).toEqual([])
+    expect(blobs.keys()).toEqual([])
+    expect(await count('user')).toBe(1)
   })
 
   it('seeds the same chats with and without a blob store (a chat holds no image)', async () => {

@@ -2,14 +2,14 @@
 // DO NOTHING, so a second run inserts nothing. Every other clash (a real person holding a seed handle or email) is an error
 // that rolls the whole transaction back, never a silently skipped row. Everything it writes is `is_seed`; `unseed` removes exactly that and whatever
 // cascades from it, never real people's own rows.
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { charCount } from '../../../shared/domain/limits.ts'
 import { mentionIds } from '../../../shared/rules/mentions.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
-import type { Db } from '../client.ts'
+import type { Db, Tx } from '../client.ts'
 import { postRow } from '../mappers.ts'
 import { appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, media, mentions, messages, notifications, postImages, posts, profiles, user } from '../schema.ts'
-import { buildChat } from './chat.ts'
+import { buildChat, seedChatPair } from './chat.ts'
 import { buildMediaRows, hasImages, SEED_AVATARS, seedObjects, type SeedMediaRows } from './media.ts'
 import { SEED_POSTS } from './posts.ts'
 import { buildSocial, type SocialRows } from './social.ts'
@@ -135,7 +135,7 @@ export interface SeedOptions {
  * row; `npm run media:orphans` lists and removes them. A seed person whose profile was inserted by an earlier run
  * without images gets the avatar now.
  */
-export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promise<{ inserted: number; images: boolean }> {
+export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promise<{ inserted: number; images: boolean; skipped?: string[] }> {
   const { blobs } = options
   const rows = buildSeedRows(now, blobs !== undefined)
   return db.transaction(async (tx) => {
@@ -143,6 +143,9 @@ export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promis
     const known = new Set(rows.users.map((u) => u.id))
     const old = (await tx.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true))).filter((r) => !known.has(r.id))
     if (old.length > 0) throw new Error('This database holds seed people from an older seed version. Run npm run db:unseed, then npm run db:seed (locally, Settings, Demo tools, Reset does both and gives local accounts their welcome friends again).')
+    // A real direct chat between two seed people (made while acting as them) already holds that pair's key. The seed's own
+    // chat for the pair is left out, with its seats, messages, mentions and alerts, and the run says which pair it skipped.
+    const skippedChats = await skipTakenDirects(tx, rows)
     let inserted = 0
     // Parents before children.
     inserted += await chunks(rows.users, async (v) => (await tx.insert(user).values(v).onConflictDoNothing({ target: user.id }).returning({ id: user.id })).length)
@@ -160,9 +163,18 @@ export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promis
     inserted += await chunks(rows.friendships, async (v) => (await tx.insert(friendships).values(v).onConflictDoNothing({ target: [friendships.userA, friendships.userB] }).returning({ id: friendships.userA })).length)
     inserted += await chunks(rows.conversations, async (v) => (await tx.insert(conversations).values(v).onConflictDoNothing({ target: conversations.id }).returning({ id: conversations.id })).length)
     inserted += await chunks(rows.conversationMembers, async (v) => (await tx.insert(conversationMembers).values(v).onConflictDoNothing({ target: conversationMembers.id }).returning({ id: conversationMembers.id })).length)
-    inserted += await chunks(rows.messages, async (v) => (await tx.insert(messages).values(v).onConflictDoNothing({ target: messages.id }).returning({ id: messages.id })).length)
-    inserted += await chunks(rows.notifications, async (v) => (await tx.insert(notifications).values(v).onConflictDoNothing({ target: notifications.id }).returning({ id: notifications.id })).length)
-    inserted += await chunks(rows.mentions, async (v) => (await tx.insert(mentions).values(v).onConflictDoNothing({ target: [mentions.sourceType, mentions.sourceId, mentions.userId] }).returning({ id: mentions.userId })).length)
+    // The mention rows and alerts of a message are written only when the message is new in this run: the server removes both
+    // when a message is deleted or edited, and a second run must not bring them back.
+    const newMessages = new Set<string>()
+    inserted += await chunks(rows.messages, async (v) => {
+      const done = await tx.insert(messages).values(v).onConflictDoNothing({ target: messages.id }).returning({ id: messages.id })
+      for (const { id } of done) newMessages.add(id)
+      return done.length
+    })
+    const alertsNow = rows.notifications.filter((n) => n.messageId == null || newMessages.has(n.messageId))
+    const mentionsNow = rows.mentions.filter((m) => m.sourceType !== 'message' || newMessages.has(m.sourceId))
+    inserted += await chunks(alertsNow, async (v) => (await tx.insert(notifications).values(v).onConflictDoNothing({ target: notifications.id }).returning({ id: notifications.id })).length)
+    inserted += await chunks(mentionsNow, async (v) => (await tx.insert(mentions).values(v).onConflictDoNothing({ target: [mentions.sourceType, mentions.sourceId, mentions.userId] }).returning({ id: mentions.userId })).length)
     await tx
       .insert(appMeta)
       .values({ key: SEED_VERSION_KEY, value: String(SEED_VERSION) })
@@ -174,8 +186,30 @@ export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promis
         await blobs.put(o.key, o.body, o.contentType, 'attached')
       }
     }
-    return { inserted, images: blobs !== undefined }
+    return { inserted, images: blobs !== undefined, ...(skippedChats.length > 0 ? { skipped: skippedChats } : {}) }
   })
+}
+
+/**
+ * Removes from `rows` the seed direct chats whose `direct_key` a real (not seed) conversation already holds, with everything that
+ * belongs to them. Returns one label per skipped chat (the two handles). Seed chats already in the database are not real ones.
+ */
+async function skipTakenDirects(tx: Tx, rows: SeedRows): Promise<string[]> {
+  const keys = rows.conversations.flatMap((c) => (c.directKey ? [c.directKey] : []))
+  if (keys.length === 0) return []
+  const taken = new Set(
+    (await tx.select({ key: conversations.directKey }).from(conversations).where(and(eq(conversations.isSeed, false), inArray(conversations.directKey, keys)))).map((r) => r.key),
+  )
+  if (taken.size === 0) return []
+  const skipped = rows.conversations.filter((c) => c.directKey && taken.has(c.directKey))
+  const ids = new Set(skipped.map((c) => c.id))
+  const messageIds = new Set(rows.messages.filter((m) => ids.has(m.conversationId)).map((m) => m.id))
+  rows.conversations = rows.conversations.filter((c) => !ids.has(c.id))
+  rows.conversationMembers = rows.conversationMembers.filter((m) => !ids.has(m.conversationId))
+  rows.messages = rows.messages.filter((m) => !ids.has(m.conversationId))
+  rows.mentions = rows.mentions.filter((m) => m.sourceType !== 'message' || !messageIds.has(m.sourceId))
+  rows.notifications = rows.notifications.filter((n) => n.messageId == null || !messageIds.has(n.messageId))
+  return skipped.map((c) => seedChatPair(c.id))
 }
 
 /** Longest prompt and URL among the seed posts, for tests and the layout review. */

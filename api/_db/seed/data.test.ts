@@ -6,6 +6,8 @@ import { charCount, LIMITS } from '../../../shared/domain/limits.ts'
 import { avatarSources } from '../../../shared/rules/avatar.ts'
 import { MEDIA_LIMITS, sniffImage } from '../../../shared/rules/media.ts'
 import { displayLength, MENTION_TOKEN_RE, mentionIds } from '../../../shared/rules/mentions.ts'
+import { sendMessageSchema } from '../../../shared/chat-api.ts'
+import { messageHasContent } from '../../../shared/rules/chat.ts'
 import { handleSchema, linkPreviewSchema, newPostInputSchema } from '../../../shared/domain/schemas.ts'
 import { buildSeedRows, hasImages, longestSeedContent } from './index.ts'
 import { buildMediaRows, SEED_AVATARS, SEED_IMAGE, SEED_MEDIA_FILES, seedObjects } from './media.ts'
@@ -401,7 +403,7 @@ describe('the seed chats (RC.21)', () => {
       expect(new Set(ids).size).toBe(ids.length)
       for (const id of ids) expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
     }
-    // A ULID made in 2026 starts with `01`; the seed's time part is 0 so a new message always sorts after the seed ones.
+    // The seed ids start `00` and a ULID made now starts `01` (the second character decides), so a new message sorts after every seed one.
     for (const m of rows.messages) expect((m.id as string) < '01').toBe(true)
   })
 
@@ -427,6 +429,24 @@ describe('the seed chats (RC.21)', () => {
     expect(alerts).toHaveLength(1)
     expect(alerts[0]).toMatchObject({ recipientId: DEMO_USER_ID, type: 'mention', messageId: mentioned[0].sourceId, isSeed: true })
     expect(alerts[0].readAt).toBeUndefined()
+  })
+
+  it('pass the server\'s own send rules: every message is what sendMessageSchema takes, and holds something', () => {
+    for (const m of rows.messages.filter((m) => m.system == null)) {
+      const input = {
+        clientId: m.clientId,
+        ...(m.body != null ? { body: m.body } : {}),
+        ...(m.codeText != null ? { code: { text: m.codeText, ...(m.codeLabel ? { label: m.codeLabel } : {}) } } : {}),
+        ...(m.sharedPostId != null ? { sharedPostId: m.sharedPostId } : {}),
+      }
+      const parsed = sendMessageSchema.safeParse(input)
+      expect(parsed.success, m.id as string).toBe(true)
+      expect(messageHasContent(input), m.id as string).toBe(true)
+    }
+    const systems = rows.messages.filter((m) => m.system != null)
+    expect(systems).toHaveLength(1)
+    expect(systems[0].authorId).toBeNull()
+    expect([systems[0].body, systems[0].codeText, systems[0].sharedPostId]).toEqual([undefined, undefined, undefined])
   })
 
   it('give the same rows (ids and values) for any `now`, except the times', () => {
