@@ -2,6 +2,7 @@
 // conversations, then the friends they have no conversation with yet; choosing one sends the post as a shared-post message.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { newId } from '@shared/domain/ids.ts'
 import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import type { ConversationRowWire } from '@shared/chat-api.ts'
@@ -11,7 +12,7 @@ import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DataError, useConversations, useCurrentUser, useData, useFriends } from '@/data'
+import { DataError, useConversations, useCurrentUser, useData, useFriends, useOnline } from '@/data'
 import type { User } from '@/data/types'
 import { isolate } from '@/lib/bidi'
 import { toast } from '@/lib/toast'
@@ -32,6 +33,7 @@ function Choices({ postId, onDone }: { postId: string; onDone(): void }) {
   const me = useCurrentUser()
   const conversations = useConversations()
   const friends = useFriends(me?.id ?? '')
+  const online = useOnline()
   const [sending, setSending] = useState<string | null>(null)
   const alive = useRef(true)
   useEffect(() => {
@@ -42,8 +44,8 @@ function Choices({ postId, onDone }: { postId: string; onDone(): void }) {
   }, [])
 
   const choices = useMemo<Choice[]>(() => {
-    const friendIds = new Set((friends.data ?? []).map((f) => f.id))
-    const rows = (conversations.data ?? []).filter((row) => row.kind === 'group' || (row.other && friendIds.has(row.other.id)))
+    // A conversation the person cannot send in (left, blocked, no longer friends) is not offered; the server says which.
+    const rows = (conversations.data ?? []).filter((row) => !row.readOnly)
     const withConversation = new Set(rows.flatMap((row) => (row.kind === 'direct' && row.other ? [row.other.id] : [])))
     return [
       ...rows.map((row) => ({ key: row.id, name: conversationName(row, t), row })),
@@ -53,13 +55,21 @@ function Choices({ postId, onDone }: { postId: string; onDone(): void }) {
 
   async function send(choice: Choice) {
     if (sending) return
+    // A share is not queued: offline it would wait for minutes behind a picker that looks stuck.
+    if (!online) {
+      toast.error(t('auth.error.offline'))
+      return
+    }
     setSending(choice.key)
+    // Made here so a refused share can be discarded: it must not stay in the thread as "Not sent".
+    const clientId = newId()
     try {
       // A friend whose conversation is on a page that is not loaded must not get a second one: ask first.
       const existing = choice.friend ? await data.chat.directWith(choice.friend.id) : null
       const target = choice.row ? { conversationId: choice.row.id } : existing ? { conversationId: existing.id } : { userId: choice.friend!.id }
-      await data.chat.send(target, { sharedPostId: postId })
+      await data.chat.send(target, { clientId, sharedPostId: postId })
     } catch (error) {
+      data.chat.discard(clientId)
       if (alive.current) setSending(null)
       toast.error(t(error instanceof DataError && error.code === 'offline' ? 'auth.error.offline' : 'chat.share.failed'))
       return
@@ -69,11 +79,15 @@ function Choices({ postId, onDone }: { postId: string; onDone(): void }) {
     if (alive.current) onDone()
   }
 
+  const retry = () => {
+    conversations.refetch()
+    friends.refetch()
+  }
   const first = conversations.data === undefined || friends.data === undefined
   if (first) {
     if (conversations.status === 'offline' || friends.status === 'offline') return <OfflineState />
     if (conversations.status === 'error' || friends.status === 'error') {
-      return <ErrorState onRetry={conversations.status === 'error' ? conversations.refetch : friends.refetch} />
+      return <ErrorState onRetry={retry} />
     }
     return (
       <div role="status" aria-label={t('chat.share.loading')} className="flex flex-col gap-4 py-2">
@@ -89,7 +103,7 @@ function Choices({ postId, onDone }: { postId: string; onDone(): void }) {
   if (choices.length === 0 && !conversations.hasMore) return <EmptyState title={t('chat.share.empty')} />
   return (
     <>
-      <ul className="m-0 flex list-none flex-col p-0">
+      <ul aria-label={t('chat.share.list')} className="m-0 flex list-none flex-col p-0">
         {choices.map((choice) => (
           <li key={choice.key} className="min-w-0">
             <button

@@ -1,13 +1,13 @@
 // "Send in a message" (PLAN RC.18, RC-spec §4): the picker lists the person's conversations and the friends they have none
 // with; choosing one sends the post as a shared-post message and closes the picker.
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { CHAT_ROUTES, type ConversationRowWire } from '@shared/chat-api.ts'
-import { createHttpDataLayer } from '@/data'
+import { createHttpDataLayer, useData } from '@/data'
 import { PATHS, data, failure, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
@@ -56,7 +56,7 @@ beforeAll(async () => {
 })
 afterAll(() => server.close())
 beforeEach(() => {
-  conversations = [row('c1', OMAR), groupRow('c2', 'Project X'), row('c3', PRIYA)]
+  conversations = [row('c1', OMAR), groupRow('c2', 'Project X'), { ...row('c3', PRIYA), readOnly: 'not_friends' }, { ...groupRow('c4', 'Old group'), readOnly: 'left' }, { ...row('c5', NOA), readOnly: 'blocked' }]
   friends = [OMAR, NOA, YAEL]
   posted = []
   closed = vi.fn<() => void>()
@@ -89,7 +89,7 @@ describe('SharePicker (RC-spec §4)', () => {
     const box = await dialog()
     await within(box).findByRole('button', { name: target('Omar Haddad') })
     const names = within(box).getAllByRole('button', { name: /^Send to/ }).map((b) => b.getAttribute('aria-label'))
-    // Priya has a conversation but is not a friend any more: she is not offered.
+    // Read-only rows are not offered: Priya is not a friend any more, Old group was left, and Noa's account is blocked (her friend row stays).
     expect(names).toEqual([target('Omar Haddad'), target('Project X'), target('Noa Levi'), target('יעל כהן')])
   })
 
@@ -142,6 +142,62 @@ describe('SharePicker (RC-spec §4)', () => {
     await waitFor(() => expect(closed).toHaveBeenCalledTimes(1))
     expect(posted).toHaveLength(1)
   })
+
+  it('leaves no "Not sent" entry in the thread after a refused share', async () => {
+    server.use(http.post(`*${CHAT_ROUTES.messages('c2')}`, () => failure(403, 'forbidden')))
+    let pending: () => number = () => -1
+    function Probe() {
+      const { chat } = useData()
+      pending = () => chat.pendingSends().length
+      return null
+    }
+    mountWith(
+      <>
+        <SharePicker overlay={{ view: 'share', postId: 'p1' }} onClose={closed} />
+        <Probe />
+      </>,
+      '/start',
+      '/start',
+      (queryClient) => createHttpDataLayer({ queryClient }),
+    )
+    await userEvent.click(await screen.findByRole('button', { name: target('Project X') }))
+    expect(await screen.findByText(en.chat.share.failed)).toBeInTheDocument()
+    expect(pending()).toBe(0)
+  })
+
+  it('sends nothing while offline: the picker shows the offline state instead of its rows', async () => {
+    mount()
+    const box = await dialog()
+    await within(box).findByRole('button', { name: target('Project X') })
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(within(box).queryByRole('button', { name: /^Send to/ })).toBeNull())
+    expect(within(box).getByText(en.states.offline)).toBeInTheDocument()
+    expect(posted).toHaveLength(0)
+  })
+
+  it('names its list, and Retry reads both the conversations and the friends again', async () => {
+    let failing = true
+    const reads = { conversations: 0, friends: 0 }
+    server.use(
+      http.get(`*${CHAT_ROUTES.conversations()}`, () => {
+        reads.conversations++
+        return failing ? failure(500, 'server') : data({ items: conversations } as never)
+      }),
+      http.get(`*${PATHS.userFriends}`, () => {
+        reads.friends++
+        return failing ? failure(500, 'server') : data(friends as never)
+      }),
+    )
+    mount()
+    const box = await dialog()
+    const retry = await within(box).findByRole('button', { name: en.states.retry }, { timeout: 8000 })
+    const before = { ...reads }
+    failing = false
+    await userEvent.click(retry)
+    expect(await within(box).findByRole('list', { name: en.chat.share.list })).toBeInTheDocument()
+    expect(reads.conversations).toBeGreaterThan(before.conversations)
+    expect(reads.friends).toBeGreaterThan(before.friends)
+  }, 15_000)
 
   it('shows a placeholder while loading, a retry on a failed load, and an empty state with nobody to send to', async () => {
     server.use(http.get(`*${CHAT_ROUTES.conversations()}`, () => delay('infinite')))

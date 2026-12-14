@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { MessageCircleIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -18,9 +19,24 @@ export function MessageButton({ userId, handle, name }: { userId: string; handle
   const person = useUser(handle && name ? undefined : userId)
   const shownHandle = handle ?? person.data?.handle
   const shownName = name ?? person.data?.displayName
+  // Not `disabled`: a focused button that turns disabled drops the focus. One lookup at a time, however fast the taps are.
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
   if (friend.data?.state !== 'friends') return null
 
   async function start() {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    try {
+      await lookupAndOpen()
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  async function lookupAndOpen() {
     // A failed lookup is not a failure here: the unsent thread looks again, and redirects when the conversation exists.
     const existing = await data.chat.directWith(userId).catch(() => null)
     if (existing) return open({ conversationId: existing.id })
@@ -31,6 +47,8 @@ export function MessageButton({ userId, handle, name }: { userId: string; handle
   return (
     <Button
       variant="secondary"
+      aria-disabled={busy || undefined}
+      className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
       aria-label={shownName ? t('chat.start.messageTo', { name: isolate(shownName) }) : undefined}
       onClick={() => void start()}
     >

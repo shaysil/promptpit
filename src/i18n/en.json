@@ -649,6 +649,7 @@
     "share": {
       "title": "Send in a message",
       "description": "Choose who gets this post.",
+      "list": "Where to send it",
       "loading": "Loading your conversations",
       "empty": "No friends to send it to yet.",
       "to": "Send to {{name}}",

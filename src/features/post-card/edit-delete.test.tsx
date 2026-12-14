@@ -147,6 +147,23 @@ describe('the more menu', () => {
   })
 })
 
+describe('the share picker and focus (RC.18)', () => {
+  it('Escape closes the picker, and the focus returns to the card\'s More button', async () => {
+    server.use(
+      http.get(`*${CHAT_ROUTES.conversations()}`, () => data({ items: [] } as never)),
+      http.get(`*${PATHS.userFriends}`, () => data([] as never)),
+    )
+    const router = open()
+    await choose(en.post.share, 'Not mine')
+    await screen.findByRole('dialog', { name: en.chat.share.title })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.search).toBe('?tab=everyone')
+    const more = within(await card('Not mine')).getByRole('button', { name: en.post.more })
+    await waitFor(() => expect(more).toHaveFocus())
+  })
+})
+
 describe('the more button before its menu has loaded (SPEC §10.2)', () => {
   const more = async () => within(await card('First words')).getByRole('button', { name: en.post.more })
 

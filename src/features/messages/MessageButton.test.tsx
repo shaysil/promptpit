@@ -1,6 +1,7 @@
 // The Message button (PLAN RC.18, RC-spec §1): friends only, secondary; opens the conversation that exists, or the unsent thread.
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { delay } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { CHAT_ROUTES, type ConversationWire } from '@shared/chat-api.ts'
@@ -72,6 +73,23 @@ describe('MessageButton (RC-spec §1)', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Message/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/messages/to/omar'))
     expect(seen.filter((s) => s.method !== 'GET')).toHaveLength(0)
+  })
+
+  it('holds the button while the lookup runs: a double click opens the thread once', async () => {
+    server.use(
+      http.get(DIRECT, async () => {
+        await delay(150)
+        return data(null)
+      }),
+    )
+    const { router } = mount()
+    const button = await screen.findByRole('button', { name: /Message/ })
+    await userEvent.dblClick(button)
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/messages/to/omar'))
+    expect(seen.filter((s) => s.method === 'GET' && s.path.includes('/conversations/direct'))).toHaveLength(1)
+    await router.navigate(-1)
+    expect(router.state.location.pathname).toBe('/start')
   })
 
   it('goes to the unsent thread (which finds the conversation) when the lookup fails', async () => {

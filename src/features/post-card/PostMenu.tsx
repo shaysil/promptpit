@@ -1,5 +1,5 @@
 // The "more" menu of a post and its two actions (SPEC §6.4.4).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EllipsisIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -43,7 +43,8 @@ function PostMenuButton({
 }) {
   const { t } = useTranslation()
   const data = useData()
-  const { open } = useOverlay()
+  const { overlay, open } = useOverlay()
+  const trigger = useRef<HTMLButtonElement>(null)
   const [confirming, setConfirming] = useState(false)
   const { Popup, hint, plainProps } = useDeferredMenu(loadPopup)
   const confirm = useDeferredModule(loadConfirm, () => {
@@ -61,6 +62,15 @@ function PostMenuButton({
   useEffect(() => {
     if (Popup) prefetch(loadConfirm)
   }, [Popup])
+
+  // The share picker is an overlay in the URL, opened from a menu item that is gone by then: when it closes, focus goes back to
+  // this card's More button, where the person was.
+  const sharing = overlay?.view === 'share' && overlay.postId === post.id
+  const wasSharing = useRef(false)
+  useEffect(() => {
+    if (wasSharing.current && !sharing) trigger.current?.focus()
+    wasSharing.current = sharing
+  }, [sharing])
 
   async function remove() {
     try {
@@ -88,7 +98,7 @@ function PostMenuButton({
     <>
       {Popup ? (
         <Popup
-          trigger={<Button {...triggerProps} />}
+          trigger={<Button ref={trigger} {...triggerProps} />}
           icon={icon}
           hint={hint}
           canEdit={canEdit}
@@ -101,7 +111,7 @@ function PostMenuButton({
           }}
         />
       ) : (
-        <Button {...triggerProps} {...plainProps}>
+        <Button ref={trigger} {...triggerProps} {...plainProps}>
           {icon}
         </Button>
       )}
