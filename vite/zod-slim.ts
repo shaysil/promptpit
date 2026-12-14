@@ -23,6 +23,8 @@ const STEPS: { name: string; pattern: RegExp; replacement: string }[] = [
   },
 ]
 
+const LEFTOVERS = ['processJSONSchema', 'toJSONSchema', 'createStandardJSONSchemaMethod', 'createToJSONSchemaMethod']
+
 /** The source of zod's classic schemas without the JSON Schema wiring; throws when a step finds nothing to remove. */
 export function slimZod(source: string): string {
   let out = source
@@ -30,6 +32,10 @@ export function slimZod(source: string): string {
     const next = out.replace(pattern, replacement)
     if (next === out) throw new Error(`zod-slim: cannot find the ${name} in zod/v4/classic/schemas.js (did zod change?)`)
     out = next
+  }
+  // Whatever still names the generator would keep it in the bundle: fail the build instead of shipping the weight.
+  for (const word of LEFTOVERS) {
+    if (out.includes(word)) throw new Error(`zod-slim: "${word}" is still in zod/v4/classic/schemas.js after slimming (did zod change?)`)
   }
   return out
 }

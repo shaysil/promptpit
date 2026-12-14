@@ -306,7 +306,8 @@
     "zod": {
       "repo": "github.com/colinhacks/zod",
       "reviewedAt": "2026-11-29",
-      "reviewedVersion": "4.6.7"
+      "reviewedVersion": "4.6.7",
+      "note": "The browser build strips zod's JSON Schema wiring (vite/zod-slim.ts, SPEC §10.2). On a zod upgrade run vite/zod-slim.test.ts and npm run build."
     }
   }
 }

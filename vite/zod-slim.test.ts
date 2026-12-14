@@ -26,6 +26,13 @@ describe('slimZod', () => {
   })
 })
 
+describe('slimZod leftovers', () => {
+  it('throws when the slimmed source still names the generator, so the build fails', () => {
+    expect(() => slimZod(`${source}\nexport const more = (x) => x.toJSONSchema()\n`)).toThrow(/"toJSONSchema" is still in/)
+    expect(() => slimZod(`${source}\nexport const more = (inst) => processJSONSchema(inst)\n`)).toThrow(/"processJSONSchema" is still in/)
+  })
+})
+
 describe('zodSlimPlugin', () => {
   const plugin = zodSlimPlugin()
   const transform = plugin.transform as (code: string, id: string) => { code: string } | null
