@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { ConversationRowWire } from '@shared/chat-api.ts'
 import { DataError, useConversation, useCurrentUser, useOnlineFriends, useUserByHandle } from '@/data'
 import type { User } from '@/data/types'
+import { useKept } from '@/features/messages/useKept'
 import { dockStore, unsentHandle } from './dock-state'
 
 /**
@@ -28,7 +29,8 @@ export function useDockEntry(id: string, rows: readonly ConversationRowWire[] | 
   const me = useCurrentUser()
   const onlineFriends = useOnlineFriends()
   const row = listed ?? conversation.data
-  const person = found.data ?? undefined
+  // Offline the hooks give no data: a friend's unsent thread keeps its person, so a first message can be queued.
+  const person = useKept(found.data ?? undefined, found.status === 'offline')
 
   const gone =
     (conversation.status === 'error' && conversation.error instanceof DataError && conversation.error.code === 'not_found') ||

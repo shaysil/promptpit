@@ -191,7 +191,10 @@ function ConversationWindow({ id }: { id: string }) {
 function UnsentWindow({ id, handle }: { id: string; handle: string }) {
   const { t } = useTranslation()
   const { person, loading, online } = useDockEntry(id, undefined)
-  const me = useCurrentUser()
+  const current = useCurrentUser()
+  const keptMe = useRef<User | undefined>(undefined)
+  if (current) keptMe.current = current
+  const me = current ?? keptMe.current
   const [focused, setFocused] = useState(false)
   const [autoFocus] = useState(() => hasPendingFocus(id, 'window'))
   return (

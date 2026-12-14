@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { ConversationAvatar } from './ConversationAvatar'
 import { conversationName } from './preview'
 import { ComposerSlot, ReadOnlyFooter, ThreadBody, useUnsentThread } from './ThreadBody'
+import { useKept } from './useKept'
 
 /**
  * The height of a thread: the screen below the bars. Phones: under the 52 px top bar and above the tab bar (and the page's
@@ -180,8 +181,13 @@ function ConversationThread({ id }: { id: string }) {
  * is replaced with `/messages/:id`. A conversation that already exists is opened at once.
  */
 function UnsentThread({ handle }: { handle: string }) {
-  const person = useUserByHandle(handle)
-  const me = useCurrentUser()
+  const found = useUserByHandle(handle)
+  const current = useCurrentUser()
+  // Offline the hooks give no data: the screen stays as the person last saw it, so a first message can still be queued (RC-spec §8).
+  const offline = found.status === 'offline'
+  const keptPerson = useKept(found.data ?? undefined, offline)
+  const me = useKept(current, offline)
+  const person = { ...found, data: keptPerson ?? found.data, status: keptPerson && offline ? ('ready' as const) : found.status }
   if (person.status === 'error') {
     return (
       <Problem>

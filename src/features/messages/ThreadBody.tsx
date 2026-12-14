@@ -209,7 +209,12 @@ export function ThreadBody({ conversationId, kind, me, messages, members, extraP
  * first message was sent from this screen (not an old conversation just opened). The page and a dock window show it alike.
  */
 export function useUnsentThread(person: User) {
-  const direct = useDirectWith(person.id)
+  const read = useDirectWith(person.id)
+  // Offline the hooks give no data. Once there was no conversation, the thread stays as it was, so a first message can be
+  // queued (RC-spec §8); a thread that was never read online still says it is offline.
+  const [none, setNone] = useState(false)
+  if (read.status === 'ready' && !read.data && !none) setNone(true)
+  const direct = read.status === 'offline' && none ? { ...read, data: null, status: 'ready' as const } : read
   const friend = useFriendState(person.id)
   const onlineFriends = useOnlineFriends()
   const sends = useMessages(undefined, { withUser: person.id })
