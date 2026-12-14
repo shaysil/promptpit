@@ -87,6 +87,14 @@ describe('useOverlay', () => {
     expect(withoutOverlay(router.state.location.search).toString()).toBe('')
   })
 
+  it('carries the conversation of a chat window of the dock: ?view=image&msg=<id>&conv=<id> (RC.19)', async () => {
+    const { router } = await mount('/people')
+    act(() => api.open({ view: 'image', messageId: 'm9', conversationId: 'c1', index: 0 }))
+    await waitFor(() => expect(api.overlay).toEqual({ view: 'image', messageId: 'm9', conversationId: 'c1', index: 0 }))
+    expect(router.state.location.search).toBe('?view=image&msg=m9&conv=c1&i=0')
+    expect(withoutOverlay(router.state.location.search).toString()).toBe('')
+  })
+
   it('opens the share picker: ?view=share&post=<id> (RC.18)', async () => {
     const { router } = await mount('/p/p1')
     act(() => api.open({ view: 'share', postId: 'p1' }))

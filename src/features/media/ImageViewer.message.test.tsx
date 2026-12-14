@@ -46,6 +46,12 @@ describe('the viewer on a chat message', () => {
     expect(screen.getByText('2 / 2')).toBeInTheDocument()
   })
 
+  it('finds the conversation from the overlay when the page is not the thread (a dock window, RC.19)', async () => {
+    messages = [wireMessage({ id: 'm001', images: pictures })]
+    mountWith(<ImageViewer overlay={{ view: 'image', messageId: 'm001', conversationId: 'c1', index: 0 }} onClose={() => {}} />, '/people', '/people', (queryClient) => createHttpDataLayer({ queryClient }))
+    expect(await screen.findByAltText('Image 1 of 2, by Omar Haddad')).toBeInTheDocument()
+  })
+
   it('says it is unavailable for a message that is not there', async () => {
     messages = [wireMessage({ id: 'm001', images: pictures })]
     view('nope')

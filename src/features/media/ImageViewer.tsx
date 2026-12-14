@@ -54,7 +54,7 @@ export function ImageViewer({ overlay, onClose }: { overlay: OverlayState; onClo
           {overlay.postId ? (
             <ViewerForPost key={overlay.postId} postId={overlay.postId} start={overlay.index ?? 0} popup={shared} />
           ) : overlay.messageId ? (
-            <ViewerForMessage key={overlay.messageId} messageId={overlay.messageId} start={overlay.index ?? 0} popup={shared} />
+            <ViewerForMessage key={overlay.messageId} messageId={overlay.messageId} conversationId={overlay.conversationId} start={overlay.index ?? 0} popup={shared} />
           ) : (
             <Frame>
               <Unavailable />
@@ -103,10 +103,13 @@ function ViewerForPost({ postId, start, popup }: { postId: string; start: number
   )
 }
 
-/** The images of a chat message (`?view=image&msg=<id>`): the message is in the thread of the route's conversation. */
-function ViewerForMessage({ messageId, start, popup }: { messageId: string; start: number; popup: Popup }) {
-  const conversationId = useMatch('/messages/:conversationId/*')?.params.conversationId
-  const messages = useMessages(conversationId)
+/**
+ * The images of a chat message (`?view=image&msg=<id>`): the message is in the thread of the route's conversation, or of
+ * the one named by `conv` (a chat window of the dock, whose page is not the thread).
+ */
+function ViewerForMessage({ messageId, conversationId: named, start, popup }: { messageId: string; conversationId?: string; start: number; popup: Popup }) {
+  const routed = useMatch('/messages/:conversationId/*')?.params.conversationId
+  const messages = useMessages(named ?? routed)
   const message = messages.data?.find((m) => m.id === messageId)
   if (message && message.images.length > 0) return <ViewerForMessageImages message={message} start={start} popup={popup} />
   return (
