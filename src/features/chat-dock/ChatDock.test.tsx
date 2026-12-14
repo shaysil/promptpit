@@ -2,8 +2,9 @@
 // presence dots, images, and the thread parts inside a window.
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
+import { delay } from 'msw'
 import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -644,6 +645,37 @@ describe('a friend\'s unsent thread in a window', () => {
     expect(next).toHaveAttribute('data-chat', 'c1')
     expect(await within(next).findByText('hi Omar')).toBeInTheDocument()
     await waitFor(() => expect(next.contains(document.activeElement)).toBe(true))
+  })
+
+  it('keeps the friend and the box when the device goes offline (a first message can be queued)', async () => {
+    dockStore.open('to:omar')
+    mount()
+    const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    await within(dialog).findByRole('combobox', { name: en.chat.composer.label })
+    try {
+      act(() => onlineManager.setOnline(false))
+      await waitFor(() => expect(onlineManager.isOnline()).toBe(false))
+      expect(screen.getByRole('dialog', { name: 'Omar Haddad' })).toBe(dialog)
+      expect(within(dialog).getByRole('combobox', { name: en.chat.composer.label })).toBeInTheDocument()
+      expect(within(dialog).queryByText(en.states.offline)).toBeNull()
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+  })
+
+  it('still says it is offline when the conversation lookup was never answered online', async () => {
+    server.use(http.get(DIRECT, async () => (await delay('infinite'), data(null))))
+    dockStore.open('to:omar')
+    mount()
+    await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    try {
+      act(() => onlineManager.setOnline(false))
+      const dialog = screen.getByRole('dialog', { name: 'Omar Haddad' })
+      expect(await within(dialog).findByText(en.states.offline)).toBeInTheDocument()
+      expect(within(dialog).queryByRole('combobox', { name: en.chat.composer.label })).toBeNull()
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
   })
 
   it('closes when the handle is nobody', async () => {

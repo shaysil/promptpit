@@ -326,6 +326,34 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
     expect(seen.filter((s) => s.method !== 'GET')).toHaveLength(0)
   })
 
+  it('keeps the person, the empty thread and the composer slot when the device goes offline (a first message can be queued)', async () => {
+    const { container } = unsent()
+    await screen.findByText(en.chat.thread.empty)
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(onlineManager.isOnline()).toBe(false))
+    expect(screen.getByRole('heading', { level: 1, name: 'Omar Haddad' })).toBeInTheDocument()
+    expect(container.querySelector('[data-slot="chat-composer-slot"]')).toBeInTheDocument()
+    expect(screen.queryByText(en.states.offline)).toBeNull()
+  })
+
+  it('keeps the not-found page for a handle nobody has when the device goes offline', async () => {
+    unsent('/messages/to/nobody')
+    expect(await screen.findByRole('heading', { level: 1, name: en.notFound.title })).toBeInTheDocument()
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(onlineManager.isOnline()).toBe(false))
+    expect(screen.getByRole('heading', { level: 1, name: en.notFound.title })).toBeInTheDocument()
+    expect(screen.queryByText(en.states.offline)).toBeNull()
+  })
+
+  it('still says it is offline when the conversation lookup was never answered online', async () => {
+    server.use(http.get(DIRECT, async () => (await delay('infinite'), data(null))))
+    unsent()
+    await screen.findByRole('status', { name: en.chat.thread.loading })
+    act(() => onlineManager.setOnline(false))
+    expect(await screen.findByText(en.states.offline)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: en.chat.composer.label })).toBeNull()
+  })
+
   it('opens the conversation that already exists, replacing the URL', async () => {
     server.use(http.get(DIRECT, () => data(directWith(OMAR) as never)))
     messages = [wireMessage({ id: 'm001', body: 'old chat' })]

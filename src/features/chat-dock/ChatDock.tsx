@@ -1,7 +1,8 @@
 import { lazy, Suspense, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { useThreeColumns } from '@/app/useBreakpoint'
-import { useCurrentUser } from '@/data'
+import { useCurrentUser, useOnline } from '@/data'
+import { useKept } from '@/features/messages/useKept'
 import { dockStore, onMessagesPages } from './dock-state'
 
 // The windows carry the whole thread (messages, composer): fetched only where the dock shows (from 1120 px, off the chat pages).
@@ -16,7 +17,8 @@ const Dock = lazy(() => import('./Dock').then((m) => ({ default: m.Dock })))
 export function ChatDock() {
   const wide = useThreeColumns()
   const { pathname } = useLocation()
-  const me = useCurrentUser()
+  // Offline the session hook gives no person: the dock stays as it was (its windows can still queue a message, RC-spec §8).
+  const me = useKept(useCurrentUser(), !useOnline())
   dockStore.bind(me?.id)
   const shows = wide && !onMessagesPages(pathname) && !!me
   // Focus requests made while the dock was hidden (a chat page, a narrow screen) are stale once it shows again. This is
