@@ -1,6 +1,7 @@
 import { useId, type Ref } from 'react'
 import { XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { charCount } from '@shared/domain/limits.ts'
 import { CHAT_LIMITS } from '@shared/rules/chat.ts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,28 +21,36 @@ export function CodeBlockField({
   value,
   onChange,
   onRemove,
+  onLabelEnter,
   codeRef,
 }: {
   value: CodeDraft
   onChange(next: CodeDraft): void
   onRemove(): void
+  /** Enter in the label: it moves on to the code (it never sends the message). */
+  onLabelEnter?(): void
   codeRef?: Ref<HTMLTextAreaElement>
 }) {
   const { t } = useTranslation()
   const messageId = useId()
-  const count = value.text.length
+  const count = charCount(value.text)
   const tooLong = count > CHAT_LIMITS.codeMax
   return (
     <div data-slot="code-field" dir="ltr" className="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-2.5">
       <div className="flex items-center gap-2">
         <Input
-          dir="ltr"
+          dir="auto"
           value={value.label}
           maxLength={CHAT_LIMITS.codeLabelMax}
           placeholder={t('chat.composer.codeLabelPlaceholder')}
           aria-label={t('chat.composer.codeLabel')}
           onChange={(event) => onChange({ ...value, label: event.target.value })}
-          className="h-10 flex-1"
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            onLabelEnter?.()
+          }}
+          className="h-11 flex-1"
         />
         <Button type="button" variant="ghost" size="icon" aria-label={t('chat.composer.removeCode')} onClick={onRemove}>
           <XIcon aria-hidden className="size-5" />

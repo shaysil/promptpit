@@ -116,7 +116,7 @@ interface Options {
 }
 
 /** A key that belongs to the keyboard (an IME is composing, or the browser says so with keyCode 229). */
-const composingKey = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.keyCode === 229
+export const composingKey = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.keyCode === 229
 
 export function useMentionState({ value, onChange, field, candidates }: Options) {
   const { i18n } = useTranslation()

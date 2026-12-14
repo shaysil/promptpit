@@ -177,6 +177,45 @@ describe('chat drafts', () => {
     await expect(drafts().saveChat('me', 'c1', chat('x'))).rejects.toMatchObject({ code: 'quota' })
     full.mockRestore()
   })
+
+  it('round-trip the size and type of each image, and still read a draft without them', async () => {
+    const d = drafts()
+    const value = chat('', { images: [{ mediaId: 'm1', width: 120, height: 90, mime: 'image/webp' }, { mediaId: 'm2' }] })
+    await d.saveChat('me', 'c1', value)
+    expect(await d.getChat('me', 'c1')).toEqual(value)
+  })
+})
+
+describe('restoreChat', () => {
+  const states: Record<string, boolean | undefined> = { alive: true, swept: false, unknown: undefined }
+  const make = () => createDrafts({ exists: async (id) => states[id] })
+
+  it('drops only the images the server no longer has, saves the cleaned draft and says expired once', async () => {
+    const d = make()
+    await d.saveChat('me', 'c1', chat('hi', { images: [{ mediaId: 'alive' }, { mediaId: 'swept' }, { mediaId: 'unknown' }] }))
+    const restored = await d.restoreChat('me', 'c1')
+    expect(restored.expired).toBe(true)
+    expect(restored.draft?.images).toEqual([{ mediaId: 'alive' }, { mediaId: 'unknown' }])
+    expect((await d.getChat('me', 'c1'))?.images).toEqual([{ mediaId: 'alive' }, { mediaId: 'unknown' }])
+    expect((await d.restoreChat('me', 'c1')).expired).toBe(false)
+  })
+
+  it('leaves a draft with no images, or with images that all exist, as it is', async () => {
+    const d = make()
+    await d.saveChat('me', 'c1', chat('plain'))
+    expect(await d.restoreChat('me', 'c1')).toEqual({ draft: chat('plain'), expired: false })
+    await d.saveChat('me', 'c2', chat('', { images: [{ mediaId: 'alive' }] }))
+    expect((await d.restoreChat('me', 'c2')).expired).toBe(false)
+    expect(await d.restoreChat('me', 'none')).toEqual({ draft: undefined, expired: false })
+  })
+
+  it('a draft whose only image was swept loses its images key', async () => {
+    const d = make()
+    await d.saveChat('me', 'c1', chat('text', { images: [{ mediaId: 'swept' }] }))
+    const restored = await d.restoreChat('me', 'c1')
+    expect(restored).toMatchObject({ expired: true, draft: { body: 'text' } })
+    expect(restored.draft).not.toHaveProperty('images')
+  })
 })
 
 describe('restore against the server (mediaExists)', () => {

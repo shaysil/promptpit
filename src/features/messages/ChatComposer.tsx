@@ -1,19 +1,21 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { CodeIcon, ImagePlusIcon, SendHorizontalIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { charCount } from '@shared/domain/limits.ts'
 import type { MessageImageView } from '@shared/domain/types.ts'
 import { CHAT_LIMITS } from '@shared/rules/chat.ts'
 import { MEDIA_LIMITS } from '@shared/rules/media.ts'
 import { displayLength } from '@shared/rules/mentions.ts'
 import { useBreakpoint } from '@/app/useBreakpoint'
 import { MentionInput } from '@/components/mentions/MentionInput'
-import { useHandleOf } from '@/components/mentions/useMentionState'
+import { composingKey, useHandleOf } from '@/components/mentions/useMentionState'
 import { Button } from '@/components/ui/button'
-import { useData, useOnline, usePendingSends, type ChatDraft, type ChatSendInput, type SendTarget, type User } from '@/data'
+import { useData, useDirectWith, useOnline, type ChatDraft, type ChatSendInput, type SendTarget, type User } from '@/data'
 import { Counter } from '@/features/composer/fields/Field'
 import { IMAGE_ACCEPT } from '@/features/composer/fields/ImagesField'
 import { useImages } from '@/features/composer/useImages'
 import type { ComposerImage } from '@/features/composer/validate'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { CodeBlockField, type CodeDraft } from './CodeBlockField'
 import { ComposerImages } from './ComposerImages'
@@ -23,35 +25,25 @@ const DRAFT_DELAY_MS = 400
 /** Shows the character count from this share of the limit. */
 const COUNT_FROM = 0.8
 
-/** What the server will check for a restored picture that this device never read (the bubble shows the true size once delivered). */
+/** For a picture of a draft saved before drafts kept the size (the bubble shows the true size once delivered). */
 const RESTORED_SIZE = { width: 1200, height: 900, mime: 'image/webp' } as const
 
 /** The key of a thread's draft: its conversation, or the friend a first message goes to (RC-spec §4, `DraftsRepo`). */
 const threadKeyOf = (target: SendTarget): string => ('conversationId' in target ? target.conversationId : `to:${target.userId}`)
 
-const fromDraft = (image: { mediaId: string }, index: number): ComposerImage => ({
+const fromDraft = (image: NonNullable<ChatDraft['images']>[number], index: number): ComposerImage => ({
   key: `draft-${index}-${image.mediaId}`,
   status: 'ready',
   progress: 1,
   mediaId: image.mediaId,
   alt: '',
-  ...RESTORED_SIZE,
+  width: image.width ?? RESTORED_SIZE.width,
+  height: image.height ?? RESTORED_SIZE.height,
+  mime: image.mime ?? RESTORED_SIZE.mime,
 })
 
-/** Closing or reloading the tab loses a message that is waiting to be sent (RC-spec §8): the browser asks first. */
-function useWarnWhilePending() {
-  const waiting = usePendingSends().length > 0
-  useEffect(() => {
-    if (!waiting) return
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      // Older browsers need a value to show the question.
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [waiting])
-}
+const imageFiles = (list: FileList | null | undefined) => Array.from(list ?? []).filter((file) => file.type.startsWith('image/'))
+const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes('Files')
 
 export interface ChatComposerProps {
   /** Where a message goes: this conversation, or the friend of a thread with no conversation yet. */
@@ -60,6 +52,8 @@ export interface ChatComposerProps {
   candidates: readonly User[]
   /** The signed-in person: the draft is theirs. */
   me: User
+  /** Put the cursor in the box when it opens (the first message of a direct chat moves the person to the new conversation). */
+  autoFocus?: boolean
 }
 
 /**
@@ -68,15 +62,18 @@ export interface ChatComposerProps {
  * phone Enter adds a line and Send sends. A send goes to the queue at once: the message shows in the thread as "Sending…", so
  * the box empties and the person can write the next one. The draft is kept for this thread on this device.
  */
-export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
+export function ChatComposer({ target, candidates, me, autoFocus = false }: ChatComposerProps) {
   const { t } = useTranslation()
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  })
   const { chat, drafts } = useData()
   const online = useOnline()
   const phone = useBreakpoint() === 'phone'
   const handleOf = useHandleOf()
   const hintId = useId()
   const threadKey = threadKeyOf(target)
-  useWarnWhilePending()
 
   const [body, setBody] = useState('')
   const [code, setCode] = useState<CodeDraft | null>(null)
@@ -84,6 +81,18 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
   const codeField = useRef<HTMLTextAreaElement | null>(null)
   const codeButton = useRef<HTMLButtonElement | null>(null)
   const picker = useRef<HTMLInputElement | null>(null)
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    if (autoFocus) field.current?.focus()
+  }, [autoFocus])
+
+  // A thread with no conversation yet keeps its draft under `to:<friend>`. Once the first message made the conversation, what
+  // is typed next belongs to that conversation: the screen is about to be replaced by it, and it reads the draft from there.
+  const direct = useDirectWith('userId' in target ? target.userId : undefined)
+  const conversationKey = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    conversationKey.current = direct.data?.id
+  }, [direct.data?.id])
 
   // The draft: written shortly after a change, and at once when the thread closes. `edited` says the person has typed, so a
   // draft that is read late never replaces it.
@@ -96,10 +105,16 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
     if (!dirty.current) return
     dirty.current = false
     const { body: text, code: block, images: list } = latest.current
-    const ids = list.flatMap((image) => (image.status === 'ready' && image.mediaId ? [{ mediaId: image.mediaId }] : []))
+    const ids = list.flatMap((image) =>
+      image.status === 'ready' && image.mediaId
+        ? [{ mediaId: image.mediaId, ...(image.width ? { width: image.width } : {}), ...(image.height ? { height: image.height } : {}), ...(image.mime ? { mime: image.mime } : {}) }]
+        : [],
+    )
+    const key = conversationKey.current ?? threadKey
     try {
+      if (key !== threadKey) await drafts.clearChat(me.id, threadKey)
       if (text.trim() === '' && !block?.text && ids.length === 0) {
-        await drafts.clearChat(me.id, threadKey)
+        await drafts.clearChat(me.id, key)
         return
       }
       const draft: ChatDraft = {
@@ -108,7 +123,7 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
         ...(ids.length > 0 ? { images: ids } : {}),
         savedAt: new Date().toISOString(),
       }
-      await drafts.saveChat(me.id, threadKey, draft)
+      await drafts.saveChat(me.id, key, draft)
     } catch {
       // A full device or a refused draft: the message itself is not lost, only its copy for next time.
     }
@@ -129,12 +144,16 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
 
   useEffect(() => {
     let live = true
-    void drafts.getChat(me.id, threadKey).then((draft) => {
-      if (!live || !draft || edited.current) return
-      setBody(draft.body)
-      setCode(draft.code ? { text: draft.code.text, label: draft.code.label ?? '' } : null)
-      replace((draft.images ?? []).map(fromDraft))
-    })
+    void drafts.restoreChat(me.id, threadKey).then(
+      ({ draft, expired }) => {
+        if (!live || !draft || edited.current) return
+        setBody(draft.body)
+        setCode(draft.code ? { text: draft.code.text, label: draft.code.label ?? '' } : null)
+        replace((draft.images ?? []).map(fromDraft))
+        if (expired) toast(tRef.current('composer.images.expired'))
+      },
+      () => undefined,
+    )
     return () => {
       live = false
     }
@@ -148,7 +167,7 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
 
   const bodyLength = displayLength(body, handleOf)
   const bodyTooLong = bodyLength > CHAT_LIMITS.bodyMax
-  const codeTooLong = (code?.text.length ?? 0) > CHAT_LIMITS.codeMax
+  const codeTooLong = charCount(code?.text ?? '') > CHAT_LIMITS.codeMax
   const preparing = images.some((image) => image.status !== 'ready')
   const ready = images.filter((image) => image.status === 'ready' && image.mediaId)
   const hasContent = body.trim() !== '' || (code?.text.trim() ?? '') !== '' || ready.length > 0
@@ -187,17 +206,41 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
     void chat.send(target, input).catch(() => undefined)
     setBody('')
     setCode(null)
-    replace([])
+    imgs.reset()
     latest.current = { body: '', code: null, images: [] }
     dirty.current = true
     void writeDraft()
     field.current?.focus()
   }
 
+  // Paste (Ctrl/Cmd+V) and drop of image files work anywhere in the composer, as in the post composer (IM-spec §1). Offline nothing
+  // is added (the images could not upload), but a dropped file is still kept from the browser, which would leave the page with it.
+  function paste(event: ClipboardEvent) {
+    if (!online) return
+    // Copied cells and rich text carry an image of themselves beside their text: in a field the text is what is pasted.
+    const inField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+    if (inField && event.clipboardData.getData('text/plain') !== '') return
+    const files = imageFiles(event.clipboardData.files)
+    if (files.length === 0) return
+    event.preventDefault()
+    if (full) return imgs.notifyFull()
+    imgs.add(files)
+  }
+  function drop(event: DragEvent) {
+    if (!hasFiles(event)) return
+    event.preventDefault()
+    setDragging(false)
+    if (!online) return
+    const files = imageFiles(event.dataTransfer.files)
+    if (files.length === 0) return
+    if (full) return imgs.notifyFull()
+    imgs.add(files)
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
     // A phone keeps Enter for a new line; an IME that is composing uses Enter for its own choice.
-    if (phone || event.nativeEvent.isComposing) return
+    if (phone || composingKey(event)) return
     event.preventDefault()
     submit()
   }
@@ -210,8 +253,17 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
     <form
       data-slot="chat-composer"
       onSubmit={submit}
+      onPaste={paste}
+      onDragOver={(event) => {
+        if (!hasFiles(event)) return
+        event.preventDefault()
+        setDragging(online)
+      }}
+      onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDragging(false)}
+      onDrop={drop}
       noValidate
-      className="flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-3 py-2.5"
+      data-dragging={dragging || undefined}
+      className="flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-3 py-2.5 data-dragging:outline-2 data-dragging:-outline-offset-2 data-dragging:outline-dashed data-dragging:outline-brand-line"
     >
       <ComposerImages images={images} onRemove={imgs.remove} onRetry={imgs.retry} />
       {code ? (
@@ -224,6 +276,7 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
             schedule()
             codeButton.current?.focus()
           }}
+          onLabelEnter={() => codeField.current?.focus()}
         />
       ) : null}
       <div className="flex items-end gap-2">
@@ -240,7 +293,7 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
           enterKeyHint={phone ? 'enter' : 'send'}
           onKeyDown={onKeyDown}
           wrapperClassName="flex-1"
-          className="max-h-40 min-h-11 overflow-y-auto py-2"
+          className="max-h-40 overflow-y-auto"
         />
         <input
           ref={picker}

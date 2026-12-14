@@ -12,7 +12,7 @@ import type { MessageImageView } from '@shared/domain/types.ts'
 import type { DataError } from '@shared/domain/errors.ts'
 import type { AccountSummary, MediaCohortWire, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 import type { CropBox, ProcessedImage } from '@/lib/image/types'
-import type { MediaKind } from '@shared/rules/media.ts'
+import type { MediaKind, MediaMime } from '@shared/rules/media.ts'
 import type { SocialProvider } from '@shared/domain/social.ts'
 import type {
   AlertPrefs,
@@ -143,6 +143,11 @@ export interface DraftsRepo {
   /** Rejects `quota` when the device storage is full. */
   saveChat(userId: string, threadKey: string, d: ChatDraft): Promise<void>
   clearChat(userId: string, threadKey: string): Promise<void>
+  /**
+   * `getChat` for the composer, like `restore`: the draft's uploaded images that the server no longer has (swept after 24 h,
+   * discarded) are dropped, `expired` says so, and the cleaned draft is saved again. An image whose state cannot be learned stays.
+   */
+  restoreChat(userId: string, threadKey: string): Promise<{ draft: ChatDraft | undefined; expired: boolean }>
 }
 
 /** Where a message goes: a conversation, or (the first message of a direct chat) a friend, which creates the conversation. */
@@ -233,8 +238,8 @@ export interface PresenceRepo {
 export interface ChatDraft {
   body: string
   code?: { text: string; label?: string }
-  /** The uploaded media ids (kind `message`), never the bytes. */
-  images?: { mediaId: string }[]
+  /** The uploaded media ids (kind `message`), never the bytes, with the size the server checked (older drafts have none). */
+  images?: { mediaId: string; width?: number; height?: number; mime?: MediaMime }[]
   savedAt: string
 }
 

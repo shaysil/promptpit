@@ -40,6 +40,8 @@ export interface ImagesController {
   retry(key: string): void
   /** Replaces the list (a restored draft). */
   replace(images: ComposerImage[]): void
+  /** Empties the list after a send (the images now belong to the message): previews are released and the limit note is cleared. Nothing is deleted. */
+  reset(): void
   /** Stops what is on its way and deletes every upload that is not on a post. The list is emptied. */
   discardAll(): Promise<void>
   /** Deletes the uploads that are not on a post and not in `keep` (what the sent post did not use). */
@@ -192,6 +194,15 @@ export function useImages({ kind = 'post', initial, onChange }: ImagesOptions = 
 
   const replace = useCallback((next: ComposerImage[]) => commit(next), [commit])
 
+  const reset = useCallback(() => {
+    for (const run of runs.current.values()) run.controller.abort()
+    runs.current.clear()
+    for (const url of urls.current) URL.revokeObjectURL(url)
+    urls.current.clear()
+    commit([])
+    setLimitHit(false)
+  }, [commit])
+
   const discardAll = useCallback(async () => {
     const current = list.current
     for (const run of runs.current.values()) run.controller.abort()
@@ -233,6 +244,7 @@ export function useImages({ kind = 'post', initial, onChange }: ImagesOptions = 
     setAlt,
     retry,
     replace,
+    reset,
     discardAll,
     removeUnused,
   }

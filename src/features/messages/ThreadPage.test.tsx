@@ -355,10 +355,12 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
 
   it('shows the first message as "Sending…" while it waits, then moves to the conversation', async () => {
     let created = false
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
     server.use(
       http.get(DIRECT, () => data((created ? directWith(OMAR) : null) as never)),
       http.post(`*${CHAT_ROUTES.directMessages()}`, async () => {
-        await delay(1500)
+        await held
         created = true
         messages = [wireMessage({ id: 'm001', authorId: 'me', body: 'hi Omar', clientId: 'CLIENT' })]
         return data({ conversationId: 'c1', message: messages[0] } as never)
@@ -379,6 +381,7 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'send now' }))
     const bubble = (await screen.findByText('hi Omar')).closest('li')!
     expect(within(bubble).getByText(en.chat.thread.sending)).toBeInTheDocument()
+    release()
     await waitFor(() => expect(router.state.location.pathname).toBe('/messages/c1'))
   })
 })

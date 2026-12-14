@@ -36,7 +36,17 @@ const draft = z.object({
 const chatDraft = z.object({
   body: z.string(),
   code: z.object({ text: z.string(), label: z.string().optional() }).optional(),
-  images: z.array(z.object({ mediaId: z.string().min(1) })).max(CHAT_LIMITS.imagesMax).optional(),
+  images: z
+    .array(
+      z.object({
+        mediaId: z.string().min(1),
+        width: z.number().int().positive().optional(),
+        height: z.number().int().positive().optional(),
+        mime: z.enum(['image/webp', 'image/gif']).optional(),
+      }),
+    )
+    .max(CHAT_LIMITS.imagesMax)
+    .optional(),
   savedAt: z.string(),
 })
 
@@ -44,6 +54,14 @@ export function createDrafts(deps: {
   /** Whether the server still has this media id for the person: `undefined` when that cannot be told. */
   exists: (mediaId: string) => Promise<boolean | undefined>
 }): DraftsRepo {
+  async function readChat(userId: string, threadKey: string): Promise<ChatDraft | undefined> {
+    try {
+      const text = localStorage.getItem(chatDraftKey(userId, threadKey))
+      return text === null ? undefined : (chatDraft.parse(JSON.parse(text)) as ChatDraft)
+    } catch {
+      return undefined
+    }
+  }
   async function get(userId: string): Promise<Draft | undefined> {
     try {
       const text = localStorage.getItem(key(userId))
@@ -70,13 +88,23 @@ export function createDrafts(deps: {
   return {
     get,
     save,
-    async getChat(userId, threadKey) {
-      try {
-        const text = localStorage.getItem(chatDraftKey(userId, threadKey))
-        return text === null ? undefined : (chatDraft.parse(JSON.parse(text)) as ChatDraft)
-      } catch {
-        return undefined
-      }
+    getChat: readChat,
+    async restoreChat(userId, threadKey) {
+      const saved = await readChat(userId, threadKey)
+      if (!saved?.images?.length) return { draft: saved, expired: false }
+      // Only a `not_found` drops an id: offline or a server error says nothing about the image.
+      const states = await Promise.all(saved.images.map((image) => deps.exists(image.mediaId)))
+      const swept = new Set(saved.images.filter((_, i) => states[i] === false).map((image) => image.mediaId))
+      if (swept.size === 0) return { draft: saved, expired: false }
+      // The person may have kept typing while the server answered: the draft as it is now loses the swept ids, nothing else.
+      const current = await readChat(userId, threadKey)
+      if (!current) return { draft: undefined, expired: false }
+      const images = (current.images ?? []).filter((image) => !swept.has(image.mediaId))
+      if (images.length === (current.images ?? []).length) return { draft: current, expired: false }
+      const { images: _dropped, ...rest } = current
+      const cleaned: ChatDraft = { ...rest, ...(images.length > 0 ? { images } : {}) }
+      await write(chatDraftKey(userId, threadKey), cleaned).catch(() => undefined) // not saved: the next open finds them gone again
+      return { draft: cleaned, expired: true }
     },
     async saveChat(userId, threadKey, value) {
       // What is stored must be readable again: a draft that would read back as none is refused.

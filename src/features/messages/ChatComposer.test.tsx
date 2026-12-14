@@ -10,12 +10,19 @@ import { CHAT_ROUTES, type ConversationWire, type MessageWire } from '@shared/ch
 import type { MediaWire } from '@shared/data-api.ts'
 import { createHttpDataLayer, type DataLayer, type MediaRepo } from '@/data'
 import { chatDraftKey } from '@/data/http/drafts'
-import { PATHS, data, empty, server, sessionHandlers } from '@/data/http/test-server'
+import { PATHS, data, empty, failure, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
-import { ME_USER, OMAR, PRIYA, YAEL, groupOf, member, mountWith, person, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
+import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, member, mountWith, person, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
 import { ThreadPage } from './ThreadPage'
+import { useWarnWhilePending } from './useWarnWhilePending'
+
+/** The signed-in shell calls the hook (AppLayout); a test of the thread alone stands one in beside it. */
+function Shell() {
+  useWarnWhilePending()
+  return null
+}
 
 const NOA = person('u9', 'noa', 'Noa Levi')
 const DANA = person('u8', 'dana', 'Dana Rosen')
@@ -41,7 +48,13 @@ const fakeMedia = () =>
   }) as unknown as typeof media
 
 function mount(path = '/messages/c1', route = '/messages/:conversationId') {
-  return mountWith(<ThreadPage />, path, route, (queryClient) => {
+  return mountWith(
+    <>
+      <Shell />
+      <ThreadPage />
+    </>,
+    path,
+    route, (queryClient) => {
     const base = createHttpDataLayer({ queryClient })
     const layer: DataLayer = { ...base, media, chat: { ...base.chat, typing: typing as unknown as (conversationId: string) => void } }
     return layer
@@ -57,7 +70,7 @@ const handlers = () => [
   http.post(`*${CHAT_ROUTES.messages('c1')}`, async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     posted.push(body)
-    if (failPosts) return data(null as never, 500)
+    if (failPosts) return failure(403, 'forbidden')
     const message = wireMessage({ id: `s${posted.length}`, authorId: 'me', clientId: String(body.clientId), body: body.body as string | undefined, code: body.code as never })
     stored = [...stored, message]
     return data(message as never, 201)
@@ -98,6 +111,8 @@ afterEach(() => {
 
 const field = async () => (await screen.findByRole('combobox', { name: en.chat.composer.label })) as HTMLTextAreaElement
 const sendButton = () => screen.getByRole('button', { name: en.chat.composer.send })
+const key = (thread: string) => chatDraftKey('me', thread)
+const draftOf = (thread: string) => JSON.parse(localStorage.getItem(key(thread)) ?? 'null')
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
 
 describe('Enter and Shift+Enter', () => {
@@ -109,6 +124,18 @@ describe('Enter and Shift+Enter', () => {
     expect(posted[0]).toMatchObject({ body: 'hello there' })
     expect(box).toHaveValue('')
     expect(await screen.findByText('hello there')).toBeInTheDocument()
+  })
+
+  it('keeps the cursor in the box after Enter and after the Send button', async () => {
+    mount()
+    const box = await field()
+    await userEvent.type(box, 'one{Enter}')
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(box).toHaveFocus()
+    await userEvent.type(box, 'two')
+    await userEvent.click(sendButton())
+    await waitFor(() => expect(posted).toHaveLength(2))
+    expect(box).toHaveFocus()
   })
 
   it('on a wide screen Shift+Enter adds a new line and sends nothing', async () => {
@@ -220,6 +247,30 @@ describe('the code block', () => {
     expect(screen.queryByRole('textbox', { name: en.chat.composer.codeText })).toBeNull()
   })
 
+  it('Enter in the label sends nothing and moves to the code; the label takes its own direction', async () => {
+    mount()
+    await field()
+    await userEvent.click(screen.getByRole('button', { name: en.chat.composer.codeBlock }))
+    const label = await screen.findByRole('textbox', { name: en.chat.composer.codeLabel })
+    const code = screen.getByRole('textbox', { name: en.chat.composer.codeText })
+    expect(label).toHaveAttribute('dir', 'auto')
+    expect(code).toHaveAttribute('dir', 'ltr')
+    await userEvent.type(label, 'Prompt{Enter}')
+    expect(posted).toHaveLength(0)
+    expect(code).toHaveFocus()
+  })
+
+  it('counts characters, not UTF-16 units, for the 20,000 limit', async () => {
+    mount()
+    await field()
+    await userEvent.click(screen.getByRole('button', { name: en.chat.composer.codeBlock }))
+    const code = await screen.findByRole('textbox', { name: en.chat.composer.codeText })
+    change(code, '😀'.repeat(20000))
+    expect(code).not.toHaveAttribute('aria-invalid')
+    change(code, '😀'.repeat(20001))
+    expect(code).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('sends code alone, blocks 20,001 characters of it, and Remove drops the block', async () => {
     mount()
     await field()
@@ -259,6 +310,47 @@ describe('images', () => {
     await userEvent.click(sendButton())
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(posted[0]).toMatchObject({ images: [{ mediaId: 'img1' }] })
+  })
+
+  it('takes an image pasted from the clipboard, and leaves pasted text alone', async () => {
+    mount()
+    const box = await field()
+    const file = new File(['x'], 'shot.png', { type: 'image/png' })
+    fireEvent.paste(box, { clipboardData: { files: [file], getData: () => 'some text', types: ['text/plain', 'Files'] } })
+    expect(media.process).not.toHaveBeenCalled()
+    fireEvent.paste(box, { clipboardData: { files: [file], getData: () => '', types: ['Files'] } })
+    await waitFor(() => expect(media.process).toHaveBeenCalledWith(file, 'message'))
+    await screen.findByRole('button', { name: /Remove image 1/ })
+  })
+
+  it('takes images dropped on the composer, ignores other files, and adds nothing offline', async () => {
+    const view = mount()
+    const box = await field()
+    const form = box.closest('form')!
+    const drop = (files: File[]) => fireEvent.drop(form, { dataTransfer: { files, types: ['Files'] } })
+    drop([new File(['x'], 'notes.txt', { type: 'text/plain' })])
+    expect(media.process).not.toHaveBeenCalled()
+    act(() => onlineManager.setOnline(false))
+    drop([new File(['x'], 'a.png', { type: 'image/png' })])
+    expect(media.process).not.toHaveBeenCalled()
+    act(() => onlineManager.setOnline(true))
+    drop([new File(['x'], 'a.png', { type: 'image/png' })])
+    await waitFor(() => expect(media.process).toHaveBeenCalledTimes(1))
+    await screen.findByRole('button', { name: /Remove image 1/ })
+    view.unmount()
+  })
+
+  it('clears the tiles, the limit note and the previews when the message is sent', async () => {
+    mount()
+    await field()
+    await pick('1.png', '2.png', '3.png', '4.png', '5.png')
+    await screen.findByText(en.chat.composer.imagesMax.replace('{{max}}', '4'))
+    await waitFor(() => expect(sendButton()).not.toHaveAttribute('aria-disabled'))
+    await userEvent.click(sendButton())
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(screen.queryByText(en.chat.composer.imagesMax.replace('{{max}}', '4'))).toBeNull()
+    expect(screen.queryByRole('button', { name: /Remove image/ })).toBeNull()
+    expect(URL.revokeObjectURL).toHaveBeenCalled()
   })
 
   it('takes at most four and says so', async () => {
@@ -326,6 +418,24 @@ describe('queued sends (RC-spec §8)', () => {
   })
 })
 
+describe('Retry after "Not sent"', () => {
+  it('posts the same message again with the same client id, and it is no longer "Not sent"', async () => {
+    failPosts = true
+    mount()
+    const box = await field()
+    await userEvent.type(box, 'try me{Enter}')
+    const bubble = () => screen.getByText('try me').closest('li')!
+    await waitFor(() => expect(within(bubble()).getByText(en.chat.thread.notSent)).toBeInTheDocument())
+    expect(posted).toHaveLength(1)
+    failPosts = false
+    await userEvent.click(within(bubble()).getByRole('button', { name: en.chat.thread.retry }))
+    await waitFor(() => expect(posted).toHaveLength(2))
+    expect(posted[1]!.clientId).toBe(posted[0]!.clientId)
+    await waitFor(() => expect(screen.queryByText(en.chat.thread.notSent)).toBeNull())
+    expect(screen.getAllByText('try me')).toHaveLength(1)
+  })
+})
+
 describe('the unload warning', () => {
   const unload = () => {
     const event = new Event('beforeunload', { cancelable: true })
@@ -345,6 +455,20 @@ describe('the unload warning', () => {
     await waitFor(() => expect(unload()).toBe(false))
   })
 
+  it('keeps warning after the thread is closed, while the send is still pending', async () => {
+    const view = mount()
+    const box = await field()
+    act(() => onlineManager.setOnline(false))
+    await userEvent.type(box, 'still on its way{Enter}')
+    await screen.findByText(en.chat.thread.sending)
+    await act(async () => void (await view.router.navigate('/elsewhere')))
+    await screen.findByText('elsewhere')
+    expect(unload()).toBe(true)
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(posted).toHaveLength(1))
+    await waitFor(() => expect(unload()).toBe(false))
+  })
+
   it('stops warning when the pending message is deleted', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     mount()
@@ -359,8 +483,6 @@ describe('the unload warning', () => {
 })
 
 describe('drafts, one for each thread', () => {
-  const key = (thread: string) => chatDraftKey('me', thread)
-  const draftOf = (thread: string) => JSON.parse(localStorage.getItem(key(thread)) ?? 'null')
 
   it('keeps what was typed for this conversation, and restores it when the thread opens again', async () => {
     const first = mount()
@@ -398,6 +520,31 @@ describe('drafts, one for each thread', () => {
     await waitFor(() => expect(localStorage.getItem(key('c1'))).toBeNull())
   })
 
+  it('keeps the size of each image in the draft, and posts a draft saved without it', async () => {
+    media.upload.mockImplementation(async () => wire('img1'))
+    const first = mount()
+    await field()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    await userEvent.upload(input, new File(['x'], 'a.png', { type: 'image/png' }))
+    await waitFor(() => expect(sendButton()).not.toHaveAttribute('aria-disabled'))
+    first.unmount()
+    expect(draftOf('c1').images).toEqual([{ mediaId: 'img1', width: 120, height: 90, mime: 'image/webp' }])
+  })
+
+  it('drops draft images the server no longer has, and says so once', async () => {
+    server.use(
+      http.head('*/api/data/media/:id', ({ params }) =>
+        params.id === 'gone' ? failure(404, 'not_found') : new Response(null, { status: 302, headers: { Location: 'https://bucket.test/x' } }),
+      ),
+    )
+    localStorage.setItem(key('c1'), JSON.stringify({ body: 'pics', images: [{ mediaId: 'gone' }, { mediaId: 'kept' }], savedAt: new Date().toISOString() }))
+    mount()
+    expect(await field()).toHaveValue('pics')
+    expect(await screen.findByText(en.composer.images.expired)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Remove image/ })).toHaveLength(1))
+    expect(draftOf('c1').images).toEqual([{ mediaId: 'kept' }])
+  })
+
   it('removes the draft when the box is emptied', async () => {
     localStorage.setItem(key('c1'), JSON.stringify({ body: 'old', savedAt: new Date().toISOString() }))
     const view = mount()
@@ -406,6 +553,37 @@ describe('drafts, one for each thread', () => {
     await userEvent.clear(box)
     view.unmount()
     expect(localStorage.getItem(key('c1'))).toBeNull()
+  })
+})
+
+describe('the first message of a direct chat', () => {
+  it('moves to the new conversation with what was typed meanwhile, and the cursor in the box', async () => {
+    let created = false
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const direct = `*${new URL(CHAT_ROUTES.direct('u2'), 'http://x').pathname}`
+    server.use(
+      http.get(PATHS.userByHandle, () => data(OMAR as never)),
+      http.get(direct, () => data((created ? directWith(OMAR) : null) as never)),
+      http.post(`*${CHAT_ROUTES.directMessages()}`, async () => {
+        await held
+        created = true
+        stored = [wireMessage({ id: 'm001', authorId: 'me', body: 'hi Omar', clientId: 'CLIENT' })]
+        return data({ conversationId: 'c1', message: stored[0] } as never)
+      }),
+    )
+    const view = mount('/messages/to/omar', '/messages/to/:handle')
+    const box = await field()
+    await userEvent.type(box, 'hi Omar{Enter}')
+    await screen.findByText(en.chat.thread.sending)
+    await userEvent.type(box, 'and one more thing')
+    release()
+    await waitFor(() => expect(view.router.state.location.pathname).toBe('/messages/c1'))
+    const next = await field()
+    await waitFor(() => expect(next).toHaveValue('and one more thing'))
+    expect(next).toHaveFocus()
+    expect(localStorage.getItem(chatDraftKey('me', 'to:u2'))).toBeNull()
+    expect(draftOf('c1')).toMatchObject({ body: 'and one more thing' })
   })
 })
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Outlet, useMatches } from 'react-router'
+import { useWarnWhilePending } from '@/features/messages/useWarnWhilePending'
 import { InstallBanner } from '@/features/pwa/InstallBanner'
 import { IosInstallSheet } from '@/features/pwa/IosInstallSheet'
 import { cn } from '@/lib/utils'
@@ -27,6 +28,8 @@ export interface RouteHandle {
  * 560 px from 640 px. The route's handle fills the two side slots; they are only mounted with the three columns.
  */
 export function AppLayout() {
+  // A queued chat message is lost when the tab closes, whichever screen is open (RC-spec §8).
+  useWarnWhilePending()
   const bp = useBreakpoint()
   const phone = bp === 'phone'
   const handles = useMatches().map((m) => m.handle as RouteHandle | undefined)
