@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
+import { once, prefetch, whenIdle } from '@/lib/deferred'
 import { cn } from '@/lib/utils'
 import { PIT_FIXED_COLORS as FIXED } from './mascotColors'
 import './mascot-walk.css'
@@ -115,27 +116,34 @@ interface MascotProps {
 export type { MascotProps }
 
 // The still expressions (MascotStill.tsx) load when one is first drawn, not with the feed (SPEC §10.2): the walking Pit of
-// the loading screen is the only one the first paint needs. Pit is decorative, so until the drawing has arrived an empty
-// box of the same size holds its place.
-const MascotStill = lazy(() => import('./MascotStill'))
+// the loading screen is the only one the first paint needs. Pit is decorative, so until the drawing has arrived, and if it
+// never does (offline, an old file name after a deploy), an empty box of the same size holds its place. The chunk is also
+// fetched when the browser is idle after the first content, so the first drawing rarely waits for it.
+const loadStill = once(() => import('./MascotStill'))
+
+/** The empty box that holds the place of a Pit (aria-hidden: Pit is decoration). */
+function PitBox({ expression, size, className }: Pick<MascotProps, 'expression' | 'size' | 'className'>) {
+  return (
+    <svg
+      viewBox={`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`}
+      width={size}
+      height={pitHeight(size)}
+      aria-hidden="true"
+      focusable="false"
+      data-expression={expression}
+      className={cn('shrink-0', className)}
+    />
+  )
+}
+
+const MascotStill = lazy(() => loadStill().catch(() => ({ default: PitBox })))
 
 export function Mascot({ expression = 'wave-card', size, extras = false, className }: MascotProps) {
+  useEffect(() => whenIdle(() => prefetch(loadStill)), [])
   const height = pitHeight(size)
   if (expression === 'walk') return <WalkingPit size={size} height={height} className={className} />
   return (
-    <Suspense
-      fallback={
-        <svg
-          viewBox={`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`}
-          width={size}
-          height={height}
-          aria-hidden="true"
-          focusable="false"
-          data-expression={expression}
-          className={cn('shrink-0', className)}
-        />
-      }
-    >
+    <Suspense fallback={<PitBox expression={expression} size={size} className={className} />}>
       <MascotStill expression={expression} size={size} extras={extras} className={className} />
     </Suspense>
   )
