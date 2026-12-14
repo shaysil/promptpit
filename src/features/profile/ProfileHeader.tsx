@@ -161,7 +161,7 @@ export function ProfileHeader({ person, own, tab }: { person: User; own: boolean
             <OwnActions />
           ) : (
             <div data-slot="profile-actions" className="flex flex-wrap items-center gap-2">
-              <FriendButton userId={person.id} name={person.displayName} />
+              <FriendButton userId={person.id} name={person.displayName} blocked={person.blocked} />
               <MessageButton userId={person.id} handle={person.handle} name={person.displayName} />
             </div>
           )}

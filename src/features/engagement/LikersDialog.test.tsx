@@ -147,6 +147,19 @@ describe('LikersDialog (SPEC §6.7)', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('a blocked liker has no Add friend and no note, and is still listed (SPEC §6.12)', async () => {
+    likers = [SOFIA, { ...OTHER, blocked: true }]
+    open()
+    await dialog()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    const [sofia, omar] = rows()
+    await within(sofia!).findByRole('button', { name: new RegExp(en.friend.friends) })
+    await waitFor(() => expect(within(omar!).queryByRole('status')).toBeNull())
+    expect(within(omar!).queryByRole('button')).toBeNull()
+    expect(within(omar!).queryByText(en.chat.readOnly.blocked)).toBeNull()
+    expect(within(omar!).getByRole('link')).toHaveTextContent('Omar')
+  })
+
   it('is in Hebrew', async () => {
     await initI18n('he')
     open()

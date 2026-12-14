@@ -41,7 +41,7 @@ function LikerRow({ person, own }: { person: User; own: boolean }) {
         <div data-slot="liker-actions" className="relative z-10 flex max-w-full flex-wrap items-center gap-2">
           {own ? null : (
             <>
-              <FriendButton userId={person.id} name={person.displayName} quiet />
+              <FriendButton userId={person.id} name={person.displayName} quiet blocked={person.blocked} />
               <MessageButton userId={person.id} handle={person.handle} name={person.displayName} />
             </>
           )}

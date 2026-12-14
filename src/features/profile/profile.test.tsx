@@ -206,6 +206,25 @@ describe('header card', () => {
     expect(screen.queryByRole('link', { name: en.settings.title })).toBeNull()
   })
 
+  it("a blocked person's profile says so in place of Add friend (SPEC §6.12), and keeps Unfriend for a friend", async () => {
+    server.use(http.get(`*${PATHS.userByHandle}`, () => data({ ...OMAR, blocked: true } as never)))
+    open()
+    const card = await header()
+    expect(await within(card).findByText(en.chat.readOnly.blocked)).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: en.friend.add })).toBeNull()
+  })
+
+  it("a blocked friend's profile still has the Friends menu to unfriend", async () => {
+    server.use(
+      http.get(`*${PATHS.userByHandle}`, () => data({ ...OMAR, blocked: true } as never)),
+      http.get(`*${PATHS.friendState}`, () => data({ state: 'friends' })),
+    )
+    open()
+    const card = await header()
+    expect(await within(card).findByRole('button', { name: new RegExp(en.friend.friends) })).toBeInTheDocument()
+    expect(within(card).queryByText(en.chat.readOnly.blocked)).toBeNull()
+  })
+
   it("a friend's profile has the neutral Message button, which opens the unsent thread; a non-friend's has none", async () => {
     server.use(
       http.get(`*${PATHS.friendState}`, () => data({ state: 'friends' })),
