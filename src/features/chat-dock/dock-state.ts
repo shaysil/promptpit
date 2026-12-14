@@ -149,7 +149,9 @@ export function hasPendingFocus(id: string, target: FocusRequest['target']): boo
 export function useFocusRequest(id: string, target: FocusRequest['target'], apply: () => void): void {
   const { focus } = useDock()
   const latest = useRef(apply)
-  latest.current = apply
+  useEffect(() => {
+    latest.current = apply
+  })
   useEffect(() => {
     if (!focus || focus.id !== id || focus.target !== target || focus.n <= handled) return
     handled = focus.n
