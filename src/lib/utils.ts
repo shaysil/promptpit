@@ -1,23 +1,13 @@
-import { createCn } from "cn/config"
+import { createCn } from "cn/engine"
+import tables from "./cn-tables.ts"
 
-// The Community look scale (SPEC §7.2, §7.3) lives in src/design/tokens.css as Tailwind theme names. Unknown to the
-// merger, `text-meta` would be read as a colour (and dropped next to `text-muted`), and `rounded-pill` or
-// `shadow-dialog` or `shadow-card` would never replace a stock radius or shadow. Keep these lists in step with tokens.css
-// (src/lib/utils.test.ts checks them against it).
-export const TYPE_ROLES = ["title", "heading", "body", "name", "label", "meta", "small", "code"]
-export const RADII = ["pill", "card", "panel"]
-export const SHADOWS = ["dialog", "card", "tabbar"]
+export { RADII, SHADOWS, TYPE_ROLES } from "./cn-theme.ts"
 
 /**
  * The only `cn` the app may use: import it from `@/lib/utils`, never from "cn" (src/architecture.test.ts).
- * It knows the custom type roles, radii and shadow, so they conflict with their own kind and not with colours.
+ * It knows the custom type roles, radii and shadow (src/lib/cn-theme.ts), so they conflict with their own kind and not with
+ * colours. It runs on merge tables compiled ahead of time for the classes this app uses (`npm run cn:build` writes
+ * src/lib/cn-tables.ts; scripts/cn-build.test.ts fails when they are out of date). That keeps the table compiler of
+ * "cn/config" (about 17 KB gzip) out of the browser bundle (SPEC §10.2).
  */
-export const cn = createCn({
-  extend: {
-    theme: {
-      text: TYPE_ROLES,
-      radius: RADII,
-      shadow: SHADOWS,
-    },
-  },
-})
+export const cn = createCn(tables)

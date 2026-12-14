@@ -15,6 +15,7 @@
     "start": "node server/index.ts",
     "preview": "vite preview",
     "size": "node scripts/check-bundle.mjs",
+    "cn:build": "node scripts/cn-build.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
     "verify": "npm run check && npm run test:s3 && npm run deps:check && npm run e2e && npm run e2e:pwa && npm run build && npm run size && npm run check:secrets",
     "deps:check": "node scripts/check-deps.mjs",

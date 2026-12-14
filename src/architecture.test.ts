@@ -84,7 +84,8 @@ const RULES: Rule[] = [
     // §7.2: the stock `cn` reads `text-meta` as a colour and drops one of `text-meta text-muted`. src/lib/utils.ts builds
     // the configured `cn` (it knows the type roles, radii and shadow); every other file imports it from '@/lib/utils'.
     name: "no file imports 'cn' except src/lib/utils.ts (use cn from '@/lib/utils')",
-    applies: (file) => file !== THIS_FILE && file !== 'src/lib/utils.ts',
+    // src/lib/cn-tables.ts is generated (npm run cn:build); only its header comment shows how to import 'cn/engine'.
+    applies: (file) => file !== THIS_FILE && file !== 'src/lib/utils.ts' && file !== 'src/lib/cn-tables.ts',
     pattern: /(?:\bfrom|\bimport|\brequire|\bmock|\bdoMock)\s*\(?\s*['"]cn(?:\/[^'"]*)?['"]/,
   },
   {
