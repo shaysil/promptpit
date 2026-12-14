@@ -2,7 +2,7 @@
 // routes (api/_data/routes/media-blob.ts). The shared contract suite runs against it through the real data router; the cases
 // after it are the store's own: signatures, size and type refusals, the signed GET and the 24 h sweep.
 import { sql } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MEDIA_CACHE_CONTROL, mediaKey, thumbKey, uploadKey } from '../../shared/rules/media.ts'
 import { mediaBlobRoutes } from '../_data/routes/media-blob.ts'
 import { createRouter } from '../_data/router.ts'
@@ -52,7 +52,12 @@ describeBlobStoreContract('DbBlobStore', () => ({
   store,
   post: async (target, body, overrides) => ({ status: (await post(target, body, overrides)).status }),
   stateOf,
-  cacheControlOf: async (key) => (await get(await store.signedGetUrl(key, clock))).headers.get('cache-control') ?? undefined,
+  // Read through the route for what is served (`media/`, `thumbs/`). A staging key is never served; the header is the one constant
+  // every object gets, so an existing one answers it.
+  cacheControlOf: async (key) =>
+    key.startsWith('uploads/')
+      ? (await store.head(key)) ? MEDIA_CACHE_CONTROL : undefined
+      : (await get(await store.signedGetUrl(key, clock))).headers.get('cache-control') ?? undefined,
   fullKey: (key) => key,
 }))
 
@@ -62,7 +67,10 @@ describe('DbBlobStore uploads', () => {
   it('presigns a URL under /api/data/media/blob/ and fields with a signature over key, type, size and expiry', async () => {
     const key = uploadKey('sig-1')
     const t = await store.presignUpload({ key, mime: 'image/webp', maxBytes: 100 })
-    expect(t.url).toBe(`/api/data/media/blob/${key}`)
+    // The signed values travel in the URL too, so the route can check them before it reads the body.
+    const url = new URL(t.url, TEST_ORIGIN)
+    expect(url.pathname).toBe(`/api/data/media/blob/${key}`)
+    expect(Object.fromEntries(url.searchParams)).toEqual({ mime: 'image/webp', max: '100', exp: t.fields['X-Expires'], sig: t.fields['X-Signature'] })
     expect(t.fields.key).toBe(key)
     expect(t.fields['Content-Type']).toBe('image/webp')
     expect(t.fields['Cache-Control']).toBe(MEDIA_CACHE_CONTROL)
@@ -130,6 +138,35 @@ describe('DbBlobStore uploads', () => {
     expect(await store.head(uploadKey('declared'))).toBeNull()
   })
 
+  it('checks the URL before it reads the body: a bad or expired signature is answered with no body read, and a body is read only up to the signed size', async () => {
+    const t = await store.presignUpload({ key: uploadKey('early'), mime: 'image/webp', maxBytes: 10 })
+    let read = false
+    const spy = (): ReadableStream<Uint8Array> =>
+      new ReadableStream({
+        pull(controller) {
+          read = true
+          controller.enqueue(new Uint8Array(10))
+        },
+      }, { highWaterMark: 0 })
+    const send = (url: string) =>
+      router(new Request(new URL(url, TEST_ORIGIN), { method: 'POST', headers: { origin: TEST_ORIGIN, 'content-type': 'multipart/form-data; boundary=x' }, body: spy(), duplex: 'half' } as RequestInit))
+    const bad = new URL(t.url, TEST_ORIGIN)
+    bad.searchParams.set('sig', 'AAAA')
+    expect((await send(bad.pathname + bad.search)).status).toBe(403)
+    expect(read).toBe(false)
+    const noQuery = await send(t.url.split('?')[0]!)
+    expect(noQuery.status).toBe(403)
+    expect(read).toBe(false)
+    const svg = new URL(t.url, TEST_ORIGIN)
+    svg.searchParams.set('mime', 'image/svg+xml')
+    expect((await send(svg.pathname + svg.search)).status).toBe(400)
+    expect(read).toBe(false)
+    // A signed size of 10 bytes: an endless body is stopped after 64 KiB of form allowance.
+    const endless = await send(t.url)
+    expect(endless.status).toBe(413)
+    expect(read).toBe(true)
+  })
+
   it('refuses a cross-origin POST (the data router checks Origin before the handler)', async () => {
     const t = await store.presignUpload({ key: uploadKey('origin'), mime: 'image/webp', maxBytes: 10 })
     const { body, contentType } = await multipart(buildUploadForm(t, bytes(5)))
@@ -141,7 +178,8 @@ describe('DbBlobStore uploads', () => {
   it('refuses a POST to a key under media/ or thumbs/, even with a form signed for it', async () => {
     const t = await store.presignUpload({ key: uploadKey('only'), mime: 'image/webp', maxBytes: 10 })
     for (const key of [mediaKey('only'), thumbKey('only')]) {
-      expect((await post({ url: `/api/data/media/blob/${key}`, fields: { ...t.fields, key } }, bytes(5))).status).toBeGreaterThanOrEqual(400)
+      // The signature is for uploads/only, so the key of the URL is not the signed one.
+      expect((await post({ url: t.url.replace(uploadKey('only'), key), fields: { ...t.fields, key } }, bytes(5))).status).toBe(403)
       expect(await store.head(key)).toBeNull()
     }
   })
@@ -206,6 +244,13 @@ describe('DbBlobStore reads', () => {
     }
   })
 
+  it('never serves a key under uploads/, even with a correct signature', async () => {
+    const key = uploadKey('read-staging')
+    await store.put(key, body, 'image/webp', 'unattached')
+    const url = new URL(await store.signedGetUrl(key, clock), TEST_ORIGIN)
+    expect((await get(url.pathname + url.search)).status).toBe(404)
+  })
+
   it('does not serve an upload under a path that is not a key shape', async () => {
     expect((await get('/api/data/media/blob/other/x')).status).toBeGreaterThanOrEqual(400)
     expect((await get('/api/data/media/blob/media')).status).toBe(404)
@@ -213,6 +258,18 @@ describe('DbBlobStore reads', () => {
 })
 
 describe('DbBlobStore sweep', () => {
+  it('still gives a ticket when the sweep fails (an upload is never blocked by it)', async () => {
+    const failing = new DbBlobStore({ db: () => ({ execute: () => Promise.reject(new TypeError('boom')) }) as unknown as typeof handle.db, secret: SECRET })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const t = await failing.presignUpload({ key: uploadKey('sweep-fails'), mime: 'image/webp', maxBytes: 10 })
+      expect(t.fields.key).toBe(uploadKey('sweep-fails'))
+      expect(log).toHaveBeenCalledWith('[api] blob sweep TypeError')
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('presignUpload deletes unattached objects older than 24 h and keeps attached and younger ones', async () => {
     const old = mediaKey('sweep-old')
     const young = mediaKey('sweep-young')

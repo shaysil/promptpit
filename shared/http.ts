@@ -13,6 +13,7 @@ export const API_ERROR_CODES = [
   'forbidden',
   'conflict',
   'bad_origin',
+  'payload_too_large',
   'server_error',
 ] as const
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
@@ -80,6 +81,7 @@ const API_TO_DATA: Record<ApiErrorCode, DataErrorCode> = {
   rate_limited: 'rate_limited',
   bad_origin: 'forbidden',
   blocked_url: 'invalid',
+  payload_too_large: 'invalid',
   upstream_error: 'server',
   server_error: 'server',
 }

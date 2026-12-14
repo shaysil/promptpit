@@ -11,7 +11,8 @@ import { inArray, sql } from 'drizzle-orm'
 import { MEDIA_CACHE_CONTROL, MEDIA_LIMITS, type MediaMime } from '../../shared/rules/media.ts'
 import type { Db } from '../_db/client.ts'
 import { mediaBlobs } from '../_db/schema.ts'
-import { signingWindow, type BlobState, type BlobStore } from './blob-store.ts'
+import { signingWindow, type BlobState } from './blob-signing.ts'
+import type { BlobStore } from './blob-store.ts'
 import { stateTaggingXml, UPLOAD_KEY } from './s3.ts'
 
 /** Where the routes live, under `/api/data`. The key (`uploads/<id>`, `media/<id>`, `thumbs/<id>.webp`) follows it. */
@@ -33,6 +34,15 @@ export interface DbBlobStoreOptions {
   pageSize?: number
 }
 
+/** The signed values of an upload URL, once checked. */
+export interface UploadTicket {
+  key: string
+  mime: string
+  maxBytes: number
+  expires: number
+  sig: string
+}
+
 /** What the upload route answers. `message` never repeats a value from the request. */
 export type UploadResult = { ok: true } | { ok: false; status: 400 | 403 | 413; message: string }
 export type ServeResult = { ok: true; body: Uint8Array; contentType: string } | { ok: false; status: 403 | 404; message: string }
@@ -46,8 +56,10 @@ function sameString(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
+/** The same bytes as a Buffer, without a copy. */
+const asBuffer = (b: Uint8Array): Buffer => Buffer.from(b.buffer, b.byteOffset, b.byteLength)
 const bareEtag = (etag: string): string => etag.replace(/^"|"$/g, '')
-const quoteEtag = (md5: string): string => `"${md5}"`
+const quoteEtag = (hash: string): string => `"${hash}"`
 
 export class DbBlobStore implements BlobStore {
   private readonly db: () => Db
@@ -83,8 +95,11 @@ export class DbBlobStore implements BlobStore {
     if (!UPLOAD_KEY.test(i.key)) throw new Error('presignUpload: the key must look like uploads/<id>')
     await this.sweep()
     const expires = Math.floor(this.now().getTime() / 1000) + MEDIA_LIMITS.uploadTtlSec
+    const signature = this.uploadSignature(i.key, i.mime, i.maxBytes, expires)
+    // The URL carries the signed values too: the route checks them, and takes the body size from them, before it reads the body.
+    const query = new URLSearchParams({ mime: i.mime, max: String(i.maxBytes), exp: String(expires), sig: signature })
     return {
-      url: BLOB_URL_PREFIX + i.key,
+      url: `${BLOB_URL_PREFIX}${i.key}?${query}`,
       fields: {
         key: i.key,
         'Content-Type': i.mime,
@@ -92,7 +107,7 @@ export class DbBlobStore implements BlobStore {
         tagging: stateTaggingXml('unattached'),
         'X-Max-Bytes': String(i.maxBytes),
         'X-Expires': String(expires),
-        'X-Signature': this.uploadSignature(i.key, i.mime, i.maxBytes, expires),
+        'X-Signature': signature,
       },
     }
   }
@@ -105,10 +120,10 @@ export class DbBlobStore implements BlobStore {
 
   async head(key: string): Promise<{ bytes: number; contentType: string; etag: string } | null> {
     const [row] = await this.db()
-      .select({ bytes: sql<number>`octet_length(${mediaBlobs.body})`, contentType: mediaBlobs.contentType, md5: sql<string>`md5(${mediaBlobs.body})` })
+      .select({ bytes: sql<number>`octet_length(${mediaBlobs.body})`, contentType: mediaBlobs.contentType, hash: sql<string>`encode(sha256(${mediaBlobs.body}), 'hex')` })
       .from(mediaBlobs)
       .where(sql`${mediaBlobs.key} = ${key}`)
-    return row ? { bytes: Number(row.bytes), contentType: row.contentType, etag: quoteEtag(row.md5) } : null
+    return row ? { bytes: Number(row.bytes), contentType: row.contentType, etag: quoteEtag(row.hash) } : null
   }
 
   async copyIfMatch(from: string, to: string, etag: string): Promise<boolean> {
@@ -117,7 +132,7 @@ export class DbBlobStore implements BlobStore {
     // One statement: the copy sees the source row as it was when the ETag matched, whatever a second upload does meanwhile.
     const result = await this.db().execute(sql`
       insert into media_blobs (key, body, content_type, state, created_at)
-      select ${to}, body, content_type, state, now() from media_blobs where key = ${from} and md5(body) = ${wanted}
+      select ${to}, body, content_type, state, now() from media_blobs where key = ${from} and encode(sha256(body), 'hex') = ${wanted}
       on conflict (key) do update set body = excluded.body, content_type = excluded.content_type, state = excluded.state, created_at = excluded.created_at`)
     return (result.rowCount ?? 0) > 0
   }
@@ -168,12 +183,32 @@ export class DbBlobStore implements BlobStore {
   // ---- what the routes call ----
 
   /**
-   * One browser POST to `/api/data/media/blob/<urlKey>`: the form of `presignUpload` plus the file. The order of the checks:
-   * the form is complete (400), the type is an image type (400, so `image/svg+xml` is refused whatever its signature), the
-   * signature covers key, type, size and expiry (403), the URL names the signed key (403), the fixed fields are the signed
-   * ones (403), the expiry has not passed (403), then the file is at least 1 byte (400) and at most the signed size (413).
+   * The signed values in the query of an upload URL, checked before any of the body is read: type (400 when it is not an image
+   * type, so `image/svg+xml` is refused whatever its signature), signature over key, type, size and expiry (403), expiry (403).
+   * `maxBytes` is what the route may read of the body.
    */
-  async receiveUpload(urlKey: string, form: FormData): Promise<UploadResult> {
+  checkUploadTicket(urlKey: string, query: URLSearchParams): { ok: true; ticket: UploadTicket } | { ok: false; status: 400 | 403; message: string } {
+    const mime = query.get('mime')
+    const maxText = query.get('max')
+    const expText = query.get('exp')
+    const sig = query.get('sig')
+    if (mime !== null && !IMAGE_MIMES.includes(mime)) return { ok: false, status: 400, message: 'This file type is not accepted' }
+    const maxBytes = maxText !== null && /^\d{1,12}$/.test(maxText) ? Number(maxText) : undefined
+    const expires = expText !== null && /^\d{1,12}$/.test(expText) ? Number(expText) : undefined
+    if (mime === null || sig === null || maxBytes === undefined || expires === undefined || !UPLOAD_KEY.test(urlKey)) {
+      return { ok: false, status: 403, message: 'The upload link is not valid' }
+    }
+    if (!sameString(sig, this.uploadSignature(urlKey, mime, maxBytes, expires))) return { ok: false, status: 403, message: 'The upload link is not valid' }
+    if (this.now().getTime() > expires * 1000) return { ok: false, status: 403, message: 'The upload link has expired' }
+    return { ok: true, ticket: { key: urlKey, mime, maxBytes, expires, sig } }
+  }
+
+  /**
+   * One browser POST to `/api/data/media/blob/<key>?...`: the checked `ticket` of the URL, the form of `presignUpload` and the
+   * file. The order of the checks: the form is complete (400), its type is an image type (400), it holds the same signed values as
+   * the URL and the fixed fields (403), then the file is at least 1 byte (400) and at most the signed size (413).
+   */
+  async receiveUpload(ticket: UploadTicket, form: FormData): Promise<UploadResult> {
     const field = (name: string): string | undefined => {
       const v = form.get(name)
       return typeof v === 'string' ? v : undefined
@@ -190,21 +225,19 @@ export class DbBlobStore implements BlobStore {
       return { ok: false, status: 400, message: 'The upload form is incomplete' }
     }
     if (!IMAGE_MIMES.includes(mime)) return { ok: false, status: 400, message: 'This file type is not accepted' }
-    const maxBytes = Number(maxText)
-    const expires = Number(expText)
-    if (!Number.isSafeInteger(maxBytes) || !Number.isSafeInteger(expires)) return { ok: false, status: 403, message: 'The upload form is not valid' }
     if (
-      !sameString(sig, this.uploadSignature(key, mime, maxBytes, expires)) ||
-      key !== urlKey ||
-      !UPLOAD_KEY.test(key) ||
+      key !== ticket.key ||
+      mime !== ticket.mime ||
+      maxText !== String(ticket.maxBytes) ||
+      expText !== String(ticket.expires) ||
+      !sameString(sig, ticket.sig) ||
       cache !== MEDIA_CACHE_CONTROL ||
       tagging !== stateTaggingXml('unattached')
     ) {
       return { ok: false, status: 403, message: 'The upload form is not valid' }
     }
-    if (this.now().getTime() > expires * 1000) return { ok: false, status: 403, message: 'The upload form has expired' }
     if (file.size < 1) return { ok: false, status: 400, message: 'The file is empty' }
-    if (file.size > maxBytes) return { ok: false, status: 413, message: 'The file is too large' }
+    if (file.size > ticket.maxBytes) return { ok: false, status: 413, message: 'The file is too large' }
     await this.store(key, new Uint8Array(await file.arrayBuffer()), mime, 'unattached')
     return { ok: true }
   }
@@ -224,8 +257,8 @@ export class DbBlobStore implements BlobStore {
   private async store(key: string, body: Uint8Array, contentType: string, state: BlobState): Promise<void> {
     await this.db()
       .insert(mediaBlobs)
-      .values({ key, body: Buffer.from(body), contentType, state })
-      .onConflictDoUpdate({ target: mediaBlobs.key, set: { body: Buffer.from(body), contentType, state, createdAt: sql`now()` } })
+      .values({ key, body: asBuffer(body), contentType, state })
+      .onConflictDoUpdate({ target: mediaBlobs.key, set: { body: sql`excluded.body`, contentType: sql`excluded.content_type`, state: sql`excluded.state`, createdAt: sql`now()` } })
   }
 
   /** The 24 h sweep: what is still `unattached` after a day was never attached (S3 does the same with a lifecycle rule). It must not stop an upload. */

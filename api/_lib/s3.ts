@@ -14,7 +14,8 @@ import { createPresignedPost } from '@aws-sdk/s3-presigned-post'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { ConfigError } from './env.ts'
 import { MEDIA_CACHE_CONTROL, MEDIA_LIMITS, type MediaMime } from '../../shared/rules/media.ts'
-import { signingWindow, type BlobState, type BlobStore } from './blob-store.ts'
+import { signingWindow, type BlobState } from './blob-signing.ts'
+import type { BlobStore } from './blob-store.ts'
 
 export interface S3BlobStoreOptions {
   region: string

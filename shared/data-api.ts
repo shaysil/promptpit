@@ -206,8 +206,14 @@ export interface MediaWire {
   bytes: number
 }
 
-/** The bucket URL the browser POSTs the file to: https, or http only on this machine (a local bucket in development). */
+/**
+ * The URL the browser POSTs the file to: a bucket (https, or http only on this machine, a local bucket in development) or, with
+ * the database store (`BLOB_STORE=db`, IM.24), exactly this server's `/api/data/media/blob/uploads/<id>` with the signed values
+ * in its query. Nothing else, so a ticket can never send the file to another site.
+ */
+const OWN_UPLOAD_URL = /^\/api\/data\/media\/blob\/uploads\/[A-Za-z0-9-]+\?[A-Za-z0-9=&%._-]+$/
 const bucketUrl = z.string().refine((value) => {
+  if (OWN_UPLOAD_URL.test(value)) return true
   try {
     const url = new URL(value)
     return url.protocol === 'https:' || (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'))

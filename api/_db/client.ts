@@ -11,7 +11,8 @@ export type DbOrTx = Db | Tx
 
 /** A new pool and Drizzle handle for `url`. The caller closes it. */
 export function createDb(url: string, opts: { max?: number } = {}): { db: Db; close(): Promise<void> } {
-  const pool = new Pool({ connectionString: url, max: opts.max ?? 5 })
+  // A request waits at most 10 s for a connection and then fails: a pool that is full must not hang the process for ever.
+  const pool = new Pool({ connectionString: url, max: opts.max ?? 5, connectionTimeoutMillis: 10_000 })
   // An idle client dropping (container stopped, Neon scaling to zero) must not crash the process.
   pool.on('error', () => {})
   return { db: drizzle(pool, { schema }), close: () => pool.end() }

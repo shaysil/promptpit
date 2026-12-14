@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp, type Handlers, MAX_BODY_BYTES } from './app.ts'
+import { MEDIA_UPLOAD_BODY_LIMIT } from '../shared/rules/media.ts'
 import { securityHeaders } from './headers.ts'
 
 const ORIGIN = 'https://pp.test'
@@ -376,6 +377,27 @@ describe('request body cap', () => {
     const raw = await send('/api/auth/sign-up/email', { method: 'POST', body: 'a'.repeat(MAX_BODY_BYTES) })
     expect(raw.status).toBe(200)
     expect(length).toBe(MAX_BODY_BYTES)
+  })
+
+  it('lets an image upload to the database store be as large as an image, and still stops anything else at 1 MiB', async () => {
+    const UPLOAD = '/api/data/media/blob/uploads/abc?mime=image%2Fgif&max=2097152&exp=1&sig=x'
+    let length = 0
+    const handler = vi.fn(async (request: Request) => ((length = (await request.arrayBuffer()).byteLength), Response.json({ data: 1 })))
+    await start({ data: { POST: handler }, auth: { POST: handler } })
+    const body = 'a'.repeat(1_900_000)
+    const raw = await send(UPLOAD, { method: 'POST', body })
+    expect(raw.status).toBe(200)
+    expect(length).toBe(1_900_000)
+    // The same size to another route, and to a lookalike path, is refused before the handler runs.
+    handler.mockClear()
+    expect((await send('/api/auth/sign-up/email', { method: 'POST', body })).status).toBe(413)
+    expect((await send('/api/data/media/blob/media/abc', { method: 'POST', body })).status).toBe(413)
+    expect((await send('/api/data/media/uploads', { method: 'POST', body })).status).toBe(413)
+    expect(handler).not.toHaveBeenCalled()
+    // Past the image cap (2 MiB + 64 KiB) even this path is refused, declared or chunked.
+    expect((await send(UPLOAD, { method: 'POST', body: 'a'.repeat(MEDIA_UPLOAD_BODY_LIMIT + 1) })).status).toBe(413)
+    expect(handler).not.toHaveBeenCalled()
+    expect((await sendChunked(UPLOAD, 34)).status).toBe(413) // 34 * 64 KiB = 2.125 MiB, no declared length
   })
 
   it('passes a chunked body under the cap through intact', async () => {
