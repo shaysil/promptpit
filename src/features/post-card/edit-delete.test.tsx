@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { OverlayHost } from '@/app/OverlayHost'
 import { Toaster } from '@/components/ui/sonner'
 import { createHttpDataLayer, DataProvider } from '@/data'
+import { CHAT_ROUTES } from '@shared/chat-api.ts'
 import { INFO, ME, OTHER, PATHS, data, empty, failure, page, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { Post } from '@/data/types'
 import { ThemeProvider } from '@/design/theme'
@@ -117,18 +118,49 @@ async function retype(element: HTMLElement, value: string) {
 }
 
 describe('the more menu', () => {
-  it('offers the author Edit and Delete, and nothing on another person’s post', async () => {
+  it('offers the author Edit, Send in a message and Delete, and another person’s post only Send in a message', async () => {
     open()
-    expect(within(await card('Not mine')).queryByRole('button', { name: en.post.more })).toBeNull()
+    await userEvent.click(within(await card('Not mine')).getByRole('button', { name: en.post.more }))
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([en.post.share])
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     await userEvent.click(within(await card('First words')).getByRole('button', { name: en.post.more }))
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([en.post.edit, en.post.delete])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([en.post.edit, en.post.share, en.post.delete])
   })
 
-  it('offers an admin Delete but no Edit on another person’s post', async () => {
+  it('offers an admin Send in a message and Delete, but no Edit, on another person’s post', async () => {
     server.use(asAdmin())
     open()
     await userEvent.click(within(await card('Not mine')).getByRole('button', { name: en.post.more }))
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([en.post.delete])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([en.post.share, en.post.delete])
+  })
+
+  it('Send in a message opens the share picker: ?view=share&post=<id> (RC.18)', async () => {
+    server.use(
+      http.get(`*${CHAT_ROUTES.conversations()}`, () => data({ items: [] } as never)),
+      http.get(`*${PATHS.userFriends}`, () => data([] as never)),
+    )
+    const router = open()
+    await choose(en.post.share, 'Not mine')
+    expect(await screen.findByRole('dialog', { name: en.chat.share.title })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?tab=everyone&view=share&post=p2')
+  })
+})
+
+describe('the share picker and focus (RC.18)', () => {
+  it('Escape closes the picker, and the focus returns to the card\'s More button', async () => {
+    server.use(
+      http.get(`*${CHAT_ROUTES.conversations()}`, () => data({ items: [] } as never)),
+      http.get(`*${PATHS.userFriends}`, () => data([] as never)),
+    )
+    const router = open()
+    await choose(en.post.share, 'Not mine')
+    await screen.findByRole('dialog', { name: en.chat.share.title })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.search).toBe('?tab=everyone')
+    const more = within(await card('Not mine')).getByRole('button', { name: en.post.more })
+    await waitFor(() => expect(more).toHaveFocus())
   })
 })
 

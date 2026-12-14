@@ -14,6 +14,7 @@ import type { Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
+import { isolate } from '@/lib/bidi'
 import { ProfilePage } from './ProfilePage'
 
 const OMAR: User = { ...OTHER, displayName: 'Omar Haddad', bio: 'Postgres first.', githubUsername: 'omarh', website: 'https://omar.example/blog/' }
@@ -80,6 +81,7 @@ function open(path = '/u/omar') {
       { path: '/u/:handle', element: <ProfilePage /> },
       { path: '/people', element: <p>people screen</p> },
       { path: '/settings', element: <p>settings screen</p> },
+      { path: '/messages/*', element: <p>messages screen</p> },
     ],
     { initialEntries: [path] },
   )
@@ -202,6 +204,26 @@ describe('header card', () => {
     expect(await within(card).findByRole('button', { name: en.friend.add })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: en.profile.edit })).toBeNull()
     expect(screen.queryByRole('link', { name: en.settings.title })).toBeNull()
+  })
+
+  it("a friend's profile has the neutral Message button, which opens the unsent thread; a non-friend's has none", async () => {
+    server.use(
+      http.get(`*${PATHS.friendState}`, () => data({ state: 'friends' })),
+      http.get(`*${new URL(CHAT_ROUTES.direct('u2'), 'http://x').pathname}`, () => data(null)),
+    )
+    const router = open()
+    const card = await header()
+    const message = await within(card).findByRole('button', { name: `Message ${isolate('Omar Haddad')}` })
+    expect(message).not.toHaveClass('bg-brand')
+    await userEvent.click(message)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/messages/to/omar'))
+  })
+
+  it('has no Message button for a person who is not a friend, or for yourself', async () => {
+    open()
+    const card = await header()
+    await within(card).findByRole('button', { name: en.friend.add })
+    expect(within(card).queryByRole('button', { name: /^Message/ })).toBeNull()
   })
 
   it.each(['/u/me', '/u/maya'])('%s, your own, has Edit profile and Settings and no friend button', async (path) => {

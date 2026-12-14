@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, useLikers } from '@/data'
 import type { User } from '@/data/types'
+import { MessageButton } from '@/features/messages/MessageButton'
 import { FriendButton } from '@/features/people/FriendButton'
 import { useUiDir } from '@/lib/useUiDir'
 
@@ -36,9 +37,14 @@ function LikerRow({ person, own }: { person: User; own: boolean }) {
             @{person.handle}
           </span>
         </div>
-        {/* A flex row, so another action (Message) can sit beside the friend button. */}
+        {/* The friend button, and Message for a friend. */}
         <div data-slot="liker-actions" className="relative z-10 flex max-w-full flex-wrap items-center gap-2">
-          {own ? null : <FriendButton userId={person.id} name={person.displayName} quiet />}
+          {own ? null : (
+            <>
+              <FriendButton userId={person.id} name={person.displayName} quiet />
+              <MessageButton userId={person.id} handle={person.handle} name={person.displayName} />
+            </>
+          )}
         </div>
       </div>
     </li>

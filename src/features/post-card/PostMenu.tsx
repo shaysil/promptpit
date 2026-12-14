@@ -1,5 +1,5 @@
 // The "more" menu of a post and its two actions (SPEC §6.4.4).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EllipsisIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -18,27 +18,33 @@ import { refusalKey } from './refusal'
 const loadPopup = once(() => import('./PostMenuPopup'))
 const loadConfirm = once(() => import('@/components/ConfirmDialog'))
 
-/** "More", only when the viewer has an action in it: Edit and Delete for the author, Delete for an admin. */
+/**
+ * "More" for anyone signed in: Send in a message (RC-spec §4) is for every post; Edit and Delete are the author's, and
+ * an admin's Delete.
+ */
 export function PostMenu({ post, onDeleted }: { post: Post; onDeleted?: () => void }) {
   const me = useCurrentUser()
-  if (!me || !canDeletePost(me, post)) return null
-  return <PostMenuButton post={post} canEdit={canEditPost(me, post)} actorId={me.id} onDeleted={onDeleted} />
+  if (!me) return null
+  return <PostMenuButton post={post} canEdit={canEditPost(me, post)} canDelete={canDeletePost(me, post)} actorId={me.id} onDeleted={onDeleted} />
 }
 
 function PostMenuButton({
   post,
   canEdit,
+  canDelete,
   actorId,
   onDeleted,
 }: {
   post: Post
   canEdit: boolean
+  canDelete: boolean
   actorId: string
   onDeleted?: () => void
 }) {
   const { t } = useTranslation()
   const data = useData()
-  const { open } = useOverlay()
+  const { overlay, open } = useOverlay()
+  const trigger = useRef<HTMLButtonElement>(null)
   const [confirming, setConfirming] = useState(false)
   const { Popup, hint, plainProps } = useDeferredMenu(loadPopup)
   const confirm = useDeferredModule(loadConfirm, () => {
@@ -56,6 +62,15 @@ function PostMenuButton({
   useEffect(() => {
     if (Popup) prefetch(loadConfirm)
   }, [Popup])
+
+  // The share picker is an overlay in the URL, opened from a menu item that is gone by then: when it closes, focus goes back to
+  // this card's More button, where the person was.
+  const sharing = overlay?.view === 'share' && overlay.postId === post.id
+  const wasSharing = useRef(false)
+  useEffect(() => {
+    if (wasSharing.current && !sharing) trigger.current?.focus()
+    wasSharing.current = sharing
+  }, [sharing])
 
   async function remove() {
     try {
@@ -83,18 +98,20 @@ function PostMenuButton({
     <>
       {Popup ? (
         <Popup
-          trigger={<Button {...triggerProps} />}
+          trigger={<Button ref={trigger} {...triggerProps} />}
           icon={icon}
           hint={hint}
           canEdit={canEdit}
+          canDelete={canDelete}
           onEdit={() => open({ view: 'edit', postId: post.id })}
+          onShare={() => open({ view: 'share', postId: post.id })}
           onDelete={() => {
             setConfirming(true)
             confirm.request()
           }}
         />
       ) : (
-        <Button {...triggerProps} {...plainProps}>
+        <Button ref={trigger} {...triggerProps} {...plainProps}>
           {icon}
         </Button>
       )}

@@ -16,7 +16,7 @@ function kindOf(post: Exclude<Post, { type: 'image' }>): 'text' | 'prompt' | 'pr
 
 /**
  * Avatar (48), name (to the profile), "Shared a prompt, 5 h ago", "edited" and the menu slot (NETWORK §4). The menu
- * is `PostMenu`, which renders nothing unless the viewer has an action in it.
+ * is `PostMenu`: Send in a message for anyone signed in, Edit and Delete where the viewer may.
  */
 export function PostHeader({ post, author, menu, now }: { post: Post; author: PostAuthor; menu?: ReactNode; now?: Date }) {
   const { t, i18n } = useTranslation()

@@ -13,6 +13,8 @@ export const overlayRegistry: Partial<
   code: lazy(() => import('@/features/github/CodeViewer').then((m) => ({ default: m.CodeViewer }))),
   live: lazy(() => import('@/features/github/LiveViewer').then((m) => ({ default: m.LiveViewer }))),
   image: lazy(() => import('@/features/media/ImageViewer').then((m) => ({ default: m.ImageViewer }))),
+  // "Send in a message" (RC-spec §4): fetched when the post menu's item is chosen.
+  share: lazy(() => import('@/features/messages/SharePicker').then((m) => ({ default: m.SharePicker }))),
   // The avatar crop (IM-spec §2): fetched when a photo is picked in Settings.
   avatar: lazy(() => import('@/features/settings/sections/AvatarCrop').then((m) => ({ default: m.AvatarCrop }))),
 }

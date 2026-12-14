@@ -31,7 +31,7 @@ Top to bottom in the feed column:
 ## 4. The post card (one form everywhere)
 
 - **Card:** `--bg`, 1 px `--line`, 16 px radius, `--card-shadow`. On phones the card is full-bleed: no radius, no side borders, 1 px `--line` top and bottom.
-- **Header:** avatar 48; name (16/600, link to the profile); meta (14, `--muted`) "Shared a prompt, 5 h ago", by type: a prompt, a project (link post with a GitHub repo), a link, a video, a thought (text). Edited marker as before. The "more" button (`Ellipsis`) only when the viewer has an action in it.
+- **Header:** avatar 48; name (16/600, link to the profile); meta (14, `--muted`) "Shared a prompt, 5 h ago", by type: a prompt, a project (link post with a GitHub repo), a link, a video, a thought (text). Edited marker as before. The "more" button (`Ellipsis`) for every signed-in viewer: its menu always has **Send in a message** (`Send`), and Edit and Delete where the viewer may.
 - **Caption:** 16/400, direction from `textDirection()`.
 - **Body by type:**
   - **Prompt:** the prompt block from the clean pass (`--brand-soft`, 1 px `--brand-line`, 12 px radius, 12 by 14 padding). Header row: "Prompt" (12/600, `--brand-text`) and the model (12/500, `--muted`). **Copy moves to the action bar**, so the block has no button. Body DM Mono 13/1.6, LTR. In the feed: clamp 6 lines (4 on phones) with a "Show full prompt" text button that expands in place, shown only when something is hidden. Output, if any: the output block below, clamped to 4 lines with "Show more".
@@ -59,7 +59,7 @@ Top to bottom in the feed column:
 ## 7. Post page, People, Alerts
 
 - **Post page:** a Back link, then one post card up to 720 px: the whole prompt and output (no clamp), and every comment (avatar 32, `--surface` bubble with a 12 px radius, name 14/600, text 16) with the comment field (48 px).
-- **People and Alerts:** unchanged in content; their rows and cards follow §4 and §5 (People rows like the cohort rows, wider).
+- **People and Alerts:** unchanged in content; their rows and cards follow §4 and §5 (People rows like the cohort rows, wider). A friend's People card, profile header and likers row also have a neutral **Message** button (`MessageCircle`, secondary) beside the friend button; nobody else has one (RC-spec §1).
 
 ## 8. What goes away
 

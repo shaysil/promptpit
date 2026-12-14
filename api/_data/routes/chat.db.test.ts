@@ -1,6 +1,6 @@
 // Conversation and message routes (PLAN RC.6, RC-spec "HTTP routes"): real Better Auth, real sessions, the test database. The
 // events go to a recording publisher, except in "with a real hub", which runs the real hub with fake sockets.
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTES, type ConversationPageWire, type ConversationWire, type DirectSendResultWire, type MessagePageWire, type MessageWire } from '../../../shared/chat-api.ts'
 import { newId } from '../../../shared/domain/ids.ts'
@@ -559,6 +559,24 @@ describe('GET conversations (the list)', () => {
     const rows = (await list(b)).data.items
     expect(rows.map((r) => r.id)).toEqual([recent, g])
     expect(rows[1]).toMatchObject({ unread: 0, lastMessageAt: seen.toISOString() })
+  })
+
+  it('says why a row is read-only, the same as the thread does: left, blocked, not_friends, and nothing while the caller can send', async () => {
+    await befriend(db(), a.id, b.id)
+    await befriend(db(), a.id, c.id)
+    await befriend(db(), a.id, d.id)
+    const toB = (await sendDirect(a, b, 'hi b')).data.conversationId
+    const toC = (await sendDirect(a, c, 'hi c')).data.conversationId
+    const toD = (await sendDirect(a, d, 'hi d')).data.conversationId
+    const open = await group('Open', [{ p: a }, { p: b }])
+    const gone = await group('Gone', [{ p: b }, { p: a, joinedAt: ago(2 * DAY), leftAt: ago(DAY) }])
+    const readOnlyOf = async () => Object.fromEntries((await list(a)).data.items.map((r) => [r.id, r.readOnly]))
+    expect(await readOnlyOf()).toEqual({ [toB]: undefined, [toC]: undefined, [toD]: undefined, [open]: undefined, [gone]: 'left' })
+    // c is no longer a friend, d's account is blocked: each row says so, and agrees with GET conversations/:id.
+    await db().delete(friendships).where(or(eq(friendships.userA, c.id), eq(friendships.userB, c.id)))
+    await db().update(user).set({ banned: true }).where(eq(user.id, d.id))
+    expect(await readOnlyOf()).toEqual({ [toB]: undefined, [toC]: 'not_friends', [toD]: 'blocked', [open]: undefined, [gone]: 'left' })
+    for (const id of [toB, toC, toD, open, gone]) expect((await thread(a, id)).data.readOnly).toBe((await readOnlyOf())[id])
   })
 
   it('marks a direct row online from the hub, both ways of the presence rule being the hub own', async () => {

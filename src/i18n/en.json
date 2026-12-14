@@ -641,6 +641,22 @@
       "neverFriends": "You can message friends only",
       "blocked": "This account is blocked",
       "left": "You're no longer in this group"
+    },
+    "start": {
+      "message": "Message",
+      "messageTo": "Message {{name}}"
+    },
+    "share": {
+      "title": "Send in a message",
+      "description": "Choose who gets this post.",
+      "list": "Where to send it",
+      "loading": "Loading your conversations",
+      "empty": "No friends to send it to yet.",
+      "to": "Send to {{name}}",
+      "sending": "Sending…",
+      "sent": "Post sent",
+      "failed": "Couldn't send the post. Try again.",
+      "unavailable": "This post can't be sent."
     }
   },
   "messages": {
@@ -687,6 +703,7 @@
     "meta": "{{kind}}, <time>{{when}}</time>",
     "edited": "edited",
     "more": "More options",
+    "share": "Send in a message",
     "edit": "Edit post",
     "editDescription": "Change the text of your post. Its type stays the same.",
     "saved": "Changes saved",
