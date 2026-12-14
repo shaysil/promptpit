@@ -91,8 +91,12 @@ export const routes: RouteObject[] = [
                   { index: true, lazy: page(() => import('@/features/messages/MessagesPage'), 'MessagesPage') },
                   { path: 'new', lazy: page(() => import('@/features/messages/NewGroupPage'), 'NewGroupPage') },
                   { path: 'to/:handle', lazy: threadScreen },
-                  { path: ':conversationId', lazy: threadScreen },
-                  { path: ':conversationId/info', lazy: page(() => import('@/features/messages/ConversationInfo'), 'ConversationInfo') },
+                  {
+                    // The thread stays mounted under its info screen (a dialog from 640 px); ThreadPage renders the Outlet.
+                    path: ':conversationId',
+                    lazy: threadScreen,
+                    children: [{ path: 'info', lazy: page(() => import('@/features/messages/ConversationInfo'), 'ConversationInfo') }],
+                  },
                 ],
               },
               { path: 'settings', lazy: page(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },

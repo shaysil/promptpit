@@ -18,6 +18,8 @@ interface ConfirmDialogProps {
   tone?: 'danger' | 'default'
   onConfirm(): void | Promise<void>
   onOpenChange(open: boolean): void
+  /** The inline line shown when `onConfirm` fails, from the error (default: "Something went wrong"). */
+  errorText?(error: unknown): string
   /** Where focus goes on close, for a caller whose trigger is gone by then. */
   finalFocus?: ComponentProps<typeof DialogContent>['finalFocus']
 }
@@ -37,28 +39,29 @@ export function ConfirmDialog({
   tone = 'default',
   onConfirm,
   onOpenChange,
+  errorText,
   finalFocus,
 }: ConfirmDialogProps) {
   const { t } = useTranslation()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
 
   // Forget a previous failure when the dialog closes (state adjusted during render, not in an effect).
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (!open) setFailed(false)
+    if (!open) setFailed(null)
   }
 
   async function handleConfirm() {
     if (pending) return
     setPending(true)
-    setFailed(false)
+    setFailed(null)
     try {
       await onConfirm()
-    } catch {
-      setFailed(true)
+    } catch (error) {
+      setFailed(errorText?.(error) ?? t('common.actionFailed'))
       setPending(false)
       return
     }
@@ -73,9 +76,9 @@ export function ConfirmDialog({
           <DialogTitle dir="auto">{title}</DialogTitle>
           {body ? <DialogDescription dir="auto">{body}</DialogDescription> : null}
         </DialogHeader>
-        {failed ? (
+        {failed !== null ? (
           <p role="alert" className="text-sm font-medium text-danger">
-            {t('common.actionFailed')}
+            {failed}
           </p>
         ) : null}
         <DialogFooter>

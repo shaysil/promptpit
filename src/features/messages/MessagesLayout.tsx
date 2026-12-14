@@ -2,9 +2,8 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { useThreeColumns } from '@/app/useBreakpoint'
-import { PageHeader } from '@/components/PageHeader'
 import { ConversationList } from './ConversationList'
-import { NewGroupLink } from './MessagesPage'
+import { NewGroupLink } from './NewGroupLink'
 
 /**
  * The shell of every `/messages/*` route (RC-spec §1). From 1120 px the conversation list is the left pane and the route's
@@ -32,10 +31,4 @@ export function MessagesLayout() {
       </div>
     </div>
   )
-}
-
-/** A stand-in for the thread, the new-group form and the info panel until RC.15 to RC.19 replace it. */
-export function MessagesPlaceholder() {
-  const { t } = useTranslation()
-  return <PageHeader title={t('nav.messages')} />
 }

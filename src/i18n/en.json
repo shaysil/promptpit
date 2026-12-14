@@ -668,7 +668,9 @@
       "notFriends": "You can only add your own friends.",
       "blocked": "This person can't be added.",
       "full": "The group is full.",
-      "alreadyMember": "This person is already in the group."
+      "alreadyMember": "This person is already in the group.",
+      "renameOwnerOnly": "Only the owner can rename the group.",
+      "removeOwnerOnly": "Only the owner can remove members."
     },
     "info": {
       "title": "Group info",
@@ -676,7 +678,6 @@
       "name": "Group name",
       "rename": "Rename",
       "renameFailed": "Couldn't rename the group. Try again.",
-      "members": "Members",
       "owner": "Owner",
       "blocked": "Blocked",
       "you": "Your account",
@@ -698,7 +699,11 @@
       "leaveConfirm": "Leave",
       "mute": "Mute",
       "muteHint": "A muted group stays out of the Messages count. Mentions still alert you.",
-      "muteFailed": "Couldn't change the setting. Try again."
+      "muteFailed": "Couldn't change the setting. Try again.",
+      "membersHeading": "Members · {{count}}",
+      "leaveLastBody": "You are the last member. Leaving deletes the group and all its messages.",
+      "leaveOwnerBody": "Ownership passes to the member who joined earliest. The messages from while you were in the group stay readable to you. You get nothing new unless a friend adds you back.",
+      "leaveFailed": "Couldn't leave the group. Try again."
     }
   },
   "messages": {

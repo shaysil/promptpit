@@ -13,6 +13,7 @@ import { BLEED } from '@/features/profile/styles'
 import { cn } from '@/lib/utils'
 import { groupErrorText } from './group-errors'
 import { MemberPicker } from './MemberPicker'
+import { useKept } from './useKept'
 
 /** Others a new group can have: the 20 seats less the creator's. */
 const MAX_OTHERS = CHAT_LIMITS.groupMax - 1
@@ -29,6 +30,8 @@ export function NewGroupPage() {
   const panes = useThreeColumns()
   const me = useCurrentUser()
   const friends = useFriends(me?.id ?? '')
+  // Going offline keeps the form as it is: the name and the picks stay, and Create says "You're offline".
+  const list = useKept(friends.data, friends.status === 'offline')
   const [name, setName] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [pending, setPending] = useState(false)
@@ -65,9 +68,9 @@ export function NewGroupPage() {
   }
 
   let body
-  if (friends.status === 'error') body = <ErrorState mascot="error" inCard onRetry={friends.refetch} />
-  else if (friends.status === 'offline') body = <OfflineState mascot="offline" inCard onRetry={friends.refetch} />
-  else if (friends.data === undefined) {
+  if (list === undefined && friends.status === 'error') body = <ErrorState mascot="error" inCard onRetry={friends.refetch} />
+  else if (list === undefined && friends.status === 'offline') body = <OfflineState mascot="offline" inCard onRetry={friends.refetch} />
+  else if (list === undefined) {
     body = (
       <div role="status" aria-label={t('chat.newGroup.loading')} className="flex flex-col gap-3 p-4">
         <Skeleton className="h-12 w-full rounded-panel" />
@@ -75,7 +78,7 @@ export function NewGroupPage() {
         <Skeleton className="h-14 w-full rounded-panel" />
       </div>
     )
-  } else if (friends.data.length < CHAT_LIMITS.groupMinFriends) {
+  } else if (list.length < CHAT_LIMITS.groupMinFriends) {
     body = (
       <EmptyState
         mascot="rest"
@@ -116,7 +119,7 @@ export function NewGroupPage() {
             {t('chat.newGroup.friendsHint', { min: CHAT_LIMITS.groupMinFriends, max: MAX_OTHERS })}
           </p>
           <MemberPicker
-            friends={friends.data}
+            friends={list}
             selected={picked}
             onToggle={toggle}
             max={MAX_OTHERS}

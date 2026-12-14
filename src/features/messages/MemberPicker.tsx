@@ -28,7 +28,7 @@ function matches(person: User, query: string): boolean {
 /**
  * A searchable list of friends to tick (RC-spec §5): the new-group form and "Add people" share it. Each row is one checkbox, so
  * a keyboard or screen reader person ticks it with Space; a name takes its direction from the letter rule and the handle is
- * always left to right. Rows that would go over `max` are disabled, and a line says the group is full.
+ * always left to right. Rows that would go over `max` are `aria-disabled` and ignore a click (so they stay in the tab order and the line that says the group is full can be reached).
  */
 export function MemberPicker({ friends, selected, onToggle, max, fullText }: MemberPickerProps) {
   const { t } = useTranslation()
@@ -61,17 +61,18 @@ export function MemberPicker({ friends, selected, onToggle, max, fullText }: Mem
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {shown.map((friend) => {
             const on = selected.has(friend.id)
+            const blocked = !on && full
             return (
               <li key={friend.id}>
                 <button
                   type="button"
                   role="checkbox"
                   aria-checked={on}
-                  disabled={!on && full}
-                  aria-describedby={!on && full ? noteId : undefined}
-                  onClick={() => onToggle(friend.id)}
+                  aria-disabled={blocked || undefined}
+                  aria-describedby={blocked ? noteId : undefined}
+                  onClick={() => !blocked && onToggle(friend.id)}
                   className={cn(
-                    'flex min-h-14 w-full items-center gap-3 rounded-panel px-2 text-start transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50',
+                    'flex min-h-14 w-full items-center gap-3 rounded-panel px-2 text-start transition-colors hover:bg-surface aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
                     on && 'bg-brand-soft hover:bg-brand-soft',
                   )}
                 >

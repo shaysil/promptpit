@@ -24,7 +24,7 @@ import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 import { groupErrorText } from './group-errors'
 import { MemberPicker } from './MemberPicker'
-import { ThreadPage } from './ThreadPage'
+import { useKept } from './useKept'
 
 /** A small label for a member: Owner, Blocked, Your account. */
 function Tag({ children }: { children: string }) {
@@ -150,8 +150,10 @@ function AddSection({ conversation, me, seats }: { conversation: ConversationWir
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const friends = useFriends(open ? me.id : '')
+  // Offline the picks and the list stay; Add then says "You're offline".
+  const list = useKept(friends.data, friends.status === 'offline')
   const inGroup = useMemo(() => new Set(conversation.members.filter((m) => m.active).map((m) => m.userId)), [conversation.members])
-  const addable = useMemo(() => (friends.data ?? []).filter((friend) => !inGroup.has(friend.id)), [friends.data, inGroup])
+  const addable = useMemo(() => (list ?? []).filter((friend) => !inGroup.has(friend.id)), [list, inGroup])
   const room = Math.max(0, CHAT_LIMITS.groupMax - seats)
 
   const toggle = (id: string) =>
@@ -197,13 +199,14 @@ function AddSection({ conversation, me, seats }: { conversation: ConversationWir
     )
   }
   let content
-  if (friends.status === 'error') content = <ErrorState onRetry={friends.refetch} />
-  else if (friends.status === 'offline') content = <OfflineState />
-  else if (friends.data === undefined) content = <Skeleton role="status" aria-label={t('chat.newGroup.loading')} className="h-14 w-full rounded-panel" />
+  if (list === undefined && friends.status === 'error') content = <ErrorState onRetry={friends.refetch} />
+  else if (list === undefined && friends.status === 'offline') content = <OfflineState />
+  else if (list === undefined) content = <Skeleton role="status" aria-label={t('chat.newGroup.loading')} className="h-14 w-full rounded-panel" />
   else if (addable.length === 0) content = <p className="m-0 text-body text-muted">{t('chat.info.addNone')}</p>
   else content = <MemberPicker friends={addable} selected={picked} onToggle={toggle} max={room} fullText={t('chat.newGroup.full', { max: CHAT_LIMITS.groupMax })} />
   return (
-    <div className="flex flex-col gap-3">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+      <legend className="mb-1 p-0 text-name">{t('chat.info.add')}</legend>
       <p className="m-0 text-meta text-muted">{t('chat.info.addHint', { max: CHAT_LIMITS.groupMax })}</p>
       {content}
       {error ? (
@@ -219,7 +222,7 @@ function AddSection({ conversation, me, seats }: { conversation: ConversationWir
           {t('common.cancel')}
         </Button>
       </div>
-    </div>
+    </fieldset>
   )
 }
 
@@ -275,19 +278,23 @@ function InfoBody({ conversation, me, Heading, onLeft }: { conversation: Convers
   const { t } = useTranslation()
   const { chat } = useData()
   const membersId = useId()
+  const membersRef = useRef<HTMLElement>(null)
   const [removing, setRemoving] = useState<MemberWire | null>(null)
   const [leaving, setLeaving] = useState(false)
   const mine = conversation.members.find((m) => m.userId === me.id)
   const active = mine?.active === true && conversation.readOnly !== 'left'
   const owner = active && conversation.myRole === 'owner'
   const shown = conversation.members.filter((m) => m.active)
+  // Like the server's `remaining`: every other active seat counts, a blocked one too.
+  const others = conversation.members.filter((m) => m.active && m.userId !== me.id).length
+  const leaveBody = others === 0 ? t('chat.info.leaveLastBody') : owner ? t('chat.info.leaveOwnerBody') : t('chat.info.leaveBody')
   const seats = conversation.members.filter((m) => countsTowardLimit({ leftAt: m.active ? null : 'left', blocked: m.blocked })).length
   return (
     <div data-slot="conversation-info" className="flex flex-col gap-6">
       <NameSection conversation={conversation} canRename={owner} Heading={Heading} />
       <section aria-labelledby={membersId} className="flex flex-col gap-2">
-        <Heading className="m-0 text-name">
-          <span id={membersId}>{t('chat.info.members')}</span> <span className="text-muted">{t('chat.thread.members', { count: seats })}</span>
+        <Heading id={membersId} ref={membersRef} tabIndex={-1} className="m-0 text-name outline-none">
+          {t('chat.info.membersHeading', { count: seats })}
         </Heading>
         <ul aria-labelledby={membersId} className="m-0 flex list-none flex-col p-0">
           {shown.map((member) => (
@@ -312,6 +319,8 @@ function InfoBody({ conversation, me, Heading, onLeft }: { conversation: Convers
         body={t('chat.info.removeBody')}
         confirmLabel={t('chat.info.removeConfirm')}
         tone="danger"
+        errorText={(error) => groupErrorText(error, t, 'chat.info.removeFailed')}
+        finalFocus={membersRef}
         onConfirm={async () => {
           if (removing) await chat.removeMember(conversation.id, removing.userId)
         }}
@@ -320,9 +329,10 @@ function InfoBody({ conversation, me, Heading, onLeft }: { conversation: Convers
       <ConfirmDialog
         open={leaving}
         title={t('chat.info.leaveTitle')}
-        body={t('chat.info.leaveBody')}
+        body={leaveBody}
         confirmLabel={t('chat.info.leaveConfirm')}
         tone="danger"
+        errorText={(error) => groupErrorText(error, t, 'chat.info.leaveFailed')}
         onConfirm={async () => {
           await chat.removeMember(conversation.id, me.id)
           onLeft()
@@ -348,8 +358,9 @@ function useCloseInfo(conversationId: string): () => void {
 }
 
 /**
- * `/messages/:conversationId/info` (RC-spec §1, §5): from 640 px a dialog over the thread (Back, Escape and Close all return to
- * the thread, and the thread stays behind it); on a phone a page of its own. A direct chat has no info, so it opens the thread;
+ * `/messages/:conversationId/info` (RC-spec §1, §5), a child route of the thread: from 640 px a dialog over the thread, which
+ * stays mounted behind it (Back, Escape and Close all return to it, with its scroll position and what was typed); on a phone the
+ * thread renders only this page. A direct chat has no info, so it opens the thread;
  * a conversation the person cannot see is the not-found page.
  */
 export function ConversationInfo() {
@@ -361,34 +372,27 @@ export function ConversationInfo() {
   const current = useCurrentUser()
   const close = useCloseInfo(conversationId)
   // Offline the hooks give no data: the screen keeps what it last had, as the thread does.
-  const [last, setLast] = useState<ConversationWire | undefined>()
-  const [keptMe, setKeptMe] = useState<User | undefined>()
-  if (conversation.data && conversation.data !== last) setLast(conversation.data)
-  if (current && current !== keptMe) setKeptMe(current)
-  const conv = conversation.data ?? (conversation.status === 'offline' ? last : undefined)
-  const me = current ?? keptMe
+  const offline = conversation.status === 'offline'
+  const conv = useKept(conversation.data, offline)
+  const me = useKept(current, offline)
   const leave = () => void navigate('/messages', { replace: true })
 
-  if (conversation.status === 'error' && conversation.error instanceof DataError && conversation.error.code === 'not_found') return <NotFoundPage />
+  // The thread (still mounted behind the dialog) shows the not-found page itself; a phone has only this page.
+  if (conversation.status === 'error' && conversation.error instanceof DataError && conversation.error.code === 'not_found') return wide ? null : <NotFoundPage />
   if (conv?.kind === 'direct') return <Navigate replace to={`/messages/${encodeURIComponent(conv.id)}`} />
   const ready = conv !== undefined && me !== undefined
 
   if (wide) {
-    return (
-      <>
-        <ThreadPage />
-        {ready ? (
-          <Dialog open onOpenChange={(next) => !next && close()}>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>{t('chat.info.title')}</DialogTitle>
-              </DialogHeader>
-              <InfoBody conversation={conv} me={me} Heading="h3" onLeft={leave} />
-            </DialogContent>
-          </Dialog>
-        ) : null}
-      </>
-    )
+    return ready ? (
+      <Dialog open onOpenChange={(next) => !next && close()}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('chat.info.title')}</DialogTitle>
+          </DialogHeader>
+          <InfoBody conversation={conv} me={me} Heading="h3" onLeft={leave} />
+        </DialogContent>
+      </Dialog>
+    ) : null
   }
 
   let body

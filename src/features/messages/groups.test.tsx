@@ -65,8 +65,7 @@ function mount(path: string) {
   const router = createMemoryRouter(
     [
       { path: '/messages/new', element: <NewGroupPage /> },
-      { path: '/messages/:conversationId', element: <ThreadPage /> },
-      { path: '/messages/:conversationId/info', element: <ConversationInfo /> },
+      { path: '/messages/:conversationId', element: <ThreadPage />, children: [{ path: 'info', element: <ConversationInfo /> }] },
       { path: '/messages', element: <p>the list</p> },
       { path: '*', element: <p>elsewhere</p> },
     ],
@@ -127,6 +126,29 @@ describe('NewGroupPage (RC-spec §5)', () => {
     expect(screen.getByText(en.chat.newGroup.nameTooLong.replace('{{max}}', '60'))).toBeInTheDocument()
   })
 
+  it('allows a 60-character name with spaces around it (the name is trimmed)', async () => {
+    const user = userEvent.setup()
+    mount('/messages/new')
+    await user.type(await nameField(), `  ${'x'.repeat(60)}  `)
+    await user.click(await friend('Omar'))
+    await user.click(await friend('Priya'))
+    expect(create()).toBeEnabled()
+  })
+
+  it('says "You\'re offline" when Create is pressed offline, and keeps the form', async () => {
+    const user = userEvent.setup()
+    mount('/messages/new')
+    await user.type(await nameField(), 'Study crew')
+    await user.click(await friend('Omar'))
+    await user.click(await friend('Priya'))
+    act(() => onlineManager.setOnline(false))
+    await user.click(create())
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.states.offline)
+    expect(screen.getByRole('textbox', { name: en.chat.newGroup.nameLabel })).toHaveValue('Study crew')
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+    expect(writes()).toHaveLength(0)
+  })
+
   it('counts a name in characters, not UTF-16 units (60 emoji are allowed)', async () => {
     const user = userEvent.setup()
     mount('/messages/new')
@@ -157,15 +179,18 @@ describe('NewGroupPage (RC-spec §5)', () => {
     await nameField()
     for (let i = 0; i < 18; i++) fireEvent.click(await friend(`Friend ${String(i).padStart(2, '0')}`))
     const nineteenth = await friend('Friend 18')
-    expect(nineteenth).toBeEnabled()
+    expect(nineteenth).not.toHaveAttribute('aria-disabled')
     await user.click(nineteenth)
     expect(screen.getByText('19 selected')).toBeInTheDocument()
     const twentieth = await friend('Friend 19')
-    expect(twentieth).toBeDisabled()
+    expect(twentieth).toHaveAttribute('aria-disabled', 'true')
+    // A click on it adds nothing.
+    await user.click(twentieth)
+    expect(screen.getByText('19 selected')).toBeInTheDocument()
     expect(screen.getByText(en.chat.newGroup.full.replace('{{max}}', '20'))).toBeInTheDocument()
     // A chosen friend can still be taken off, which frees a place.
     await user.click(await friend('Friend 00'))
-    expect(await friend('Friend 19')).toBeEnabled()
+    expect(await friend('Friend 19')).not.toHaveAttribute('aria-disabled')
   })
 
   it('filters the friends with the search field', async () => {
@@ -249,15 +274,50 @@ describe('ConversationInfo (RC-spec §5)', () => {
     expect(router.state.location.pathname).toBe('/messages/c1')
   })
 
-  it('closes with Escape and with the Close button, back to the thread', async () => {
+  it('closes with Escape, back to the thread with the focus on the info link and the composer text kept', async () => {
+    setViewport(800)
+    const { router } = mount('/messages/c1')
+    const user = userEvent.setup()
+    const composer = (await screen.findByRole('combobox', { name: en.chat.composer.label })) as HTMLTextAreaElement
+    await user.type(composer, 'half-written thought')
+    const thread = document.querySelector('[data-slot="thread"]')
+    const link = await screen.findByRole('link', { name: en.chat.thread.info })
+    await user.click(link)
+    await dialog()
+    // One h1 (the thread's name, hidden from assistive tech while the modal is open), the dialog's title is an h2.
+    expect(screen.getAllByRole('heading', { level: 1, hidden: true })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 2, name: en.chat.info.title })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/messages/c1')
+    expect(link).toHaveFocus()
+    // The thread was never unmounted: the same nodes, and what was typed.
+    expect(document.querySelector('[data-slot="thread"]')).toBe(thread)
+    expect(screen.getByRole('combobox', { name: en.chat.composer.label })).toBe(composer)
+    expect(composer).toHaveValue('half-written thought')
+  })
+
+  it('closes with the Close button', async () => {
     setViewport(800)
     const { router } = mount('/messages/c1')
     const user = userEvent.setup()
     await user.click(await screen.findByRole('link', { name: en.chat.thread.info }))
     await dialog()
-    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: en.common.close }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(router.state.location.pathname).toBe('/messages/c1')
+  })
+
+  it('shows only the info page on a phone (no thread under it), with one h1', async () => {
+    const { router } = mount('/messages/c1')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('link', { name: en.chat.thread.info }))
+    expect(await screen.findByRole('heading', { level: 1, name: en.chat.info.title })).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="thread"]')).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: en.common.back }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/messages/c1'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Project X' })).toBeInTheDocument()
   })
 
   it('closes to the thread when the screen was opened directly (nothing to go Back to)', async () => {
@@ -280,7 +340,8 @@ describe('ConversationInfo (RC-spec §5)', () => {
       ],
     })
     mount('/messages/c1/info')
-    const list = await screen.findByRole('list', { name: en.chat.info.members })
+    const list = await screen.findByRole('list', { name: /^Members/ })
+    expect(screen.getByRole('heading', { name: 'Members · 3' })).toBeInTheDocument()
     const rows = within(list).getAllByRole('listitem')
     expect(rows).toHaveLength(4)
     expect(rows[0]).toHaveTextContent(en.chat.info.owner)
@@ -296,7 +357,7 @@ describe('ConversationInfo (RC-spec §5)', () => {
   it('gives the owner Rename and Remove, and a member neither', async () => {
     conversation = groupOf('Project X', [OMAR, YAEL], { myRole: 'member', members: [member(ME_USER), member(OMAR, { role: 'owner' }), member(YAEL)] })
     mount('/messages/c1/info')
-    await screen.findByRole('list', { name: en.chat.info.members })
+    await screen.findByRole('list', { name: /^Members/ })
     expect(screen.queryByRole('button', { name: en.chat.info.rename })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull()
     // Anyone can add their own friends, leave and mute.
@@ -307,7 +368,7 @@ describe('ConversationInfo (RC-spec §5)', () => {
 
   it('shows the owner a Remove button for every other member, but not for themself', async () => {
     mount('/messages/c1/info')
-    await screen.findByRole('list', { name: en.chat.info.members })
+    await screen.findByRole('list', { name: /^Members/ })
     expect(screen.getByRole('button', { name: 'Remove Omar Haddad' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove יעל כהן' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Remove Maya' })).toBeNull()
@@ -348,6 +409,47 @@ describe('ConversationInfo (RC-spec §5)', () => {
     await user.click(within(confirm).getByRole('button', { name: en.chat.info.removeConfirm }))
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]).toMatchObject({ method: 'DELETE', path: CHAT_ROUTES.member('c1', 'u2') })
+    // The row is going; the focus goes to the Members heading, which stays.
+    await waitFor(() => expect(screen.getByRole('heading', { name: /^Members/ })).toHaveFocus())
+  })
+
+  it('says "You\'re offline" when a removal is confirmed offline, and keeps the dialog', async () => {
+    const user = userEvent.setup()
+    mount('/messages/c1/info')
+    await user.click(await screen.findByRole('button', { name: 'Remove Omar Haddad' }))
+    const confirm = await screen.findByRole('dialog', { name: /Omar Haddad/ })
+    act(() => onlineManager.setOnline(false))
+    await user.click(within(confirm).getByRole('button', { name: en.chat.info.removeConfirm }))
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent(en.states.offline)
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('explains a removal the server refuses because the person is not the owner', async () => {
+    server.use(http.delete(`*${CHAT_ROUTES.members('c1')}/:userId`, () => failure(403, 'forbidden')))
+    const user = userEvent.setup()
+    mount('/messages/c1/info')
+    await user.click(await screen.findByRole('button', { name: 'Remove Omar Haddad' }))
+    const confirm = await screen.findByRole('dialog', { name: /Omar Haddad/ })
+    await user.click(within(confirm).getByRole('button', { name: en.chat.info.removeConfirm }))
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent(en.chat.group.removeOwnerOnly)
+  })
+
+  it('explains a rename the server refuses because the person is not the owner', async () => {
+    server.use(http.patch(`*${CHAT_ROUTES.conversation('c1')}`, () => failure(403, 'forbidden')))
+    const user = userEvent.setup()
+    mount('/messages/c1/info')
+    await user.click(await screen.findByRole('button', { name: en.chat.info.rename }))
+    await user.type(screen.getByRole('textbox', { name: en.chat.info.name }), ' 2')
+    await user.click(screen.getByRole('button', { name: en.common.save }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only the owner can rename the group.')
+  })
+
+  it('tells a person who is no longer in the group so when a change is refused with not_member', async () => {
+    server.use(http.put(`*${CHAT_ROUTES.mute('c1')}`, () => failure(403, 'forbidden', 'not_member')))
+    const user = userEvent.setup()
+    mount('/messages/c1/info')
+    await user.click(await screen.findByRole('switch', { name: en.chat.info.mute }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.chat.readOnly.left)
   })
 
   it('adds the friends who are not in the group, as chosen', async () => {
@@ -362,28 +464,92 @@ describe('ConversationInfo (RC-spec §5)', () => {
     expect(writes()[0]).toMatchObject({ method: 'POST', path: CHAT_ROUTES.members('c1'), body: { userId: 'u4' } })
   })
 
-  it('allows a 20th member and offers no more once the group has 20', async () => {
+  it('allows a 20th member: a blocked member does not count (18 others, 1 blocked and you leave room for 1)', async () => {
     const others = people(18)
-    friends = [...others, OMAR]
-    conversation = groupOf('Big group', others)
+    friends = [...others, OMAR, PRIYA]
+    conversation = groupOf('Big group', [...others, YAEL], {
+      members: [member(ME_USER, { role: 'owner' }), ...others.map((o) => member(o)), member(YAEL, { blocked: true })],
+    })
     const user = userEvent.setup()
     mount('/messages/c1/info')
     await user.click(await screen.findByRole('button', { name: en.chat.info.add }))
     const last = await screen.findByRole('checkbox', { name: /Omar/ })
-    expect(last).toBeEnabled()
+    expect(last).not.toHaveAttribute('aria-disabled')
     await user.click(last)
     expect(screen.getByRole('button', { name: 'Add 1 person' })).toBeEnabled()
+    // The one place is taken: the other friend cannot be ticked, and says why.
+    const priya = screen.getByRole('checkbox', { name: /Priya/ })
+    expect(priya).toHaveAttribute('aria-disabled', 'true')
+    await user.click(priya)
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+    expect(screen.getByText(en.chat.newGroup.full.replace('{{max}}', '20'))).toBeInTheDocument()
   })
 
-  it('blocks adding at 20 members, and a blocked member does not count', async () => {
-    const others = people(18)
-    friends = [...others, OMAR, PRIYA]
-    conversation = groupOf('Full group', [...others, OMAR])
+  it('offers no place at 20 members', async () => {
+    const others = people(19)
+    friends = [...others, OMAR]
+    conversation = groupOf('Full group', others)
     const user = userEvent.setup()
     mount('/messages/c1/info')
     await user.click(await screen.findByRole('button', { name: en.chat.info.add }))
-    expect(await screen.findByRole('checkbox', { name: /Priya/ })).toBeDisabled()
+    const omar = await screen.findByRole('checkbox', { name: /Omar/ })
+    expect(omar).toHaveAttribute('aria-disabled', 'true')
+    await user.click(omar)
+    expect(screen.getByRole('button', { name: 'Add 0 people' })).toBeDisabled()
     expect(screen.getByText(en.chat.newGroup.full.replace('{{max}}', '20'))).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: en.chat.info.add })).toBeInTheDocument()
+  })
+
+  it('adds several in turn; when the second fails only it and the untried one stay ticked, with the reason', async () => {
+    const extra = person('u5', 'ana', 'Ana Levi')
+    friends = [YAEL, PRIYA, extra]
+    conversation = groupOf('Project X', [OMAR])
+    let calls = 0
+    server.use(
+      http.post(`*${CHAT_ROUTES.members('c1')}`, () => {
+        calls++
+        if (calls === 2) return failure(409, 'conflict', 'group_full')
+        conversation = { ...conversation, members: [...conversation.members, member(YAEL)] }
+        return data(conversation as never)
+      }),
+    )
+    const user = userEvent.setup()
+    mount('/messages/c1/info')
+    await user.click(await screen.findByRole('button', { name: en.chat.info.add }))
+    await user.click(await screen.findByRole('checkbox', { name: /יעל/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Priya/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Ana/ }))
+    await user.click(screen.getByRole('button', { name: 'Add 3 people' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.chat.group.full)
+    expect(writes()).toHaveLength(2)
+    // Yael is a member now; Priya (failed) and Ana (not tried) stay ticked.
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: /יעל/ })).toBeNull())
+    expect(screen.getByRole('checkbox', { name: /Priya/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('checkbox', { name: /Ana/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('button', { name: 'Add 2 people' })).toBeEnabled()
+  })
+
+  it('says "You\'re offline" when Add is pressed offline, and keeps the picks', async () => {
+    const user = userEvent.setup()
+    mount('/messages/c1/info')
+    await user.click(await screen.findByRole('button', { name: en.chat.info.add }))
+    await user.click(await screen.findByRole('checkbox', { name: /Priya/ }))
+    act(() => onlineManager.setOnline(false))
+    await user.click(screen.getByRole('button', { name: 'Add 1 person' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.states.offline)
+    expect(screen.getByRole('checkbox', { name: /Priya/ })).toHaveAttribute('aria-checked', 'true')
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('says "You\'re offline" when Mute is pressed offline', async () => {
+    const user = userEvent.setup()
+    mount('/messages/c1/info')
+    const mute = await screen.findByRole('switch', { name: en.chat.info.mute })
+    act(() => onlineManager.setOnline(false))
+    await user.click(mute)
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.states.offline)
+    expect(writes()).toHaveLength(0)
+    expect(screen.getByRole('switch', { name: en.chat.info.mute })).not.toBeChecked()
   })
 
   it('shows a refusal of an add in words', async () => {
@@ -406,6 +572,52 @@ describe('ConversationInfo (RC-spec §5)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/messages'))
     expect(writes()).toHaveLength(1)
     expect(writes()[0]).toMatchObject({ method: 'DELETE', path: CHAT_ROUTES.member('c1', 'me') })
+  })
+
+  const leaveBody = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: en.chat.info.leave }))
+    return (await screen.findByRole('dialog', { name: en.chat.info.leaveTitle })).textContent
+  }
+
+  it('tells a plain member the usual thing on Leave', async () => {
+    conversation = groupOf('Project X', [OMAR, YAEL], { myRole: 'member', members: [member(ME_USER), member(OMAR, { role: 'owner' }), member(YAEL)] })
+    mount('/messages/c1/info')
+    const text = await leaveBody(userEvent.setup())
+    expect(text).toContain(en.chat.info.leaveBody)
+    expect(text).not.toContain(en.chat.info.leaveOwnerBody)
+  })
+
+  it('tells the owner that ownership passes to the member who joined earliest', async () => {
+    mount('/messages/c1/info')
+    const text = await leaveBody(userEvent.setup())
+    expect(text).toContain(en.chat.info.leaveOwnerBody)
+  })
+
+  it('tells the last member that leaving deletes the group and its messages (a blocked member still counts as a member)', async () => {
+    conversation = groupOf('Project X', [], { members: [member(ME_USER, { role: 'owner' }), member(OMAR, { active: false })] })
+    mount('/messages/c1/info')
+    const text = await leaveBody(userEvent.setup())
+    expect(text).toContain(en.chat.info.leaveLastBody)
+    expect(text).not.toContain(en.chat.info.leaveOwnerBody)
+  })
+
+  it('does not say the group is deleted when the other member is blocked: the server keeps the group', async () => {
+    conversation = groupOf('Project X', [OMAR], { members: [member(ME_USER, { role: 'owner' }), member(OMAR, { blocked: true })] })
+    mount('/messages/c1/info')
+    const text = await leaveBody(userEvent.setup())
+    expect(text).toContain(en.chat.info.leaveOwnerBody)
+    expect(text).not.toContain(en.chat.info.leaveLastBody)
+  })
+
+  it('says "You\'re offline" when Leave is confirmed offline, and stays', async () => {
+    const user = userEvent.setup()
+    const { router } = mount('/messages/c1/info')
+    await user.click(await screen.findByRole('button', { name: en.chat.info.leave }))
+    const confirm = await screen.findByRole('dialog', { name: en.chat.info.leaveTitle })
+    act(() => onlineManager.setOnline(false))
+    await user.click(within(confirm).getByRole('button', { name: en.chat.info.leaveConfirm }))
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent(en.states.offline)
+    expect(router.state.location.pathname).toBe('/messages/c1/info')
   })
 
   it('stays when the confirmation is cancelled', async () => {
@@ -446,7 +658,7 @@ describe('ConversationInfo (RC-spec §5)', () => {
       members: [member(ME_USER, { active: false }), member(OMAR, { role: 'owner' }), member(YAEL)],
     })
     mount('/messages/c1/info')
-    await screen.findByRole('list', { name: en.chat.info.members })
+    await screen.findByRole('list', { name: /^Members/ })
     for (const name of [en.chat.info.add, en.chat.info.leave, en.chat.info.rename]) expect(screen.queryByRole('button', { name })).toBeNull()
     expect(screen.queryByRole('switch')).toBeNull()
   })
@@ -469,7 +681,8 @@ describe('ConversationInfo (RC-spec §5)', () => {
       mount('/messages/c1/info')
       expect(await screen.findByRole('heading', { level: 1, name: he.chat.info.title })).toBeInTheDocument()
       expect(await screen.findByRole('button', { name: he.chat.info.leave })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: he.chat.info.remove.replace('{{name}}', 'Omar Haddad') })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'הסרה: Omar Haddad' })).toBeInTheDocument()
+      expect(he.chat.info.remove).toBe('הסרה: {{name}}')
     } finally {
       await initI18n('en')
     }

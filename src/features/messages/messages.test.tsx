@@ -17,7 +17,7 @@ import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
-import { MessagesLayout, MessagesPlaceholder } from './MessagesLayout'
+import { MessagesLayout } from './MessagesLayout'
 import { MessagesPage } from './MessagesPage'
 
 const person = (id: string, handle: string, displayName: string, extra: Partial<User> = {}): User => ({ ...OTHER, id, handle, displayName, ...extra })
@@ -96,7 +96,7 @@ function open(path = '/messages') {
         element: <MessagesLayout />,
         children: [
           { index: true, element: <MessagesPage /> },
-          { path: ':conversationId', element: <MessagesPlaceholder /> },
+          { path: ':conversationId', element: <h1>{en.nav.messages}</h1> },
         ],
       },
       { path: '*', element: <p>elsewhere</p> },
