@@ -12,8 +12,9 @@ export async function runSeed({ db, blobs, label, bucket, now = new Date(), log 
   const { seed } = await import('../api/_db/seed/index.ts')
   const mediaRows = async () => Number((await db.$client.query('select count(*) as n from media where is_seed')).rows[0].n)
   const before = await mediaRows()
-  const { inserted, images } = await seed(db, now, blobs ? { blobs } : {})
+  const { inserted, images, skipped = [] } = await seed(db, now, blobs ? { blobs } : {})
   log(`Seeded ${label}: ${inserted} new rows.`)
+  for (const pair of skipped) log(`Skipped the seed chat of ${pair}: a real chat between them already exists.`)
   if (images) {
     const added = (await mediaRows()) - before
     log(`The seed images are in the bucket ${bucket ?? 'given'}.${added === 0 ? ' This run added no image rows.' : ` This run added ${added} image rows.`}`)

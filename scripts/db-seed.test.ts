@@ -92,6 +92,16 @@ describe('runSeed', () => {
     expect(await count('posts')).toBe(36)
     expect(lines.join('\n')).toMatch(/No image storage is configured/)
   })
+
+  it('names a seed chat it skipped because a real chat holds the pair (RC.21)', async () => {
+    await runSeed({ db: handle.db, blobs: undefined, label: 'test database', now: NOW, log: () => {} })
+    const key = (await handle.db.$client.query(`SELECT direct_key FROM conversations WHERE is_seed AND kind = 'direct' ORDER BY id LIMIT 1`)).rows[0].direct_key as string
+    await handle.db.$client.query(`DELETE FROM conversations WHERE direct_key = $1`, [key])
+    await handle.db.$client.query(`INSERT INTO conversations (id, kind, direct_key, created_at) VALUES ('real-direct', 'direct', $1, now())`, [key])
+    const lines: string[] = []
+    await runSeed({ db: handle.db, blobs: undefined, label: 'test database', now: NOW, log: (l: string) => lines.push(l) })
+    expect(lines.filter((l) => l.startsWith('Skipped the seed chat of '))).toEqual(['Skipped the seed chat of maya-rosen and dana-levi: a real chat between them already exists.'])
+  })
 })
 
 describe('runUnseed', () => {

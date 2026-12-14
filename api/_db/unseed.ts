@@ -19,14 +19,14 @@
 //
 // The cascades do not touch `posts.like_count` / `comment_count`, so a real post that loses likes or comments of seed
 // people (simulated activity, Act as) is recounted in the same transaction (M2.8 review).
-import { asc, eq, inArray, or } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, or } from 'drizzle-orm'
 import { mediaKey, thumbKey, uploadKey } from '../../shared/rules/media.ts'
 import type { BlobStore } from '../_lib/blob-store.ts'
 import { recountComments, recountLikes } from '../_data/repos/locks.ts'
-import { repairConversations } from '../_data/repos/chat-groups.ts'
+import { deleteConversation, repairConversations } from '../_data/repos/chat-groups.ts'
 import { sweepMentions } from '../_data/repos/mentions.ts'
 import type { Db } from './client.ts'
-import { appMeta, comments, conversationMembers, friendRequests, friendships, likes, media, notifications, posts, profiles, user } from './schema.ts'
+import { appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, media, messages, notifications, posts, profiles, user } from './schema.ts'
 import { SEED_VERSION_KEY } from './seed/version.ts'
 
 /** What `unseed` did. `media` is how many images went; `objectsLeft` is how many of them still have objects in a bucket (no store given). */
@@ -57,6 +57,16 @@ export async function unseedRows(db: Db): Promise<{ deleted: number; mediaIds: s
     let deleted = 0
     // Children first, so each count is the rows the flag named and not rows a cascade took with them.
     deleted += (await tx.delete(notifications).where(eq(notifications.isSeed, true)).returning({ id: notifications.id })).length
+    // The seed chats (RC.21), through `deleteConversation`: it also removes the message mentions (no foreign key) and the media rows
+    // of any image a real person sent into a seed group (their objects are in `mediaIds`). Counted by the flag, before the cascade.
+    const seedChats = (await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.isSeed, true)).orderBy(asc(conversations.id))).map((r) => r.id)
+    const flagged = async (table: typeof messages | typeof conversationMembers) =>
+      seedChats.length === 0 ? 0 : ((await tx.select({ n: count() }).from(table).where(and(eq(table.isSeed, true), inArray(table.conversationId, seedChats))))[0]?.n ?? 0)
+    deleted += (await flagged(messages)) + (await flagged(conversationMembers)) + seedChats.length
+    for (const id of seedChats) for (const mediaId of await deleteConversation(tx, id)) if (!mediaIds.includes(mediaId)) mediaIds.push(mediaId)
+    // A flagged message or seat in a conversation that is not a seed one (none is written today) goes too.
+    deleted += (await tx.delete(messages).where(eq(messages.isSeed, true)).returning({ id: messages.id })).length
+    deleted += (await tx.delete(conversationMembers).where(eq(conversationMembers.isSeed, true)).returning({ id: conversationMembers.id })).length
     deleted += (await tx.delete(likes).where(eq(likes.isSeed, true)).returning({ id: likes.postId })).length
     deleted += (await tx.delete(comments).where(eq(comments.isSeed, true)).returning({ id: comments.id })).length
     deleted += (await tx.delete(friendships).where(eq(friendships.isSeed, true)).returning({ id: friendships.userA })).length
