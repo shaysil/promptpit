@@ -7,13 +7,27 @@ import type { Lang } from '@shared/domain/lang.ts'
 export type { Lang }
 export type ThemePref = 'system' | 'light' | 'dark'
 
+/**
+ * The floating chat dock (RC-spec §3): the conversations in it, oldest opened first, and which of them are minimized (shown
+ * as heads). An entry is a conversation id, or `to:<handle>` for a friend's unsent thread. `minimized` is a subset of `open`.
+ */
+export interface DockPrefs {
+  open: string[]
+  minimized: string[]
+}
+
 export interface UiPrefs {
   language?: Lang
   theme: ThemePref
   visits: number
   iosSheetDismissed: boolean
   installBannerDismissed: boolean
+  /** Missing until a chat is first opened in the dock. */
+  dock?: DockPrefs
 }
+
+/** The most chats the dock keeps (windows and heads together). */
+export const DOCK_MAX_OPEN = 8
 
 const KEY = 'pp.ui'
 
@@ -22,6 +36,17 @@ const DEFAULTS: UiPrefs = {
   visits: 0,
   iosSheetDismissed: false,
   installBannerDismissed: false,
+}
+
+function sanitizeDock(raw: unknown): DockPrefs | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  if (!Array.isArray(r.open)) return undefined
+  const ids = (list: unknown): string[] =>
+    Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 128) : []
+  const open = [...new Set(ids(r.open))].slice(-DOCK_MAX_OPEN)
+  const minimized = [...new Set(ids(r.minimized))].filter((id) => open.includes(id))
+  return { open, minimized }
 }
 
 function sanitize(raw: unknown): UiPrefs {
@@ -33,6 +58,8 @@ function sanitize(raw: unknown): UiPrefs {
   if (typeof r.visits === 'number' && Number.isInteger(r.visits) && r.visits >= 0) prefs.visits = r.visits
   if (typeof r.iosSheetDismissed === 'boolean') prefs.iosSheetDismissed = r.iosSheetDismissed
   if (typeof r.installBannerDismissed === 'boolean') prefs.installBannerDismissed = r.installBannerDismissed
+  const dock = sanitizeDock(r.dock)
+  if (dock) prefs.dock = dock
   return prefs
 }
 
