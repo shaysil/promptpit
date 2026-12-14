@@ -36,7 +36,7 @@ export function InstallBanner() {
     <Card
       as="aside"
       aria-label={t('pwa.install.bannerLabel')}
-      className="fixed inset-x-3 bottom-[var(--phone-bottom-clearance)] z-40 flex items-center gap-3 p-3 sm:inset-x-auto sm:bottom-6 sm:end-6 sm:w-[360px]"
+      className="fixed inset-x-3 bottom-[var(--phone-bottom-clearance)] z-40 flex items-center gap-3 p-3 sm:inset-x-auto sm:bottom-6 sm:end-6 sm:w-[360px] min-[1120px]:bottom-[calc(24px+var(--dock-clearance))]"
     >
       <div className="min-w-0 flex-1">
         <p className="text-name">{t('pwa.install.title')}</p>

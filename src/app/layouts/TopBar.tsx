@@ -1,4 +1,8 @@
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
+import { MessagesPopover } from '@/features/chat-dock/DockListPopover'
+import { onMessagesPages } from '@/features/chat-dock/dock-state'
+import { useThreeColumns } from '../useBreakpoint'
 import { NavItem } from './NavItem'
 import { NAV_ITEMS } from './nav-config'
 import { PostButton } from './PostButton'
@@ -14,6 +18,10 @@ import { Wordmark } from './Wordmark'
 export function TopBar() {
   const { t } = useTranslation()
   const badges = useNavBadges()
+  // From 1120 px, off the chat pages, Messages opens the list of chats of the dock (RC-spec §3); elsewhere it is the link.
+  const columns = useThreeColumns()
+  const { pathname } = useLocation()
+  const popover = columns && !onMessagesPages(pathname)
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-panel">
       <div className="mx-auto flex h-[60px] w-full max-w-[1176px] items-center justify-between gap-2 px-6 md:gap-6">
@@ -26,6 +34,8 @@ export function TopBar() {
                   <PostButton />
                 ) : item.id === 'profile' ? (
                   <ProfileMenu variant="top" />
+                ) : item.id === 'messages' && popover ? (
+                  <MessagesPopover />
                 ) : (
                   <NavItem item={item} variant="top" badge={badges[item.id] ?? 0} />
                 )}

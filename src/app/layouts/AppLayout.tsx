@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Outlet, useMatches } from 'react-router'
+import { ChatDock } from '@/features/chat-dock/ChatDock'
 import { useWarnWhilePending } from '@/features/messages/useWarnWhilePending'
 import { InstallBanner } from '@/features/pwa/InstallBanner'
 import { IosInstallSheet } from '@/features/pwa/IosInstallSheet'
@@ -53,6 +54,8 @@ export function AppLayout() {
         oneColumn && 'mx-auto max-w-[560px] py-4',
         !phone && !threeColumns && !oneColumn && 'mx-auto max-w-[1176px] px-4 py-4 lg:px-6',
         threeColumns && 'py-4',
+        // From 1120 px the chat dock may cover the bottom of the page: it sets --dock-clearance (an open window or the heads).
+        !phone && 'min-[1120px]:pb-[calc(1rem+var(--dock-clearance))]',
       )}
     >
       <Outlet />
@@ -87,6 +90,7 @@ export function AppLayout() {
       {phoneChrome ? <BottomNav /> : null}
       <InstallBanner />
       <IosInstallSheet />
+      <ChatDock />
     </div>
   )
 }

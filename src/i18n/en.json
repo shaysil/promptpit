@@ -743,6 +743,16 @@
     "loadMore": "Load more",
     "loadingMore": "Loading more conversations"
   },
+  "dock": {
+    "label": "Chats",
+    "listTitle": "Recent chats",
+    "empty": "No chats yet.",
+    "seeAll": "See all in Messages",
+    "head": "Open chat with {{name}}",
+    "minimize": "Minimize",
+    "openFull": "Open full page",
+    "close": "Close chat"
+  },
   "time": {
     "now": "now",
     "minutes": "{{n}} min",

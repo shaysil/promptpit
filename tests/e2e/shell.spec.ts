@@ -224,14 +224,20 @@ test.describe('app shell (English)', () => {
     expect(pb).toBeGreaterThanOrEqual(80)
   })
 
-  test('nav items navigate and mark the current page', async ({ page }) => {
+  test('nav items navigate and mark the current page', async ({ page }, testInfo) => {
     await page.goto('/')
     const nav = page.getByRole('navigation', { name: 'Main' })
     await nav.getByRole('link', { name: 'People' }).click()
     await expect(page).toHaveURL(/\/people$/)
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('aria-current', 'page')
-    await nav.getByRole('link', { name: /^Messages/ }).click()
+    if (testInfo.project.name === 'desktop') {
+      // From 1120 px, off the chat pages, Messages opens the dock's list of chats (RC-spec §3); "See all in Messages" goes to the page.
+      await nav.getByRole('button', { name: /^Messages/ }).click()
+      await page.getByRole('link', { name: 'See all in Messages' }).click()
+    } else {
+      await nav.getByRole('link', { name: /^Messages/ }).click()
+    }
     await expect(page).toHaveURL(/\/messages$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
     await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
@@ -380,7 +386,8 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
     const x = async (name: string | RegExp, role: 'link' | 'button') => (await bar.getByRole(role, { name, exact: true }).boundingBox())!.x
     const feed = await x('פיד', 'link')
     const people = await x('אנשים', 'link')
-    const messages = await x(/^הודעות/, 'link')
+    // From 1120 px (the desktop project) Messages is the dock's list button; on the chat pages it is the link again.
+    const messages = await x(/^הודעות/, 'button')
     const post = await x('פרסום', 'button')
     // Alerts also names its unread badge when there is one.
     const alerts = await x(/^התראות/, 'link')

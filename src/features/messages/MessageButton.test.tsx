@@ -11,6 +11,7 @@ import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
+import { dockStore } from '@/features/chat-dock/dock-state'
 import { OMAR, directWith, mountWith, resetViewport, setViewport } from '@/test/thread-test-kit'
 import { MessageButton } from './MessageButton'
 
@@ -118,5 +119,49 @@ describe('MessageButton (RC-spec §1)', () => {
     mount()
     const button = await screen.findByRole('button', { name: he.chat.start.messageTo.replace('{{name}}', isolate('Omar Haddad')) })
     expect(within(button).getByText(he.chat.start.message)).toBeInTheDocument()
+  })
+
+  // useOpenChat (RC.19): from 1120 px a Message button opens a dock window and does not navigate; below it, the thread page.
+  describe('from 1120 px (the chat dock)', () => {
+    beforeEach(() => {
+      localStorage.clear()
+      dockStore.reload()
+      setViewport(1280)
+    })
+
+    it('opens a dock window for the conversation that exists, with no navigation', async () => {
+      existing = directWith(OMAR)
+      const { router } = mount()
+      const key = router.state.location.key
+      await userEvent.click(await screen.findByRole('button', { name: /Message/ }))
+      await waitFor(() => expect(dockStore.get().dock).toEqual({ open: ['c1'], minimized: [] }))
+      expect(router.state.location.pathname).toBe('/start')
+      expect(router.state.location.key).toBe(key)
+    })
+
+    it('opens a dock window for the unsent thread when there is no conversation yet, and creates nothing', async () => {
+      const { router } = mount()
+      await userEvent.click(await screen.findByRole('button', { name: /Message/ }))
+      await waitFor(() => expect(dockStore.get().dock).toEqual({ open: ['to:omar'], minimized: [] }))
+      expect(router.state.location.pathname).toBe('/start')
+      expect(seen.filter((s) => s.method !== 'GET')).toHaveLength(0)
+    })
+
+    it('still goes to the thread page below 1120 px', async () => {
+      setViewport(1119)
+      existing = directWith(OMAR)
+      const { router } = mount()
+      await userEvent.click(await screen.findByRole('button', { name: /Message/ }))
+      await waitFor(() => expect(router.state.location.pathname).toBe('/messages/c1'))
+      expect(dockStore.get().dock.open).toEqual([])
+    })
+
+    it('goes to the thread page on a chat page, where the dock is hidden', async () => {
+      existing = directWith(OMAR)
+      const { router } = mountWith(<MessageButton userId="u2" handle="omar" name="Omar Haddad" />, '/messages/new', '/messages/new', (queryClient) => createHttpDataLayer({ queryClient }))
+      await userEvent.click(await screen.findByRole('button', { name: /Message/ }))
+      await waitFor(() => expect(router.state.location.pathname).toBe('/messages/c1'))
+      expect(dockStore.get().dock.open).toEqual([])
+    })
   })
 })

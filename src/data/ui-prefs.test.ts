@@ -71,4 +71,39 @@ describe('ui-prefs', () => {
       expect(cb).not.toHaveBeenCalled()
     })
   })
+
+  describe('dock (RC.19)', () => {
+    it('has no dock until one is stored', () => {
+      expect(readUiPrefs().dock).toBeUndefined()
+    })
+
+    it('stores and reads the open and minimized chats', () => {
+      writeUiPrefs({ dock: { open: ['c1', 'to:omar', 'c2'], minimized: ['c1'] } })
+      expect(readUiPrefs().dock).toEqual({ open: ['c1', 'to:omar', 'c2'], minimized: ['c1'] })
+    })
+
+    it('drops what is not a chat id, repeats, and minimized ids that are not open', () => {
+      localStorage.setItem('pp.ui', JSON.stringify({ dock: { open: ['c1', 4, '', 'c1', 'c2'], minimized: ['c9', 'c2', 'c2', null] } }))
+      expect(readUiPrefs().dock).toEqual({ open: ['c1', 'c2'], minimized: ['c2'] })
+    })
+
+    it('keeps only the newest eight chats', () => {
+      const open = Array.from({ length: 12 }, (_, n) => `c${n}`)
+      expect(writeUiPrefs({ dock: { open, minimized: [] } }).dock?.open).toEqual(open.slice(4))
+    })
+
+    it('keeps the account the dock belongs to', () => {
+      writeUiPrefs({ dock: { user: 'u1', open: ['c1'], minimized: [] } })
+      expect(readUiPrefs().dock).toEqual({ user: 'u1', open: ['c1'], minimized: [] })
+      localStorage.setItem('pp.ui', JSON.stringify({ dock: { user: 7, open: [], minimized: [] } }))
+      expect(readUiPrefs().dock).toEqual({ open: [], minimized: [] })
+    })
+
+    it('ignores a dock that is not an object with an open list', () => {
+      for (const dock of [null, 5, 'x', [], {}, { open: 'c1' }]) {
+        localStorage.setItem('pp.ui', JSON.stringify({ dock }))
+        expect(readUiPrefs().dock).toBeUndefined()
+      }
+    })
+  })
 })
