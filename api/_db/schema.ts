@@ -31,10 +31,14 @@ import { MEDIA_LIMITS } from '../../shared/rules/media.ts'
 const ts = (name: string) => timestamp(name, { withTimezone: true })
 const createdAt = () => ts('created_at').notNull().defaultNow()
 // Better Auth tables only: Better Auth expects `updated_at` to move on every update. App tables set theirs explicitly.
+// Insert and update both take the server's clock: with the database clock on insert (`defaultNow`) and the server's on
+// update, a database clock a few ms ahead (Docker on Windows) made `updated_at` move backwards. `defaultNow` stays in
+// the DDL for rows written outside the app.
 const updatedAt = () =>
   ts('updated_at')
     .notNull()
     .defaultNow()
+    .$defaultFn(() => new Date())
     .$onUpdate(() => new Date())
 /** Raw bytes (node-postgres gives and takes a `Buffer`). */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })

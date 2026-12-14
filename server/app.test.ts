@@ -345,6 +345,22 @@ describe('request body cap', () => {
     })
   }
 
+  /**
+   * Declares a POST of `length` bytes and sends only the headers: a body the server refuses by its declared length is
+   * answered before it is read, and writing it all would race the server closing the connection (ECONNRESET).
+   */
+  function declareOnly(pathname: string, length: number): Promise<Raw> {
+    return new Promise<Raw>((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port, path: pathname, method: 'POST', headers: { 'Content-Length': String(length) } }, (res) => {
+        const parts: Buffer[] = []
+        res.on('data', (chunk: Buffer) => parts.push(chunk))
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(parts).toString() }))
+      })
+      req.on('error', reject)
+      req.flushHeaders()
+    })
+  }
+
   it('is 1 MiB', () => {
     expect(MAX_BODY_BYTES).toBe(1_048_576)
   })
@@ -390,12 +406,12 @@ describe('request body cap', () => {
     expect(length).toBe(1_900_000)
     // The same size to another route, and to a lookalike path, is refused before the handler runs.
     handler.mockClear()
-    expect((await send('/api/auth/sign-up/email', { method: 'POST', body })).status).toBe(413)
-    expect((await send('/api/data/media/blob/media/abc', { method: 'POST', body })).status).toBe(413)
-    expect((await send('/api/data/media/uploads', { method: 'POST', body })).status).toBe(413)
+    expect((await declareOnly('/api/auth/sign-up/email', body.length)).status).toBe(413)
+    expect((await declareOnly('/api/data/media/blob/media/abc', body.length)).status).toBe(413)
+    expect((await declareOnly('/api/data/media/uploads', body.length)).status).toBe(413)
     expect(handler).not.toHaveBeenCalled()
     // Past the image cap (2 MiB + 64 KiB) even this path is refused, declared or chunked.
-    expect((await send(UPLOAD, { method: 'POST', body: 'a'.repeat(MEDIA_UPLOAD_BODY_LIMIT + 1) })).status).toBe(413)
+    expect((await declareOnly(UPLOAD, MEDIA_UPLOAD_BODY_LIMIT + 1)).status).toBe(413)
     expect(handler).not.toHaveBeenCalled()
     expect((await sendChunked(UPLOAD, 34)).status).toBe(413) // 34 * 64 KiB = 2.125 MiB, no declared length
   })
