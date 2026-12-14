@@ -8,13 +8,15 @@ export type OverlayView = 'compose' | 'edit' | 'likers' | 'code' | 'live' | 'ima
 export interface OverlayState {
   view: OverlayView
   postId?: string
+  /** A chat message whose images the viewer shows (`msg`, RC-spec §4); the thread is the route's conversation. */
+  messageId?: string
   type?: string
   path?: string
   index?: number
 }
 
 const VIEWS: readonly OverlayView[] = ['compose', 'edit', 'likers', 'code', 'live', 'image', 'avatar']
-export const OVERLAY_PARAMS = ['view', 'post', 'type', 'path', 'i'] as const
+export const OVERLAY_PARAMS = ['view', 'post', 'msg', 'type', 'path', 'i'] as const
 
 /** Marks a history entry this app pushed for an overlay, so close() knows Back is safe. */
 const PUSHED_KEY = 'ppOverlayPushed'
@@ -29,10 +31,12 @@ export function parseOverlay(search: string): OverlayState | null {
   if (!isView(view)) return null
   const overlay: OverlayState = { view }
   const post = params.get('post')
+  const msg = params.get('msg')
   const type = params.get('type')
   const path = params.get('path')
   const i = params.get('i')
   if (post) overlay.postId = post
+  if (msg) overlay.messageId = msg
   if (type) overlay.type = type
   if (path) overlay.path = path
   if (i !== null && /^\d+$/.test(i)) overlay.index = Number(i)
@@ -74,6 +78,7 @@ export function useOverlay(): { overlay: OverlayState | null; open(o: OverlaySta
       const params = withoutOverlay(search)
       params.set('view', o.view)
       if (o.postId !== undefined) params.set('post', o.postId)
+      if (o.messageId !== undefined) params.set('msg', o.messageId)
       if (o.type !== undefined) params.set('type', o.type)
       if (o.path !== undefined) params.set('path', o.path)
       if (o.index !== undefined) params.set('i', String(o.index))
