@@ -1,9 +1,9 @@
+import { useId } from 'react'
 import { BellIcon, BellOffIcon, EllipsisIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { ConversationRowWire } from '@shared/chat-api.ts'
 import { textDirection } from '@shared/rules/direction.ts'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DataError, useData } from '@/data'
@@ -14,19 +14,20 @@ import { cn } from '@/lib/utils'
 import { ConversationAvatar } from './ConversationAvatar'
 import { conversationName, previewText } from './preview'
 
-const BADGE_MAX = 99
-
 /**
  * One row of the conversation list (RC-spec §2). The whole row opens the thread, through the name; the menu (Mute or
- * Unmute) sits above that link. Unread: the preview is bold and ink, with the count on `--brand`; a muted conversation
- * keeps the bold but shows no badge, only the muted icon (it is left out of the Messages badge too, RC-spec §6).
+ * Unmute) sits above that link. Unread: the preview is bold and ink, with a 10 px `--brand-mark` dot (as in Alerts); a muted
+ * conversation keeps the bold but shows no dot, only the muted icon (it is left out of the Messages badge too, RC-spec §6).
+ * The link is described by the preview and a status line for assistive tech (unread count, muted, online).
  */
 export function ConversationRow({ row, online, current }: { row: ConversationRowWire; online: boolean; current: boolean }) {
   const { t, i18n } = useTranslation()
   const data = useData()
   const uiDir = useUiDir()
   const name = conversationName(row, t)
-  const preview = previewText(row.preview, t)
+  const preview = previewText(row.preview, t, i18n.language)
+  const previewId = useId()
+  const statusId = useId()
   const unread = row.unread > 0
   const ring = current ? 'ring-surface' : 'ring-bg'
 
@@ -55,7 +56,8 @@ export function ConversationRow({ row, online, current }: { row: ConversationRow
               to={`/messages/${encodeURIComponent(row.id)}`}
               aria-current={current ? 'page' : undefined}
               dir={textDirection(name, uiDir)}
-              className={cn('min-w-0 truncate text-label after:absolute after:inset-0', unread && 'font-semibold')}
+              aria-describedby={`${previewId} ${statusId}`}
+              className={cn('min-w-0 truncate text-label after:absolute after:inset-0', !unread && 'font-normal')}
             >
               {name}
             </Link>
@@ -66,17 +68,22 @@ export function ConversationRow({ row, online, current }: { row: ConversationRow
             ) : null}
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <p dir={textDirection(preview, uiDir)} className={cn('m-0 min-w-0 flex-1 truncate text-meta', unread ? 'font-semibold text-ink' : 'text-muted')}>
+            <p
+              id={previewId}
+              dir={row.preview.key === 'chat.preview.text' ? textDirection(preview, uiDir) : uiDir}
+              className={cn('m-0 min-w-0 flex-1 truncate text-meta', unread ? 'font-semibold text-ink' : 'text-muted')}
+            >
               {preview}
             </p>
             {row.muted ? <BellOffIcon role="img" aria-label={t('messages.muted')} className="size-4 shrink-0 text-muted" /> : null}
             {unread && !row.muted ? (
-              <Badge variant="brand" className="shrink-0">
-                <span aria-hidden>{row.unread > BADGE_MAX ? `${BADGE_MAX}+` : row.unread}</span>
-                <span className="sr-only">{t('messages.unread', { count: row.unread })}</span>
-              </Badge>
+              <span data-slot="unread-dot" aria-hidden className="size-2.5 shrink-0 rounded-pill bg-brand-mark" />
             ) : null}
-            {unread && row.muted ? <span className="sr-only">{t('messages.unread', { count: row.unread })}</span> : null}
+            <span id={statusId} className="sr-only">
+              {[unread ? t('messages.unread', { count: row.unread }) : null, row.muted ? t('messages.muted') : null, online ? t('messages.online') : null]
+                .filter(Boolean)
+                .join('. ')}
+            </span>
           </div>
         </div>
         <DropdownMenu>

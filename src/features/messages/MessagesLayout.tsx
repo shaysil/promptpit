@@ -19,7 +19,7 @@ export function MessagesLayout() {
     <div data-slot="messages-panes" className="grid grid-cols-[minmax(320px,380px)_minmax(0,1fr)] items-start gap-4">
       <section data-slot="messages-list-pane" aria-labelledby={heading} className="flex min-w-0 flex-col gap-3">
         <h2 id={heading} className="text-heading">
-          {t('nav.messages')}
+          {t('messages.list')}
         </h2>
         <ConversationList />
       </section>

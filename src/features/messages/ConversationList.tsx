@@ -65,6 +65,11 @@ export function ConversationList() {
           ))}
         </ul>
       </Card>
+      {conversations.loadMoreError ? (
+        <p role="alert" className="m-0 self-center text-meta text-danger">
+          {t('common.actionFailed')}
+        </p>
+      ) : null}
       {conversations.hasMore ? (
         <Button
           variant="secondary"

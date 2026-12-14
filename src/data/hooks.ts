@@ -491,6 +491,8 @@ export interface ConversationsState extends DataState<ConversationRowWire[]> {
   hasMore: boolean
   loadMore(): void
   loadingMore: boolean
+  /** The next page failed; `loadMore` tries it again. */
+  loadMoreError: boolean
 }
 
 /** The person's conversations, newest activity first, 20 a page. */
@@ -517,6 +519,7 @@ export function useConversations(): ConversationsState {
     ...state,
     hasMore: ready && query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
+    loadMoreError: ready && query.isFetchNextPageError && !query.isFetchingNextPage,
     loadMore: () => {
       if (ready && query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage()
     },

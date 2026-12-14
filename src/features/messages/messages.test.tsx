@@ -171,6 +171,20 @@ describe('the rows (RC-spec §2)', () => {
     expect(await rowOf('Project X')).toHaveTextContent(expected)
   })
 
+  it('names the people by id: a missing actor is an unknown person, several targets are joined as a list', async () => {
+    pages[''] = {
+      items: [
+        group('c1', 'Project X', {
+          preview: { key: 'chat.preview.system', system: { kind: 'added', actorId: 'gone', targetIds: ['u4', 'u3', 'u2'] }, users: [PRIYA, YAEL, OMAR] },
+        }),
+      ],
+    }
+    setWidth(390)
+    open()
+    const list = new Intl.ListFormat('en', { type: 'conjunction' }).format([isolate('Priya Natarajan'), isolate('יעל כהן'), isolate('Omar Haddad')])
+    expect(await rowOf('Project X')).toHaveTextContent(`${isolate(en.feed.unknownAuthor)} added ${list}`)
+  })
+
   it('takes the direction of a name and of a preview from the letter-counting rule', async () => {
     pages[''] = {
       items: [direct('c1', YAEL, { preview: { key: 'chat.preview.text', text: 'שלום, מה שלומך?' } }), direct('c2', OMAR, { preview: { key: 'chat.preview.text', text: 'hi there' } })],
@@ -185,7 +199,7 @@ describe('the rows (RC-spec §2)', () => {
     expect(document.querySelector('a[dir="auto"], p[dir="auto"]')).toBeNull()
   })
 
-  it('shows unread as bold with a count badge, and a muted unread conversation bold with no badge', async () => {
+  it('shows unread as bold with a dot, and a muted unread conversation bold with no dot', async () => {
     pages[''] = {
       items: [
         direct('c1', OMAR, { unread: 3 }),
@@ -197,22 +211,39 @@ describe('the rows (RC-spec §2)', () => {
     setWidth(390)
     open()
     const unread = await rowOf('Omar Haddad')
-    expect(unread.querySelector('[data-slot="badge"]')).toHaveTextContent('3')
-    expect(unread).toHaveTextContent('3 unread messages')
+    const dot = unread.querySelector('[data-slot="unread-dot"]')
+    expect(dot).toHaveClass('size-2.5', 'bg-brand-mark')
+    expect(unread.querySelector('[data-slot="badge"]')).toBeNull()
+    expect(within(unread).getByRole('link', { name: 'Omar Haddad' })).toHaveAccessibleDescription(/hello there.*3 unread messages/)
+    expect(within(unread).getByRole('link', { name: 'Omar Haddad' })).not.toHaveClass('font-normal')
     expect(within(unread).getByText('hello there')).toHaveClass('font-semibold', 'text-ink')
-    expect(within(unread).queryByText(en.messages.muted)).toBeNull()
+    expect(within(unread).queryByRole('img', { name: en.messages.muted })).toBeNull()
 
     const muted = await rowOf('Priya Natarajan')
-    expect(muted.querySelector('[data-slot="badge"]')).toBeNull()
+    expect(muted.querySelector('[data-slot="unread-dot"]')).toBeNull()
     expect(within(muted).getByText('hello there')).toHaveClass('font-semibold', 'text-ink')
     expect(within(muted).getByRole('img', { name: en.messages.muted })).toBeInTheDocument()
-    expect(within(muted).getByRole('link', { name: 'Priya Natarajan' })).toHaveClass('font-semibold')
+    const mutedLink = within(muted).getByRole('link', { name: 'Priya Natarajan' })
+    expect(mutedLink).not.toHaveClass('font-normal')
+    expect(mutedLink).toHaveAccessibleDescription(/2 unread messages/)
+    expect(mutedLink).toHaveAccessibleDescription(new RegExp(en.messages.muted))
 
     const read = await rowOf('יעל כהן')
-    expect(read.querySelector('[data-slot="badge"]')).toBeNull()
+    expect(read.querySelector('[data-slot="unread-dot"]')).toBeNull()
     expect(within(read).getByText('hello there')).not.toHaveClass('font-semibold')
+    expect(within(read).getByRole('link', { name: 'יעל כהן' })).toHaveClass('font-normal')
+    expect(within(read).getByRole('link', { name: 'יעל כהן' })).toHaveAccessibleDescription(/^hello there\s*$/)
 
-    expect((await rowOf('Ben Carter')).querySelector('[data-slot="badge"]')).toHaveTextContent('99+')
+    expect(within(await rowOf('Ben Carter')).getByRole('link', { name: 'Ben Carter' })).toHaveAccessibleDescription(/150 unread messages/)
+  })
+
+  it('names an online friend in the link description', async () => {
+    pages[''] = { items: [direct('c1', OMAR)] }
+    online = [OMAR.id]
+    setWidth(390)
+    open()
+    const link = within(await rowOf('Omar Haddad')).getByRole('link', { name: 'Omar Haddad' })
+    await waitFor(() => expect(link).toHaveAccessibleDescription(new RegExp(en.messages.online)))
   })
 
   it('shows a muted icon on a muted conversation that is read', async () => {
@@ -311,6 +342,29 @@ describe('paging', () => {
   })
 })
 
+describe('a page that fails to load', () => {
+  it('says so by Load more, and Load more tries again', async () => {
+    pages[''] = { items: [direct('c1', OMAR)], nextCursor: 'n1' }
+    let fail = true
+    server.use(
+      http.get(`*${CHAT_ROUTES.conversations()}`, ({ request }) => {
+        if (new URL(request.url).searchParams.get('cursor') === 'n1') return fail ? failure(500, 'server') : data({ items: [direct('c2', PRIYA)] } as never)
+        return data(pages[''] as never)
+      }),
+    )
+    setWidth(390)
+    open()
+    await list()
+    await userEvent.click(await screen.findByRole('button', { name: en.messages.loadMore }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(en.common.actionFailed)
+    expect(screen.getByRole('button', { name: en.messages.loadMore })).toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: en.messages.loadMore }))
+    expect(await rowOf('Priya Natarajan')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
 describe('states', () => {
   it('shows skeletons while loading, under the one h1', async () => {
     server.use(http.get(`*${CHAT_ROUTES.conversations()}`, () => delay('infinite')))
@@ -368,6 +422,7 @@ describe('two panes from 1120 px (RC-spec §1)', () => {
     expect(screen.getByText(en.messages.pick)).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(document.querySelector('[data-slot="messages-panes"]')).not.toBeNull()
+    expect(screen.getByRole('heading', { level: 2, name: en.messages.list })).toBeInTheDocument()
     expect(document.querySelectorAll('[data-slot="messages-list-pane"]')).toHaveLength(1)
   })
 
@@ -427,6 +482,19 @@ describe('Hebrew', () => {
       expect(within(items[1]!).getByRole('img', { name: he.messages.muted })).toBeInTheDocument()
       await userEvent.click(within(items[1]!).getByRole('button', { name: he.messages.options.replace('{{name}}', 'יעל כהן') }))
       expect(await screen.findByRole('menuitem', { name: he.messages.unmute })).toBeInTheDocument()
+    } finally {
+      await initI18n('en')
+    }
+  })
+
+  it('sets a system line to the direction of the UI language, even with a Latin name in it', async () => {
+    await initI18n('he')
+    try {
+      pages[''] = { items: [group('c1', 'Project X', { preview: { key: 'chat.preview.system', system: { kind: 'left', actorId: 'u4' }, users: [PRIYA] } })] }
+      setWidth(390)
+      open()
+      const row = (await within(await screen.findByRole('list', { name: he.messages.list })).findByRole('link', { name: 'Project X' })).closest('li')!
+      expect(row.querySelector('p')).toHaveAttribute('dir', 'rtl')
     } finally {
       await initI18n('en')
     }
