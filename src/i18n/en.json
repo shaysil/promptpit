@@ -742,6 +742,18 @@
     "loadMore": "Load more",
     "loadingMore": "Loading more conversations"
   },
+  "dock": {
+    "launcher": "Chats",
+    "launcherBadge_one": "Chats, {{count}} unread conversation",
+    "launcherBadge_other": "Chats, {{count}} unread conversations",
+    "listTitle": "Recent chats",
+    "empty": "No chats yet.",
+    "seeAll": "See all in Messages",
+    "head": "Open chat with {{name}}",
+    "minimize": "Minimize",
+    "openFull": "Open full page",
+    "close": "Close chat"
+  },
   "time": {
     "now": "now",
     "minutes": "{{n}} min",

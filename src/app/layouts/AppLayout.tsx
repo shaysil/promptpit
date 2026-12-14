@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Outlet, useMatches } from 'react-router'
+import { ChatDock } from '@/features/chat-dock/ChatDock'
 import { useWarnWhilePending } from '@/features/messages/useWarnWhilePending'
 import { InstallBanner } from '@/features/pwa/InstallBanner'
 import { IosInstallSheet } from '@/features/pwa/IosInstallSheet'
@@ -87,6 +88,7 @@ export function AppLayout() {
       {phoneChrome ? <BottomNav /> : null}
       <InstallBanner />
       <IosInstallSheet />
+      <ChatDock />
     </div>
   )
 }

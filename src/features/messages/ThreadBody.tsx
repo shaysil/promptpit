@@ -113,7 +113,7 @@ export interface ThreadBodyProps {
   viewer?: boolean
   /** A message id from a `#m-<id>` link: the list scrolls to it. Landing on one is not reading to the end. */
   anchor?: string
-  /** In a dock window: the viewer is told the conversation (`conv`), because the page's route is not this thread. */
+  /** In a dock window: the viewer is told the conversation (`conv`), because the page's route is not this thread; and no Pit in a dialog. */
   dock?: boolean
 }
 
@@ -151,11 +151,11 @@ export function ThreadBody({ conversationId, kind, me, messages, members, extraP
     content =
       messages.status === 'error' ? (
         <div className="flex flex-1 items-center justify-center overflow-y-auto">
-          <ErrorState mascot="error" inCard onRetry={messages.refetch} />
+          <ErrorState mascot={dock ? undefined : 'error'} inCard onRetry={messages.refetch} />
         </div>
       ) : messages.status === 'offline' ? (
         <div className="flex flex-1 items-center justify-center overflow-y-auto">
-          <OfflineState mascot="offline" inCard onRetry={messages.refetch} />
+          <OfflineState mascot={dock ? undefined : 'offline'} inCard onRetry={messages.refetch} />
         </div>
       ) : (
         <div role="status" aria-label={t('chat.thread.loading')} className="flex flex-1 flex-col gap-3 p-4">

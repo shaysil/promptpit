@@ -1,5 +1,7 @@
 import { useCallback } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
+import { useThreeColumns } from '@/app/useBreakpoint'
+import { dockStore, onMessagesPages, unsentId } from '@/features/chat-dock/dock-state'
 
 /** A thread to open: a conversation that exists, or a friend's unsent thread (no conversation yet, RC-spec §1). */
 export type ChatDestination = { conversationId: string } | { handle: string }
@@ -11,11 +13,20 @@ export function chatPath(destination: ChatDestination): string {
 }
 
 /**
- * The one place that decides how a Message button or a shared-post picker opens a chat. For now every width goes to the
- * full thread page. RC.19 (the dock) changes this function only: from 1120 px (`useThreeColumns()`) it opens a dock
- * window for the destination instead of navigating, and below that it keeps navigating (RC-spec §1, §3).
+ * The one place that decides how a Message button or a shared-post picker opens a chat (RC-spec §1, §3). From 1120 px
+ * (`useThreeColumns()`) it opens a window of the chat dock, with no navigation; below that, and on the chat pages (where the
+ * dock is hidden), it goes to the thread page.
  */
 export function useOpenChat(): (destination: ChatDestination) => void {
   const navigate = useNavigate()
-  return useCallback((destination) => void navigate(chatPath(destination)), [navigate])
+  const docked = useThreeColumns()
+  const { pathname } = useLocation()
+  const inDock = docked && !onMessagesPages(pathname)
+  return useCallback(
+    (destination) => {
+      if (inDock) dockStore.open('conversationId' in destination ? destination.conversationId : unsentId(destination.handle))
+      else void navigate(chatPath(destination))
+    },
+    [navigate, inDock],
+  )
 }

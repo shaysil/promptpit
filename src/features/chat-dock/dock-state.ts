@@ -2,7 +2,7 @@
 // rules are pure functions on `DockState`; `dockStore` keeps the state in the device preferences (`pp.ui`, `dock`), so
 // it survives a reload and follows the other tabs, and tells the dock (and the Message buttons) when it changes.
 // An entry is a conversation id, or `to:<handle>` for a friend's unsent thread (it becomes the conversation id after the first send).
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { DOCK_MAX_OPEN, readUiPrefs, subscribeUiPrefs, writeUiPrefs, type DockPrefs } from '@/data/ui-prefs'
 
 export type DockState = DockPrefs
@@ -11,6 +11,9 @@ export type DockState = DockPrefs
 export const MAX_WINDOWS = 3
 
 const EMPTY: DockState = { open: [], minimized: [] }
+
+/** The pages that already show the chats: the dock is hidden there (RC-spec §3). */
+export const onMessagesPages = (pathname: string) => pathname === '/messages' || pathname.startsWith('/messages/')
 
 /** The unsent thread with a friend, as a dock entry. */
 export const unsentId = (handle: string) => `to:${handle}`
@@ -117,7 +120,41 @@ export const dockStore = {
   minimize: (id: string, opts: { focusHead?: boolean } = {}) =>
     update((state) => minimizeChat(state, id), opts.focusHead ? { id, target: 'head' } : undefined),
   close: (id: string) => update((state) => closeChat(state, id)),
-  replace: (from: string, to: string) => update((state) => replaceChat(state, from, to)),
+  /**
+   * Swaps an unsent thread for its conversation. The new window takes over the draft (`draftFrom`) and the cursor
+   * (`takeHandoff`), as the thread page does after a first send.
+   */
+  replace: (from: string, to: string, handoff?: { draftFrom: string }) => {
+    if (handoff) handoffs.set(to, handoff.draftFrom)
+    update((state) => replaceChat(state, from, to))
+  },
+}
+
+const handoffs = new Map<string, string>()
+/** The draft key a window takes over from the unsent thread it replaced (once). */
+export function takeHandoff(id: string): string | undefined {
+  const found = handoffs.get(id)
+  handoffs.delete(id)
+  return found
+}
+
+let handled = 0
+/** A focus request for this window or head that nothing has acted on yet (read when a window mounts). */
+export function hasPendingFocus(id: string, target: FocusRequest['target']): boolean {
+  const { focus } = dockStore.get()
+  return focus !== null && focus.id === id && focus.target === target && focus.n > handled
+}
+
+/** Runs `apply` once for each focus request that names this window or head (a request is not replayed on a later mount). */
+export function useFocusRequest(id: string, target: FocusRequest['target'], apply: () => void): void {
+  const { focus } = useDock()
+  const latest = useRef(apply)
+  latest.current = apply
+  useEffect(() => {
+    if (!focus || focus.id !== id || focus.target !== target || focus.n <= handled) return
+    handled = focus.n
+    latest.current()
+  }, [focus, id, target])
 }
 
 export function useDock(): DockSnapshot {
