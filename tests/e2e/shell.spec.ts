@@ -1,7 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
-const NAV_EN = ['Feed', 'People', 'Post', 'Alerts', 'Profile'] // the phone's five tabs
+const NAV_EN = ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'] // the phone's six tabs
 
 const BRAND = 'rgb(124, 58, 237)'
 
@@ -9,15 +9,20 @@ const BRAND = 'rgb(124, 58, 237)'
 async function expectLinkNames(links: Locator, names: string[]) {
   await expect(links).toHaveCount(names.length)
   // The Alerts link's name also says how many are unread (a new account has the welcome friend request).
-  const unread: Record<string, RegExp> = { Alerts: /^Alerts(, \d+ unread alerts?)?$/, 'התראות': /^התראות(, .+)?$/ }
+  const unread: Record<string, RegExp> = {
+    Alerts: /^Alerts(, \d+ unread alerts?)?$/,
+    'התראות': /^התראות(, .+)?$/,
+    Messages: /^Messages(, \d+ unread conversations?)?$/,
+    'הודעות': /^הודעות(, .+)?$/,
+  }
   for (const [i, name] of names.entries()) await expect(links.nth(i)).toHaveAccessibleName(unread[name] ?? name)
 }
 
 const noSidewaysScroll = (page: Page) => page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)
 
 /**
- * The top bar and page columns from 640 px (SPEC §6.1, NETWORK §2): the logo and the five items (Feed, People, Post,
- * Alerts, Profile) in one 60 px row; from 1120 px three columns (232 / feed / 288) in at most 1176 px, below that one
+ * The top bar and page columns from 640 px (SPEC §6.1, NETWORK §2): the logo and the six items (Feed, People, Messages,
+ * Post, Alerts, Profile) in one 60 px row; from 1120 px three columns (232 / feed / 288) in at most 1176 px, below that one
  * centred column of at most 560 px; no sideways scroll.
  */
 async function expectTopBar(page: Page, names: { nav: string; items: string[]; profile: string; columns: string[] }) {
@@ -38,7 +43,8 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
   for (const item of await items.all()) {
     await expect(item).toBeVisible()
     const box = (await item.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(76)
+    // 76 px from 768 px (NETWORK §2); below it the six items share a 640 px bar at 64 px.
+    expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width >= 768 ? 76 : 64)
     expect(Math.round(box.height)).toBe(60)
     // One row: every control is centred on the same line.
     expect(Math.abs(box.y + box.height / 2 - 30)).toBeLessThanOrEqual(1)
@@ -91,19 +97,19 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
 
 const TOP_EN = {
   nav: 'Main',
-  items: ['Feed', 'People', 'Post', 'Alerts', 'Profile'],
+  items: ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'],
   profile: 'Profile',
   columns: ['Your profile', 'Cohort highlights'],
 }
 const TOP_HE = {
   nav: 'ראשי',
-  items: ['פיד', 'אנשים', 'פרסום', 'התראות', 'פרופיל'],
+  items: ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'],
   profile: 'פרופיל',
   columns: ['הפרופיל האישי', 'מה חדש במחזור'],
 }
 
 test.describe('app shell (English)', () => {
-  test('phone shows a logo-only top bar and five tabs (Post in the middle); desktop shows one top bar', async ({ page }, testInfo) => {
+  test('phone shows a logo-only top bar and six tabs (Messages after People, Post fourth); desktop shows one top bar', async ({ page }, testInfo) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
     const nav = page.getByRole('navigation', { name: 'Main' })
@@ -179,10 +185,10 @@ test.describe('app shell (English)', () => {
         () => [...document.querySelectorAll('body *')].filter((el) => getComputedStyle(el).position === 'fixed').map((el) => el.tagName + ':' + (el.getAttribute('aria-label') ?? '')),
       )
       expect(fixed.every((f) => f.startsWith('NAV:'))).toBe(true)
-      // Every main screen has the five tabs.
-      for (const path of ['/people', '/alerts', '/u/me', '/settings']) {
+      // Every main screen has the six tabs.
+      for (const path of ['/people', '/alerts', '/messages', '/u/me', '/settings']) {
         await page.goto(path)
-        await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(5)
+        await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(6)
       }
     }
   })
@@ -223,9 +229,18 @@ test.describe('app shell (English)', () => {
     await expect(page).toHaveURL(/\/people$/)
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'People' })).toHaveAttribute('aria-current', 'page')
+    await nav.getByRole('link', { name: /^Messages/ }).click()
+    await expect(page).toHaveURL(/\/messages$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
+    // A mention alert opens a message by its hash (RC.8); the shell keeps it for the thread to act on (RC.15).
+    await page.goto('/messages/x#m-y')
+    await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
+    expect(page.url()).toMatch(/\/messages\/x#m-y$/)
+    await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
     await nav.getByRole('link', { name: 'Alerts' }).click()
     await expect(page).toHaveURL(/\/alerts$/)
-    // Profile is the fifth item of the tab bar and of the top bar: a menu whose My profile goes there.
+    // Profile is the last item of the tab bar and of the top bar: a menu whose My profile goes there.
     const profile = page.getByRole('button', { name: 'Profile', exact: true })
     await profile.click()
     await expect(page).toHaveURL(/\/alerts$/)
@@ -279,7 +294,7 @@ test.describe('app shell (English)', () => {
     test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout')
     await page.goto('/people?view=no-such-view')
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(5)
+    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(6)
   })
 
   test('an unknown route shows the not-found page with a link to the feed', async ({ page }) => {
@@ -351,25 +366,27 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
   if (testInfo.project.name === 'phone') {
     const feed = (await nav.getByRole('link', { name: 'פיד' }).boundingBox())!
     const profile = (await nav.getByRole('button', { name: 'פרופיל' }).boundingBox())!
-    // Tab bar: Feed is the right-most of the five items, flush with the right edge; Post stays in the middle.
+    // Tab bar: Feed is the right-most of the six items, flush with the right edge; Post is the fourth of six equal columns.
     expect(feed.x).toBeGreaterThan(profile.x)
     expect(Math.round(feed.x + feed.width)).toBe(viewport.width)
     const post = (await nav.getByRole('link', { name: 'פרסום' }).boundingBox())!
-    expect(Math.abs(post.x + post.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1)
+    expect(Math.abs(post.x + post.width / 2 - (viewport.width * 2.5) / 6)).toBeLessThanOrEqual(1)
   } else {
-    // Top bar mirrored: the logo at the right (inline-start), the five items at the left, Feed the right-most of them.
+    // Top bar mirrored: the logo at the right (inline-start), the six items at the left, Feed the right-most of them.
     const bar = page.getByRole('banner')
     const logo = (await bar.getByRole('link', { name: 'PromptPit' }).boundingBox())!
     const x = async (name: string | RegExp, role: 'link' | 'button') => (await bar.getByRole(role, { name, exact: true }).boundingBox())!.x
     const feed = await x('פיד', 'link')
     const people = await x('אנשים', 'link')
+    const messages = await x(/^הודעות/, 'link')
     const post = await x('פרסום', 'button')
     // Alerts also names its unread badge when there is one.
     const alerts = await x(/^התראות/, 'link')
     const me = await x('פרופיל', 'button')
     expect(logo.x).toBeGreaterThan(feed)
     expect(feed).toBeGreaterThan(people)
-    expect(people).toBeGreaterThan(post)
+    expect(people).toBeGreaterThan(messages)
+    expect(messages).toBeGreaterThan(post)
     expect(post).toBeGreaterThan(alerts)
     expect(alerts).toBeGreaterThan(me)
     expect(feed).toBeLessThan(viewport.width / 2)
@@ -388,7 +405,7 @@ for (const width of [640, 820, 1119, 1120]) {
         await page.goto('/')
         await expect(page.getByRole('navigation', { name: names.nav })).toBeVisible()
         await expectTopBar(page, names)
-        await page.getByRole('banner').getByRole('button', { name: names.items[2], exact: true }).click()
+        await page.getByRole('banner').getByRole('button', { name: names.items[3], exact: true }).click()
         await expect(page.getByRole('dialog', { name: lang === 'en' ? 'New post' : 'פוסט חדש' })).toBeVisible()
         await page.goBack()
         await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -425,6 +442,41 @@ test.describe('language switch at runtime', () => {
 
 test.describe('app shell (Hebrew, RTL)', () => {
   test.use({ lang: 'he' })
+
+  test('phone tab bar: six items, every target at least 44 by 44, and no label wraps or clips', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout (390 px)')
+    await page.goto('/')
+    const nav = page.getByRole('navigation', { name: 'ראשי' })
+    const items = nav.locator('a, button')
+    await expectLinkNames(items, ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'])
+    for (const item of await items.all()) {
+      const box = (await item.boundingBox())!
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      const label = item.locator('[data-slot="nav-label"]')
+      const labelBox = (await label.boundingBox())!
+      // One line (12 px text, 1.35 line height), inside its item, and its text is not cut off.
+      expect(labelBox.height).toBeLessThan(20)
+      expect(labelBox.x).toBeGreaterThanOrEqual(box.x - 0.5)
+      expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    expect(await noSidewaysScroll(page)).toBe(true)
+  })
+
+  test('top bar: no label wraps or clips from 640 px', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'this test sets its own viewport')
+    await page.setViewportSize({ width: 640, height: 900 })
+    await page.goto('/')
+    const items = page.getByRole('banner').getByRole('navigation', { name: 'ראשי' }).locator('a, button')
+    await expect(items).toHaveCount(6)
+    for (const item of await items.all()) {
+      const label = item.locator('[data-slot="nav-label"]')
+      expect((await label.boundingBox())!.height).toBeLessThan(20)
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    expect(await noSidewaysScroll(page)).toBe(true)
+  })
 
   test('sets html lang/dir and puts Feed at the start (right) edge', async ({ page }, testInfo) => {
     await page.goto('/')

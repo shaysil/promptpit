@@ -2,6 +2,7 @@
 import { HttpResponse, ws, type JsonBodyType } from 'msw'
 import { http } from 'msw/http'
 import { setupServer } from 'msw/node'
+import { CHAT_ROUTES } from '@shared/chat-api.ts'
 import { DATA_ROUTES } from '@shared/data-api.ts'
 import type { Comment, Post, User } from '@shared/domain/types.ts'
 
@@ -53,6 +54,8 @@ export const sessionHandlers = () => [
   quietSocket(),
   http.get('*/api/auth/get-session', () => HttpResponse.json({ user: { id: 'me' }, session: { expiresAt: null } })),
   http.get('*/api/data/me', () => data(INFO as unknown as JsonBodyType)),
+  // The Messages badge in the shell reads this; a test that needs a count answers it first.
+  http.get(`*${CHAT_ROUTES.unread()}`, () => data({ count: 0 })),
 ]
 
 /**

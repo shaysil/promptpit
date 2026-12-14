@@ -48,6 +48,36 @@ describe('NavItem Alerts badge', () => {
   })
 })
 
+describe('NavItem Messages badge', () => {
+  const messages = NAV_ITEMS.find((i) => i.id === 'messages')!
+
+  function renderMessages(badge: number) {
+    render(
+      <MemoryRouter>
+        <NavItem item={messages} variant="top" badge={badge} />
+      </MemoryRouter>,
+    )
+  }
+
+  it('links to /messages with a plain name and no badge at 0', () => {
+    renderMessages(0)
+    const link = screen.getByRole('link', { name: 'Messages' })
+    expect(link).toHaveAttribute('href', '/messages')
+    expect(link).toHaveTextContent(/^Messages$/)
+  })
+
+  it('names the count in conversations, singular and plural, with the visible number hidden from assistive tech', () => {
+    renderMessages(1)
+    expect(screen.getByRole('link', { name: 'Messages, 1 unread conversation' })).toBeInTheDocument()
+  })
+
+  it('caps the visible count at 99+', () => {
+    renderMessages(120)
+    expect(screen.getByRole('link', { name: 'Messages, 120 unread conversations' })).toBeInTheDocument()
+    expect(screen.getByText('99+')).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
 describe('NavItem variants (SPEC §6.1, §7.4)', () => {
   const feed = NAV_ITEMS.find((i) => i.id === 'feed')!
   const people = NAV_ITEMS.find((i) => i.id === 'people')!
@@ -72,8 +102,8 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
     return screen.getByRole('button')
   }
 
-  it('the top bar and the phone tab bar share the five items: Feed, People, Post, Alerts, Profile; Post links to /compose on phones', () => {
-    expect(NAV_ITEMS.map((i) => i.id)).toEqual(['feed', 'people', 'post', 'alerts', 'profile'])
+  it('the top bar and the phone tab bar share the six items: Feed, People, Messages, Post, Alerts, Profile; Post links to /compose on phones', () => {
+    expect(NAV_ITEMS.map((i) => i.id)).toEqual(['feed', 'people', 'messages', 'post', 'alerts', 'profile'])
     expect(NAV_ITEMS.find((i) => i.id === 'post')!.to).toBe('/compose')
   })
 
@@ -118,9 +148,9 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
     expect(active.querySelector('svg')).not.toHaveClass('[&>path:last-child]:fill-none')
   })
 
-  it('top bar item: a 22 px icon over a 12 px label, at least 76 by 60 px, muted and unfilled when idle, no active bar', () => {
+  it('top bar item: a 22 px icon over a 12 px label, at least 64 by 60 px (76 by 60 from 768 px), muted and unfilled when idle, no active bar', () => {
     const idle = renderItem(people, 'top', '/')
-    expect(idle).toHaveClass('min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
+    expect(idle).toHaveClass('min-w-[64px]', 'md:min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
     expect(idle).not.toHaveClass('font-semibold')
     expect(idle.querySelector('svg')).toHaveClass('size-[22px]')
     expect(idle.querySelector('svg')).not.toHaveClass('fill-current', 'stroke-[2.75]')

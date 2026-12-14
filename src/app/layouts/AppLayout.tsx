@@ -22,7 +22,7 @@ export interface RouteHandle {
 }
 
 /**
- * The signed-in shell (SPEC §6.1, NETWORK §2): phones get a logo-only top bar and the five-tab bar; from 640 px, one
+ * The signed-in shell (SPEC §6.1, NETWORK §2): phones get a logo-only top bar and the six-tab bar; from 640 px, one
  * top bar. A column route (home) is 232 / up to 560 / 288 px in at most 1176 px from 1120 px, one column of at most
  * 560 px from 640 px. The route's handle fills the two side slots; they are only mounted with the three columns.
  */

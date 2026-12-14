@@ -8,12 +8,15 @@
   "nav": {
     "feed": "Feed",
     "people": "People",
+    "messages": "Messages",
     "post": "Post",
     "alerts": "Alerts",
     "profile": "Profile",
     "myProfile": "My profile",
     "alertsUnread_one": "{{label}}, {{count}} unread alert",
-    "alertsUnread_other": "{{label}}, {{count}} unread alerts"
+    "alertsUnread_other": "{{label}}, {{count}} unread alerts",
+    "messagesBadge_one": "{{label}}, {{count}} unread conversation",
+    "messagesBadge_other": "{{label}}, {{count}} unread conversations"
   },
   "common": {
     "close": "Close",

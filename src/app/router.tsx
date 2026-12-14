@@ -16,6 +16,9 @@ function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: k
   return async () => ({ Component: (await load())[name] as ComponentType })
 }
 
+/** The screens inside the Messages layout; RC.14 to RC.19 give each route its own page. */
+const messagesScreen = page(() => import('@/features/messages/MessagesLayout'), 'MessagesPlaceholder')
+
 /**
  * SPEC §6.1 route table. Feed and the layouts are eager; every other page is its own chunk.
  * `/dev/ui` exists only in development, and is lazy so it never reaches the build.
@@ -81,6 +84,18 @@ export const routes: RouteObject[] = [
               { path: 'people', lazy: page(() => import('@/features/people/PeoplePage'), 'PeoplePage') },
               { path: 'u/:handle', lazy: page(() => import('@/features/profile/ProfilePage'), 'ProfilePage') },
               { path: 'alerts', lazy: page(() => import('@/features/alerts/AlertsPage'), 'AlertsPage') },
+              {
+                // RC-spec §1. `messages/new` and `messages/to/:handle` rank above `messages/:conversationId`.
+                path: 'messages',
+                lazy: page(() => import('@/features/messages/MessagesLayout'), 'MessagesLayout'),
+                children: [
+                  { index: true, lazy: messagesScreen },
+                  { path: 'new', lazy: messagesScreen },
+                  { path: 'to/:handle', lazy: messagesScreen },
+                  { path: ':conversationId', lazy: messagesScreen },
+                  { path: ':conversationId/info', lazy: messagesScreen },
+                ],
+              },
               { path: 'settings', lazy: page(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },
               { path: '*', lazy: page(() => import('./NotFoundPage'), 'NotFoundPage') },
             ],
