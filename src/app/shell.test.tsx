@@ -15,8 +15,12 @@ import { routes } from './router'
 const unread = vi.hoisted(() => ({ count: 0 }))
 vi.mock('./layouts/useUnreadAlerts', () => ({ useUnreadAlerts: () => unread.count }))
 // The Messages badge reads the number of unread, unmuted conversations from the chat repository; tests set the answer.
-const chatUnread = vi.hoisted(() => ({ count: 0 }))
-const chatUnreadHandler = () => http.get(`*${CHAT_ROUTES.unread()}`, () => data({ count: chatUnread.count }))
+const chatUnread = vi.hoisted(() => ({ count: 0, asked: false }))
+const chatUnreadHandler = () =>
+  http.get(`*${CHAT_ROUTES.unread()}`, () => {
+    chatUnread.asked = true
+    return data({ count: chatUnread.count })
+  })
 
 // Every screen here is behind the route guard, so the server says someone is signed in.
 const signedOut = () => http.get(`*${PATHS.session}`, () => HttpResponse.json(null))
@@ -35,7 +39,7 @@ const emptyPeople = () => [http.get(`*${PATHS.users}`, () => data([])), http.get
 // The sign-in and create-account pages read which social providers are set up; here none is, so the page does not
 // wait on (or retry) a request nothing answers.
 const noProviders = () => http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: [] }))
-beforeEach(() => server.use(...sessionHandlers(), chatUnreadHandler(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
+beforeEach(() => server.use(chatUnreadHandler(), ...sessionHandlers(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {
@@ -443,6 +447,7 @@ describe('the unread badge in the top bar at 640 px', () => {
 describe('the Messages item', () => {
   afterEach(async () => {
     chatUnread.count = 0
+    chatUnread.asked = false
     await initI18n('en')
   })
 
@@ -453,9 +458,12 @@ describe('the Messages item', () => {
     expect(messages).toHaveAttribute('href', '/messages')
     expect(messages).toHaveTextContent(/^Messages$/)
     expect(messages.querySelector('[data-slot="badge"]')).toBeNull()
-    // The chat unread poll answered 0; give it a moment to settle, then check again.
+    // Wait until the unread count was asked for and answered, then check again.
+    await waitFor(() => expect(chatUnread.asked).toBe(true))
     await act(async () => {})
+    expect(messages.querySelector('[data-slot="badge"]')).toBeNull()
     expect(messages).toHaveTextContent(/^Messages$/)
+    expect(messages).not.toHaveAttribute('aria-current')
   })
 
   it.each([
@@ -487,7 +495,16 @@ describe('the Messages item', () => {
     expect(screen.getByRole('link', { name: 'Messages' })).toHaveClass('text-nav-on')
   })
 
-  it('stays out of the way of the other tabs: six equal columns, each at least 44 px high', async () => {
+  it('keeps the #m-<id> hash of a mention alert on a thread route, with Messages current (RC.8)', async () => {
+    setWidth(390)
+    const router = await renderAt('/messages/c1#m-01J0000000000000000000000A')
+    expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Messages' })).toHaveAttribute('aria-current', 'page')
+    expect(router.state.location.pathname).toBe('/messages/c1')
+    expect(router.state.location.hash).toBe('#m-01J0000000000000000000000A')
+  })
+
+  it('is one of six equal columns whose controls fill the bar height (the e2e measures the real 44 px targets)', async () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })

@@ -3,7 +3,7 @@ import { NavItem } from './NavItem'
 import { NAV_ITEMS } from './nav-config'
 import { PostButton } from './PostButton'
 import { ProfileMenu } from './ProfileMenu'
-import { useNavBadges } from './useNavBadge'
+import { useNavBadges } from './useNavBadges'
 import { Wordmark } from './Wordmark'
 
 /**

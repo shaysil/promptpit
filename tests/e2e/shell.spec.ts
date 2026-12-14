@@ -43,7 +43,8 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
   for (const item of await items.all()) {
     await expect(item).toBeVisible()
     const box = (await item.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(64)
+    // 76 px from 768 px (NETWORK §2); below it the six items share a 640 px bar at 64 px.
+    expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width >= 768 ? 76 : 64)
     expect(Math.round(box.height)).toBe(60)
     // One row: every control is centred on the same line.
     expect(Math.abs(box.y + box.height / 2 - 30)).toBeLessThanOrEqual(1)
@@ -231,6 +232,11 @@ test.describe('app shell (English)', () => {
     await nav.getByRole('link', { name: /^Messages/ }).click()
     await expect(page).toHaveURL(/\/messages$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
+    // A mention alert opens a message by its hash (RC.8); the shell keeps it for the thread to act on (RC.15).
+    await page.goto('/messages/x#m-y')
+    await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
+    expect(page.url()).toMatch(/\/messages\/x#m-y$/)
     await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
     await nav.getByRole('link', { name: 'Alerts' }).click()
     await expect(page).toHaveURL(/\/alerts$/)

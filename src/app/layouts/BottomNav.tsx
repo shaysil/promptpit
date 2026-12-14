@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { NavItem } from './NavItem'
 import { NAV_ITEMS } from './nav-config'
 import { ProfileMenu } from './ProfileMenu'
-import { useNavBadges } from './useNavBadge'
+import { useNavBadges } from './useNavBadges'
 
 /** Phone tab bar (< 640 px, SPEC §7.4): 64 px `--panel`, 1 px top `--line`, six labelled items, an upward card shadow. */
 export function BottomNav() {

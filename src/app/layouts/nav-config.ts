@@ -12,6 +12,8 @@ export interface NavConfigItem {
   fillWhenActive?: boolean
   /** The last SVG path is a detached stroke (the bell's clapper): fill the rest, leave that one open. */
   openLastPath?: boolean
+  /** The i18n key of the accessible name when the item has a badge (`{{label}}`, `{{count}}`). Alerts by default. */
+  badgeKey?: 'nav.alertsUnread' | 'nav.messagesBadge'
 }
 
 /** The signed-in person's own profile, whatever their handle. */
@@ -26,8 +28,8 @@ const MY_PROFILE_PATH = '/u/me'
 export const NAV_ITEMS: readonly NavConfigItem[] = [
   { id: 'feed', to: '/', icon: HouseIcon, end: true, fillWhenActive: true },
   { id: 'people', to: '/people', icon: UsersIcon, fillWhenActive: false },
-  { id: 'messages', to: '/messages', icon: MessageCircleIcon, fillWhenActive: true },
+  { id: 'messages', to: '/messages', icon: MessageCircleIcon, fillWhenActive: true, badgeKey: 'nav.messagesBadge' },
   { id: 'post', to: '/compose', icon: CirclePlusIcon, fillWhenActive: false },
-  { id: 'alerts', to: '/alerts', icon: BellIcon, fillWhenActive: true, openLastPath: true },
+  { id: 'alerts', to: '/alerts', icon: BellIcon, fillWhenActive: true, openLastPath: true, badgeKey: 'nav.alertsUnread' },
   { id: 'profile', to: MY_PROFILE_PATH, icon: UserIcon },
 ]
