@@ -1,6 +1,6 @@
 # PromptPit
 
-A private, bilingual (English and Hebrew) app where students of the AI-dev course share prompts and the GitHub projects they built. It works like a small social network: a feed, posts, comments, likes, friends and alerts. A post can carry 1 to 4 images (also as screenshots on a prompt or a project), you can upload a profile photo, and you can @mention a classmate in a caption or a comment. A few demo people and posts are seeded next to the real ones.
+A private, bilingual (English and Hebrew) app where students of the AI-dev course share prompts and the GitHub projects they built. It works like a small social network: a feed, posts, comments, likes, friends and alerts. A post can carry 1 to 4 images (also as screenshots on a prompt or a project), you can upload a profile photo, and you can @mention a classmate in a caption, a comment or a chat message. Friends can **chat**: one to one, or in groups of up to 20, with text, images, code blocks and shared posts. Likes, comments, alerts, new posts and messages show up live. A few demo people, posts and chats are seeded next to the real ones.
 
 ## Join
 
@@ -20,7 +20,7 @@ Google sign-in does not work inside some in-app browsers. If it fails, open the 
 
 ## What comes later
 
-Phase 2 adds email sign-in links and password reset by email, more admin tools, a clean production database, push alerts and uploaded videos. Chat and a code market are planned before that. Image posts, a profile photo and @mentions are already in. See `docs/SPEC.md` §12 and §13.1.
+Phase 2 adds email sign-in links and password reset by email, more admin tools, a clean production database, push alerts and uploaded videos. A code market is planned before that. Image posts, a profile photo, @mentions, live updates and chat are already in. See `docs/SPEC.md` §12 and §13.1.
 
 ## Local development
 
@@ -39,6 +39,7 @@ npm run dev          # http://localhost:5173 (Vite plus the api/ routes)
 - `GITHUB_TOKEN` is optional locally. Copy `.env.example` to `.env.local` to set it. Never prefix a variable with `VITE_`.
 - Never point local development at the shared database. The dev server and the tests refuse a remote `DATABASE_URL`.
 - Images need AWS: there is no local S3. With `BLOB_STORE` unset or `s3` and without the dev keys in `.env.local` (from `npm run aws:setup -- --dev`, owner) the app runs with image uploads paused and everything else works. The variable names are in `.env.example`.
+- Chat and live updates run locally with no extra setup: `npm run dev` also serves `/api/ws` (see Chat and live updates below). Two browsers signed in as two friends are enough to try it.
 - `npm run db:down` stops the container. Quit Docker Desktop when you are not developing.
 
 | Command | What it does |
@@ -49,6 +50,16 @@ npm run dev          # http://localhost:5173 (Vite plus the api/ routes)
 | `npm start` | production server: serves `dist/` and `/api` on one port (run `npm run build` first) |
 | `npm run test:s3` | live tests of the image storage on the AWS `-test` bucket (needs the dev keys; part of `verify`, not of `check`) |
 | `npm run verify` | everything above plus the S3 tests, the dependency check, the PWA e2e, the bundle size check and the secrets scan, before a deploy |
+
+## Chat and live updates
+
+- **Where:** **Messages** is the third item of the navigation (a badge counts the conversations with unread messages, muted ones not counted). Start a chat with the **Message** button on a friend's profile, People card or likers row; make a group at `/messages/new` (a name and at least 2 friends, up to 20 members). **Send in a message** in a post's more menu shares a post.
+- **The chat dock:** from 1120 px wide, the Messages item opens a list of chats, and choosing one opens a small chat window along the bottom of the page (three at a time, older ones become heads). It hides on the Messages pages. Escape minimizes a window.
+- **Live updates:** one WebSocket per tab, `/api/ws`, carries new messages, typing, "Seen", who is online, alerts, the Messages badge, the "N new posts" pill and like and comment counts. Changes are still sent over normal HTTP requests; the socket only pushes. If the socket is down the app polls every 30 s, and messages sent in the meantime show "Sending…" and are retried for 2 minutes (then "Not sent · Retry").
+- **Privacy:** chats are private between their members; the admin has no access to chats they are not in. Settings → Privacy has **Show when I'm online** (off hides your status from friends and theirs from you).
+- **On Render:** the one Node process (`npm start`, `server/index.ts`) accepts the upgrade and keeps every connection in memory, so the service must stay at **one instance** (a second instance would not see the first one's sockets). No new variable is needed: the allowed origin is `BETTER_AUTH_URL`. The free instance still sleeps after about 15 minutes without a request and drops its sockets; browsers reconnect by themselves when it wakes and catch up on what they missed. Whether an open idle tab keeps the instance awake is an owner check (PLAN RC.23). The `ws` package is the one runtime dependency this needs (`npm run deps:check` covers it).
+- **Locally:** the dev bridge attaches the same upgrade to Vite's server; `npm run dev:e2e` does too. `npm run db:seed` adds three chats and a group among the seeded people and the demo student.
+- Design: `docs/superpowers/specs/2026-12-11-realtime-and-chat-design.md`; the tables: `docs/DB-ARCHITECTURE.md` §4.6; as built: `docs/SPEC.md` §6.14 and §8.5.
 
 ## Hosting (for the owner)
 
