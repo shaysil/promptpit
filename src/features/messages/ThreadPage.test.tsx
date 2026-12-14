@@ -1,7 +1,7 @@
 // The thread screen (PLAN RC.15, RC-spec §1, §4, §5, §8): header and the one h1, states, read-only footers, reading marks,
 // typing, the thread with no conversation yet, and the `#m-<id>` link.
 import { onlineManager, type QueryClient } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay } from 'msw'
 import { http } from 'msw/http'
@@ -16,7 +16,7 @@ import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
 import { ThreadPage } from './ThreadPage'
 import type { ReactNode } from 'react'
-import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, member, minutesAgo, mountWith, resetViewport, setViewport, wireMessage } from './thread-test-kit'
+import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, member, minutesAgo, mountWith, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
 
 const DIRECT = `*${new URL(CHAT_ROUTES.direct('u2'), 'http://x').pathname}`
 let conversation: ConversationWire
@@ -264,6 +264,32 @@ describe('marking read (RC-spec §4)', () => {
     expect(reads()).toHaveLength(0)
   })
 
+  it('does not mark a thread opened on a #m-<id> link, even with a newer message from the other person', async () => {
+    messages = [wireMessage({ id: 'm001' }), wireMessage({ id: 'm002', body: 'the mention' }), wireMessage({ id: 'm003' })]
+    open('/messages/c1#m-m002')
+    await screen.findByText('the mention')
+    await new Promise((r) => setTimeout(r, 150))
+    expect(reads()).toHaveLength(0)
+  })
+
+  it('does not mark a message that arrives while scrolled up, until the person is at the bottom again', async () => {
+    messages = [wireMessage({ id: 'm001' })]
+    const { queryClient } = open()
+    const log = await screen.findByRole('log')
+    await waitFor(() => expect(reads()).toHaveLength(1))
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => 1000 })
+    Object.defineProperty(log, 'clientHeight', { configurable: true, get: () => 400 })
+    log.scrollTop = 100
+    fireEvent.scroll(log)
+    act(() => void queryClient.setQueryData(keys.messages('c1'), { items: [wireMessage({ id: 'm001' }), wireMessage({ id: 'm002' })], hasMore: false }))
+    const pill = await screen.findByRole('button', { name: en.chat.thread.newMessages })
+    await new Promise((r) => setTimeout(r, 150))
+    expect(reads()).toHaveLength(1)
+    await userEvent.click(pill)
+    await waitFor(() => expect(reads()).toHaveLength(2))
+    expect(reads()[1]).toMatchObject({ body: { messageId: 'm002' } })
+  })
+
   it('does not mark when the only messages are my own', async () => {
     messages = [wireMessage({ id: 'm001', authorId: 'me' })]
     open()
@@ -285,7 +311,7 @@ describe('marking read (RC-spec §4)', () => {
 describe('the thread with no conversation yet (RC-spec §1)', () => {
   beforeEach(() => {
     server.use(
-      http.get(`*${PATHS.userByHandle}`, ({ params }) => (params.handle === 'omar' ? data(OMAR as never) : failure(404, 'not_found'))),
+      http.get(`*${PATHS.userByHandle}`, ({ params }) => (params.handle === 'omar' ? data(OMAR as never) : params.handle === 'maya' ? data(ME_USER as never) : failure(404, 'not_found'))),
       http.get(DIRECT, () => data(null)),
     )
   })
@@ -308,14 +334,22 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
     expect(router.state.historyAction).toBe('REPLACE')
   })
 
-  it('shows a friend-less thread as read-only', async () => {
+  it('shows a thread with someone who is not a friend as read-only, with its own copy and Add friend', async () => {
     friendState = { state: 'none' }
-    unsent()
-    expect(await screen.findByText(en.chat.readOnly.notFriends)).toBeInTheDocument()
+    const { container } = unsent()
+    expect(await screen.findByText(en.chat.readOnly.neverFriends)).toBeInTheDocument()
+    expect(screen.queryByText(en.chat.readOnly.notFriends)).toBeNull()
+    expect(await screen.findByRole('button', { name: /Add friend/ })).toBeInTheDocument()
+    expect(container.querySelector('[data-slot="chat-composer-slot"]')).toBeNull()
   })
 
-  it('is not found for an unknown handle and for my own', async () => {
+  it('is not found for an unknown handle', async () => {
     unsent('/messages/to/nobody')
+    expect(await screen.findByRole('heading', { level: 1, name: en.notFound.title })).toBeInTheDocument()
+  })
+
+  it('is not found for my own handle', async () => {
+    unsent('/messages/to/maya')
     expect(await screen.findByRole('heading', { level: 1, name: en.notFound.title })).toBeInTheDocument()
   })
 

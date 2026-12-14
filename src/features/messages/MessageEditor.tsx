@@ -57,7 +57,7 @@ export function MessageEditor({
       await chat.edit(message.id, patch)
       onClose()
     } catch (error) {
-      setFailed(error instanceof DataError && error.code === 'forbidden' ? 'closed' : 'failed')
+      setFailed(error instanceof DataError && error.code === 'forbidden' && error.reason === 'edit_window' ? 'closed' : 'failed')
       setBusy(false)
     }
   }

@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { canEdit } from '@shared/rules/chat.ts'
+import { MENTION_TOKEN_RE } from '@shared/rules/mentions.ts'
 import { Button } from '@/components/ui/button'
 import type { ThreadMessage } from '@/data'
 import type { User } from '@/data/types'
@@ -43,6 +45,15 @@ export interface MessageListProps {
   onOpenImage?(messageId: string, index: number): void
 }
 
+/** What a screen reader hears for a message that arrives: the text (mentions as `@`), or what kind of message it is. */
+function summary(message: ThreadMessage, t: TFunction): string {
+  if (message.system) return ''
+  if (message.body) return message.body.replace(new RegExp(MENTION_TOKEN_RE.source, 'g'), '@').slice(0, 140)
+  if (message.images.length > 0) return t('chat.preview.photo')
+  if (message.code) return t('chat.preview.code')
+  return t('chat.preview.sharedPost')
+}
+
 function dayLabel(iso: string, now: Date, t: TFunction, lang: string): string {
   const kind = dayKind(iso, now)
   if (kind === 'today') return t('chat.day.today')
@@ -78,13 +89,15 @@ export function MessageList({
   const reduced = useReducedMotion()
   const box = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLOListElement>(null)
-  const pinned = useRef(true)
-  const seen = useRef<{ first?: string; last?: string } | null>(null)
+  // With a `#m-<id>` anchor the list does not start at the bottom: it is not "read to the end" until the person gets there.
+  const pinned = useRef(!anchor)
+  const seen = useRef<{ first?: string; last?: string; lastClient?: string } | null>(null)
   // The list's height as the last paint left it: read while rendering, before this update reaches the DOM.
   const heightBefore = useRef(0)
   heightBefore.current = box.current?.scrollHeight ?? 0
   const done = useRef<string | undefined>(undefined)
   const [pill, setPill] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const rows = useMemo(() => buildRows(messages, me, kind), [messages, me, kind])
   const nowDate = new Date(now)
@@ -111,16 +124,21 @@ export function MessageList({
       if (first !== before.first && before.first !== undefined && messages.some((m) => m.id === before.first)) {
         el.scrollTop += el.scrollHeight - heightBefore.current
       }
-      if (newest?.id !== before.last) {
-        if (pinned.current || newest?.authorId === me) {
+      // The same message under a new id (a queued send the server has now stored) is not a new message.
+      if (newest && newest.id !== before.last && newest.clientId !== before.lastClient) {
+        const fromOthers = newest.authorId !== me
+        if (fromOthers) setAnnouncement(`${(newest.authorId !== undefined && people.get(newest.authorId)?.displayName) || t('feed.unknownAuthor')}: ${summary(newest, t)}`)
+        if (pinned.current || newest.pending) {
           el.scrollTop = el.scrollHeight
           setPinned(true)
         } else {
           setPill(true)
         }
+      } else if (newest && newest.id !== before.last && pinned.current) {
+        el.scrollTop = el.scrollHeight
       }
     }
-    seen.current = { first, last: newest?.id }
+    seen.current = { first, last: newest?.id, lastClient: newest?.clientId }
   })
 
   // A thread that grows (an image, the typing line, the composer) keeps its bottom while pinned.
@@ -167,6 +185,11 @@ export function MessageList({
       return
     }
     if (hasMore && !loadingOlder && !loadOlderError) loadOlder()
+    else if (!hasMore) {
+      // Not in this thread: nothing to jump to, so the list is simply at the bottom, where it opened.
+      done.current = anchor
+      setPinned(true)
+    }
   }, [anchor, messages, hasMore, loadingOlder, loadOlderError, loadOlder, reduced, setPinned])
 
   useEffect(() => {
@@ -183,11 +206,12 @@ export function MessageList({
       <div
         ref={box}
         role="log"
+        aria-live="off"
         tabIndex={0}
         aria-label={t('chat.thread.messages')}
         data-slot="message-list"
         onScroll={onScroll}
-        className="absolute inset-0 overflow-y-auto overscroll-contain px-4 py-3"
+        className="absolute inset-0 overflow-y-auto overscroll-contain px-4 py-3 [overflow-anchor:none]"
       >
         {hasMore ? (
           <div className="flex flex-col items-center gap-1 pb-2">
@@ -223,12 +247,13 @@ export function MessageList({
                 <MessageBubble
                   message={message}
                   own={row.own}
-                  authorName={row.showName ? nameOf(message.authorId) : undefined}
+                  author={row.own ? (people.get(me)?.displayName ?? '') : nameOf(message.authorId)}
+                  showName={row.showName}
                   first={row.first}
                   candidates={candidates}
-                  now={now}
+                  editable={row.own && (message.body !== undefined || message.code !== undefined) && canEdit(message, message.authorId ?? '', now) === null}
                   highlighted={highlighted === message.id}
-                  onOpenImage={onOpenImage ? (index) => onOpenImage(message.id, index) : undefined}
+                  onOpenImage={onOpenImage}
                 />
                 {receipt?.messageId === message.id ? (
                   <li>
@@ -239,6 +264,10 @@ export function MessageList({
             )
           })}
         </ol>
+      </div>
+      {/* Only messages that arrive are read out, not the older ones loaded above (the log itself is silent). */}
+      <div role="status" className="sr-only">
+        {announcement}
       </div>
       {pill ? <NewMessagesPill onClick={toBottom} /> : null}
     </div>

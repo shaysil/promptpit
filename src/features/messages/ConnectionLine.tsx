@@ -23,16 +23,16 @@ export function ConnectionLineView({ state }: { state: ConnectionState }) {
     return () => clearTimeout(timer)
   }, [state])
   const shown = state === 'reconnecting' ? 'reconnecting' : state === 'connecting' && late ? 'connecting' : null
-  if (!shown) return null
+  // The status region stays in the page, so a screen reader announces the text when it appears.
   return (
-    <p
+    <div
       role="status"
       data-slot="connection-line"
-      className="m-0 flex items-center justify-center gap-1.5 border-b border-line bg-surface px-4 py-1 text-small text-muted"
+      className={shown ? 'flex items-center justify-center gap-1.5 border-b border-line bg-surface px-4 py-1 text-small text-muted' : 'sr-only'}
     >
-      <WifiOffIcon aria-hidden className="size-3.5" />
-      {t(`chat.connection.${shown}`)}
-    </p>
+      {shown ? <WifiOffIcon aria-hidden className="size-3.5" /> : null}
+      {shown ? t(`chat.connection.${shown}`) : null}
+    </div>
   )
 }
 

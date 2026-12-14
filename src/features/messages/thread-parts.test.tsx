@@ -16,7 +16,7 @@ import { CodeBlockView } from './CodeBlockView'
 import { CONNECTING_DELAY_MS, ConnectionLineView } from './ConnectionLine'
 import { SharedPostCard } from './SharedPostCard'
 import { SystemLine } from './SystemLine'
-import { mountWith, OMAR, PRIYA } from './thread-test-kit'
+import { mountWith, OMAR, PRIYA } from '@/test/thread-test-kit'
 import { TypingLine } from './TypingLine'
 
 const mountPage = (ui: ReactNode) => mountWith(ui, '/messages/c1', '/messages/:conversationId', (queryClient) => createHttpDataLayer({ queryClient }))
@@ -35,9 +35,9 @@ afterEach(() => {
 describe('ConnectionLine (RC-spec §8)', () => {
   it('shows nothing while the socket is open or the person is signed out', () => {
     const { rerender } = render(<ConnectionLineView state="open" />)
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
     rerender(<ConnectionLineView state="closed" />)
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('hides "Connecting…" at 1,999 ms and shows it at 2,000 ms', () => {
@@ -54,7 +54,7 @@ describe('ConnectionLine (RC-spec §8)', () => {
     const { rerender } = render(<ConnectionLineView state="reconnecting" />)
     expect(screen.getByRole('status')).toHaveTextContent(en.chat.connection.reconnecting)
     rerender(<ConnectionLineView state="open" />)
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('starts the 2 s again when a thread connects again', () => {
@@ -64,7 +64,7 @@ describe('ConnectionLine (RC-spec §8)', () => {
     rerender(<ConnectionLineView state="open" />)
     rerender(<ConnectionLineView state="connecting" />)
     act(() => void vi.advanceTimersByTime(1999))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 })
 

@@ -577,11 +577,12 @@
     },
     "thread": {
       "messages": "הודעות",
+      "you": "ההודעה שלך",
       "loading": "ההודעות בטעינה",
       "empty": "אין עדיין הודעות. אפשר לפתוח בשלום.",
-      "members_one": "חבר אחד",
-      "members_two": "שני חברים",
-      "members_other": "{{count}} חברים",
+      "members_one": "משתתף אחד",
+      "members_two": "שני משתתפים",
+      "members_other": "{{count}} משתתפים",
       "info": "פרטי השיחה",
       "newMessages": "הודעות חדשות",
       "loadOlder": "טעינת הודעות קודמות",
@@ -631,6 +632,7 @@
     },
     "readOnly": {
       "notFriends": "החברות הסתיימה",
+      "neverFriends": "אפשר לשלוח הודעות רק לחברים",
       "blocked": "החשבון הזה חסום",
       "left": "ההשתתפות בקבוצה הסתיימה"
     }

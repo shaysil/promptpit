@@ -1,8 +1,7 @@
-import { useState } from 'react'
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { EllipsisIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PostImageView } from '@shared/domain/types.ts'
-import { canEdit } from '@shared/rules/chat.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { MentionText } from '@/components/mentions/MentionText'
@@ -23,28 +22,47 @@ interface MessageBubbleProps {
   message: ThreadMessage
   /** Written by the signed-in person: a `--brand-soft` bubble at the inline-end, with Edit and Delete. */
   own: boolean
-  /** The author's name above the bubble (someone else's, first of a run, in a group). */
-  authorName?: string
+  /** The author's name: read out before the text ("You" for my own), and the image descriptions name them. */
+  author: string
+  /** Show the author's name above the bubble (someone else's, first of a run, in a group). */
+  showName: boolean
   /** First of a run by one sender: a little more space above it. */
   first: boolean
   /** The members the edit field's picker offers. */
   candidates: readonly User[]
-  /** The time now (ms): the 15-minute edit window is judged against it. */
-  now: number
+  /** My message, with text or code, still inside the 15-minute edit window (the list decides, so only a bubble whose window closed re-renders). */
+  editable: boolean
   /** Landed on from a `#m-<id>` link. */
   highlighted?: boolean
-  /** Opens the image viewer at an image (not for a send that is still waiting). */
-  onOpenImage?: (index: number) => void
+  /** Opens the image viewer at an image (not for a send that is still waiting). Keep it stable: the bubble is memoized. */
+  onOpenImage?: (messageId: string, index: number) => void
+}
+
+const timeFormats = new Map<string, Intl.DateTimeFormat>()
+function formatTime(iso: string, lang: string): string {
+  let format = timeFormats.get(lang)
+  if (!format) timeFormats.set(lang, (format = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' })))
+  return format.format(new Date(iso))
 }
 
 /**
  * One message (RC-spec §4). Own messages are `--brand-soft` bubbles at the inline-end, others' are `--surface` at the
  * inline-start. The direction of the text comes from the letter-counting rule (never from the first letter), code is always
- * left to right. The time shows on hover or keyboard focus (desktop) and on a tap (phones); "edited" always shows. A message
+ * left to right. The time shows on hover, keyboard focus (desktop) and on a tap (phones); "edited" always shows. A message
  * that is still waiting says "Sending…"; a failed one says "Not sent" with Retry and Delete. A deleted message is a muted line.
- * The row carries `id="m-<id>"`, the target of the `#m-<id>` links of mention alerts.
+ * The row carries `id="m-<id>"`, the target of the `#m-<id>` links of mention alerts, and takes focus after a delete.
  */
-export function MessageBubble({ message, own, authorName, first, candidates, now, highlighted = false, onOpenImage }: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble({
+  message,
+  own,
+  author,
+  showName,
+  first,
+  candidates,
+  editable,
+  highlighted = false,
+  onOpenImage,
+}: MessageBubbleProps) {
   const { t, i18n } = useTranslation()
   const { chat } = useData()
   const uiDir = useUiDir()
@@ -52,47 +70,76 @@ export function MessageBubble({ message, own, authorName, first, candidates, now
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [timeShown, setTimeShown] = useState(false)
+  const row = useRef<HTMLLIElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
+  const removed = useRef(false)
+
+  // After Save, Cancel or Escape the editor is gone: focus goes back to the options button (or the row, if that is gone too).
+  useEffect(() => {
+    if (editing || !refocus.current) return
+    refocus.current = false
+    ;(trigger.current ?? row.current)?.focus()
+  }, [editing])
+
+  // After a confirmed Delete the options button is gone with the message's actions: the row takes the focus, once the dialog
+  // (and the menu that opened it) have given theirs back.
+  useEffect(() => {
+    if (confirming || !removed.current) return
+    removed.current = false
+    const timer = setTimeout(() => row.current?.focus(), 0)
+    return () => clearTimeout(timer)
+  }, [confirming])
 
   const deleted = message.deletedAt !== undefined
   const pending = message.pending
-  const editable = own && !deleted && !pending && (message.body !== undefined || message.code !== undefined) && canEdit(message, message.authorId ?? '', now) === null
+  const canEditNow = editable && !deleted && !pending
   const removable = own && !deleted && !pending
   const body = message.body
   const bodyDir = body ? textDirection(body, uiDir) : uiDir
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: 'numeric', minute: '2-digit' }).format(new Date(message.createdAt))
   const images: PostImageView[] = message.images.map((image) => ({ ...image, thumbReady: false }))
 
   async function remove() {
     try {
       await chat.remove(message.id)
+      removed.current = true
     } catch (error) {
-      toast.error(t(error instanceof DataError && error.code === 'offline' ? 'auth.error.offline' : 'chat.thread.deleteFailed'))
+      // The dialog says "Something went wrong" for any failure; being offline also gets its own toast.
+      if (error instanceof DataError && error.code === 'offline') toast.error(t('auth.error.offline'))
       throw error
     }
   }
 
+  function toggleTime(event: MouseEvent) {
+    // A tap on a link or a button does its own thing.
+    if ((event.target as Element).closest('a, button')) return
+    setTimeShown((on) => !on)
+  }
+
   return (
     <li
+      ref={row}
       id={`m-${message.id}`}
+      tabIndex={-1}
       data-slot="message"
       data-own={own || undefined}
       data-highlighted={highlighted || undefined}
       data-pending={pending}
-      className={cn('flex min-w-0 scroll-mt-4 flex-col', own ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-0.5')}
+      className={cn('group/message flex min-w-0 scroll-mt-4 flex-col outline-none', own ? 'items-end' : 'items-start', first ? 'mt-3' : 'mt-0.5')}
     >
-      {authorName ? (
-        <span dir={textDirection(authorName, uiDir)} className="max-w-full truncate px-3 pb-0.5 text-small font-semibold text-muted">
-          {authorName}
+      {showName ? (
+        <span aria-hidden dir={textDirection(author, uiDir)} className="max-w-full truncate px-3 pb-0.5 text-small font-semibold text-muted">
+          {author}
         </span>
       ) : null}
-      <div className={'group/bubble flex max-w-[92%] min-w-0 items-center gap-1 sm:max-w-[80%]'}>
-        {(editable || removable) && !editing ? (
+      <div className="group/bubble flex max-w-[92%] min-w-0 items-center gap-1 sm:max-w-[80%]">
+        {(canEditNow || removable) && !editing ? (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="shrink-0 text-muted" aria-label={t('chat.thread.options')} />}>
+            <DropdownMenuTrigger render={<Button ref={trigger} variant="ghost" size="icon" className="shrink-0 text-muted" aria-label={t('chat.thread.options')} />}>
               <EllipsisIcon aria-hidden className="size-5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              {editable ? (
+              {canEditNow ? (
                 <DropdownMenuItem className="min-h-11" onClick={() => setEditing(true)}>
                   <PencilIcon aria-hidden />
                   {t('chat.thread.edit')}
@@ -107,7 +154,7 @@ export function MessageBubble({ message, own, authorName, first, candidates, now
         ) : null}
         <div
           data-slot="bubble"
-          onClick={() => setTimeShown((on) => !on)}
+          onClick={toggleTime}
           className={cn(
             'flex min-w-0 flex-col gap-1.5 rounded-panel px-3 py-2 text-ink',
             own ? 'bg-brand-soft' : 'bg-surface',
@@ -116,12 +163,21 @@ export function MessageBubble({ message, own, authorName, first, candidates, now
             !reduced && 'transition-shadow duration-500',
           )}
         >
+          {/* Who wrote it, for a reader that goes through the log: "You" for my own, else the name. */}
+          <span className="sr-only">{own ? t('chat.thread.you') : author}: </span>
           {deleted ? (
             <p dir={uiDir} className="m-0 text-body text-muted italic">
               {t('chat.thread.deleted')}
             </p>
           ) : editing ? (
-            <MessageEditor message={message} candidates={candidates} onClose={() => setEditing(false)} />
+            <MessageEditor
+              message={message}
+              candidates={candidates}
+              onClose={() => {
+                refocus.current = true
+                setEditing(false)
+              }}
+            />
           ) : (
             <>
               {body ? (
@@ -131,7 +187,11 @@ export function MessageBubble({ message, own, authorName, first, candidates, now
               ) : null}
               {images.length > 0 ? (
                 <div className="w-[280px] max-w-full">
-                  <ImageGrid images={images} author={{ displayName: authorName ?? '' }} onOpen={pending ? undefined : onOpenImage} />
+                  <ImageGrid
+                    images={images}
+                    author={{ displayName: author }}
+                    onOpen={pending || !onOpenImage ? undefined : (index) => onOpenImage(message.id, index)}
+                  />
                 </div>
               ) : null}
               {message.code ? <CodeBlockView code={message.code} /> : null}
@@ -156,9 +216,9 @@ export function MessageBubble({ message, own, authorName, first, candidates, now
               {pending ? null : (
                 <time
                   dateTime={message.createdAt}
-                  className={cn(!timeShown && 'sr-only group-focus-within/bubble:not-sr-only group-hover/bubble:not-sr-only')}
+                  className={cn(!timeShown && 'sr-only group-focus/message:not-sr-only group-focus-within/bubble:not-sr-only group-hover/bubble:not-sr-only')}
                 >
-                  {time}
+                  {formatTime(message.createdAt, i18n.language)}
                 </time>
               )}
             </div>
@@ -173,7 +233,8 @@ export function MessageBubble({ message, own, authorName, first, candidates, now
         confirmLabel={t('chat.thread.delete')}
         tone="danger"
         onConfirm={remove}
+        finalFocus={() => row.current}
       />
     </li>
   )
-}
+})

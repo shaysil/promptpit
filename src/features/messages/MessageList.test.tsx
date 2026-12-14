@@ -12,7 +12,7 @@ import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
 import { HIGHLIGHT_MS, MessageList, type MessageListProps } from './MessageList'
-import { ME_USER, OMAR, YAEL, minutesAgo, mountWith, resetViewport, setViewport, wireMessage } from './thread-test-kit'
+import { ME_USER, OMAR, YAEL, minutesAgo, mountWith, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
 import type { Receipt } from './thread-model'
 import { createHttpDataLayer, type ThreadMessage } from '@/data'
 
@@ -135,15 +135,35 @@ describe('scrolling (RC-spec §4)', () => {
     expect(screen.queryByRole('button', { name: en.chat.thread.newMessages })).toBeNull()
   })
 
-  it('my own new message scrolls to the bottom even from far up, with no pill', async () => {
+  it('my own send that waits scrolls to the bottom even from far up, with no pill', async () => {
     show([wireMessage({ id: 'm001' })])
     const el = await log()
     const { size, scrollTo } = sized(el)
     scrollTo(100)
     size.h = 1100
-    act(() => controls.set([wireMessage({ id: 'm001' }), wireMessage({ id: 'm002', authorId: 'me' })]))
+    act(() => controls.set([wireMessage({ id: 'm001' }), { ...wireMessage({ id: 'c0ffee', authorId: 'me' }), pending: 'sending' }]))
     expect(el.scrollTop).toBe(1100)
     expect(screen.queryByRole('button', { name: en.chat.thread.newMessages })).toBeNull()
+  })
+
+  it('does not take a stored send for a new message: the same clientId under a new id', async () => {
+    show([wireMessage({ id: 'm001' })])
+    const el = await log()
+    const { size, scrollTo } = sized(el)
+    scrollTo(100)
+    size.h = 1100
+    act(() => controls.set([wireMessage({ id: 'm001' }), { ...wireMessage({ id: 'CLIENT', authorId: 'me', clientId: 'CLIENT' }), pending: 'sending' }]))
+    scrollTo(100)
+    act(() => controls.set([wireMessage({ id: 'm001' }), wireMessage({ id: 'm002', authorId: 'me', clientId: 'CLIENT' })]))
+    expect(el.scrollTop).toBe(100)
+    expect(screen.queryByRole('button', { name: en.chat.thread.newMessages })).toBeNull()
+  })
+
+  it('starts unpinned with a #m anchor, and pinned again when the message is not in the thread', async () => {
+    const onPinnedChange = vi.fn()
+    show([wireMessage({ id: 'm001' })], { anchor: 'zzz', onPinnedChange })
+    await screen.findByText('text m001')
+    await waitFor(() => expect(onPinnedChange).toHaveBeenLastCalledWith(true))
   })
 
   it('reports whether the list is at the bottom', async () => {
@@ -379,6 +399,45 @@ describe('contents of a message', () => {
   })
 })
 
+describe('reading the log (RC-spec §4)', () => {
+  it('names the author before each message: "You" for my own, else the name', async () => {
+    show([wireMessage({ id: 'm001', authorId: 'me', body: 'mine' }), wireMessage({ id: 'm002', authorId: 'u2', body: 'theirs' })])
+    const mine = (await screen.findByText('mine')).closest('[data-slot="bubble"]')!
+    expect(mine.querySelector('.sr-only')).toHaveTextContent(`${en.chat.thread.you}:`)
+    expect(screen.getByText('theirs').closest('[data-slot="bubble"]')!.querySelector('.sr-only')).toHaveTextContent('Omar Haddad:')
+  })
+
+  it('keeps the log silent and announces only messages that arrive from others', async () => {
+    show([wireMessage({ id: 'm010', body: 'old one' })])
+    const el = await log()
+    expect(el).toHaveAttribute('aria-live', 'off')
+    const region = screen.getByRole('status')
+    expect(region).toBeEmptyDOMElement()
+    // An older page is not announced.
+    act(() => controls.set([wireMessage({ id: 'm008', body: 'older' }), wireMessage({ id: 'm010', body: 'old one' })]))
+    expect(region).toBeEmptyDOMElement()
+    // My own send is not announced.
+    act(() => controls.set([wireMessage({ id: 'm008' }), wireMessage({ id: 'm010' }), { ...wireMessage({ id: 'c0ffee', authorId: 'me', body: 'mine' }), pending: 'sending' }]))
+    expect(region).toBeEmptyDOMElement()
+    act(() => controls.set([wireMessage({ id: 'm008' }), wireMessage({ id: 'm010' }), wireMessage({ id: 'm011', authorId: 'u2', body: 'hey <@01ARZ3NDEKTSV4RRFFQ69G5FAV> look' })]))
+    expect(region).toHaveTextContent('Omar Haddad: hey @ look')
+  })
+
+  it('names the author in the description of an image', async () => {
+    show([wireMessage({ id: 'm001', images: [{ mediaId: 'a', width: 40, height: 30, mime: 'image/webp' }] })])
+    expect(await screen.findByAltText('Image 1 of 1, by Omar Haddad')).toBeInTheDocument()
+  })
+
+  it('does not toggle the time when a button inside the bubble is pressed', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
+    show([wireMessage({ id: 'm001', body: undefined, code: { text: 'x = 1' } })])
+    const copy = await screen.findByRole('button', { name: en.chat.code.copy })
+    await userEvent.click(copy)
+    expect(copy.closest('[data-slot="bubble"]')!.querySelector('time')).toHaveClass('sr-only')
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('receipts (RC-spec §4)', () => {
   const messages = () => [wireMessage({ id: 'm001', authorId: 'me', body: 'mine' })]
 
@@ -501,6 +560,24 @@ describe('Edit and Delete (RC-spec §4)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: en.chat.thread.delete }))
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]).toMatchObject({ method: 'DELETE', path: CHAT_ROUTES.message('m001') })
+  })
+
+  it('puts focus on the message after Delete, and on the options button after the editor closes', async () => {
+    server.use(http.delete(`*${CHAT_ROUTES.message('m001')}`, () => empty()), http.patch(`*${CHAT_ROUTES.message('m001')}`, () => data(mine(1) as never)))
+    show([mine(1)])
+    await userEvent.click(await screen.findByRole('button', { name: en.chat.thread.options }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: en.chat.thread.edit }))
+    await screen.findByRole('combobox', { name: en.chat.thread.editLabel })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: en.chat.thread.options })).toHaveFocus())
+    await userEvent.click(screen.getByRole('button', { name: en.chat.thread.options }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: en.chat.thread.edit }))
+    await userEvent.click(await screen.findByRole('button', { name: en.common.save }))
+    await waitFor(() => expect(screen.getByRole('button', { name: en.chat.thread.options })).toHaveFocus())
+    await userEvent.click(screen.getByRole('button', { name: en.chat.thread.options }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: en.chat.thread.delete }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en.chat.thread.delete }))
+    await waitFor(() => expect(document.getElementById('m-m001')).toHaveFocus())
   })
 
   it('does not delete when the dialog is cancelled', async () => {

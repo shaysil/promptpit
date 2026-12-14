@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeftIcon, InfoIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
@@ -12,6 +12,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   DataError,
+  useConnectionState,
   useConversation,
   useCurrentUser,
   useData,
@@ -19,7 +20,6 @@ import {
   useFriendState,
   useMessages,
   useOnlineFriends,
-  useTyping,
   useUserByHandle,
   type MessagesState,
   type ThreadMessage,
@@ -34,7 +34,7 @@ import { ConversationAvatar } from './ConversationAvatar'
 import { MessageList } from './MessageList'
 import { conversationName } from './preview'
 import { receiptFor } from './thread-model'
-import { TypingLine } from './TypingLine'
+import { LiveTypingLine } from './TypingLine'
 
 /**
  * The height of a thread: the screen below the bars. Phones: under the 52 px top bar and above the tab bar (and the page's
@@ -114,13 +114,13 @@ function Problem({ children }: { children: ReactNode }) {
 }
 
 /** Why the composer is replaced (RC-spec §4, §5): no longer friends, a blocked account, or the person is out of the group. */
-function ReadOnlyFooter({ reason, other }: { reason: NonNullable<ConversationWire['readOnly']>; other?: User }) {
+function ReadOnlyFooter({ reason, other }: { reason: NonNullable<ConversationWire['readOnly']> | 'never_friends'; other?: User }) {
   const { t } = useTranslation()
-  const key = reason === 'not_friends' ? 'notFriends' : reason
+  const key = reason === 'not_friends' ? 'notFriends' : reason === 'never_friends' ? 'neverFriends' : reason
   return (
     <div data-slot="read-only" className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3">
       <p className="m-0 text-meta text-muted">{t(`chat.readOnly.${key}`)}</p>
-      {reason === 'not_friends' && other ? <FriendButton userId={other.id} name={other.displayName} /> : null}
+      {(reason === 'not_friends' || reason === 'never_friends') && other ? <FriendButton userId={other.id} name={other.displayName} /> : null}
     </div>
   )
 }
@@ -160,6 +160,8 @@ function useActive(): boolean {
 function useMarkRead(conversationId: string | undefined, newest: string | undefined, lastRead: string | undefined, atBottom: boolean) {
   const { chat } = useData()
   const active = useActive()
+  // A failed mark is tried again when the socket opens again: the connection state is one of the effect's inputs.
+  const connection = useConnectionState()
   const marked = useRef('')
   useEffect(() => {
     if (!conversationId || !newest || !atBottom || !active) return
@@ -168,7 +170,7 @@ function useMarkRead(conversationId: string | undefined, newest: string | undefi
     chat.markRead(conversationId, newest).catch(() => {
       if (marked.current === newest) marked.current = ''
     })
-  }, [chat, conversationId, newest, lastRead, atBottom, active])
+  }, [chat, conversationId, newest, lastRead, atBottom, active, connection])
 }
 
 /** The time now, refreshed every 30 s: the 15-minute edit window and "Today" are judged against it. */
@@ -200,8 +202,8 @@ function Body({ conversationId, kind, me, messages, members, extraPeople = [], f
   const { open } = useOverlay()
   const { hash } = useLocation()
   const now = useNow()
-  const typing = useTyping(conversationId)
-  const [atBottom, setAtBottom] = useState(true)
+  // Landing on a `#m-<id>` link is not reading to the end: the thread counts as read once the list is at the bottom.
+  const [atBottom, setAtBottom] = useState(() => !hash.startsWith('#m-'))
   const people = useMemo(() => {
     const map = new Map<string, User>()
     for (const person of extraPeople) map.set(person.id, person)
@@ -220,9 +222,7 @@ function Body({ conversationId, kind, me, messages, members, extraPeople = [], f
   useMarkRead(conversationId, newestIncoming, lastRead, atBottom)
 
   const anchor = hash.startsWith('#m-') ? decodeURIComponent(hash.slice(3)) : undefined
-  const typingNames = typing
-    .filter((id) => id !== me.id)
-    .map((id) => people.get(id)?.displayName ?? t('feed.unknownAuthor'))
+  const openImage = useCallback((messageId: string, index: number) => open({ view: 'image', messageId, index }), [open])
 
   let content: ReactNode
   if (list === undefined) {
@@ -264,7 +264,7 @@ function Body({ conversationId, kind, me, messages, members, extraPeople = [], f
         receipt={receipt}
         anchor={anchor}
         onPinnedChange={setAtBottom}
-        onOpenImage={viewer ? (messageId, index) => open({ view: 'image', messageId, index }) : undefined}
+        onOpenImage={viewer ? openImage : undefined}
       />
     )
   }
@@ -273,7 +273,7 @@ function Body({ conversationId, kind, me, messages, members, extraPeople = [], f
     <>
       <ConnectionLine />
       {content}
-      <TypingLine names={typingNames} />
+      <LiveTypingLine conversationId={conversationId} meId={me.id} people={people} />
       {footer}
     </>
   )
@@ -404,7 +404,7 @@ function UnsentThreadWith({ person, me }: { person: User; me: User }) {
         messages={messages}
         members={[]}
         extraPeople={[person]}
-        footer={notFriends ? <ReadOnlyFooter reason="not_friends" other={person} /> : <ComposerSlot />}
+        footer={notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot />}
       />
     </Frame>
   )

@@ -1,6 +1,15 @@
 import { useTranslation } from 'react-i18next'
+import { useTyping } from '@/data'
+import type { User } from '@/data/types'
 import { isolate } from '@/lib/bidi'
 import { useUiDir } from '@/lib/useUiDir'
+
+/** The line for a conversation: the people typing now (live events), not me, by name. Only this line re-renders as people type. */
+export function LiveTypingLine({ conversationId, meId, people }: { conversationId?: string; meId: string; people: ReadonlyMap<string, User> }) {
+  const { t } = useTranslation()
+  const ids = useTyping(conversationId)
+  return <TypingLine names={ids.filter((id) => id !== meId).map((id) => people.get(id)?.displayName ?? t('feed.unknownAuthor'))} />
+}
 
 /**
  * "Omar is typing…", "Omar and Maya are typing…", "Several people are typing…" for 3 or more (RC-spec §4). `names` are the
