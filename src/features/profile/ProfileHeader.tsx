@@ -10,7 +10,7 @@ import { GitHubLogo } from '@/components/GitHubLogo'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { useFriends, usePostCounts } from '@/data'
+import { useFriends, useIsOnline, usePostCounts } from '@/data'
 import type { User } from '@/data/types'
 import { FriendButton } from '@/features/people/FriendButton'
 import { isHttpUrl } from '@/lib/urls'
@@ -121,6 +121,7 @@ export function ProfileHeader({ person, own, tab }: { person: User; own: boolean
   const { t } = useTranslation()
   const uiDir = useUiDir()
   const nameId = useId()
+  const online = useIsOnline(person.id)
   return (
     <Card
       as="section"
@@ -131,7 +132,7 @@ export function ProfileHeader({ person, own, tab }: { person: User; own: boolean
       <div aria-hidden data-slot="profile-band" className="h-28 bg-brand-soft" />
       <div className="-mt-[60px] flex flex-col items-start px-4 pb-2 sm:px-6">
         <span className="relative flex rounded-pill bg-bg p-1">
-          <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={112} decorative />
+          <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={112} decorative online={online} />
         </span>
         <div className="mt-2 flex w-full flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-[1_1_320px] flex-col items-start gap-1">

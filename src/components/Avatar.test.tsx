@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { tintFor } from '@shared/rules/avatar.ts'
 import css from '@/index.css?raw'
+import { initI18n } from '@/i18n'
 import { Avatar, initialsOf } from './Avatar'
 
 const SIZES = [28, 32, 36, 38, 44, 76, 112] as const
@@ -158,5 +159,41 @@ describe('Avatar', () => {
     expect(container.querySelector('[role=img]')).toBeNull()
     expect(container.querySelector('[aria-label]')).toBeNull()
     expect(container.querySelector('[data-slot=avatar] > span')).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('Avatar online', () => {
+  it('shows no dot unless it is told the person is online', () => {
+    const { container } = render(<Avatar name="Maya Rosen" />)
+    expect(container.querySelector('[data-slot="presence-dot"]')).toBeNull()
+    // The box is there with no dot too, so the image does not remount when the dot comes.
+    expect(avatarEl(container).parentElement).toBe(container.firstElementChild)
+  })
+
+  it('shows the green dot at the corner, outside the avatar\'s own clip', async () => {
+    await initI18n('en')
+    const { container } = render(<Avatar name="Maya Rosen" size={44} online className="extra" />)
+    const dot = screen.getByRole('img', { name: 'Online' })
+    expect(dot).toHaveAttribute('data-slot', 'presence-dot')
+    expect(dot).toHaveClass('bg-success', 'absolute', 'end-0', 'bottom-0')
+    // The dot is a sibling of the clipped avatar, not inside it.
+    expect(avatarEl(container).contains(dot)).toBe(false)
+    expect(container.firstElementChild).toHaveClass('relative', 'extra')
+  })
+})
+
+describe('Avatar box', () => {
+  it('keeps the image mounted when the dot comes', () => {
+    const { container, rerender } = render(<Avatar name="Maya" src="/m.jpg" />)
+    const img = container.querySelector('img')
+    rerender(<Avatar name="Maya" src="/m.jpg" online />)
+    expect(container.querySelector('img')).toBe(img)
+  })
+
+  it('puts the caller\'s layout classes on the box, and a 16 px dot on the large sizes', async () => {
+    await initI18n('en')
+    const { container } = render(<Avatar name="Maya" size={112} online className="mt-7" />)
+    expect(container.firstElementChild).toHaveClass('mt-7', 'rounded-pill')
+    expect(screen.getByRole('img', { name: 'Online' })).toHaveClass('size-4')
   })
 })

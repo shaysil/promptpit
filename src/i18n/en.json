@@ -113,6 +113,12 @@
       "friend_accept": "Accepted friend requests",
       "friend_post": "New posts from friends"
     },
+    "privacy": {
+      "title": "Privacy",
+      "hint": "Chats are private between their members.",
+      "showOnline": "Show when I'm online",
+      "showOnlineHint": "Friends see a green dot when you are online. When this is off, you do not see theirs either."
+    },
     "install": {
       "title": "Install the app",
       "hint": "Open PromptPit from your home screen like an app. On iPhone and iPad, push notifications will need the installed app.",

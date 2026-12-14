@@ -59,6 +59,16 @@ export const sessionHandlers = () => [
 ]
 
 /**
+ * Defaults for the presence dots (on People cards and the profile) and "Show when I'm online": nobody is online. Not part
+ * of `sessionHandlers`: the first handler that matches wins, so a default there would shadow a test's own answer that
+ * comes after it. Put these after the test's own handlers, or pass them to `server.use` first.
+ */
+export const presenceDefaults = () => [
+  http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online: [] })),
+  http.get(`*${CHAT_ROUTES.privacyPrefs()}`, () => data({ showOnline: true })),
+]
+
+/**
  * The GitHub repo route (M6.5) for any repo the screens' tests post: GitHub's answer has no description, and a live
  * site only for the `owner/name` keys of `live`. The cards' background refresh (`PUT /posts/:id/repo`) is answered as
  * the server does, 200 `{ data: post }`: a link post whose repo has GitHub's facts as a fresh snapshot (the client

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { tintFor } from '@shared/rules/avatar.ts'
+import { PresenceDot } from '@/components/PresenceDot'
 import { TINT_BG } from '@/lib/tints'
 import { cn } from '@/lib/utils'
 
@@ -30,6 +31,9 @@ const SIZE_CLASS: Record<AvatarSize, string> = {
   112: 'size-28 avatar-initials-lg',
 }
 
+/** Where the dot sits: on the circle's edge at the bottom-end diagonal, which is the box corner for small avatars and further in for large ones (16 px dot from 76 px up). */
+const DOT_AT: Partial<Record<AvatarSize, string>> = { 64: 'end-[3px] bottom-[3px]', 76: 'end-[3px] bottom-[3px] size-4', 112: 'end-2 bottom-2 size-4' }
+
 interface AvatarProps {
   name: string
   /** Picks the tint (`tintFor`). Falls back to `name`, so pass the handle wherever there is one. */
@@ -39,48 +43,55 @@ interface AvatarProps {
   /** Tried when `src` is missing or fails (the GitHub avatar behind an uploaded photo); the initials show when this fails too. */
   fallbackSrc?: string
   size?: AvatarSize
+  /** On the outer box (the avatar sits in a box that is always there, so the image does not remount when the dot comes), so margins and positioning work as before. */
   className?: string
   /** Use next to a visible name: the image gets `alt=""` and the initials are hidden from assistive tech. */
   decorative?: boolean
+  /** A friend who is online (RC-spec §4): the green dot sits at the end-bottom corner, outside the avatar's clip. The caller decides (`useIsOnline`); nobody else gets a dot. */
+  online?: boolean
+  /** The dot's ring colour class when the surface behind is not `--bg`. */
+  dotRing?: string
 }
 
 /** Round avatar (SPEC §7.4): initials (weight 600) on the person's tint (the current user too), or the GitHub avatar. */
-export function Avatar({ name, handle, src, fallbackSrc, size = 38, className, decorative = false }: AvatarProps) {
+export function Avatar({ name, handle, src, fallbackSrc, size = 38, className, decorative = false, online = false, dotRing }: AvatarProps) {
   // The sources that failed to load, by value: a new `src` is tried afresh.
   const [failed, setFailed] = useState<readonly string[]>([])
   const initials = initialsOf(name)
   const current = [src, fallbackSrc].find((source): source is string => !!source && !failed.includes(source))
 
   return (
-    <span
-      data-slot="avatar"
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-pill font-semibold select-none',
-        SIZE_CLASS[size],
-        `${TINT_BG[tintFor(handle ?? name)]} text-on-tint`,
-        className,
-      )}
-    >
-      {current !== undefined ? (
-        <img
-          key={current}
-          src={current}
-          alt={decorative ? '' : name}
-          width={size}
-          height={size}
-          loading="lazy"
-          decoding="async"
-          className="size-full object-cover"
-          onError={() => setFailed((list) => [...list, current])}
-        />
-      ) : (
-        <span
-          {...(decorative || !initials ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
-          dir="auto"
-        >
-          {initials}
-        </span>
-      )}
+    <span className={cn('relative inline-flex shrink-0 rounded-pill', className)}>
+      <span
+        data-slot="avatar"
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-pill font-semibold select-none',
+          SIZE_CLASS[size],
+          `${TINT_BG[tintFor(handle ?? name)]} text-on-tint`,
+        )}
+      >
+        {current !== undefined ? (
+          <img
+            key={current}
+            src={current}
+            alt={decorative ? '' : name}
+            width={size}
+            height={size}
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+            onError={() => setFailed((list) => [...list, current])}
+          />
+        ) : (
+          <span
+            {...(decorative || !initials ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
+            dir="auto"
+          >
+            {initials}
+          </span>
+        )}
+      </span>
+      {online ? <PresenceDot ring={dotRing} className={cn('absolute', DOT_AT[size] ?? 'end-0 bottom-0')} /> : null}
     </span>
   )
 }
