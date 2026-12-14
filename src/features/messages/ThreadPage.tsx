@@ -185,9 +185,10 @@ function UnsentThread({ handle }: { handle: string }) {
   const current = useCurrentUser()
   // Offline the hooks give no data: the screen stays as the person last saw it, so a first message can still be queued (RC-spec §8).
   const offline = found.status === 'offline'
-  const keptPerson = useKept(found.data ?? undefined, offline)
+  // `null` (nobody has this handle) is kept too: the not-found page stays when the device goes offline.
+  const keptPerson = useKept(found.data, offline)
   const me = useKept(current, offline)
-  const person = { ...found, data: keptPerson ?? found.data, status: keptPerson && offline ? ('ready' as const) : found.status }
+  const person = { ...found, data: keptPerson ?? found.data, status: keptPerson !== undefined && offline ? ('ready' as const) : found.status }
   if (person.status === 'error') {
     return (
       <Problem>

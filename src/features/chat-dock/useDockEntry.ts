@@ -29,8 +29,8 @@ export function useDockEntry(id: string, rows: readonly ConversationRowWire[] | 
   const me = useCurrentUser()
   const onlineFriends = useOnlineFriends()
   const row = listed ?? conversation.data
-  // Offline the hooks give no data: a friend's unsent thread keeps its person, so a first message can be queued.
-  const person = useKept(found.data ?? undefined, found.status === 'offline')
+  // Offline the hooks give no data: a friend's unsent thread keeps its person (and "nobody"), so a first message can be queued.
+  const person = (useKept(found.data, found.status === 'offline') ?? undefined)
 
   const gone =
     (conversation.status === 'error' && conversation.error instanceof DataError && conversation.error.code === 'not_found') ||

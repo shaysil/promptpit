@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
+import { delay } from 'msw'
 import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -657,6 +658,21 @@ describe('a friend\'s unsent thread in a window', () => {
       expect(screen.getByRole('dialog', { name: 'Omar Haddad' })).toBe(dialog)
       expect(within(dialog).getByRole('combobox', { name: en.chat.composer.label })).toBeInTheDocument()
       expect(within(dialog).queryByText(en.states.offline)).toBeNull()
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+  })
+
+  it('still says it is offline when the conversation lookup was never answered online', async () => {
+    server.use(http.get(DIRECT, async () => (await delay('infinite'), data(null))))
+    dockStore.open('to:omar')
+    mount()
+    await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    try {
+      act(() => onlineManager.setOnline(false))
+      const dialog = screen.getByRole('dialog', { name: 'Omar Haddad' })
+      expect(await within(dialog).findByText(en.states.offline)).toBeInTheDocument()
+      expect(within(dialog).queryByRole('combobox', { name: en.chat.composer.label })).toBeNull()
     } finally {
       act(() => onlineManager.setOnline(true))
     }

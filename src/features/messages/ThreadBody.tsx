@@ -213,7 +213,7 @@ export function useUnsentThread(person: User) {
   // Offline the hooks give no data. Once there was no conversation, the thread stays as it was, so a first message can be
   // queued (RC-spec §8); a thread that was never read online still says it is offline.
   const [none, setNone] = useState(false)
-  if (read.status === 'ready' && !read.data && !none) setNone(true)
+  if (read.status === 'ready' && none !== !read.data) setNone(!read.data)
   const direct = read.status === 'offline' && none ? { ...read, data: null, status: 'ready' as const } : read
   const friend = useFriendState(person.id)
   const onlineFriends = useOnlineFriends()
