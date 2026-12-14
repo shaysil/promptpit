@@ -367,7 +367,8 @@ describe.each([640, 800, 1119, 1280])('top bar layout at %i px', (width) => {
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'Main' })
-    expectNames(navControls(nav, [3, 5]), ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'])
+    // From 1120 px, off the chat pages, Messages is the button that opens the dock's list of chats (RC-spec §3).
+    expectNames(navControls(nav, width >= 1120 ? [2, 3, 5] : [3, 5]), ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'])
     // The logo is the first thing in the row, then the nav; the row spreads them to the two ends.
     expect(bar.firstElementChild).toHaveClass('justify-between')
     expect(bar.firstElementChild!.firstElementChild).toBe(within(bar).getByRole('link', { name: 'PromptPit' }))
@@ -423,7 +424,7 @@ describe('top bar layout in Hebrew', () => {
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'ראשי' })
-    expectNames(navControls(nav, [3, 5]), ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'])
+    expectNames(navControls(nav, [2, 3, 5]), ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'])
     expect(bar.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-/)
     expect(bar.outerHTML).not.toMatch(/text-left|text-right/)
   })
