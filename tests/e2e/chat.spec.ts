@@ -42,9 +42,9 @@ for (const [lang, t] of LANGS) {
       // "Under" a message, by position: the line sits below that bubble.
       const under = async (text: string) => {
         const [line, bubble] = [await receipt.boundingBox(), await message(ann.page, t, text).boundingBox()]
-        return line!.y >= bubble!.y + bubble!.height - 1
+        return line !== null && bubble !== null && line.y >= bubble.y + bubble.height - 1
       }
-      expect(await under('hello from ann')).toBe(true)
+      await expect.poll(() => under('hello from ann')).toBe(true)
 
       // Typing: Bo types, Ann sees the line with Bo's name; sending clears it, and the reply arrives live. (The repo reports
       // typing at most every 3 s, so this is Bo's first keystroke.)
