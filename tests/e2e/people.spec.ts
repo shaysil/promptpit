@@ -82,6 +82,10 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       test.use({ account: 'none' })
 
       test('accepts the welcome request, sends one, and gets the new friend in the list and the feed', async ({ page, baseURL }, testInfo) => {
+        // A sign-up, three full app loads (each fetches the dev server's modules again, 3 to 9 s on the test machine) and
+        // three clicks: it took 27 to 34 s of the default 30 s, and was over it when the whole spec ran (the last check,
+        // on the feed, was reached with the post already shown).
+        test.slow()
         const who = `${lang}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}`
         const headers = { Origin: baseURL! }
         // page.request shares the page's cookies, so this signs the page in.

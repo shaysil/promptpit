@@ -35,9 +35,11 @@ function WithMentions({ text, links }: { text: string; links: boolean }) {
   for (const range of view.ranges) {
     if (range.start > at) parts.push(<Plain key={`t${at}`} text={view.text.slice(at, range.start)} links={links} />)
     const handle = view.text.slice(range.start + 1, range.end)
+    // One line (a handle must not break at its hyphen) with the shared 44 px hit area (§10.1), which grows over the lines around
+    // it without changing how the paragraph looks.
     parts.push(
       ready ? (
-        <Link key={`m${range.start}`} to={`/u/${encodeURIComponent(handle)}`} className="font-semibold text-brand-text hover:underline focus-visible:underline">
+        <Link key={`m${range.start}`} to={`/u/${encodeURIComponent(handle)}`} className="relative font-semibold whitespace-nowrap text-brand-text hit-area hover:underline focus-visible:underline">
           <bdi dir="ltr">@{handle}</bdi>
         </Link>
       ) : (

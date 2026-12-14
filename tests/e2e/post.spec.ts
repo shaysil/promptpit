@@ -170,6 +170,9 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       test.use({ account: 'admin' })
 
       test('renders Markdown output with a table that scrolls inside its block, then deletes the post', async ({ page }) => {
+        // Two full app loads (a post made through the API, then its page) and the delete dialog: alone it took 25 to 29 s of
+        // the default 30 s on the test machine, so it timed out at the last check (the same budget as the two flows below).
+        test.slow()
         await page.goto('/')
         const id = await page.evaluate(async (output) => {
           const response = await fetch('/api/data/posts', {
