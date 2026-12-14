@@ -3,7 +3,9 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTES, type ConversationWire, type DirectSendResultWire, type MessagePageWire, type MessageWire } from '../../../shared/chat-api.ts'
+import { DATA_ROUTES } from '../../../shared/data-api.ts'
 import { newId } from '../../../shared/domain/ids.ts'
+import type { User } from '../../../shared/domain/types.ts'
 import { serverEventSchema, type ServerEvent } from '../../../shared/realtime/events.ts'
 import { mediaKey, thumbKey } from '../../../shared/rules/media.ts'
 import {
@@ -257,6 +259,18 @@ describe('POST conversations', () => {
     const res = await create(a, 'X', [b.id, c.id])
     expect(res.status).toBe(403)
     expect(res.error?.reason).toBe('blocked')
+  })
+
+  it('the friends list leaves the blocked friend out, so a group of the listed friends is created; unblocking lists them again', async () => {
+    for (const p of [b, c, d]) await befriend(db(), a.id, p.id)
+    await db().update(user).set({ banned: true }).where(eq(user.id, c.id))
+    const listed = (await as(a)<User[]>('GET', DATA_ROUTES.userFriends(a.id))).data.map((u) => u.id)
+    expect(listed).toEqual([b.id, d.id])
+    const made = await create(a, 'Without Cy', listed)
+    expect(made.status).toBe(201)
+    expect(made.data.members.map((m) => m.userId).sort()).toEqual([a.id, b.id, d.id].sort())
+    await db().update(user).set({ banned: false }).where(eq(user.id, c.id))
+    expect((await as(a)<User[]>('GET', DATA_ROUTES.userFriends(a.id))).data.map((u) => u.id)).toEqual([b.id, c.id, d.id])
   })
 
   it('19 friends make a group of 20; 20 friends are invalid_input', async () => {

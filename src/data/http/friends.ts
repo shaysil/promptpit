@@ -22,6 +22,10 @@ export function createFriends(ctx: HttpContext): FriendsRepo {
       result = await run()
     } catch (error) {
       if (error instanceof DataError && ['not_found', 'conflict', 'forbidden'].includes(error.code)) await refresh()
+      // An admin-blocked account (SPEC §6.12) was still offered here: read the people again, so it is marked blocked and leaves the lists.
+      if (error instanceof DataError && error.code === 'forbidden' && error.reason === 'blocked') {
+        ctx.invalidate(keys.users, keys.userAll, ['likers'])
+      }
       throw error
     }
     await refresh()

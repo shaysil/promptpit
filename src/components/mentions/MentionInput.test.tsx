@@ -122,6 +122,15 @@ describe('the picker', () => {
     expect(second).toHaveAttribute('aria-selected', 'false')
   })
 
+  it('does not offer an admin-blocked account, but still shows an existing mention of one by its handle (SPEC §6.12)', async () => {
+    server.use(http.get(`*${PATHS.users}`, () => data(PEOPLE.map((p) => (p.id === OMAR.id ? { ...p, blocked: true } : p)) as never)))
+    await mount(`hi ${TOKEN(1)} `)
+    expect(field().value).toBe('hi @omar ')
+    await user().type(field(), '@om')
+    await screen.findByRole('listbox', { name: en.mentions.picker })
+    expect(options()).toEqual(['Omri Katz@omri'])
+  })
+
   it('is closed with nothing to match, and closed again once the @ is gone', async () => {
     await mount()
     expect(field()).toHaveAttribute('aria-expanded', 'false')

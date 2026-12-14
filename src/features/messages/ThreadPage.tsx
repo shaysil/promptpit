@@ -223,7 +223,7 @@ function UnsentThreadWith({ person, me }: { person: User; me: User }) {
         messages={messages}
         members={[]}
         extraPeople={[person]}
-        footer={notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot target={{ userId: person.id }} person={person} me={me} />}
+        footer={person.blocked ? <ReadOnlyFooter reason="blocked" /> : notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot target={{ userId: person.id }} person={person} me={me} />}
       />
     </Frame>
   )

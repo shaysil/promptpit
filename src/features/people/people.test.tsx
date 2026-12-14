@@ -198,6 +198,15 @@ describe('the directory', () => {
     expect(screen.getByText('4 people')).toHaveAttribute('role', 'status')
   })
 
+  it('leaves out an account an admin has blocked (SPEC §6.12), in the list and in the count', async () => {
+    requests = []
+    people = [CHEN, ME, OMAR, PRIYA, person('u6', 'blocked', 'Blocked Person', { blocked: true })]
+    open()
+    const list = await directory()
+    expect(names(list)).toEqual(['Chen Wei', 'Omar Haddad', 'Priya Natarajan'])
+    expect(screen.getByText('3 people')).toHaveAttribute('role', 'status')
+  })
+
   it("keeps a row's Add friend neutral, like the cohort rows", async () => {
     requests = []
     open()

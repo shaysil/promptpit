@@ -1,11 +1,12 @@
 // Friend routes (PLAN M2.9, SPEC §6.8, §6.10; Review focus 5 and 9).
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { DATA_ROUTES, type IncomingRequest } from '../../../shared/data-api.ts'
+import { DATA_ROUTES, type IncomingRequest, LIST_MAX } from '../../../shared/data-api.ts'
 import type { FriendRequest, FriendState, Notification, User } from '../../../shared/domain/types.ts'
-import { alertPrefs, friendRequests, friendships, notifications } from '../../_db/schema.ts'
+import { alertPrefs, friendRequests, friendships, notifications, profiles, user } from '../../_db/schema.ts'
 import { clearContent, client, signInAgain, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
+import { pairOf } from '../../../shared/rules/friends.ts'
 import { befriend } from '../../_test/factories.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
 
@@ -32,6 +33,7 @@ afterAll(async () => {
 })
 beforeEach(async () => {
   await clearContent(handle.db)
+  await handle.db.update(user).set({ banned: false })
 })
 
 const db = () => handle.db
@@ -278,5 +280,104 @@ describe('suggestions', () => {
 
   it('refuses a limit over the cap', async () => {
     expect((await as(a)('GET', DATA_ROUTES.friendSuggestions(51))).status).toBe(400)
+  })
+})
+
+// An admin-blocked account (SPEC §6.12) is left out of every list that offers people for a new interaction; the friendship and
+// request rows stay, so unblocking brings everything back.
+describe('admin-blocked people', () => {
+  const setBanned = (p: Person, banned: boolean) => db().update(user).set({ banned }).where(eq(user.id, p.id))
+  const friendsOf = async (viewer: Person, of: Person) => (await as(viewer)<User[]>('GET', DATA_ROUTES.userFriends(of.id))).data.map((u) => u.id)
+  const idsOf = async (viewer: Person, of: Person) => (await as(viewer)<string[]>('GET', DATA_ROUTES.userFriendIds(of.id))).data
+
+  it('friends and friend-ids leave a blocked friend out for everyone, and unblocking brings them back', async () => {
+    await befriend(db(), a.id, b.id)
+    await befriend(db(), a.id, c.id)
+    await befriend(db(), b.id, c.id)
+    await setBanned(b, true)
+    expect(await friendsOf(a, a)).toEqual([c.id])
+    expect(await friendsOf(d, a)).toEqual([c.id])
+    expect(await friendsOf(a, c)).toEqual([a.id])
+    expect(await idsOf(a, a)).toEqual([c.id])
+    expect(await pairs()).toHaveLength(3)
+    await setBanned(b, false)
+    expect(await friendsOf(a, a)).toEqual([b.id, c.id])
+    expect((await idsOf(a, a)).sort()).toEqual([b.id, c.id].sort())
+  })
+
+  it('suggestions do not offer a blocked person, and offer them again after unblocking', async () => {
+    await setBanned(c, true)
+    expect((await as(a)<User[]>('GET', DATA_ROUTES.friendSuggestions())).data.map((u) => u.id)).toEqual([b.id, d.id, e.id])
+    await setBanned(c, false)
+    expect((await as(a)<User[]>('GET', DATA_ROUTES.friendSuggestions())).data.map((u) => u.id)).toEqual([b.id, c.id, d.id, e.id])
+  })
+
+  it('incoming requests hide a blocked sender, keep the row and the request comes back when unblocked', async () => {
+    const sent = await send(b, a)
+    await setBanned(b, true)
+    expect((await as(a)<IncomingRequest[]>('GET', DATA_ROUTES.incomingRequests())).data).toEqual([])
+    // Not listed, so not answerable either: the accept is refused with the reason blocked and nothing changes.
+    const accepted = await accept(a, sent.data.id)
+    expect(accepted.status).toBe(403)
+    expect(accepted.error?.reason).toBe('blocked')
+    expect(await pairs()).toHaveLength(0)
+    expect((await requests())[0]).toMatchObject({ status: 'pending' })
+    await setBanned(b, false)
+    expect((await as(a)<IncomingRequest[]>('GET', DATA_ROUTES.incomingRequests())).data).toHaveLength(1)
+    expect((await accept(a, sent.data.id)).status).toBe(204)
+  })
+
+  it('a request to a blocked person is refused with the reason blocked and creates nothing', async () => {
+    await setBanned(b, true)
+    const res = await send(a, b)
+    expect(res.status).toBe(403)
+    expect(res.error?.reason).toBe('blocked')
+    expect(await requests()).toHaveLength(0)
+    expect(await alertsOf(b.id)).toHaveLength(0)
+  })
+
+  it('a blocked sender’s request can still be declined, and your own request to a later-blocked person cancelled', async () => {
+    const incoming = await send(b, a)
+    const outgoing = await send(a, c)
+    await setBanned(b, true)
+    await setBanned(c, true)
+    expect((await decline(a, incoming.data.id)).status).toBe(204)
+    expect((await as(a)('DELETE', DATA_ROUTES.friendRequestTo(c.id))).status).toBe(204)
+    expect((await requests()).map((r) => r.status).sort()).toEqual(['cancelled', 'declined'])
+    expect(outgoing.data.status).toBe('pending')
+  })
+
+  it('a repeated Add to a blocked friend is refused too (403 blocked, by design) and changes nothing', async () => {
+    await befriend(db(), a.id, b.id)
+    await setBanned(b, true)
+    const res = await send(a, b)
+    expect(res.status).toBe(403)
+    expect(res.error?.reason).toBe('blocked')
+    expect(await pairs()).toHaveLength(1)
+  })
+
+  it('friend-ids cuts at the cap after leaving the blocked out, keeping the newest of the rest', async () => {
+    const start = Date.now() - 3_600_000
+    const ids = Array.from({ length: LIST_MAX + 3 }, (_, i) => `f-cap-${String(i).padStart(3, '0')}`)
+    await db().insert(user).values(ids.map((id) => ({ id, name: id, email: `${id}@test.invalid`, banned: id >= ids[LIST_MAX + 1]! })))
+    try {
+      await db().insert(profiles).values(ids.map((userId) => ({ userId, handle: userId })))
+      await db().insert(friendships).values(ids.map((id, i) => ({ ...pairOf(a.id, id), since: new Date(start + i * 1000) })))
+      const res = await idsOf(d, a)
+      // The two newest are blocked: 501 are left, the newest 500 of them come back, the oldest one is cut.
+      expect(res).toHaveLength(LIST_MAX)
+      expect(res[0]).toBe(ids[LIST_MAX]!)
+      expect(res[LIST_MAX - 1]).toBe(ids[1]!)
+    } finally {
+      await db().delete(friendships).where(inArray(friendships.userA, [a.id, ...ids]))
+      await db().delete(user).where(inArray(user.id, ids))
+    }
+  })
+
+  it('a blocked friend can still be unfriended', async () => {
+    await befriend(db(), a.id, b.id)
+    await setBanned(b, true)
+    expect((await as(a)('DELETE', DATA_ROUTES.friend(b.id))).status).toBe(204)
+    expect(await pairs()).toHaveLength(0)
   })
 })

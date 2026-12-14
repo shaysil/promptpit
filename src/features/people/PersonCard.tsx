@@ -48,7 +48,7 @@ export function PersonCard({ person, action, className }: PersonCardProps) {
         {action ? (
           <div data-slot="person-action" className="relative z-10 flex max-w-full flex-wrap items-center gap-2">
             {action}
-            <MessageButton userId={person.id} handle={person.handle} name={person.displayName} />
+            <MessageButton userId={person.id} handle={person.handle} name={person.displayName} blocked={person.blocked} />
           </div>
         ) : null}
       </div>

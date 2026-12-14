@@ -33,7 +33,7 @@ export function ReadOnlyFooter({ reason, other }: { reason: NonNullable<Conversa
   return (
     <div data-slot="read-only" className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3">
       <p className="m-0 text-meta text-muted">{t(`chat.readOnly.${key}`)}</p>
-      {(reason === 'not_friends' || reason === 'never_friends') && other ? <FriendButton userId={other.id} name={other.displayName} /> : null}
+      {(reason === 'not_friends' || reason === 'never_friends') && other ? <FriendButton userId={other.id} name={other.displayName} blocked={other.blocked} /> : null}
     </div>
   )
 }

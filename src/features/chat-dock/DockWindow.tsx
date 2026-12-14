@@ -210,7 +210,7 @@ function UnsentBody({ id, person, me }: { id: string; person: User; me: User }) 
       members={[]}
       extraPeople={[person]}
       dock
-      footer={notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot target={{ userId: person.id }} person={person} me={me} autoFocus={focus} />}
+      footer={person.blocked ? <ReadOnlyFooter reason="blocked" /> : notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot target={{ userId: person.id }} person={person} me={me} autoFocus={focus} />}
     />
   )
 }

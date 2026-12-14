@@ -292,6 +292,14 @@ describe('the rows (SPEC §7.4)', () => {
 })
 
 describe('a friend request in the list', () => {
+  it('from a blocked account has Decline only (SPEC §6.12)', async () => {
+    people = [ME, OMAR, YAEL, { ...PRIYA, blocked: true }, BEN]
+    open()
+    const row = rows(await unreadList())[0]!
+    expect(await within(row).findByRole('button', { name: en.friend.decline })).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: en.friend.accept })).toBeNull()
+  })
+
   it('has Accept (primary) and Decline (secondary)', async () => {
     open()
     const row = rows(await unreadList())[0]!
