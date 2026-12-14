@@ -33,7 +33,7 @@ export function decodeSizeFor(
   kind: MediaKind,
   bytes: Uint8Array,
 ): { width: number; height: number } | undefined {
-  if (kind !== 'post' || sniffed.animated) return undefined
+  if (kind === 'avatar' || sniffed.animated) return undefined
   if (Math.max(sniffed.width, sniffed.height) <= MEDIA_LIMITS.maxSide) return undefined
   if (sniffed.format === 'png') return pngMayRotate(bytes) ? undefined : fitWithin(sniffed.width, sniffed.height, MEDIA_LIMITS.maxSide)
   if (sniffed.format === 'webp') {

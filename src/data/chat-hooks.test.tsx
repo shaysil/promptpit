@@ -227,7 +227,91 @@ describe('useMessages', () => {
     expect(result.current.hasMore).toBe(true)
   })
 
+  describe('a read that is out', () => {
+    /** The newest page is held until `release`; reads before a cursor answer at once. */
+    function gated(page: MessageWire[], hasMore: boolean) {
+      let release!: () => void
+      let held = false
+      server.use(
+        http.get('*/api/data/conversations/:id/messages', async ({ request }) => {
+          if (new URL(request.url).searchParams.has('before')) return wire({ items: [msg(1), msg(2)], hasMore: false })
+          if (held) await new Promise<void>((resolve) => (release = resolve))
+          return wire({ items: page, hasMore })
+        }),
+      )
+      return { hold: () => void (held = true), release: () => release() }
+    }
+    const refetch = () => queryClient.invalidateQueries({ queryKey: keys.messages(C1) })
+
+    it('keeps a live message that arrived meanwhile', async () => {
+      const gate = gated([msg(3), msg(4)], true)
+      const { result } = render(() => useMessages(C1))
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      gate.hold()
+      const reading = act(() => refetch())
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      act(() => void queryClient.setQueryData<MessagesCache>(keys.messages(C1), (c) => c && { ...c, items: [...c.items, msg(5)] })) // message.new
+      gate.release()
+      await reading
+      await waitFor(() => expect(result.current.data?.map((m) => m.id)).toEqual(['m003', 'm004', 'm005']))
+    })
+
+    it('keeps a message a send put in (the delivered merge) meanwhile, even with no overlap to the page', async () => {
+      const gate = gated([msg(3), msg(4)], true)
+      const { result } = render(() => useMessages(C1))
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      act(() => void queryClient.setQueryData<MessagesCache>(keys.messages(C1), { items: [msg(1)], hasMore: true })) // an old cache: no shared message
+      gate.hold()
+      const reading = act(() => refetch())
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      act(() => void queryClient.setQueryData<MessagesCache>(keys.messages(C1), (c) => c && { ...c, items: [...c.items, msg(9, { clientId: K1 })] }))
+      gate.release()
+      await reading
+      await waitFor(() => expect(result.current.data?.map((m) => m.id)).toEqual(['m003', 'm004', 'm009']))
+    })
+
+    it('keeps the page of older messages that loadOlder added meanwhile', async () => {
+      const gate = gated([msg(3), msg(4)], true)
+      const { result } = render(() => useMessages(C1))
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      gate.hold()
+      const reading = act(() => refetch())
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      act(() => result.current.loadOlder())
+      await waitFor(() => expect(queryClient.getQueryData<MessagesCache>(keys.messages(C1))!.items).toHaveLength(4))
+      gate.release()
+      await reading
+      await waitFor(() => expect(result.current.data?.map((m) => m.id)).toEqual(['m001', 'm002', 'm003', 'm004']))
+    })
+  })
+
   describe('with queued sends', () => {
+    it('offline, the cached messages stay in data with the sending ones after them', async () => {
+      server.use(newest([msg(3)]), http.post('*/api/data/conversations/:id/messages', () => failure(500, 'server')))
+      await layer.session.current()
+      const { result } = render(() => useMessages(C1))
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      onlineManager.setOnline(false)
+      void layer.chat.send({ conversationId: C1 }, { body: 'queued', clientId: K1, sharedPostId: 'p1' }).catch(() => {})
+      await waitFor(() => expect(result.current.pending).toHaveLength(1))
+      expect(result.current.status).toBe('offline')
+      expect(result.current.data?.map((m) => m.clientId)).toEqual(['k3', K1])
+      expect(result.current.pending[0]).toMatchObject({ pendingSharedPostId: 'p1' })
+      layer.chat.discard(K1)
+    })
+
+    it('a direct thread with no conversation yet shows its sends by the other person', async () => {
+      await layer.session.current()
+      const { result } = render(() => ({ mine: useMessages(undefined, { withUser: 'u2' }), other: useMessages(undefined, { withUser: 'u3' }), none: useMessages(undefined) }))
+      onlineManager.setOnline(false)
+      void layer.chat.send({ userId: 'u2' }, { body: 'first', clientId: K1 }).catch(() => {})
+      await waitFor(() => expect(result.current.mine.pending).toHaveLength(1))
+      expect(result.current.mine.pending[0]).toMatchObject({ clientId: K1, body: 'first', pending: 'sending' })
+      expect(result.current.other.pending).toEqual([])
+      expect(result.current.none.pending).toEqual([])
+      layer.chat.discard(K1)
+    })
+
     it('shows this thread\'s sending messages after the stored ones, also while the thread cannot be read (offline)', async () => {
       server.use(newest([msg(3)]), http.post('*/api/data/conversations/:id/messages', () => failure(500, 'server')))
       await layer.session.current()

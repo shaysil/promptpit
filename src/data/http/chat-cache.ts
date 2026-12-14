@@ -2,16 +2,21 @@
 import { mergeMessages, type MessagesCache } from '../realtime'
 
 /**
- * The newest page read again. When it overlaps what is cached, the older messages already loaded stay (the person may have
- * scrolled back; polling must not drop them) and the page's copies replace theirs. When it does not overlap, a gap would
- * separate the cache from the page, so the page alone is the cache.
+ * The newest page read again, put with what the cache holds NOW (read after the request, so a message that a live event, a send
+ * or a `loadOlder` page added while it was out is still there). The page's copies replace theirs. Cached messages newer than the
+ * page stay in every case. The older ones already loaded (the person may have scrolled back; polling must not drop them) stay
+ * only when the cache and the page share a message: otherwise a gap would separate them, and the page is the thread.
  */
 export function mergeNewest(cache: MessagesCache | undefined, fresh: MessagesCache): MessagesCache {
+  if (!cache) return fresh
   const first = fresh.items[0]
-  const newest = cache?.items.at(-1)
-  if (!cache || !first || !newest || newest.id < first.id || !fresh.hasMore) return fresh
+  const last = fresh.items.at(-1)
+  if (!first || !last) return { items: cache.items, hasMore: false }
+  const newer = cache.items.filter((m) => m.id > last.id)
+  const shared = cache.items.some((m) => m.id >= first.id && m.id <= last.id)
+  if (!fresh.hasMore || !shared) return { items: [...fresh.items, ...newer], hasMore: fresh.hasMore }
   const older = cache.items.filter((m) => m.id < first.id)
-  return { items: [...older, ...fresh.items], hasMore: older.length > 0 ? cache.hasMore : fresh.hasMore }
+  return { items: [...older, ...fresh.items, ...newer], hasMore: older.length > 0 ? cache.hasMore : fresh.hasMore }
 }
 
 /** A page of older messages read for the thread: ahead of what is cached, and `hasMore` is the page's. */

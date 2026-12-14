@@ -25,7 +25,7 @@ export interface QueueDeps {
   now?: () => number
 }
 
-export type NewSend = Pick<PendingSend, 'clientId' | 'authorId' | 'target' | 'input'>
+export type NewSend = Pick<PendingSend, 'clientId' | 'authorId' | 'epoch' | 'target' | 'input'>
 
 export interface ChatQueue {
   /** Queues a message and posts it as soon as it can. Resolves when the server has it; rejects when the send fails. A clientId that is already queued is the same item. */
@@ -39,6 +39,8 @@ export interface ChatQueue {
   subscribe(fn: () => void): () => void
   /** Signed out, or someone else signed in: nothing queued survives, and nothing is posted. */
   clear(): void
+  /** A first direct message created the conversation: the other sends to that person from that author now go to it. */
+  retarget(userId: string, authorId: string, conversationId: string): void
 }
 
 interface Deferred {
@@ -54,6 +56,8 @@ interface Entry {
   busy: boolean
   /** The server has the message; the entry waits only for the caches. */
   delivered: boolean
+  /** `clear()` dropped it (the person went): its caches and drafts are not touched. */
+  cleared: boolean
   /** The last transient error, which is what `failed` reports when the two minutes end. */
   lastError?: DataError
   timer?: ReturnType<typeof setTimeout>
@@ -71,8 +75,13 @@ function deferred(): Deferred {
   return { promise, resolve, reject }
 }
 
-/** Waiting can fix these: no network, or the server (or the network on the way) failed. Anything else is an answer. */
-const transient = (error: unknown): error is DataError => error instanceof DataError && (error.code === 'offline' || error.code === 'server')
+/**
+ * Waiting can fix these: no network, or the server (or the network on the way) failed. The first send of a direct chat can also
+ * lose a race to the other person's ("Please try again", `conflict`). Anything else is an answer.
+ */
+const transient = (error: unknown, send: PendingSend): error is DataError =>
+  error instanceof DataError &&
+  (error.code === 'offline' || error.code === 'server' || (error.code === 'conflict' && 'userId' in send.target))
 
 export function createChatQueue(deps: QueueDeps): ChatQueue {
   const now = deps.now ?? Date.now
@@ -149,14 +158,16 @@ export function createChatQueue(deps: QueueDeps): ChatQueue {
     } catch (error) {
       entry.busy = false
       if (entries.get(entry.send.clientId) !== entry) return 'next' // discarded or cleared meanwhile
-      if (!transient(error)) {
+      if (!transient(error, entry.send)) {
         fail(entry, error instanceof DataError ? error : new DataError('server'))
         return 'next'
       }
       entry.lastError = error
       if (entry.send.status === 'failed') return 'wait'
-      // Offline waits for the browser's `online` event; a server error is tried again soon.
-      if (error.code === 'server' && retryTimer === undefined) {
+      // A browser that knows it is offline waits for its `online` event. Anything else (a server error, a request that failed
+      // while the browser thinks it is online, a lost race) is tried again soon.
+      const knownOffline = error.code === 'offline' && (!onlineManager.isOnline() || (typeof navigator !== 'undefined' && navigator.onLine === false))
+      if (!knownOffline && retryTimer === undefined) {
         retryTimer = setTimeout(() => {
           retryTimer = undefined
           pump()
@@ -167,8 +178,9 @@ export function createChatQueue(deps: QueueDeps): ChatQueue {
     entry.busy = false
     entry.delivered = true
     stopTimer(entry)
-    // Still listed while the caches catch up, so the thread never shows a gap between "Sending…" and the stored message.
-    await deps.delivered(entry.send, result).catch(() => undefined)
+    // Still listed while the caches catch up, so the thread never shows a gap between "Sending…" and the stored message. A
+    // person who has gone (`clear()`) leaves the caches of whoever is there now alone.
+    if (!entry.cleared) await deps.delivered(entry.send, result).catch(() => undefined)
     remove(entry)
     entry.deferred.resolve(result)
     return 'next'
@@ -184,6 +196,8 @@ export function createChatQueue(deps: QueueDeps): ChatQueue {
         while (dirty) {
           dirty = false
           for (const entry of [...entries.values()]) {
+            // Dropped (`discard`, `clear`) while an earlier send was out: the copy this loop walks still holds it.
+            if (entries.get(entry.send.clientId) !== entry) continue
             if (entry.send.status !== 'sending' || entry.busy || entry.delivered) continue
             arm()
             if ((await run(entry)) === 'wait') break
@@ -197,8 +211,8 @@ export function createChatQueue(deps: QueueDeps): ChatQueue {
 
   const restart = (entry: Entry) => {
     if (entry.send.status === 'failed') entry.deferred = deferred()
-    const { clientId, authorId, target, input } = entry.send
-    entry.send = { clientId, authorId, target, input, firstAt: now(), status: 'sending' }
+    const { clientId, authorId, epoch, target, input } = entry.send
+    entry.send = { clientId, authorId, epoch, target, input, firstAt: now(), status: 'sending' }
     delete entry.lastError
     startTimer(entry)
     changed()
@@ -222,6 +236,7 @@ export function createChatQueue(deps: QueueDeps): ChatQueue {
         deferred: deferred(),
         busy: false,
         delivered: false,
+        cleared: false,
       }
       entries.set(input.clientId, entry)
       arm()
@@ -247,8 +262,20 @@ export function createChatQueue(deps: QueueDeps): ChatQueue {
       return () => void listeners.delete(fn)
     },
 
+    retarget(userId, authorId, conversationId) {
+      let moved = false
+      for (const entry of entries.values()) {
+        const { send } = entry
+        if (entry.delivered || send.authorId !== authorId || !('userId' in send.target) || send.target.userId !== userId) continue
+        entry.send = { ...send, target: { conversationId } }
+        moved = true
+      }
+      if (moved) changed()
+    },
+
     clear() {
       for (const entry of entries.values()) {
+        entry.cleared = true
         stopTimer(entry)
         entry.deferred.reject(new DataError('unauthenticated'))
       }

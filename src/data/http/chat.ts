@@ -37,7 +37,9 @@ export function createChat(ctx: HttpContext, deps: { drafts: DraftsRepo; now?: (
     const from = `to:${send.target.userId}`
     const draft = await deps.drafts.getChat(send.authorId, from)
     if (!draft) return
-    if (!(await deps.drafts.getChat(send.authorId, conversationId))) await deps.drafts.saveChat(send.authorId, conversationId, draft)
+    // Both threads may have a draft: the one written last wins.
+    const there = await deps.drafts.getChat(send.authorId, conversationId)
+    if (!there || there.savedAt < draft.savedAt) await deps.drafts.saveChat(send.authorId, conversationId, draft)
     await deps.drafts.clearChat(send.authorId, from)
   }
 
@@ -59,6 +61,8 @@ export function createChat(ctx: HttpContext, deps: { drafts: DraftsRepo; now?: (
     work.push(queryClient.invalidateQueries({ queryKey: keys.conversationList }))
     work.push(queryClient.invalidateQueries({ queryKey: keys.conversation(conversationId) }))
     if ('userId' in send.target) {
+      // The sends still waiting for this friend belong to the conversation that now exists.
+      queue.retarget(send.target.userId, send.authorId, conversationId)
       work.push(queryClient.invalidateQueries({ queryKey: keys.directWith(send.target.userId) }))
       work.push(moveDraft(send, conversationId))
     }
@@ -67,6 +71,8 @@ export function createChat(ctx: HttpContext, deps: { drafts: DraftsRepo; now?: (
 
   const queue = createChatQueue({
     async attempt(send) {
+      // The person changed since this was written (the epoch moves before anything is told): their cookie is not this send's.
+      if (send.epoch !== ctx.session.epoch()) throw new DataError('unauthenticated')
       if ('userId' in send.target) return ctx.call('POST', CHAT_ROUTES.directMessages(), wire.sendResult, bodyOf(send))
       const { conversationId } = send.target
       const message = await ctx.call('POST', CHAT_ROUTES.messages(conversationId), wire.message, bodyOf(send))
@@ -114,7 +120,7 @@ export function createChat(ctx: HttpContext, deps: { drafts: DraftsRepo; now?: (
       const info = await ctx.session.known()
       if (!info) throw new DataError('unauthenticated')
       const clientId = input.clientId ?? newId()
-      return queue.send({ clientId, authorId: info.user.id, target, input: { ...input, clientId } })
+      return queue.send({ clientId, authorId: info.user.id, epoch: ctx.session.epoch(), target, input: { ...input, clientId } })
     },
     async edit(messageId, patch) {
       const message = await ctx.call('PATCH', CHAT_ROUTES.message(messageId), wire.message, patch)

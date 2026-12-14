@@ -85,7 +85,7 @@ export async function processImage(file: Blob, kind: MediaKind, crop?: CropBox):
   const sniffed = sniffImage(head.subarray(0, MEDIA_LIMITS.headBytes))
   if (!sniffed) throw new ImageError('unsupported')
 
-  if (sniffed.format === 'gif' && kind === 'post') {
+  if (sniffed.format === 'gif' && kind !== 'avatar') {
     // The whole file is read (it is at most 15 MB) because only the whole file tells one frame from many. The GIF is
     // kept as it is: no encoder is needed, and nothing is stripped.
     if (countGifFrames(await readBytes(file)) >= 2) {

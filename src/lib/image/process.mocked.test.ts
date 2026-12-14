@@ -239,5 +239,8 @@ describe('decoding at the target size', () => {
     expect(decodeSizeFor({ ...sniffed, animated: true }, 'post', webpHead(0))).toBeUndefined()
     expect(decodeSizeFor({ ...sniffed, width: 1000, height: 800 }, 'post', webpHead(0))).toBeUndefined()
     expect(decodeSizeFor({ ...sniffed, format: 'jpeg' }, 'post', webpHead(0))).toBeUndefined()
+    // A message image takes the post pipeline (RC-spec §4); an avatar does not.
+    expect(decodeSizeFor(sniffed, 'message', webpHead(0))).toEqual({ width: 1600, height: 1200 })
+    expect(decodeSizeFor(sniffed, 'avatar', webpHead(0))).toBeUndefined()
   })
 })

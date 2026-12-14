@@ -169,6 +169,8 @@ export interface PendingSend {
   clientId: string
   /** The person who sent it (the signed-in one). */
   authorId: string
+  /** The session epoch it was written in: a send is never posted under another person's cookie. */
+  epoch: number
   target: SendTarget
   /** As posted, `clientId` included. */
   input: ChatSendInput & { clientId: string }

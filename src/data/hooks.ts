@@ -542,11 +542,15 @@ export function useDirectWith(userId: string | undefined): DataState<Conversatio
 }
 
 /** A message in a thread: one the server stored, or a send still waiting (`pending`), which has no stored id yet (`id` is its `clientId`). */
-export type ThreadMessage = MessageWire & { pending?: 'sending' | 'failed' }
+export type ThreadMessage = MessageWire & {
+  pending?: 'sending' | 'failed'
+  /** A queued send that shares a post: the card shows when the server has the message, so the UI may show a placeholder. */
+  pendingSharedPostId?: string
+}
 
-/** A queued send as a message for the thread. A shared post is not shown until the server has the message. */
+/** A queued send as a message for the thread. */
 export function pendingAsMessage(send: PendingSend): ThreadMessage {
-  const { clientId, body, code, images } = send.input
+  const { clientId, body, code, images, sharedPostId } = send.input
   return {
     id: clientId,
     conversationId: 'conversationId' in send.target ? send.target.conversationId : '',
@@ -557,6 +561,7 @@ export function pendingAsMessage(send: PendingSend): ThreadMessage {
     images: images ?? [],
     createdAt: new Date(send.firstAt).toISOString(),
     pending: send.status,
+    ...(sharedPostId ? { pendingSharedPostId: sharedPostId } : {}),
   }
 }
 
@@ -579,9 +584,11 @@ export interface MessagesState extends DataState<ThreadMessage[]> {
 /**
  * A conversation's messages, oldest first: the newest page, older ones through `loadOlder`, and then this thread's queued
  * sends (merged by `clientId`: once the server has a message it replaces its queued copy). Live events and polling keep it
- * current; a thread read again keeps the older pages already loaded.
+ * current; a thread read again keeps the older pages already loaded and whatever arrived while it was read. A direct thread
+ * with no conversation yet passes `withUser` (the other person), so its first message shows as sending; the conversation id
+ * can then be undefined. Offline the cached messages stay in `data`, with the queued sends after them.
  */
-export function useMessages(conversationId: string | undefined): MessagesState {
+export function useMessages(conversationId: string | undefined, opts: { withUser?: string } = {}): MessagesState {
   const data = useData()
   const queryClient = useQueryClient()
   const online = useOnline()
@@ -594,7 +601,11 @@ export function useMessages(conversationId: string | undefined): MessagesState {
     ...READ,
     ...poll(live),
     queryKey: key,
-    queryFn: async () => mergeNewest(queryClient.getQueryData<MessagesCache>(key), await data.chat.messages(conversationId!)),
+    queryFn: async () => {
+      const fresh = await data.chat.messages(conversationId!)
+      // Read now, not before the request: what a live event or a send put in meanwhile must survive.
+      return mergeNewest(queryClient.getQueryData<MessagesCache>(key), fresh)
+    },
     enabled: me !== undefined && conversationId !== undefined,
   })
 
@@ -618,12 +629,17 @@ export function useMessages(conversationId: string | undefined): MessagesState {
       })
   }, [data, queryClient, key, conversationId])
 
+  const withUser = opts.withUser
   const pending = useMemo(
     () =>
       queued
-        .filter((p) => conversationId !== undefined && 'conversationId' in p.target && p.target.conversationId === conversationId)
+        .filter((p) =>
+          'conversationId' in p.target
+            ? conversationId !== undefined && p.target.conversationId === conversationId
+            : withUser !== undefined && p.target.userId === withUser,
+        )
         .map(pendingAsMessage),
-    [queued, conversationId],
+    [queued, conversationId, withUser],
   )
   const items = useMemo(() => {
     if (!query.data) return undefined
@@ -631,7 +647,9 @@ export function useMessages(conversationId: string | undefined): MessagesState {
     return [...query.data.items, ...pending.filter((m) => !stored.has(m.clientId))]
   }, [query.data, pending])
 
-  const state = behindSession(session, toState({ data: items, error: query.error, refetch: query.refetch }, online))
+  const base = behindSession(session, toState({ data: items, error: query.error, refetch: query.refetch }, online))
+  // The one exception to "offline gives no data" (RC-spec §8): the thread stays, with its "Sending…" messages.
+  const state = base.status === 'offline' && items ? { ...base, data: items } : base
   const ready = state.status === 'ready'
   return {
     ...state,

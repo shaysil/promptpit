@@ -22,6 +22,7 @@ const result = (clientId: string): SendResult => ({ conversationId: 'c1', messag
 const draft = (clientId = CLIENT, target: PendingSend['target'] = { conversationId: 'c1' }) => ({
   clientId,
   authorId: 'me',
+  epoch: 0,
   target,
   input: { clientId, body: 'hi' },
 })
@@ -400,3 +401,98 @@ describe('retry and discard', () => {
     expect(attempts).toHaveBeenCalledTimes(calls)
   })
 })
+
+describe('guards', () => {
+  /** A queue whose first post can be held open. */
+  function held() {
+    let release!: (r: SendResult) => void
+    const started: string[] = []
+    const ctx = setup((p) => {
+      started.push(p.clientId)
+      return p.clientId === CLIENT ? new Promise<SendResult>((resolve) => (release = resolve)) : Promise.resolve(result(p.clientId))
+    })
+    return { ...ctx, started, release: (r: SendResult) => release(r) }
+  }
+
+  it('clear() while one post is out and a second is queued: the second is never posted', async () => {
+    const { queue, started, release, delivered } = held()
+    const a = queue.send(draft(CLIENT))
+    const b = queue.send(draft(OTHER_CLIENT))
+    a.catch(() => {})
+    b.catch(() => {})
+    await flush()
+    queue.clear()
+    release(result(CLIENT))
+    await flush()
+    await vi.advanceTimersByTimeAsync(SEND_RETRY_MS * 2)
+    expect(started).toEqual([CLIENT])
+    expect(delivered).not.toHaveBeenCalled() // the caches of whoever is there now are left alone
+    expect(queue.list()).toEqual([])
+  })
+
+  it('discard() of the second while the first is out: the second is never posted', async () => {
+    const { queue, started, release } = held()
+    const a = queue.send(draft(CLIENT))
+    queue.send(draft(OTHER_CLIENT)).catch(() => {})
+    await flush()
+    queue.discard(OTHER_CLIENT)
+    release(result(CLIENT))
+    await a
+    await flush()
+    expect(started).toEqual([CLIENT])
+  })
+
+  it('a discarded send whose post was out still refreshes the caches (the message exists)', async () => {
+    const { queue, release, delivered } = held()
+    queue.send(draft(CLIENT)).catch(() => {})
+    await flush()
+    queue.discard(CLIENT)
+    release(result(CLIENT))
+    await flush()
+    expect(delivered).toHaveBeenCalledTimes(1)
+  })
+
+  it('a request that fails while the browser thinks it is online is tried again every few seconds', async () => {
+    let calls = 0
+    const { queue } = setup(async (p) => {
+      if (++calls < 3) throw new DataError('offline') // a fetch TypeError
+      return result(p.clientId)
+    })
+    const done = queue.send(draft())
+    await flush()
+    expect(calls).toBe(1)
+    await vi.advanceTimersByTimeAsync(SEND_RETRY_MS)
+    expect(calls).toBe(2)
+    await vi.advanceTimersByTimeAsync(SEND_RETRY_MS)
+    expect(await done).toEqual(result(CLIENT))
+  })
+
+  it('a conflict on the first direct send (a lost race) is tried again; on a conversation it fails at once', async () => {
+    let calls = 0
+    const { queue } = setup(async (p) => {
+      if ('userId' in p.target && ++calls === 1) throw new DataError('conflict')
+      return result(p.clientId)
+    })
+    const direct = queue.send(draft(CLIENT, { userId: 'u2' }))
+    await flush()
+    expect(queue.list()[0]!.status).toBe('sending')
+    await vi.advanceTimersByTimeAsync(SEND_RETRY_MS)
+    expect(await direct).toEqual(result(CLIENT))
+  })
+
+  it('retarget moves the waiting sends to the same friend from the same author to the new conversation', async () => {
+    const targets: unknown[] = []
+    const { queue } = setup(async (p) => {
+      targets.push(p.target)
+      throw new DataError('offline')
+    })
+    onlineManager.setOnline(false)
+    queue.send(draft(CLIENT, { userId: 'u2' })).catch(() => {})
+    queue.send(draft(OTHER_CLIENT, { userId: 'u2' })).catch(() => {})
+    queue.send({ ...draft('01J0000000000000000000000C', { userId: 'u3' }) }).catch(() => {})
+    await flush()
+    queue.retarget('u2', 'me', 'cNew')
+    expect(queue.list().map((p) => p.target)).toEqual([{ conversationId: 'cNew' }, { conversationId: 'cNew' }, { userId: 'u3' }])
+  })
+})
+

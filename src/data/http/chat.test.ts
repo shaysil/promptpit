@@ -433,6 +433,70 @@ describe('the first message of a direct chat', () => {
   })
 })
 
+describe('guards', () => {
+  it('a send written under another session epoch is never posted, even when the epoch moved before anyone was told', async () => {
+    server.use(http.post('*/api/data/conversations/:id/messages', () => data(message(CLIENT) as never)))
+    onlineManager.setOnline(false)
+    const done = layer.chat.send({ conversationId: C1 }, { body: 'hi', clientId: CLIENT }).catch((error: unknown) => error)
+    await settle()
+    await (layer.session as HttpSession).switched().catch(() => {}) // the epoch moves at once; /me fails offline, so nobody is told yet
+    onlineManager.setOnline(true)
+    expect(await done).toMatchObject({ code: 'unauthenticated' })
+    await settle()
+    expect(posts()).toEqual([])
+  })
+
+  it('clear while one post is out and a second is queued: no second post', async () => {
+    let release!: () => void
+    server.use(
+      http.post('*/api/data/conversations/:id/messages', async () => {
+        await new Promise<void>((resolve) => (release = resolve))
+        return data(message(CLIENT) as never)
+      }),
+    )
+    const a = layer.chat.send({ conversationId: C1 }, { body: 'one', clientId: CLIENT }).catch(() => {})
+    const b = layer.chat.send({ conversationId: C1 }, { body: 'two', clientId: CLIENT_2 }).catch(() => {})
+    await settle()
+    ;(layer.session as HttpSession).expire()
+    release()
+    await Promise.all([a, b])
+    await settle()
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('a first direct send retargets the next ones to the same friend to the new conversation', async () => {
+    const paths: string[] = []
+    server.use(
+      http.post('*/api/data/conversations/direct/messages', () => {
+        paths.push('direct')
+        return data({ conversationId: 'cNew', message: message(CLIENT, { conversationId: 'cNew' }) } as never)
+      }),
+      http.post('*/api/data/conversations/:id/messages', ({ params }) => {
+        paths.push(String(params.id))
+        return data(message(CLIENT_2, { conversationId: 'cNew' }) as never)
+      }),
+    )
+    onlineManager.setOnline(false)
+    const a = layer.chat.send({ userId: 'u2' }, { body: 'one', clientId: CLIENT })
+    const b = layer.chat.send({ userId: 'u2' }, { body: 'two', clientId: CLIENT_2 })
+    await settle()
+    onlineManager.setOnline(true)
+    await Promise.all([a, b])
+    expect(paths).toEqual(['direct', 'cNew'])
+  })
+
+  it('keeps the draft written last when both threads have one', async () => {
+    server.use(http.post('*/api/data/conversations/direct/messages', () => data({ conversationId: 'cNew', message: message(CLIENT, { conversationId: 'cNew' }) } as never)))
+    await layer.drafts.saveChat('me', 'cNew', { body: 'newer there', savedAt: '2026-01-03T00:00:00.000Z' })
+    await layer.drafts.saveChat('me', 'to:u2', { body: 'older here', savedAt: '2026-01-02T00:00:00.000Z' })
+    await layer.chat.send({ userId: 'u2' }, { body: 'hi', clientId: CLIENT })
+    expect((await layer.drafts.getChat('me', 'cNew'))?.body).toBe('newer there')
+    await layer.drafts.saveChat('me', 'to:u2', { body: 'newest here', savedAt: '2026-01-04T00:00:00.000Z' })
+    await layer.chat.send({ userId: 'u2' }, { body: 'hi again', clientId: CLIENT_2 })
+    expect((await layer.drafts.getChat('me', 'cNew'))?.body).toBe('newest here')
+  })
+})
+
 describe('typing', () => {
   it('goes through the live socket of this query client, at most one frame in 3 s for a conversation', async () => {
     const socket = openSocket()
@@ -486,5 +550,41 @@ describe('presence', () => {
     onlineManager.setOnline(false)
     await expect(layer.presence.setPrivacy(true)).rejects.toMatchObject({ code: 'offline' })
     expect(sent()).toEqual([])
+  })
+})
+
+describe('presence: two quick changes', () => {
+  it('only the newest answer reaches the cache, whatever order the replies come in', async () => {
+    const waiting: Array<(r: Response) => void> = []
+    server.use(http.put('*/api/data/prefs/privacy', () => new Promise<Response>((resolve) => waiting.push(resolve))))
+    queryClient.setQueryData(keys.privacy, { showOnline: true })
+    const first = layer.presence.setPrivacy(false)
+    await settle()
+    const second = layer.presence.setPrivacy(true)
+    await settle()
+    expect(waiting).toHaveLength(2)
+    waiting[1]!(data({ showOnline: true }))
+    await second
+    waiting[0]!(failure(500, 'server')) // the older one fails last: it must not put its old value back
+    await first.catch(() => {})
+    expect(queryClient.getQueryData(keys.privacy)).toEqual({ showOnline: true })
+  })
+
+  it('a read that is out when the switch is pressed is cancelled, so it cannot overwrite the choice', async () => {
+    let release!: () => void
+    server.use(
+      http.get('*/api/data/prefs/privacy', async () => {
+        await new Promise<void>((resolve) => (release = resolve))
+        return data({ showOnline: true })
+      }),
+      http.put('*/api/data/prefs/privacy', () => data({ showOnline: false })),
+    )
+    const read = queryClient.fetchQuery({ queryKey: keys.privacy, queryFn: () => layer.presence.getPrivacy() }).catch(() => {})
+    await settle()
+    await layer.presence.setPrivacy(false)
+    release()
+    await read
+    await settle()
+    expect(queryClient.getQueryData(keys.privacy)).toEqual({ showOnline: false })
   })
 })

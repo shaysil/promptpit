@@ -96,7 +96,7 @@ export async function render({ file, kind, crop, resizeTo }: RenderJob): Promise
   try {
     // The EXIF orientation is applied while decoding, and the canvas below carries no metadata, so the WebP is upright
     // and holds no EXIF, GPS or XMP chunk.
-    bitmap = await decode(file, kind === 'post' ? resizeTo : undefined)
+    bitmap = await decode(file, kind !== 'avatar' ? resizeTo : undefined)
   } catch {
     throw new ImageError('unsupported')
   }

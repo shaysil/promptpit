@@ -78,7 +78,11 @@ export function createDrafts(deps: {
         return undefined
       }
     },
-    saveChat: (userId, threadKey, value) => write(chatDraftKey(userId, threadKey), value),
+    async saveChat(userId, threadKey, value) {
+      // What is stored must be readable again: a draft that would read back as none is refused.
+      if (!chatDraft.safeParse(value).success) throw new DataError('invalid', 'The draft is not valid')
+      await write(chatDraftKey(userId, threadKey), value)
+    },
     clearChat: (userId, threadKey) => forget(chatDraftKey(userId, threadKey)),
     async restore(userId) {
       const saved = await get(userId)

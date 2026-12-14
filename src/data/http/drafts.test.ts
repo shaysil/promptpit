@@ -163,6 +163,13 @@ describe('chat drafts', () => {
     expect(await d.getChat('me', 'c2')).toBeUndefined()
   })
 
+  it('save refuses a draft that would read back as none (more than 4 images), with invalid, and stores nothing', async () => {
+    const d = drafts()
+    const images = ['a', 'b', 'c', 'd', 'e'].map((mediaId) => ({ mediaId }))
+    await expect(d.saveChat('me', 'c1', chat('x', { images }))).rejects.toMatchObject({ code: 'invalid' })
+    expect(localStorage.getItem(chatDraftKey('me', 'c1'))).toBeNull()
+  })
+
   it('save rejects quota when the storage is full', async () => {
     const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
