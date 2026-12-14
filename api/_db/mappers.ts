@@ -48,6 +48,7 @@ export function toUser(u: UserRow, p: ProfileRow): User {
     ...(p.website ? { website: p.website } : {}),
     ...(p.avatarMediaId ? { avatarMediaId: p.avatarMediaId } : {}),
     locale: p.locale === 'he' ? 'he' : 'en',
+    ...(u.banned === true ? { blocked: true as const } : {}),
     createdAt: iso(u.createdAt),
   }
 }

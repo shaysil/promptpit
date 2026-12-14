@@ -16,6 +16,7 @@ import { toFriendRequest, toUser } from '../../_db/mappers.ts'
 import { conversations, type FriendRequestRow, friendRequests, friendships, notifications, profiles, user } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
+import { bannedAmong } from './chat.ts'
 import { flushOutbox, notify, RATE } from './events.ts'
 import { byName, requirePerson, selectPeople } from './people.ts'
 
@@ -28,6 +29,14 @@ async function lockPair(tx: Tx, a: string, b: string): Promise<boolean> {
     if (rows.length === 0) found = false
   }
   return found
+}
+
+/** The `user` row of the query is not an admin-blocked account (SPEC §6.12). A blocked account is not offered for a new interaction. */
+const notBlocked = sql`${user.banned} is not true`
+
+/** Refuses a request to or from an admin-blocked account. The friendship and request rows stay, so unblocking restores them. */
+async function refuseBlocked(tx: Tx, id: string): Promise<void> {
+  if ((await bannedAmong(tx, [id])).has(id)) throw new DataError('forbidden', 'This account is blocked', 'blocked')
 }
 
 const friendshipOf = (a: string, b: string) => {
@@ -135,14 +144,17 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
         ),
     )
 
+  /** The person's friends, newest friendship first, without admin-blocked accounts (the rows stay; unblocking lists them again). */
   const idsOfFriends = async (userId: string, limit?: number): Promise<string[]> => {
-    const query = db
+    const rows = await db
       .select()
       .from(friendships)
       .where(or(eq(friendships.userA, userId), eq(friendships.userB, userId)))
       .orderBy(desc(friendships.since), friendships.userA, friendships.userB)
-    const rows = await (limit === undefined ? query : query.limit(limit))
-    return rows.map((r) => (r.userA === userId ? r.userB : r.userA))
+    const ids = rows.map((r) => (r.userA === userId ? r.userB : r.userA))
+    const blocked = await bannedAmong(db, ids)
+    const live = ids.filter((id) => !blocked.has(id))
+    return limit === undefined ? live : live.slice(0, limit)
   }
 
   return {
@@ -166,6 +178,7 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
       const outbox = new Outbox()
       const sent = await db.transaction(async (tx) => {
         if (!(await lockPair(tx, me.userId, toId))) throw new DataError('not_found', 'Person not found')
+        await refuseBlocked(tx, toId)
         const { friendship, rows } = await loadPair(tx, me.userId, toId)
         if (friendship) {
           const accepted = rows.find((r) => r.status === 'accepted')
@@ -225,6 +238,7 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
       const accepted = await db.transaction(async (tx) => {
         const request = await lockIncoming(tx, me, requestId)
         if (request.status === 'accepted') return undefined
+        await refuseBlocked(tx, request.fromId)
         return acceptPending(tx, request, at, outbox)
       })
       if (accepted) await flush(outbox, [accepted.fromId, accepted.toId])
@@ -255,11 +269,11 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
       await flush(outbox, [])
     },
 
-    /** A person's friends, by name, at most `LIST_MAX`. */
+    /** A person's friends, by name, at most `LIST_MAX`. Admin-blocked accounts are left out (SPEC §6.12); unblocking lists them again. */
     async friendsOf(userId: string): Promise<User[]> {
       await requirePerson(db, userId)
       const rows = await selectPeople(db)
-        .where(isFriendOf(userId))
+        .where(and(isFriendOf(userId), notBlocked))
         .orderBy(...byName())
         .limit(LIST_MAX)
       return rows.map((r) => toUser(r.u, r.p))
@@ -271,20 +285,20 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
       return idsOfFriends(userId, LIST_MAX)
     },
 
-    /** Pending requests to the caller, newest first, at most `LIST_MAX`. */
+    /** Pending requests to the caller, newest first, at most `LIST_MAX`; a blocked sender's are kept but not listed. */
     async incoming(me: SessionUser): Promise<IncomingRequest[]> {
       const rows = await db
         .select({ r: friendRequests, u: user, p: profiles })
         .from(friendRequests)
         .innerJoin(user, eq(user.id, friendRequests.fromId))
         .innerJoin(profiles, eq(profiles.userId, friendRequests.fromId))
-        .where(and(eq(friendRequests.toId, me.userId), eq(friendRequests.status, 'pending')))
+        .where(and(eq(friendRequests.toId, me.userId), eq(friendRequests.status, 'pending'), notBlocked))
         .orderBy(desc(friendRequests.createdAt), desc(friendRequests.id))
         .limit(LIST_MAX)
       return rows.map((row) => ({ request: toFriendRequest(row.r), from: toUser(row.u, row.p) }))
     },
 
-    /** Not the caller, not a friend, no pending request either way: most mutual friends first, then by name. */
+    /** Not the caller, not blocked, not a friend, no pending request either way: most mutual friends first, then by name. */
     async suggestions(me: SessionUser, limit: number): Promise<User[]> {
       const mine = await idsOfFriends(me.userId)
       const pending = exists(
@@ -308,7 +322,7 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
       // With no friends there is nothing to count (and a constant in ORDER BY would read as a column position).
       const mutual = mine.length === 0 ? [] : [desc(sql`(select count(*) from ${friendships} where ${mutualFriends})`)]
       const rows = await selectPeople(db)
-        .where(and(ne(user.id, me.userId), not(isFriendOf(me.userId)), not(pending)))
+        .where(and(ne(user.id, me.userId), not(isFriendOf(me.userId)), not(pending), notBlocked))
         .orderBy(...mutual, ...byName())
         .limit(limit)
       return rows.map((r) => toUser(r.u, r.p))

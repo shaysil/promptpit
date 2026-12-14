@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DATA_ROUTES, type IncomingRequest } from '../../../shared/data-api.ts'
 import type { FriendRequest, FriendState, Notification, User } from '../../../shared/domain/types.ts'
-import { alertPrefs, friendRequests, friendships, notifications } from '../../_db/schema.ts'
+import { alertPrefs, friendRequests, friendships, notifications, user } from '../../_db/schema.ts'
 import { clearContent, client, signInAgain, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
 import { befriend } from '../../_test/factories.ts'
@@ -32,6 +32,7 @@ afterAll(async () => {
 })
 beforeEach(async () => {
   await clearContent(handle.db)
+  await handle.db.update(user).set({ banned: false })
 })
 
 const db = () => handle.db
@@ -278,5 +279,65 @@ describe('suggestions', () => {
 
   it('refuses a limit over the cap', async () => {
     expect((await as(a)('GET', DATA_ROUTES.friendSuggestions(51))).status).toBe(400)
+  })
+})
+
+// An admin-blocked account (SPEC §6.12) is left out of every list that offers people for a new interaction; the friendship and
+// request rows stay, so unblocking brings everything back.
+describe('admin-blocked people', () => {
+  const setBanned = (p: Person, banned: boolean) => db().update(user).set({ banned }).where(eq(user.id, p.id))
+  const friendsOf = async (viewer: Person, of: Person) => (await as(viewer)<User[]>('GET', DATA_ROUTES.userFriends(of.id))).data.map((u) => u.id)
+  const idsOf = async (viewer: Person, of: Person) => (await as(viewer)<string[]>('GET', DATA_ROUTES.userFriendIds(of.id))).data
+
+  it('friends and friend-ids leave a blocked friend out for everyone, and unblocking brings them back', async () => {
+    await befriend(db(), a.id, b.id)
+    await befriend(db(), a.id, c.id)
+    await befriend(db(), b.id, c.id)
+    await setBanned(b, true)
+    expect(await friendsOf(a, a)).toEqual([c.id])
+    expect(await friendsOf(d, a)).toEqual([c.id])
+    expect(await friendsOf(a, c)).toEqual([a.id])
+    expect(await idsOf(a, a)).toEqual([c.id])
+    expect(await pairs()).toHaveLength(3)
+    await setBanned(b, false)
+    expect(await friendsOf(a, a)).toEqual([b.id, c.id])
+    expect((await idsOf(a, a)).sort()).toEqual([b.id, c.id].sort())
+  })
+
+  it('suggestions do not offer a blocked person, and offer them again after unblocking', async () => {
+    await setBanned(c, true)
+    expect((await as(a)<User[]>('GET', DATA_ROUTES.friendSuggestions())).data.map((u) => u.id)).toEqual([b.id, d.id, e.id])
+    await setBanned(c, false)
+    expect((await as(a)<User[]>('GET', DATA_ROUTES.friendSuggestions())).data.map((u) => u.id)).toEqual([b.id, c.id, d.id, e.id])
+  })
+
+  it('incoming requests hide a blocked sender, keep the row and the request comes back when unblocked', async () => {
+    const sent = await send(b, a)
+    await setBanned(b, true)
+    expect((await as(a)<IncomingRequest[]>('GET', DATA_ROUTES.incomingRequests())).data).toEqual([])
+    // Not listed, so not answerable either.
+    const accepted = await accept(a, sent.data.id)
+    expect(accepted.status).toBe(403)
+    expect(await pairs()).toHaveLength(0)
+    expect((await requests())[0]).toMatchObject({ status: 'pending' })
+    await setBanned(b, false)
+    expect((await as(a)<IncomingRequest[]>('GET', DATA_ROUTES.incomingRequests())).data).toHaveLength(1)
+    expect((await accept(a, sent.data.id)).status).toBe(204)
+  })
+
+  it('a request to a blocked person is refused with the reason blocked and creates nothing', async () => {
+    await setBanned(b, true)
+    const res = await send(a, b)
+    expect(res.status).toBe(403)
+    expect(res.error?.reason).toBe('blocked')
+    expect(await requests()).toHaveLength(0)
+    expect(await alertsOf(b.id)).toHaveLength(0)
+  })
+
+  it('a blocked friend can still be unfriended', async () => {
+    await befriend(db(), a.id, b.id)
+    await setBanned(b, true)
+    expect((await as(a)('DELETE', DATA_ROUTES.friend(b.id))).status).toBe(204)
+    expect(await pairs()).toHaveLength(0)
   })
 })
