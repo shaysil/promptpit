@@ -6,6 +6,7 @@ import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { CHAT_ROUTES } from '@shared/chat-api.ts'
 import { DATA_ROUTES } from '@shared/data-api.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { createHttpDataLayer, DataProvider } from '@/data'
@@ -379,5 +380,28 @@ describe('Hebrew', () => {
     } finally {
       await initI18n('en')
     }
+  })
+})
+
+describe('presence dots (RC-spec §4)', () => {
+  const dotsOf = (li: HTMLElement) => li.querySelectorAll('[data-slot="presence-dot"]').length
+
+  it('shows the green dot on an online friend, never on a non-friend or on you', async () => {
+    // The server's list holds friends only; the page also must not mark you if your own id is in it.
+    server.use(http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online: [OMAR.id, ME.id] })))
+    open()
+    const list = await directory()
+    await waitFor(() => expect(dotsOf(rowOf(list, 'Omar Haddad'))).toBe(1))
+    expect(within(rowOf(list, 'Omar Haddad')).getByRole('img', { name: en.messages.online })).toBeInTheDocument()
+    for (const name of ['Chen Wei', 'יעל כהן']) expect(dotsOf(rowOf(list, name))).toBe(0)
+    const mine = names(list).indexOf('Maya')
+    if (mine >= 0) expect(dotsOf(rows(list)[mine]!)).toBe(0)
+  })
+
+  it('shows no dot while the online list is loading or when it fails', async () => {
+    server.use(http.get(`*${CHAT_ROUTES.presence()}`, () => failure(500, 'server')))
+    open()
+    const list = await directory()
+    expect(list.querySelectorAll('[data-slot="presence-dot"]')).toHaveLength(0)
   })
 })

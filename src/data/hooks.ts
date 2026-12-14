@@ -681,6 +681,16 @@ export function useOnlineFriends(): DataState<string[]> {
   return useRead(keys.presence, () => data.presence.online(), { poll: true })
 }
 
+/**
+ * Whether to show the green dot on this person's avatar (RC-spec §4): they are in the online list, which holds friends
+ * who are online and shown and nobody else. Never yourself. While the list loads, or when it fails, there is no dot.
+ */
+export function useIsOnline(userId: string): boolean {
+  const online = useOnlineFriends()
+  const me = useCurrentUser()
+  return userId !== me?.id && (online.data?.includes(userId) ?? false)
+}
+
 /** "Show when I'm online". */
 export function usePrivacy(): DataState<PrivacyPrefs> {
   const data = useData()

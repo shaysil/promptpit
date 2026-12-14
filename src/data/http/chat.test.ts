@@ -1,6 +1,6 @@
 // ChatRepo and PresenceRepo over msw (PLAN RC.12): the routes, the send queue wired to the cache and the network, and the drafts
 // that follow a first direct message. The queue's own timing is in chat-queue.test.ts.
-import { QueryClient, onlineManager } from '@tanstack/react-query'
+import { QueryClient, QueryObserver, onlineManager } from '@tanstack/react-query'
 import { HttpResponse, delay } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -568,6 +568,31 @@ describe('presence: two quick changes', () => {
     waiting[0]!(failure(500, 'server')) // the older one fails last: it must not put its old value back
     await first.catch(() => {})
     expect(queryClient.getQueryData(keys.privacy)).toEqual({ showOnline: true })
+  })
+
+  it('when two quick changes both fail, the cache ends with the server value, not the first one\'s optimistic value', async () => {
+    const waiting: Array<(r: Response) => void> = []
+    server.use(
+      http.get('*/api/data/prefs/privacy', () => data({ showOnline: true })),
+      http.put('*/api/data/prefs/privacy', () => new Promise<Response>((resolve) => waiting.push(resolve))),
+    )
+    // The switch is on screen, so the read is active and refetches when it is invalidated.
+    const observer = new QueryObserver(queryClient, { queryKey: keys.privacy, queryFn: () => layer.presence.getPrivacy() })
+    const unsubscribe = observer.subscribe(() => {})
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.privacy)).toEqual({ showOnline: true }))
+    const first = layer.presence.setPrivacy(false).catch(() => {})
+    await settle()
+    const second = layer.presence.setPrivacy(true).catch(() => {})
+    await settle()
+    expect(waiting).toHaveLength(2)
+    waiting[0]!(failure(500, 'server')) // the older one fails first ...
+    await first
+    waiting[1]!(failure(500, 'server')) // ... then the newest: its "before" was the older one's guess
+    await second
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.privacy)).toEqual({ showOnline: true }))
+    // It read the value again after the last answer (invalidation), instead of restoring a guess.
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ method: 'GET', path: '/api/data/prefs/privacy' }))
+    unsubscribe()
   })
 
   it('a read that is out when the switch is pressed is cancelled, so it cannot overwrite the choice', async () => {

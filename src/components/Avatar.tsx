@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { tintFor } from '@shared/rules/avatar.ts'
+import { PresenceDot } from '@/components/PresenceDot'
 import { TINT_BG } from '@/lib/tints'
 import { cn } from '@/lib/utils'
 
@@ -30,6 +31,9 @@ const SIZE_CLASS: Record<AvatarSize, string> = {
   112: 'size-28 avatar-initials-lg',
 }
 
+/** Where the dot sits: on the circle's edge at the bottom-end diagonal, which is the box corner for small avatars and further in for large ones. */
+const DOT_AT: Partial<Record<AvatarSize, string>> = { 64: 'end-[3px] bottom-[3px]', 76: 'end-[5px] bottom-[5px]', 112: 'end-2.5 bottom-2.5' }
+
 interface AvatarProps {
   name: string
   /** Picks the tint (`tintFor`). Falls back to `name`, so pass the handle wherever there is one. */
@@ -42,16 +46,20 @@ interface AvatarProps {
   className?: string
   /** Use next to a visible name: the image gets `alt=""` and the initials are hidden from assistive tech. */
   decorative?: boolean
+  /** A friend who is online (RC-spec §4): the green dot sits at the end-bottom corner, outside the avatar's clip. The caller decides (`useIsOnline`); nobody else gets a dot. */
+  online?: boolean
+  /** The dot's ring colour class when the surface behind is not `--bg`. */
+  dotRing?: string
 }
 
 /** Round avatar (SPEC §7.4): initials (weight 600) on the person's tint (the current user too), or the GitHub avatar. */
-export function Avatar({ name, handle, src, fallbackSrc, size = 38, className, decorative = false }: AvatarProps) {
+export function Avatar({ name, handle, src, fallbackSrc, size = 38, className, decorative = false, online = false, dotRing }: AvatarProps) {
   // The sources that failed to load, by value: a new `src` is tried afresh.
   const [failed, setFailed] = useState<readonly string[]>([])
   const initials = initialsOf(name)
   const current = [src, fallbackSrc].find((source): source is string => !!source && !failed.includes(source))
 
-  return (
+  const face = (
     <span
       data-slot="avatar"
       className={cn(
@@ -81,6 +89,13 @@ export function Avatar({ name, handle, src, fallbackSrc, size = 38, className, d
           {initials}
         </span>
       )}
+    </span>
+  )
+  if (!online) return face
+  return (
+    <span className="relative inline-flex shrink-0">
+      {face}
+      <PresenceDot ring={dotRing} className={cn('absolute', DOT_AT[size] ?? 'end-0 bottom-0')} />
     </span>
   )
 }

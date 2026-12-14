@@ -9,13 +9,14 @@ import { AccountSection } from './sections/AccountSection'
 import { AlertsSection } from './sections/AlertsSection'
 import { InstallSection } from './sections/InstallSection'
 import { LanguageSection } from './sections/LanguageSection'
+import { PrivacySection } from './sections/PrivacySection'
 import { ProfileSection } from './sections/ProfileSection'
 import { ThemeSection } from './sections/ThemeSection'
 import { useSectionAnchor } from './useSectionAnchor'
 
 /**
  * Settings (SPEC §6.11, NETWORK §2): one centred column of white cards, 560 px at most, each section an anchor:
- * `#profile #language #theme #alerts #install #account #accounts #demo`. The demo tools show only in local development
+ * `#profile #language #theme #alerts #privacy #install #account #accounts #demo`. The demo tools show only in local development
  * (DemoTools decides).
  */
 export function SettingsPage() {
@@ -36,6 +37,7 @@ export function SettingsPage() {
       <LanguageSection />
       <ThemeSection />
       <AlertsSection />
+      <PrivacySection />
       <InstallSection />
       <AccountSection />
       <ConnectedSignIns />

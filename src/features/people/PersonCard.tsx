@@ -4,6 +4,7 @@ import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { Avatar } from '@/components/Avatar'
 import { Card } from '@/components/ui/card'
+import { useIsOnline } from '@/data'
 import type { User } from '@/data/types'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
@@ -18,9 +19,10 @@ interface PersonCardProps {
 /** A person in a list or grid (NETWORK §7: like a cohort row, wider). The whole card opens the profile, through the name. */
 export function PersonCard({ person, action, className }: PersonCardProps) {
   const uiDir = useUiDir()
+  const online = useIsOnline(person.id)
   return (
     <Card className={cn('relative flex h-full min-w-0 items-start gap-3', className)}>
-      <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={44} decorative />
+      <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={44} decorative online={online} />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_220px] flex-col items-start">
           <Link

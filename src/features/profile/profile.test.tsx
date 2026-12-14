@@ -6,6 +6,7 @@ import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHAT_ROUTES } from '@shared/chat-api.ts'
 import { DATA_ROUTES } from '@shared/data-api.ts'
 import { createHttpDataLayer, DataProvider, type PostCounts } from '@/data'
 import { data, failure, githubHandlers, ME, OTHER, page, PATHS, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
@@ -392,3 +393,29 @@ describe('Hebrew', () => {
     }
   })
 })
+
+describe('presence dot on the profile (RC-spec §4)', () => {
+  it('shows the green dot on an online friend\'s avatar', async () => {
+    server.use(http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online: [OMAR.id] })))
+    open()
+    const card = await header()
+    await waitFor(() => expect(card.querySelectorAll('[data-slot="presence-dot"]')).toHaveLength(1))
+  })
+
+  it('shows no dot for a person who is not in the online list', async () => {
+    open()
+    const card = await header()
+    await settle()
+    expect(card.querySelectorAll('[data-slot="presence-dot"]')).toHaveLength(0)
+  })
+
+  it('never shows a dot on your own profile', async () => {
+    people = [ME, OMAR]
+    server.use(http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online: [ME.id, OMAR.id] })))
+    open('/u/maya')
+    const card = await header('Maya')
+    await settle()
+    expect(card.querySelectorAll('[data-slot="presence-dot"]')).toHaveLength(0)
+  })
+})
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))

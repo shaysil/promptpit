@@ -9,6 +9,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { toast } from 'sonner'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHAT_ROUTES } from '@shared/chat-api.ts'
 import { routes } from '@/app/router'
 import { Toaster } from '@/components/ui/sonner'
 import { DataProvider, createHttpDataLayer, type AlertPrefs, type DataLayer } from '@/data'
@@ -37,6 +38,7 @@ beforeEach(async () => {
     ...auth.handlers,
     http.get(`*${PATHS.connectedProviders}`, () => HttpResponse.json(connected.map((providerId) => ({ providerId })))),
     http.get(`*${PATHS.unread}`, () => data({ count: 0 })),
+    http.get(`*${CHAT_ROUTES.privacyPrefs()}`, () => data({ showOnline: true })),
     http.get(`*${PATHS.alertPrefs}`, () => data(alertPrefs)),
     http.patch(`*${PATHS.alertPrefs}`, async ({ request }) => {
       alertPrefs = { ...alertPrefs, ...((await request.json()) as Partial<AlertPrefs>) }
@@ -89,12 +91,13 @@ describe('the page', () => {
     await section('Account')
     const cards = [...page.querySelectorAll('[data-slot="card"]')]
     // No provider is set up here, so no Connected sign-ins card.
-    expect(cards.map((c) => c.getAttribute('id'))).toEqual(['profile', 'language', 'theme', 'alerts', 'install', 'account'])
+    expect(cards.map((c) => c.getAttribute('id'))).toEqual(['profile', 'language', 'theme', 'alerts', 'privacy', 'install', 'account'])
     expect(cards.map((c) => c.querySelector('h2')?.textContent)).toEqual([
       'Profile',
       'Language',
       'Theme',
       'Alerts',
+      'Privacy',
       'Install the app',
       'Account',
     ])
