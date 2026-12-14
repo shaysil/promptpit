@@ -25,8 +25,14 @@ export function Dock() {
       document.documentElement.style.removeProperty('--dock-clearance')
     }
   }, [clearance])
+  // An empty dock is no landmark: a screen reader would meet a region with nothing in it, and the page would count a third column.
+  const Root = windows.length > 0 || heads.length > 0 ? 'aside' : 'div'
   return (
-    <aside aria-label={t('dock.label')} data-slot="chat-dock" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end justify-end gap-3 pe-4">
+    <Root
+      aria-label={Root === 'aside' ? t('dock.label') : undefined}
+      data-slot="chat-dock"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end justify-end gap-3 pe-4"
+    >
       {windows.map((id) => (
         <DockWindow key={id} id={id} />
       ))}
@@ -36,6 +42,6 @@ export function Dock() {
           <ChatHead key={id} id={id} rows={conversations.data} />
         ))}
       </div>
-    </aside>
+    </Root>
   )
 }

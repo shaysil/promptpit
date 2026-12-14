@@ -174,7 +174,15 @@ const stored = () => {
 }
 
 describe('where the dock shows', () => {
-  it('is a labelled region along the bottom at the inline-end, from 1120 px', async () => {
+  it('has no landmark while it holds no window and no head', async () => {
+    mount()
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    expect(dockEl()!.tagName).toBe('DIV')
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('is a labelled region along the bottom at the inline-end, from 1120 px, once it has a window or a head', async () => {
+    dockStore.open('c1')
     mount()
     await waitFor(() => expect(dockEl()).not.toBeNull())
     expect(dockEl()!.tagName).toBe('ASIDE')
