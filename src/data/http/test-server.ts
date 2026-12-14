@@ -56,7 +56,14 @@ export const sessionHandlers = () => [
   http.get('*/api/data/me', () => data(INFO as unknown as JsonBodyType)),
   // The Messages badge in the shell reads this; a test that needs a count answers it first.
   http.get(`*${CHAT_ROUTES.unread()}`, () => data({ count: 0 })),
-  // Presence dots (on People cards, the profile, the side column) and "Show when I'm online" read these; nobody is online.
+]
+
+/**
+ * Defaults for the presence dots (on People cards and the profile) and "Show when I'm online": nobody is online. Not part
+ * of `sessionHandlers`: the first handler that matches wins, so a default there would shadow a test's own answer that
+ * comes after it. Put these after the test's own handlers, or pass them to `server.use` first.
+ */
+export const presenceDefaults = () => [
   http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online: [] })),
   http.get(`*${CHAT_ROUTES.privacyPrefs()}`, () => data({ showOnline: true })),
 ]

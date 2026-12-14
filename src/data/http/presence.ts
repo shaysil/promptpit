@@ -47,7 +47,8 @@ export function createPresence(ctx: HttpContext): PresenceRepo {
         inFlight--
         if (inFlight === 0 && stale) {
           stale = false
-          if (epoch === ctx.session.epoch()) ctx.invalidate(keys.privacy)
+          // The server's value, and what hangs on it: the online list and the dots in the conversation list.
+          if (epoch === ctx.session.epoch()) ctx.invalidate(keys.privacy, keys.presence, keys.conversations)
         }
       }
     },

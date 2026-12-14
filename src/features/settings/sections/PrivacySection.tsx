@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/toast'
 import { ErrorState, OfflineState } from '@/components/DataStates'
@@ -15,6 +16,8 @@ export function PrivacySection() {
   const { t } = useTranslation()
   const { presence } = useData()
   const privacy = usePrivacy()
+  const labelId = useId()
+  const hintId = useId()
 
   const set = async (value: boolean) => {
     try {
@@ -38,16 +41,16 @@ export function PrivacySection() {
       ) : (
         <div className="flex min-h-14 items-center gap-3 py-2">
           <div className="min-w-0 flex-1">
-            <span id="privacy-show-online" className="block text-label">
+            <span id={labelId} className="block text-label">
               {t('settings.privacy.showOnline')}
             </span>
-            <span id="privacy-show-online-hint" className="block text-meta text-muted">
+            <span id={hintId} className="block text-meta text-muted">
               {t('settings.privacy.showOnlineHint')}
             </span>
           </div>
           <Switch
-            aria-labelledby="privacy-show-online"
-            aria-describedby="privacy-show-online-hint"
+            aria-labelledby={labelId}
+            aria-describedby={hintId}
             checked={privacy.data.showOnline}
             onCheckedChange={(value) => void set(value)}
           />

@@ -595,6 +595,25 @@ describe('presence: two quick changes', () => {
     unsubscribe()
   })
 
+  it('when an older change succeeds and the newest fails, the online list and conversations are read again', async () => {
+    const waiting: Array<(r: Response) => void> = []
+    server.use(http.put('*/api/data/prefs/privacy', () => new Promise<Response>((resolve) => waiting.push(resolve))))
+    queryClient.setQueryData(keys.privacy, { showOnline: true })
+    queryClient.setQueryData(keys.presence, ['u2'])
+    queryClient.setQueryData(keys.conversations, [])
+    const first = layer.presence.setPrivacy(false).catch(() => {})
+    await settle()
+    const second = layer.presence.setPrivacy(true).catch(() => {})
+    await settle()
+    waiting[0]!(data({ showOnline: false })) // the server took the older change ...
+    await first
+    waiting[1]!(failure(500, 'server')) // ... and refused the newest
+    await second
+    expect(queryClient.getQueryState(keys.privacy)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(keys.presence)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(keys.conversations)?.isInvalidated).toBe(true)
+  })
+
   it('a read that is out when the switch is pressed is cancelled, so it cannot overwrite the choice', async () => {
     let release!: () => void
     server.use(

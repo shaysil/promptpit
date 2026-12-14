@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { CHAT_ROUTES } from '@shared/chat-api.ts'
 import { DATA_ROUTES } from '@shared/data-api.ts'
 import { createHttpDataLayer, DataProvider, type PostCounts } from '@/data'
-import { data, failure, githubHandlers, ME, OTHER, page, PATHS, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { data, failure, githubHandlers, ME, OTHER, page, PATHS, post, presenceDefaults, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { Post, User } from '@/data/types'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
@@ -31,6 +31,7 @@ let scrolled: Element[]
 
 const handlers = () => [
   ...sessionHandlers(),
+  ...presenceDefaults(),
   ...githubHandlers({ 'o/app': 'https://app.example' }),
   http.get(`*${PATHS.userByHandle}`, ({ params }) => {
     const found = people.find((p) => p.handle === params.handle)
