@@ -86,7 +86,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await page.reload()
       const comments = card(page).locator('[data-slot="comment"]')
       await expect(comments).toHaveCount(2)
-      await expect(card(page).getByRole('button', { name: t.post.more })).toHaveCount(0)
+      // Another person's post still has the menu, with only "Send in a message" (RC.18).
+      await expect(card(page).getByRole('button', { name: t.post.more })).toHaveCount(1)
 
       try {
         const text = `${MARK} ${lang} ${Date.now()}`

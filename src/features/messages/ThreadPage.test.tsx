@@ -386,6 +386,40 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
   })
 })
 
+describe('the unsent thread after a Message button (RC.18)', () => {
+  it('replaces its history entry with the conversation: Back goes to where the button was, not to the unsent thread', async () => {
+    let created = false
+    server.use(
+      http.get(`*${PATHS.userByHandle}`, () => data(OMAR as never)),
+      http.get(DIRECT, () => data((created ? directWith(OMAR) : null) as never)),
+      http.post(`*${CHAT_ROUTES.directMessages()}`, () => {
+        created = true
+        messages = [wireMessage({ id: 'm001', authorId: 'me', body: 'hi Omar', clientId: 'CLIENT' })]
+        return data({ conversationId: 'c1', message: messages[0] } as never)
+      }),
+    )
+    function Sender() {
+      const { chat } = useData()
+      return <button onClick={() => void chat.send({ userId: 'u2' }, { body: 'hi Omar', clientId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' })}>send now</button>
+    }
+    // The person is on /messages, and the Message button pushes the unsent thread.
+    const { router } = mountPage(
+      <>
+        <ThreadPage />
+        <Sender />
+      </>,
+      '/messages',
+      '/messages/to/:handle',
+    )
+    await act(() => router.navigate('/messages/to/omar'))
+    await userEvent.click(await screen.findByRole('button', { name: 'send now' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/messages/c1'))
+    expect(router.state.historyAction).toBe('REPLACE')
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/messages')
+  })
+})
+
 describe('the #m-<id> link and images (RC-spec §1)', () => {
   it('scrolls to the message and marks it', async () => {
     messages = [wireMessage({ id: 'm001' }), wireMessage({ id: 'm002', body: 'the mention' }), wireMessage({ id: 'm003' })]

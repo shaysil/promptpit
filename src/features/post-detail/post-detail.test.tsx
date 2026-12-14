@@ -156,10 +156,10 @@ describe('post card', () => {
     expect(url.closest('p')).toHaveAttribute('dir', 'rtl')
   })
 
-  it('has no More menu and no zero counts for someone with no action', async () => {
+  it('has a More menu with only Send in a message, and no zero counts, for someone with no other action', async () => {
     open()
     const article = await card()
-    expect(within(article).queryByRole('button', { name: en.post.more })).toBeNull()
+    expect(within(article).getByRole('button', { name: en.post.more })).toBeInTheDocument()
     expect(within(article).getByRole('button', { name: en.postCard.like })).toHaveTextContent(/^Like$/)
     expect(within(article).getByRole('button', { name: en.postCard.comment })).toHaveTextContent(/^Comment$/)
     expect(within(article).queryByText(/likes? this/)).toBeNull()

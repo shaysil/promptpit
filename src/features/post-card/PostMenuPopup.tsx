@@ -1,6 +1,6 @@
 // The menu of PostMenu: loaded on the first touch of the "more" button, not with the feed (SPEC §10.2).
 import type { ReactElement, ReactNode } from 'react'
-import { PencilIcon, Trash2Icon } from 'lucide-react'
+import { PencilIcon, SendIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useFirstOpenFocus, type MenuOpenHint } from '@/components/menu-open'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -10,14 +10,18 @@ export default function PostMenuPopup({
   icon,
   hint,
   canEdit,
+  canDelete,
   onEdit,
+  onShare,
   onDelete,
 }: {
   trigger: ReactElement
   icon: ReactNode
   hint?: MenuOpenHint
   canEdit: boolean
+  canDelete: boolean
   onEdit(): void
+  onShare(): void
   onDelete(): void
 }) {
   const { t } = useTranslation()
@@ -33,10 +37,16 @@ export default function PostMenuPopup({
             {t('post.edit')}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem variant="destructive" className="min-h-11" onClick={onDelete}>
-          <Trash2Icon aria-hidden />
-          {t('post.delete')}
+        <DropdownMenuItem className="min-h-11" onClick={onShare}>
+          <SendIcon aria-hidden className="rtl:-scale-x-100" />
+          {t('post.share')}
         </DropdownMenuItem>
+        {canDelete ? (
+          <DropdownMenuItem variant="destructive" className="min-h-11" onClick={onDelete}>
+            <Trash2Icon aria-hidden />
+            {t('post.delete')}
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

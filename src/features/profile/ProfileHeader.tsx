@@ -12,6 +12,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useFriends, useIsOnline, usePostCounts } from '@/data'
 import type { User } from '@/data/types'
+import { MessageButton } from '@/features/messages/MessageButton'
 import { FriendButton } from '@/features/people/FriendButton'
 import { isHttpUrl } from '@/lib/urls'
 import { useUiDir } from '@/lib/useUiDir'
@@ -156,7 +157,14 @@ export function ProfileHeader({ person, own, tab }: { person: User; own: boolean
             <OutLinks person={person} />
             <Counts userId={person.id} />
           </div>
-          {own ? <OwnActions /> : <FriendButton userId={person.id} name={person.displayName} />}
+          {own ? (
+            <OwnActions />
+          ) : (
+            <div data-slot="profile-actions" className="flex flex-wrap items-center gap-2">
+              <FriendButton userId={person.id} name={person.displayName} />
+              <MessageButton userId={person.id} handle={person.handle} name={person.displayName} />
+            </div>
+          )}
         </div>
       </div>
       <nav aria-label={t('profile.tabsLabel')} className="flex gap-7 border-t border-line px-4 sm:px-6">

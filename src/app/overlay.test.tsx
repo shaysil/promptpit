@@ -87,6 +87,14 @@ describe('useOverlay', () => {
     expect(withoutOverlay(router.state.location.search).toString()).toBe('')
   })
 
+  it('opens the share picker: ?view=share&post=<id> (RC.18)', async () => {
+    const { router } = await mount('/p/p1')
+    act(() => api.open({ view: 'share', postId: 'p1' }))
+    await waitFor(() => expect(api.overlay).toEqual({ view: 'share', postId: 'p1' }))
+    expect(router.state.location.search).toBe('?view=share&post=p1')
+    expect(overlayRegistry.share).toBeDefined()
+  })
+
   it('keeps unrelated search params when opening and closing', async () => {
     const { router } = await mount('/?tab=friends')
     act(() => api.open({ view: 'likers', postId: 'p1' }))

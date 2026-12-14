@@ -11,6 +11,7 @@ import { overlayRegistry } from '@/app/overlay-registry'
 import { createHttpDataLayer, DataProvider } from '@/data'
 import { ME, OTHER, PATHS, data, failure, server, sessionHandlers } from '@/data/http/test-server'
 import type { User } from '@/data/types'
+import { isolate } from '@/lib/bidi'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
@@ -89,6 +90,10 @@ describe('LikersDialog (SPEC §6.7)', () => {
     await waitFor(() => expect(within(me!).queryByRole('button')).toBeNull())
     // The actions sit together at the inline-end, room for another one later.
     expect(omar!.querySelector('[data-slot="liker-actions"]')).not.toBeNull()
+    // A friend has Message beside the friend button; a person who is not a friend has none.
+    expect(await within(sofia!).findByRole('button', { name: `Message ${isolate('Sofia Alvarez')}` })).toBeInTheDocument()
+    expect(within(omar!).queryByRole('button', { name: /^Message/ })).toBeNull()
+    expect(within(sofia!).getByRole('button', { name: /^Message/ }).closest('[data-slot="liker-actions"]')).toBe(sofia!.querySelector('[data-slot="liker-actions"]'))
   })
 
   it('a name opens that profile', async () => {

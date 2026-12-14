@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
-export type OverlayView = 'compose' | 'edit' | 'likers' | 'code' | 'live' | 'image' | 'avatar'
+export type OverlayView = 'compose' | 'edit' | 'likers' | 'code' | 'live' | 'image' | 'avatar' | 'share'
 
 export interface OverlayState {
   view: OverlayView
@@ -15,7 +15,7 @@ export interface OverlayState {
   index?: number
 }
 
-const VIEWS: readonly OverlayView[] = ['compose', 'edit', 'likers', 'code', 'live', 'image', 'avatar']
+const VIEWS: readonly OverlayView[] = ['compose', 'edit', 'likers', 'code', 'live', 'image', 'avatar', 'share']
 export const OVERLAY_PARAMS = ['view', 'post', 'msg', 'type', 'path', 'i'] as const
 
 /** Marks a history entry this app pushed for an overlay, so close() knows Back is safe. */

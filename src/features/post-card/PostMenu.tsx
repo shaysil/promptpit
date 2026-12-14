@@ -18,21 +18,26 @@ import { refusalKey } from './refusal'
 const loadPopup = once(() => import('./PostMenuPopup'))
 const loadConfirm = once(() => import('@/components/ConfirmDialog'))
 
-/** "More", only when the viewer has an action in it: Edit and Delete for the author, Delete for an admin. */
+/**
+ * "More" for anyone signed in: Send in a message (RC-spec §4) is for every post; Edit and Delete are the author's, and
+ * an admin's Delete.
+ */
 export function PostMenu({ post, onDeleted }: { post: Post; onDeleted?: () => void }) {
   const me = useCurrentUser()
-  if (!me || !canDeletePost(me, post)) return null
-  return <PostMenuButton post={post} canEdit={canEditPost(me, post)} actorId={me.id} onDeleted={onDeleted} />
+  if (!me) return null
+  return <PostMenuButton post={post} canEdit={canEditPost(me, post)} canDelete={canDeletePost(me, post)} actorId={me.id} onDeleted={onDeleted} />
 }
 
 function PostMenuButton({
   post,
   canEdit,
+  canDelete,
   actorId,
   onDeleted,
 }: {
   post: Post
   canEdit: boolean
+  canDelete: boolean
   actorId: string
   onDeleted?: () => void
 }) {
@@ -87,7 +92,9 @@ function PostMenuButton({
           icon={icon}
           hint={hint}
           canEdit={canEdit}
+          canDelete={canDelete}
           onEdit={() => open({ view: 'edit', postId: post.id })}
+          onShare={() => open({ view: 'share', postId: post.id })}
           onDelete={() => {
             setConfirming(true)
             confirm.request()

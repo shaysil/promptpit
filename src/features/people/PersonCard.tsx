@@ -6,6 +6,7 @@ import { Avatar } from '@/components/Avatar'
 import { Card } from '@/components/ui/card'
 import { useIsOnline } from '@/data'
 import type { User } from '@/data/types'
+import { MessageButton } from '@/features/messages/MessageButton'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 
@@ -16,7 +17,10 @@ interface PersonCardProps {
   className?: string
 }
 
-/** A person in a list or grid (NETWORK §7: like a cohort row, wider). The whole card opens the profile, through the name. */
+/**
+ * A person in a list or grid (NETWORK §7: like a cohort row, wider). The whole card opens the profile, through the name.
+ * A friend's card also has Message (RC-spec §1), after the card's own action.
+ */
 export function PersonCard({ person, action, className }: PersonCardProps) {
   const uiDir = useUiDir()
   const online = useIsOnline(person.id)
@@ -42,8 +46,9 @@ export function PersonCard({ person, action, className }: PersonCardProps) {
           ) : null}
         </div>
         {action ? (
-          <div data-slot="person-action" className="relative z-10 max-w-full">
+          <div data-slot="person-action" className="relative z-10 flex max-w-full flex-wrap items-center gap-2">
             {action}
+            <MessageButton userId={person.id} handle={person.handle} name={person.displayName} />
           </div>
         ) : null}
       </div>

@@ -207,6 +207,19 @@ describe('the directory', () => {
     expect(add).toHaveClass('border-line-strong')
   })
 
+  it('has a Message button on a friend’s card only, beside the friend button', async () => {
+    requests = []
+    open()
+    const list = await directory()
+    const omar = rowOf(list, 'Omar Haddad')
+    const message = await within(omar).findByRole('button', { name: `Message ${isolate('Omar Haddad')}` })
+    expect(message).not.toHaveClass('bg-brand')
+    expect(message.closest('[data-slot="person-action"]')).toBe(within(omar).getByRole('button', { name: en.friend.friends }).closest('[data-slot="person-action"]'))
+    await within(rowOf(list, 'Chen Wei')).findByRole('button', { name: en.friend.add })
+    expect(within(rowOf(list, 'Chen Wei')).queryByRole('button', { name: /^Message/ })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /^Message/ })).toHaveLength(1)
+  })
+
   it('has its own heading, which names the list, after the requests', async () => {
     open()
     const list = await directory()
