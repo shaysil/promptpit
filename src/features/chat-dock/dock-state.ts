@@ -139,6 +139,9 @@ export const dockStore = {
   },
   /** Names the signed-in account (none: signed out). Called by the dock and the Open chat hook; changes nothing stored. */
   bind(user: string | undefined) {
+    // A new account (or a sign-out) drops the copy kept in this tab: sign-out clears storage, and the copy must not
+    // bring the old windows back when the same person signs in again without a reload.
+    if (user !== bound) memory = undefined
     bound = user
   },
   /** Reads the stored dock again (tests; another tab's change comes through the storage event). */

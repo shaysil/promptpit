@@ -510,8 +510,10 @@ describe('the Messages item and its list', () => {
     expect(within(list).getAllByRole('button')).toHaveLength(5)
     expect(screen.getByRole('link', { name: en.dock.seeAll })).toHaveAttribute('href', '/messages')
     await userEvent.click(within(list).getByRole('button', { name: /יעל כהן/ }))
-    expect(await screen.findByRole('dialog', { name: 'יעל כהן' })).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'יעל כהן' })
     await waitFor(() => expect(screen.queryByRole('list', { name: en.dock.listTitle })).toBeNull())
+    // The closing popover does not pull the focus back to its trigger: it stays in the new window.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
   })
 
   it('names the unread conversations on the button', async () => {

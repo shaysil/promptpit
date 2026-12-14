@@ -1,6 +1,6 @@
 // The dock's window rules (RC-spec §3, PLAN RC.19): three windows, the oldest collapses into a head, the state survives a reload.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readUiPrefs } from '@/data/ui-prefs'
+import { readUiPrefs, writeUiPrefs } from '@/data/ui-prefs'
 import { closeChat, dockStore, headsOf, minimizeChat, openChat, replaceChat, windowsOf, type DockState } from './dock-state'
 
 const EMPTY: DockState = { open: [], minimized: [] }
@@ -82,6 +82,16 @@ describe('dockStore (device storage)', () => {
     expect(dockStore.get().dock).toEqual({ open: ['a', 'b'], minimized: ['a'] })
     dockStore.reload()
     expect(dockStore.get().dock).toEqual({ open: ['a', 'b'], minimized: ['a'] })
+  })
+
+  it('after sign-out clears storage, the same person signing in again in this tab gets no old windows back', () => {
+    dockStore.open('a')
+    writeUiPrefs({ dock: undefined }) // what the session's sign-out does
+    dockStore.bind(undefined)
+    dockStore.bind('me')
+    expect(dockStore.get().dock).toEqual({ open: [], minimized: [] })
+    dockStore.open('b')
+    expect(readUiPrefs().dock).toEqual({ user: 'me', open: ['b'], minimized: [] })
   })
 
   it('shows nothing to another account or to nobody, and does not change their dock', () => {
