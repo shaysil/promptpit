@@ -20,8 +20,10 @@ const stateKey = (friend: { state: string; requestId?: string }) => `${friend.st
  * The friend button and its states (SPEC §6.8): Add friend; Requested with Cancel request; Accept and Decline; Friends
  * with Unfriend behind a confirm dialog. Nothing for yourself. One action at a time, however fast the taps are.
  * `quiet` is for rows of people (NETWORK §5, §7): Add friend is neutral there, so a list is not a column of violet.
+ * `blocked` (the person's `User.blocked`, SPEC §6.12) offers no Add friend and no Accept: a full-size button says "This account is
+ * blocked" in its place, a quiet row shows nothing. Cancel request, Unfriend and Decline still work, so what exists can be ended.
  */
-export function FriendButton({ userId, name, quiet }: { userId: string; name: string; quiet?: boolean }) {
+export function FriendButton({ userId, name, quiet, blocked }: { userId: string; name: string; quiet?: boolean; blocked?: boolean }) {
   const { t } = useTranslation()
   const data = useData()
   const me = useCurrentUser()
@@ -86,7 +88,8 @@ export function FriendButton({ userId, name, quiet }: { userId: string; name: st
       await action()
     } catch (error) {
       const offline = error instanceof DataError && error.code === 'offline'
-      toast.error(t(offline ? 'auth.error.offline' : 'common.actionFailed'))
+      const blockedNow = error instanceof DataError && error.code === 'forbidden' && error.reason === 'blocked'
+      toast.error(t(offline ? 'auth.error.offline' : blockedNow ? 'friend.blocked' : 'common.actionFailed'))
       return release()
     }
     if (shown.current !== from) return release()
@@ -101,6 +104,14 @@ export function FriendButton({ userId, name, quiet }: { userId: string; name: st
       if (request.status === 'pending') toast.success(t('friend.requestSent'))
     })
 
+  if (blocked && friend.state === 'none') {
+    return quiet ? null : (
+      <p data-slot="friend-blocked" className="text-meta text-muted">
+        {t('friend.blocked')}
+      </p>
+    )
+  }
+
   const guard: ComponentProps<typeof Button> = { 'aria-disabled': busy || undefined, className: BUSY }
 
   return (
@@ -113,10 +124,12 @@ export function FriendButton({ userId, name, quiet }: { userId: string; name: st
       ) : null}
       {friend.state === 'incoming' ? (
         <>
-          <Button {...guard} onClick={() => void run(() => data.friends.accept(me.id, friend.requestId!))}>
-            <CheckIcon aria-hidden />
-            {t('friend.accept')}
-          </Button>
+          {blocked ? null : (
+            <Button {...guard} onClick={() => void run(() => data.friends.accept(me.id, friend.requestId!))}>
+              <CheckIcon aria-hidden />
+              {t('friend.accept')}
+            </Button>
+          )}
           <Button {...guard} variant="secondary" onClick={() => void run(() => data.friends.decline(me.id, friend.requestId!))}>
             <XIcon aria-hidden />
             {t('friend.decline')}

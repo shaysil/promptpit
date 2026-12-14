@@ -142,7 +142,7 @@ export function useMentionState({ value, onChange, field, candidates }: Options)
 
   const trigger = useMemo(() => (focused && ready ? mentionTrigger(view.text, caret, view.ranges) : null), [focused, ready, view, caret])
   const options = useMemo(
-    () => (trigger ? matchPeople(candidates ?? directory.users ?? [], trigger.query, friendIds, i18n.language) : []),
+    () => (trigger ? matchPeople(candidates ?? (directory.users ?? []).filter((u) => !u.blocked), trigger.query, friendIds, i18n.language) : []),
     [trigger, candidates, directory.users, friendIds, i18n.language],
   )
   const mentions = useMemo(() => mentionIds(value).length, [value])

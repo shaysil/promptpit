@@ -5,7 +5,7 @@ import { DATA_ROUTES } from '../../../shared/data-api.ts'
 import type { User } from '../../../shared/domain/types.ts'
 import { newId } from '../../../shared/domain/ids.ts'
 import { mediaKey } from '../../../shared/rules/media.ts'
-import { media, profiles } from '../../_db/schema.ts'
+import { media, profiles, user } from '../../_db/schema.ts'
 import { clearContent, client, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
 import { befriend } from '../../_test/factories.ts'
@@ -41,6 +41,22 @@ describe('GET /users', () => {
     expect(res.status).toBe(200)
     expect(res.data.map((u) => u.displayName)).toEqual(['Adi Admin', 'ben Reader', 'Maya'])
     expect(res.text).not.toMatch(/email|@x\.io/)
+  })
+
+  it('marks a blocked account (SPEC §6.12) and keeps it in the list, so its posts and mentions still resolve', async () => {
+    await handle.db.update(user).set({ banned: true }).where(eq(user.id, ben.id))
+    try {
+      const res = await as(maya)<User[]>('GET', DATA_ROUTES.users())
+      expect(res.data.map((u) => [u.id, u.blocked])).toEqual([
+        [adi.id, undefined],
+        [ben.id, true],
+        [maya.id, undefined],
+      ])
+      expect((await as(maya)<User>('GET', DATA_ROUTES.user(ben.id))).data.blocked).toBe(true)
+    } finally {
+      await handle.db.update(user).set({ banned: false }).where(eq(user.id, ben.id))
+    }
+    expect((await as(maya)<User>('GET', DATA_ROUTES.user(ben.id))).data).not.toHaveProperty('blocked')
   })
 
   it('gets one person by id, and 404 for an unknown id', async () => {

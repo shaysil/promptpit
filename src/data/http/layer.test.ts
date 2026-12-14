@@ -524,6 +524,26 @@ describe('a friend action', () => {
   })
 })
 
+describe('a refused request to a blocked account', () => {
+  it('reads the people again, so the account is marked blocked and leaves the lists (SPEC §6.12)', async () => {
+    let blocked = false
+    server.use(
+      http.get('*/api/data/users', () => data([{ id: 'u2', handle: 'omar', displayName: 'Omar', role: 'member', locale: 'en', createdAt: '2026-01-01T00:00:00.000Z', ...(blocked ? { blocked: true } : {}) }] as never)),
+      http.post('*/api/data/friends/requests', () => {
+        blocked = true
+        return failure(403, 'forbidden', 'blocked')
+      }),
+    )
+    await layer.session.current()
+    const observer = new QueryObserver(queryClient, { queryKey: keys.users, queryFn: () => layer.users.list() })
+    const stop = observer.subscribe(() => {})
+    await vi.waitFor(() => expect(queryClient.getQueryData<{ blocked?: true }[]>(keys.users)?.[0]).not.toHaveProperty('blocked'))
+    await expect(layer.friends.send('me', 'u2')).rejects.toMatchObject({ code: 'forbidden', reason: 'blocked' })
+    await vi.waitFor(() => expect(queryClient.getQueryData<{ blocked?: true }[]>(keys.users)?.[0]?.blocked).toBe(true))
+    stop()
+  })
+})
+
 describe('acting as someone else', () => {
   it.each<[string, (l: DataLayer) => Promise<unknown>]>([
     ['posts.create', (l) => l.posts.create('u2', { type: 'text', caption: 'x' })],

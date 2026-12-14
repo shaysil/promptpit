@@ -117,7 +117,8 @@ export function PeoplePage() {
   } else if (users.status === 'error') content = <ErrorState mascot="error" onRetry={users.refetch} />
   else if (!users.data || incoming.status === 'loading') content = <Loading />
   else {
-    const others = users.data.filter((p) => p.id !== me?.id)
+    // A blocked account (SPEC §6.12) is not offered here; it stays in the list the data layer returns, so names and mentions resolve.
+    const others = users.data.filter((p) => p.id !== me?.id && !p.blocked)
     content = (
       <>
         {requests.length ? <RequestsList requests={requests} /> : null}

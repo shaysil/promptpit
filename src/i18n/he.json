@@ -336,7 +336,8 @@
     "unfriend": "הסרה מהחברים",
     "unfriendTitle": "להסיר את {{name}} מהחברים?",
     "unfriendBody": "הפוסטים לא יופיעו יותר בלשונית החברים. אפשר לשלוח בקשה חדשה בהמשך.",
-    "requestSent": "הבקשה נשלחה"
+    "requestSent": "הבקשה נשלחה",
+    "blocked": "החשבון הזה חסום"
   },
   "postDetail": {
     "title": "פוסט"

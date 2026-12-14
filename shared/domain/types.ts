@@ -20,6 +20,8 @@ export interface User {
   website?: string
   locale: Lang
   avatarMediaId?: ID
+  /** Set (true) only when an admin has blocked the account (SPEC §6.12). Such an account is not offered for new interactions. */
+  blocked?: true
   createdAt: string
 }
 

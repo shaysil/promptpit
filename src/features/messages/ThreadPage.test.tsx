@@ -343,6 +343,15 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
     expect(container.querySelector('[data-slot="chat-composer-slot"]')).toBeNull()
   })
 
+  it('shows a blocked person as read-only with the blocked copy: no composer, no Add friend (SPEC §6.12)', async () => {
+    friendState = { state: 'none' }
+    server.use(http.get(`*${PATHS.userByHandle}`, () => data({ ...OMAR, blocked: true } as never)))
+    const { container } = unsent()
+    expect(await screen.findByText(en.chat.readOnly.blocked)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add friend/ })).toBeNull()
+    expect(container.querySelector('[data-slot="chat-composer-slot"]')).toBeNull()
+  })
+
   it('is not found for an unknown handle', async () => {
     unsent('/messages/to/nobody')
     expect(await screen.findByRole('heading', { level: 1, name: en.notFound.title })).toBeInTheDocument()

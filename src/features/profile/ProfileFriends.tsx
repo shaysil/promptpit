@@ -43,7 +43,7 @@ export function ProfileFriends({ userId, own }: { userId: string; own: boolean }
     <ul aria-label={t('profile.tab.friends')} className={GRID}>
       {friends.map((person) => (
         <li key={person.id} className="min-w-0">
-          <PersonCard person={person} action={<FriendButton userId={person.id} name={person.displayName} quiet />} />
+          <PersonCard person={person} action={<FriendButton userId={person.id} name={person.displayName} quiet blocked={person.blocked} />} />
         </li>
       ))}
     </ul>

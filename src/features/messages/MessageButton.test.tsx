@@ -52,6 +52,13 @@ describe('MessageButton (RC-spec §1)', () => {
     expect(button.className).not.toMatch(/\bbg-brand\b/)
   })
 
+  it('is absent for a friend whose account is blocked (SPEC §6.12)', async () => {
+    mount(<MessageButton userId="u2" handle="omar" name="Omar Haddad" blocked />)
+    await waitFor(() => expect(seen.some((s) => s.path.includes('/friends/state/'))).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it.each([['none'], ['incoming'], ['outgoing'], ['self']])('is absent when the state is %s (friends only)', async (state) => {
     friendState = { state }
     mount()
