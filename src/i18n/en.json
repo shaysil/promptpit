@@ -595,6 +595,23 @@
       "sharedPending": "Sending a shared post…",
       "sharedUnavailable": "This post is no longer available"
     },
+    "composer": {
+      "placeholder": "Write a message",
+      "label": "Message",
+      "send": "Send",
+      "addImages": "Add images",
+      "imagesOffline": "You're offline. Images can't be added.",
+      "imagesWaiting": "Send is available when every image has uploaded.",
+      "imagesMax": "A message can have up to {{max}} images.",
+      "codeBlock": "Code block",
+      "codeLabel": "Code label (optional)",
+      "codeLabelPlaceholder": "Label, e.g. Prompt or TypeScript",
+      "codeText": "Code",
+      "codePlaceholder": "Paste or type the code",
+      "removeCode": "Remove code block",
+      "tooLong": "A message can have up to {{max}} characters.",
+      "codeTooLong": "Code can have up to {{max}} characters."
+    },
     "code": {
       "label": "Code",
       "copy": "Copy",

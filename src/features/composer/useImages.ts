@@ -18,6 +18,8 @@ interface Run {
 }
 
 export interface ImagesOptions {
+  /** What the pictures are for: a post (the default) or a chat message (`kind` of the upload, and its size rules). */
+  kind?: 'post' | 'message'
   initial?: ComposerImage[]
   /** The list changed in a way a draft must keep (an image arrived, was removed or moved, a description was typed). */
   onChange?(): void
@@ -38,6 +40,8 @@ export interface ImagesController {
   retry(key: string): void
   /** Replaces the list (a restored draft). */
   replace(images: ComposerImage[]): void
+  /** Empties the list after a send (the images now belong to the message): previews are released and the limit note is cleared. Nothing is deleted. */
+  reset(): void
   /** Stops what is on its way and deletes every upload that is not on a post. The list is emptied. */
   discardAll(): Promise<void>
   /** Deletes the uploads that are not on a post and not in `keep` (what the sent post did not use). */
@@ -49,7 +53,7 @@ const newKey = () => `img-${Date.now().toString(36)}-${++counter}`
 
 const swallow = () => undefined
 
-export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesController {
+export function useImages({ kind = 'post', initial, onChange }: ImagesOptions = {}): ImagesController {
   const data = useData()
   const [images, setImages] = useState<ComposerImage[]>(initial ?? [])
   const [limitHit, setLimitHit] = useState(false)
@@ -96,7 +100,7 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
       try {
         if (!run.processed && run.file) {
           patch(key, { status: 'processing', progress: 0, failure: undefined })
-          const processed = await dataRef.current.media.process(run.file, 'post')
+          const processed = await dataRef.current.media.process(run.file, kind)
           if (signal.aborted) return
           run.processed = processed
           run.file = undefined
@@ -106,7 +110,7 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
         patch(key, { status: 'uploading', progress: 0, failure: undefined })
         const media = await dataRef.current.media.upload(
           run.processed,
-          'post',
+          kind,
           (fraction) => {
             if (!signal.aborted) patch(key, { progress: fraction })
           },
@@ -114,14 +118,14 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
         )
         if (signal.aborted) return
         runs.current.delete(key)
-        patch(key, { status: 'ready', progress: 1, mediaId: media.id })
+        patch(key, { status: 'ready', progress: 1, mediaId: media.id, width: media.width, height: media.height, mime: media.mime })
         changed.current?.()
       } catch (error) {
         if (signal.aborted) return
         patch(key, { status: 'failed', failure: imageFailure(error) })
       }
     },
-    [patch, preview],
+    [patch, preview, kind],
   )
 
   const add = useCallback(
@@ -190,6 +194,15 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
 
   const replace = useCallback((next: ComposerImage[]) => commit(next), [commit])
 
+  const reset = useCallback(() => {
+    for (const run of runs.current.values()) run.controller.abort()
+    runs.current.clear()
+    for (const url of urls.current) URL.revokeObjectURL(url)
+    urls.current.clear()
+    commit([])
+    setLimitHit(false)
+  }, [commit])
+
   const discardAll = useCallback(async () => {
     const current = list.current
     for (const run of runs.current.values()) run.controller.abort()
@@ -231,6 +244,7 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
     setAlt,
     retry,
     replace,
+    reset,
     discardAll,
     removeUnused,
   }
