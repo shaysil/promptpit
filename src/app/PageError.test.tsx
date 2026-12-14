@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,7 +40,7 @@ describe('a page that fails to load inside the shell', () => {
     await screen.findByRole('link', { name: en.notFound.backToFeed })
     await act(() => router.navigate('/people'))
     expect(await screen.findByText(en.states.loadError)).toBeInTheDocument()
-    expect(document.querySelector('svg[data-expression="error"]')).not.toBeNull()
+    await waitFor(() => expect(document.querySelector('svg[data-expression="error"] [data-pit="body"]')).not.toBeNull())
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
     const main = screen.getByRole('main')
     expect(main).toContainElement(screen.getByText(en.states.loadError))

@@ -161,6 +161,7 @@ describe('Alerts states (SPEC §6.10)', () => {
     expect(await screen.findByText(en.states.offline)).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
     expect(markAll()).toBeNull()
+    await waitFor(() => expect(document.querySelectorAll('svg[data-expression="offline"] [data-pit="body"]')).toHaveLength(1))
     expect(document.querySelectorAll('svg[data-expression="offline"]')).toHaveLength(1)
     expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
     expect(screen.getByText(en.states.offlineHint)).toBeInTheDocument()
@@ -177,6 +178,7 @@ describe('Alerts states (SPEC §6.10)', () => {
     alerts = []
     open()
     expect(await screen.findByText(en.alerts.emptyHint)).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelectorAll('svg[data-expression="rest"] [data-pit="body"]')).toHaveLength(1))
     expect(document.querySelectorAll('svg[data-expression="rest"]')).toHaveLength(1)
     expect(document.querySelectorAll('svg[data-expression]')).toHaveLength(1)
   })
@@ -185,6 +187,7 @@ describe('Alerts states (SPEC §6.10)', () => {
     server.use(http.get(`*${PATHS.notifications}`, () => failure(500, 'server')))
     open()
     await screen.findByRole('button', { name: en.states.retry }, { timeout: 5000 })
+    await waitFor(() => expect(document.querySelectorAll('svg[data-expression="error"] [data-pit="body"]')).toHaveLength(1))
     expect(document.querySelectorAll('svg[data-expression="error"]')).toHaveLength(1)
   })
 
