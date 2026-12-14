@@ -59,6 +59,13 @@ describe('MentionText', () => {
     expect(link.parentElement).toHaveTextContent('thanks @omar!')
   })
 
+  it('gives the link a 44 px hit area and keeps the handle on one line (§10.1)', async () => {
+    show(<p>{<MentionText text={`thanks ${TOKEN(1)}!`} />}</p>)
+    // jsdom cannot measure the pseudo-element: tests/e2e/post.spec.ts measures it (smallTargets).
+    const classes = (await screen.findByRole('link', { name: '@omar' })).className.split(/\s+/)
+    expect(classes).toEqual(expect.arrayContaining(['hit-area', 'relative', 'whitespace-nowrap']))
+  })
+
   it('shows the CURRENT handle, and follows a change made while it is on screen', async () => {
     const client = show(<p>{<MentionText text={TOKEN(1)} />}</p>)
     expect(await screen.findByRole('link', { name: '@omar' })).toHaveAttribute('href', '/u/omar')
