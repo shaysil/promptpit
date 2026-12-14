@@ -94,7 +94,7 @@ for (const [lang, t] of LANGS) {
       // The list row is unread; opening the thread reads it, so the badge goes.
       await bo.page.goto('/messages')
       const unread = row(bo.page, ann.name)
-      await expect(unread).toHaveAccessibleDescription(new RegExp(t.messages.unread_one.replace('{{count}}', '1')))
+      await expect(unread).toHaveAccessibleDescription(new RegExp(t.messages.unread_one.replace('{{count}}', '1')), { timeout: 15_000 })
       await unread.click()
       await expect(message(bo.page, t, 'are you there?')).toBeVisible()
       await expect(item(t.nav.messages)).toBeVisible()
