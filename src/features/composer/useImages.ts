@@ -18,6 +18,8 @@ interface Run {
 }
 
 export interface ImagesOptions {
+  /** What the pictures are for: a post (the default) or a chat message (`kind` of the upload, and its size rules). */
+  kind?: 'post' | 'message'
   initial?: ComposerImage[]
   /** The list changed in a way a draft must keep (an image arrived, was removed or moved, a description was typed). */
   onChange?(): void
@@ -49,7 +51,7 @@ const newKey = () => `img-${Date.now().toString(36)}-${++counter}`
 
 const swallow = () => undefined
 
-export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesController {
+export function useImages({ kind = 'post', initial, onChange }: ImagesOptions = {}): ImagesController {
   const data = useData()
   const [images, setImages] = useState<ComposerImage[]>(initial ?? [])
   const [limitHit, setLimitHit] = useState(false)
@@ -96,7 +98,7 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
       try {
         if (!run.processed && run.file) {
           patch(key, { status: 'processing', progress: 0, failure: undefined })
-          const processed = await dataRef.current.media.process(run.file, 'post')
+          const processed = await dataRef.current.media.process(run.file, kind)
           if (signal.aborted) return
           run.processed = processed
           run.file = undefined
@@ -106,7 +108,7 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
         patch(key, { status: 'uploading', progress: 0, failure: undefined })
         const media = await dataRef.current.media.upload(
           run.processed,
-          'post',
+          kind,
           (fraction) => {
             if (!signal.aborted) patch(key, { progress: fraction })
           },
@@ -114,14 +116,14 @@ export function useImages({ initial, onChange }: ImagesOptions = {}): ImagesCont
         )
         if (signal.aborted) return
         runs.current.delete(key)
-        patch(key, { status: 'ready', progress: 1, mediaId: media.id })
+        patch(key, { status: 'ready', progress: 1, mediaId: media.id, width: media.width, height: media.height, mime: media.mime })
         changed.current?.()
       } catch (error) {
         if (signal.aborted) return
         patch(key, { status: 'failed', failure: imageFailure(error) })
       }
     },
-    [patch, preview],
+    [patch, preview, kind],
   )
 
   const add = useCallback(

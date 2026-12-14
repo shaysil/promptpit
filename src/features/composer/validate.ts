@@ -2,7 +2,7 @@
 // the field rules here only choose which message says how to fix a field.
 import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { newPostInputSchema } from '@shared/domain/schemas.ts'
-import type { NewPostInput, PostImage, PostType, RepoRef } from '@shared/domain/types.ts'
+import type { MediaMime, NewPostInput, PostImage, PostType, RepoRef } from '@shared/domain/types.ts'
 import { repoRefFromUrl } from '@shared/rules/github.ts'
 import { displayLength, floorLength, type HandleOf } from '@shared/rules/mentions.ts'
 import { isHttpUrl, parseVideoUrl } from '@/lib/urls'
@@ -21,6 +21,10 @@ export interface ComposerImage {
   mediaId?: string
   /** The description (alt text), as typed. */
   alt: string
+  /** What the server checked, once `ready` (a chat message shows the image before the server has the message). */
+  width?: number
+  height?: number
+  mime?: MediaMime
   /** An address the thumbnail can show; without one the thumbnail asks for the server's. */
   preview?: string
   /** Already on the post being edited: removing it from the list does not delete the stored image (the save does). */

@@ -1,0 +1,316 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { CodeIcon, ImagePlusIcon, SendHorizontalIcon } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import type { MessageImageView } from '@shared/domain/types.ts'
+import { CHAT_LIMITS } from '@shared/rules/chat.ts'
+import { MEDIA_LIMITS } from '@shared/rules/media.ts'
+import { displayLength } from '@shared/rules/mentions.ts'
+import { useBreakpoint } from '@/app/useBreakpoint'
+import { MentionInput } from '@/components/mentions/MentionInput'
+import { useHandleOf } from '@/components/mentions/useMentionState'
+import { Button } from '@/components/ui/button'
+import { useData, useOnline, usePendingSends, type ChatDraft, type ChatSendInput, type SendTarget, type User } from '@/data'
+import { Counter } from '@/features/composer/fields/Field'
+import { IMAGE_ACCEPT } from '@/features/composer/fields/ImagesField'
+import { useImages } from '@/features/composer/useImages'
+import type { ComposerImage } from '@/features/composer/validate'
+import { cn } from '@/lib/utils'
+import { CodeBlockField, type CodeDraft } from './CodeBlockField'
+import { ComposerImages } from './ComposerImages'
+
+/** A draft is written this long after the last change. */
+const DRAFT_DELAY_MS = 400
+/** Shows the character count from this share of the limit. */
+const COUNT_FROM = 0.8
+
+/** What the server will check for a restored picture that this device never read (the bubble shows the true size once delivered). */
+const RESTORED_SIZE = { width: 1200, height: 900, mime: 'image/webp' } as const
+
+/** The key of a thread's draft: its conversation, or the friend a first message goes to (RC-spec §4, `DraftsRepo`). */
+const threadKeyOf = (target: SendTarget): string => ('conversationId' in target ? target.conversationId : `to:${target.userId}`)
+
+const fromDraft = (image: { mediaId: string }, index: number): ComposerImage => ({
+  key: `draft-${index}-${image.mediaId}`,
+  status: 'ready',
+  progress: 1,
+  mediaId: image.mediaId,
+  alt: '',
+  ...RESTORED_SIZE,
+})
+
+/** Closing or reloading the tab loses a message that is waiting to be sent (RC-spec §8): the browser asks first. */
+function useWarnWhilePending() {
+  const waiting = usePendingSends().length > 0
+  useEffect(() => {
+    if (!waiting) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      // Older browsers need a value to show the question.
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [waiting])
+}
+
+export interface ChatComposerProps {
+  /** Where a message goes: this conversation, or the friend of a thread with no conversation yet. */
+  target: SendTarget
+  /** The people the mention picker offers: the active, unblocked members of the conversation. */
+  candidates: readonly User[]
+  /** The signed-in person: the draft is theirs. */
+  me: User
+}
+
+/**
+ * The composer of a chat thread (RC-spec §4, §8): a mention input limited to the conversation's members, Add images (1 to 4,
+ * off while offline), Code block (one, with a label) and Send. On a wide screen Enter sends and Shift+Enter adds a line; on a
+ * phone Enter adds a line and Send sends. A send goes to the queue at once: the message shows in the thread as "Sending…", so
+ * the box empties and the person can write the next one. The draft is kept for this thread on this device.
+ */
+export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
+  const { t } = useTranslation()
+  const { chat, drafts } = useData()
+  const online = useOnline()
+  const phone = useBreakpoint() === 'phone'
+  const handleOf = useHandleOf()
+  const hintId = useId()
+  const threadKey = threadKeyOf(target)
+  useWarnWhilePending()
+
+  const [body, setBody] = useState('')
+  const [code, setCode] = useState<CodeDraft | null>(null)
+  const field = useRef<HTMLTextAreaElement | null>(null)
+  const codeField = useRef<HTMLTextAreaElement | null>(null)
+  const codeButton = useRef<HTMLButtonElement | null>(null)
+  const picker = useRef<HTMLInputElement | null>(null)
+
+  // The draft: written shortly after a change, and at once when the thread closes. `edited` says the person has typed, so a
+  // draft that is read late never replaces it.
+  const edited = useRef(false)
+  const dirty = useRef(false)
+  const latest = useRef<{ body: string; code: CodeDraft | null; images: ComposerImage[] }>({ body: '', code: null, images: [] })
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const writeDraft = useCallback(async () => {
+    clearTimeout(timer.current)
+    if (!dirty.current) return
+    dirty.current = false
+    const { body: text, code: block, images: list } = latest.current
+    const ids = list.flatMap((image) => (image.status === 'ready' && image.mediaId ? [{ mediaId: image.mediaId }] : []))
+    try {
+      if (text.trim() === '' && !block?.text && ids.length === 0) {
+        await drafts.clearChat(me.id, threadKey)
+        return
+      }
+      const draft: ChatDraft = {
+        body: text,
+        ...(block ? { code: { text: block.text, ...(block.label ? { label: block.label } : {}) } } : {}),
+        ...(ids.length > 0 ? { images: ids } : {}),
+        savedAt: new Date().toISOString(),
+      }
+      await drafts.saveChat(me.id, threadKey, draft)
+    } catch {
+      // A full device or a refused draft: the message itself is not lost, only its copy for next time.
+    }
+  }, [drafts, me.id, threadKey])
+  const schedule = useCallback(() => {
+    edited.current = true
+    dirty.current = true
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void writeDraft(), DRAFT_DELAY_MS)
+  }, [writeDraft])
+
+  const imgs = useImages({ kind: 'message', onChange: schedule })
+  const { replace } = imgs
+  const images = imgs.images
+  latest.current = { body, code, images }
+
+  useEffect(() => {
+    let live = true
+    void drafts.getChat(me.id, threadKey).then((draft) => {
+      if (!live || !draft || edited.current) return
+      setBody(draft.body)
+      setCode(draft.code ? { text: draft.code.text, label: draft.code.label ?? '' } : null)
+      replace((draft.images ?? []).map(fromDraft))
+    })
+    return () => {
+      live = false
+    }
+  }, [drafts, me.id, threadKey, replace])
+  useEffect(
+    () => () => {
+      void writeDraft()
+    },
+    [writeDraft],
+  )
+
+  const bodyLength = displayLength(body, handleOf)
+  const bodyTooLong = bodyLength > CHAT_LIMITS.bodyMax
+  const codeTooLong = (code?.text.length ?? 0) > CHAT_LIMITS.codeMax
+  const preparing = images.some((image) => image.status !== 'ready')
+  const ready = images.filter((image) => image.status === 'ready' && image.mediaId)
+  const hasContent = body.trim() !== '' || (code?.text.trim() ?? '') !== '' || ready.length > 0
+  const canSend = hasContent && !bodyTooLong && !codeTooLong && !preparing
+  const full = images.length >= MEDIA_LIMITS.maxImages
+
+  function onBody(next: string) {
+    setBody(next)
+    schedule()
+    // The layer sends it at most every 3 s. A thread with no conversation yet has nobody to tell.
+    if (next.trim() !== '' && 'conversationId' in target) chat.typing(target.conversationId)
+  }
+
+  function onCode(next: CodeDraft) {
+    setCode(next)
+    schedule()
+  }
+
+  function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (!canSend) return
+    const text = body.trim()
+    const block = code && code.text.trim() !== '' ? code : null
+    const views: MessageImageView[] = ready.map((image) => ({
+      mediaId: image.mediaId!,
+      width: image.width ?? RESTORED_SIZE.width,
+      height: image.height ?? RESTORED_SIZE.height,
+      mime: image.mime ?? RESTORED_SIZE.mime,
+    }))
+    const input: ChatSendInput = {
+      ...(text ? { body: text } : {}),
+      ...(block ? { code: { text: block.text, ...(block.label.trim() ? { label: block.label.trim() } : {}) } } : {}),
+      ...(views.length > 0 ? { images: views } : {}),
+    }
+    // The queue shows the message as "Sending…" or "Not sent"; the answer is not needed here.
+    void chat.send(target, input).catch(() => undefined)
+    setBody('')
+    setCode(null)
+    replace([])
+    latest.current = { body: '', code: null, images: [] }
+    dirty.current = true
+    void writeDraft()
+    field.current?.focus()
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+    // A phone keeps Enter for a new line; an IME that is composing uses Enter for its own choice.
+    if (phone || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    submit()
+  }
+
+  const waiting = preparing && images.some((image) => image.status !== 'failed')
+  const showCount = bodyLength >= CHAT_LIMITS.bodyMax * COUNT_FROM
+  const notes = bodyTooLong || !online || waiting || imgs.limitHit || showCount
+
+  return (
+    <form
+      data-slot="chat-composer"
+      onSubmit={submit}
+      noValidate
+      className="flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-3 py-2.5"
+    >
+      <ComposerImages images={images} onRemove={imgs.remove} onRetry={imgs.retry} />
+      {code ? (
+        <CodeBlockField
+          value={code}
+          onChange={onCode}
+          codeRef={codeField}
+          onRemove={() => {
+            setCode(null)
+            schedule()
+            codeButton.current?.focus()
+          }}
+        />
+      ) : null}
+      <div className="flex items-end gap-2">
+        <MentionInput
+          ref={field}
+          value={body}
+          onChange={onBody}
+          candidates={candidates}
+          maxLength={CHAT_LIMITS.bodyMax}
+          rows={1}
+          placeholder={t('chat.composer.placeholder')}
+          aria-label={t('chat.composer.label')}
+          aria-describedby={bodyTooLong ? hintId : undefined}
+          enterKeyHint={phone ? 'enter' : 'send'}
+          onKeyDown={onKeyDown}
+          wrapperClassName="flex-1"
+          className="max-h-40 min-h-11 overflow-y-auto py-2"
+        />
+        <input
+          ref={picker}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          multiple
+          tabIndex={-1}
+          aria-hidden
+          className="sr-only"
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? [])
+            // The same file can be picked again after it was removed.
+            event.target.value = ''
+            if (files.length > 0) imgs.add(files)
+          }}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('chat.composer.addImages')}
+          title={online ? t('chat.composer.addImages') : t('chat.composer.imagesOffline')}
+          disabled={!online}
+          onClick={() => (full ? imgs.notifyFull() : picker.current?.click())}
+        >
+          <ImagePlusIcon aria-hidden className="size-5" />
+        </Button>
+        <Button
+          ref={codeButton}
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('chat.composer.codeBlock')}
+          aria-pressed={code !== null}
+          onClick={() => {
+            if (code) return codeField.current?.focus()
+            setCode({ text: '', label: '' })
+            schedule()
+            // The new field is in the page after this render.
+            setTimeout(() => codeField.current?.focus(), 0)
+          }}
+        >
+          <CodeIcon aria-hidden className="size-5" />
+        </Button>
+        <Button
+          type="submit"
+          aria-disabled={!canSend || undefined}
+          className={cn('aria-disabled:pointer-events-none aria-disabled:opacity-50')}
+        >
+          <SendHorizontalIcon aria-hidden className="size-4 rtl:-scale-x-100" />
+          {t('chat.composer.send')}
+        </Button>
+      </div>
+      {notes ? (
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          {bodyTooLong ? (
+            <p id={hintId} role="alert" className="m-0 text-meta text-danger">
+              {t('chat.composer.tooLong', { max: CHAT_LIMITS.bodyMax })}
+            </p>
+          ) : null}
+          {!online ? <p className="m-0 text-meta text-muted">{t('chat.composer.imagesOffline')}</p> : null}
+          {waiting ? <p className="m-0 text-meta text-muted">{t('chat.composer.imagesWaiting')}</p> : null}
+          {imgs.limitHit ? (
+            <p role="status" className="m-0 text-meta text-danger">
+              {t('chat.composer.imagesMax', { max: MEDIA_LIMITS.maxImages })}
+            </p>
+          ) : null}
+        </div>
+        {showCount ? <Counter count={bodyLength} max={CHAT_LIMITS.bodyMax} /> : null}
+      </div>
+      ) : null}
+    </form>
+  )
+}

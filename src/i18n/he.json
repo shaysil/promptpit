@@ -606,6 +606,23 @@
       "sharedPending": "פוסט משותף בשליחה…",
       "sharedUnavailable": "הפוסט הזה כבר לא זמין"
     },
+    "composer": {
+      "placeholder": "כתיבת הודעה",
+      "label": "הודעה",
+      "send": "שליחה",
+      "addImages": "הוספת תמונות",
+      "imagesOffline": "אין חיבור. לא ניתן להוסיף תמונות.",
+      "imagesWaiting": "השליחה תתאפשר לאחר שכל התמונות יועלו.",
+      "imagesMax": "ניתן לצרף להודעה עד {{max}} תמונות.",
+      "codeBlock": "בלוק קוד",
+      "codeLabel": "שם לבלוק הקוד (לא חובה)",
+      "codeLabelPlaceholder": "שם, למשל Prompt או TypeScript",
+      "codeText": "קוד",
+      "codePlaceholder": "הדבקה או הקלדה של הקוד",
+      "removeCode": "הסרת בלוק הקוד",
+      "tooLong": "הודעה יכולה להכיל עד {{max}} תווים.",
+      "codeTooLong": "קוד יכול להכיל עד {{max}} תווים."
+    },
     "code": {
       "label": "קוד",
       "copy": "העתקה",

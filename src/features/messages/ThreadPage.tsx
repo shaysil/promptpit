@@ -22,6 +22,7 @@ import {
   useOnlineFriends,
   useUserByHandle,
   type MessagesState,
+  type SendTarget,
   type ThreadMessage,
 } from '@/data'
 import type { User } from '@/data/types'
@@ -30,6 +31,7 @@ import { BLEED } from '@/features/profile/styles'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 import { ConnectionLine } from './ConnectionLine'
+import { ChatComposer } from './ChatComposer'
 import { ConversationAvatar } from './ConversationAvatar'
 import { MessageList } from './MessageList'
 import { conversationName } from './preview'
@@ -125,12 +127,15 @@ function ReadOnlyFooter({ reason, other }: { reason: NonNullable<ConversationWir
   )
 }
 
-/**
- * Where the chat composer goes (RC.16). It sits under the typing line and takes the thread's full width. The thread gives
- * it nothing but the room: the composer reads its own conversation (or the person, for a thread with no conversation yet).
- */
-function ComposerSlot() {
-  return <div data-slot="chat-composer-slot" className="shrink-0" />
+/** Where the chat composer goes (RC-spec §4): under the typing line, the thread's full width. */
+function ComposerSlot({ target, members, person, me }: { target: SendTarget; members?: readonly MemberWire[]; person?: User; me: User }) {
+  // The picker offers the members who can be mentioned; a thread with no conversation yet has the one friend.
+  const candidates = useMemo(() => (members ? members.filter((m) => m.active && !m.blocked).map((m) => m.user) : person ? [person] : []), [members, person])
+  return (
+    <div data-slot="chat-composer-slot" className="shrink-0">
+      <ChatComposer target={target} candidates={candidates} me={me} />
+    </div>
+  )
 }
 
 /** The thread is at the bottom, visible and focused: what a message needs before it counts as read (RC-spec §4). */
@@ -333,7 +338,13 @@ function ConversationThread({ id }: { id: string }) {
         messages={messages}
         members={conv.members}
         viewer
-        footer={conv.readOnly ? <ReadOnlyFooter reason={conv.readOnly} other={other} /> : <ComposerSlot />}
+        footer={
+          conv.readOnly ? (
+            <ReadOnlyFooter reason={conv.readOnly} other={other} />
+          ) : (
+            <ComposerSlot target={{ conversationId: conv.id }} members={conv.members} me={me} />
+          )
+        }
       />
     </Frame>
   )
@@ -404,7 +415,7 @@ function UnsentThreadWith({ person, me }: { person: User; me: User }) {
         messages={messages}
         members={[]}
         extraPeople={[person]}
-        footer={notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot />}
+        footer={notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot target={{ userId: person.id }} person={person} me={me} />}
       />
     </Frame>
   )
