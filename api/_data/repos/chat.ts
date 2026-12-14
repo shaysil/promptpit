@@ -2,7 +2,7 @@
 // answers `not_found` for a conversation or message the caller has no membership period in, so nobody learns that one exists
 // (an admin is an ordinary person here: no role is read anywhere in this file). Writes run in one transaction and hand what
 // happened to an `Outbox`; `flush` runs right after the commit, so a rollback publishes nothing. Server-only.
-import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import type {
   ChatPreview,
   ConversationPageWire,
@@ -242,6 +242,19 @@ async function rowsFor(x: DbOrTx, me: ID, ids: readonly ID[], online: ReadonlySe
   }
   const people = await peopleOf(x, [...wanted])
 
+  // Why the caller cannot send, for the list (the same rule as `get`): the other person of a direct conversation, banned or not
+  // a friend any more. One query each for all rows.
+  const otherIds = [...new Set(ids.flatMap((id) => (convs.get(id)?.kind === 'direct' ? (shown.get(id) ?? []).slice(0, 1) : [])))]
+  const banned = await bannedAmong(x, otherIds)
+  const friendIds = new Set<ID>()
+  if (otherIds.length > 0) {
+    const pairs = await x
+      .select({ a: friendships.userA, b: friendships.userB })
+      .from(friendships)
+      .where(or(and(eq(friendships.userA, me), inArray(friendships.userB, otherIds)), and(eq(friendships.userB, me), inArray(friendships.userA, otherIds))))
+    for (const p of pairs) friendIds.add(p.a === me ? p.b : p.a)
+  }
+
   const out: ConversationRowWire[] = []
   for (const id of ids) {
     const c = convs.get(id)
@@ -252,6 +265,9 @@ async function rowsFor(x: DbOrTx, me: ID, ids: readonly ID[], online: ReadonlySe
     const m = newestOf.get(id)
     const avatars = (shown.get(id) ?? []).map((u) => people.get(u)).filter((u): u is User => u !== undefined)
     const other = c.kind === 'direct' ? avatars[0] : undefined
+    let readOnly: ConversationRowWire['readOnly']
+    if (!mine.some((r) => r.leftAt === null)) readOnly = 'left'
+    else if (c.kind === 'direct') readOnly = canSendDirect({ friends: other !== undefined && friendIds.has(other.id), otherBlocked: other !== undefined && banned.has(other.id) }) ?? undefined
     out.push({
       id,
       kind: c.kind as 'direct' | 'group',
@@ -262,6 +278,7 @@ async function rowsFor(x: DbOrTx, me: ID, ids: readonly ID[], online: ReadonlySe
       ...(m ? { lastMessageAt: iso(m.createdAt) } : {}),
       unread: unread.get(id) ?? 0,
       muted: seat?.muted ?? false,
+      ...(readOnly ? { readOnly } : {}),
       ...(other && online ? { online: online.has(other.id) } : {}),
     })
   }

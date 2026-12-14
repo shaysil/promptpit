@@ -39,6 +39,8 @@ export interface ConversationRowWire {
   /** Unread messages for the caller. The Messages badge counts the conversations with `unread > 0` that are not muted. */
   unread: number
   muted: boolean
+  /** Why the caller cannot send: no longer friends (direct), the other account is blocked, or they left. Missing when they can. */
+  readOnly?: 'not_friends' | 'blocked' | 'left'
   /** The other person of a direct conversation is online and both people show it (RC-spec §4 Presence). */
   online?: boolean
 }
@@ -60,8 +62,6 @@ export interface MemberWire {
 export interface ConversationWire extends ConversationRowWire {
   members: MemberWire[]
   myRole: 'owner' | 'member'
-  /** Why the caller cannot send: no longer friends (direct), the other account is blocked, or they left. */
-  readOnly?: 'not_friends' | 'blocked' | 'left'
 }
 
 /** What a message that shares a post shows: the post, or that it is gone. */

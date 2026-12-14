@@ -33,6 +33,7 @@ const rowShape = {
   lastMessageAt: opt,
   unread: z.number(),
   muted: z.boolean(),
+  readOnly: z.enum(['not_friends', 'blocked', 'left']).optional(),
   online: z.boolean().optional(),
 }
 
@@ -51,7 +52,6 @@ export const conversation: z.ZodType<ConversationWire> = z.looseObject({
   ...rowShape,
   members: z.array(member),
   myRole: z.enum(['owner', 'member']),
-  readOnly: z.enum(['not_friends', 'blocked', 'left']).optional(),
 })
 
 /** `nextCursor` is left out on the last page. */
