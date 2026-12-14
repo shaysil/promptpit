@@ -14,6 +14,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   index,
   integer,
   jsonb,
@@ -35,6 +36,8 @@ const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date())
+/** Raw bytes (node-postgres gives and takes a `Buffer`). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' })
 const isSeed = () => boolean('is_seed').notNull().default(false)
 
 // --- Better Auth -----------------------------------------------------------------------------------------------
@@ -169,6 +172,28 @@ export const mediaUploads = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('media_uploads_created_at_idx').on(t.createdAt), index('media_uploads_user_created_at_idx').on(t.userId, t.createdAt)],
+)
+
+/**
+ * The bytes of every image when `BLOB_STORE=db` (IM.24, the free-for-good second store): one row per object key
+ * (`uploads/<id>`, `media/<id>`, `thumbs/<id>.webp`). `state` is S3's `state` tag as a column. Nothing reads `body` except the
+ * store (`api/_lib/db-blob-store.ts`). No foreign keys: like S3, the store knows keys, not media rows (`npm run media:orphans`).
+ * Empty under `BLOB_STORE=s3`.
+ */
+export const mediaBlobs = pgTable(
+  'media_blobs',
+  {
+    key: text('key').primaryKey(),
+    body: bytea('body').notNull(),
+    contentType: text('content_type').notNull(),
+    state: text('state').$type<'attached' | 'unattached'>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('media_blobs_state_valid', sql`${t.state} in ('attached', 'unattached')`),
+    // The 24 h sweep of unattached objects.
+    index('media_blobs_state_created_at_idx').on(t.state, t.createdAt),
+  ],
 )
 
 export const profiles = pgTable(
@@ -512,6 +537,7 @@ export type AlertPrefsRow = typeof alertPrefs.$inferSelect
 export type MediaRow = typeof media.$inferSelect
 export type MediaInsert = typeof media.$inferInsert
 export type MediaUploadRow = typeof mediaUploads.$inferSelect
+export type MediaBlobRow = typeof mediaBlobs.$inferSelect
 export type PostImageRow = typeof postImages.$inferSelect
 export type MentionRow = typeof mentions.$inferSelect
 export type ConversationRow = typeof conversations.$inferSelect

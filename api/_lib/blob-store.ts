@@ -2,9 +2,13 @@
 // production store, `MemoryBlobStore` (IM.6) stands in for it in route tests and `DbBlobStore` (IM.24) is the second store.
 import type { MediaMime } from '../../shared/rules/media.ts'
 import { ConfigError, type ServerEnv } from './env.ts'
+import { createDb, type Db } from '../_db/client.ts'
+import { DbBlobStore } from './db-blob-store.ts'
 import { S3BlobStore } from './s3.ts'
 
-export type BlobState = 'attached' | 'unattached'
+import type { BlobState } from './blob-signing.ts'
+export { signingWindow } from './blob-signing.ts'
+export type { BlobState } from './blob-signing.ts'
 
 export interface BlobStore {
   /**
@@ -42,29 +46,22 @@ export interface BlobStore {
   put(key: string, body: Uint8Array, contentType: string, state: BlobState): Promise<void>
 }
 
-const HOUR_SEC = 3600
-const WEEK_SEC = 7 * 24 * HOUR_SEC
-const DAY_MS = 24 * HOUR_SEC * 1000
+/** Connections of the store's own pool. Small: only the store's few short statements use it. */
+const STORE_POOL_SIZE = 3
 
 /**
- * The signing date and lifetime of a signed GET URL. Signing with a fixed date makes the same image give the same URL
- * all week, so the browser cache works (free-tier rule). The date is 00:00 UTC on Monday of the current week and the URL
- * lasts 604,800 s (the SigV4 maximum), so it ends exactly when the week ends. With less than an hour of the week left
- * the date is `now` floored to the hour instead (never later than `now`), so a URL never has less than an hour to live.
+ * The store's own pool, opened on first use (building the store, and booting the server, touches no pool). It is never the
+ * app pool: `complete` and the attach calls hold a transaction connection while they call the store, so a store that took
+ * its connection from the same pool would wait for itself once enough requests ran at the same time.
  */
-export function signingWindow(now: Date): { signingDate: Date; expiresIn: number } {
-  const t = now.getTime()
-  const day = Math.floor(t / DAY_MS) * DAY_MS
-  const sinceMonday = (new Date(day).getUTCDay() + 6) % 7 // Monday = 0
-  const monday = day - sinceMonday * DAY_MS
-  const remainingSec = (monday + WEEK_SEC * 1000 - t) / 1000
-  if (remainingSec >= HOUR_SEC) return { signingDate: new Date(monday), expiresIn: WEEK_SEC }
-  return { signingDate: new Date(Math.floor(t / (HOUR_SEC * 1000)) * HOUR_SEC * 1000), expiresIn: WEEK_SEC }
+function ownPool(databaseUrl: string): () => Db {
+  let db: Db | undefined
+  return () => (db ??= createDb(databaseUrl, { max: STORE_POOL_SIZE }).db)
 }
 
 /** The store the server runs on: S3 (default) or, with `BLOB_STORE=db`, the Neon store of IM.24. */
 export function createBlobStore(env: ServerEnv): BlobStore {
-  if (env.blobStore === 'db') throw new ConfigError('BLOB_STORE=db is not available yet')
+  if (env.blobStore === 'db') return new DbBlobStore({ db: ownPool(env.databaseUrl), secret: env.authSecret })
   if (!env.s3) throw new ConfigError('S3 is not configured: AWS_REGION, S3_BUCKET, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are not set')
   const { region, bucket, accessKeyId, secretAccessKey } = env.s3
   return new S3BlobStore({ region, bucket, credentials: { accessKeyId, secretAccessKey } })

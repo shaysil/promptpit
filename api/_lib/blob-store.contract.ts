@@ -51,7 +51,7 @@ export function describeBlobStoreContract(name: string, makeHarness: () => BlobS
       const key = uploadKey('up-ok')
       const target = await store.presignUpload({ key, mime: 'image/webp', maxBytes: 10 })
       expect((await h.post(target, bytes(10))).status).toBe(204)
-      expect(await store.head(key)).toEqual({ bytes: 10, contentType: 'image/webp', etag: expect.stringMatching(/^"?[0-9a-f]{32}"?$/) })
+      expect(await store.head(key)).toEqual({ bytes: 10, contentType: 'image/webp', etag: expect.stringMatching(/^"?[0-9a-f]{32,64}"?$/) })
       expect(await h.stateOf(key)).toBe('unattached')
       expect(await h.cacheControlOf(key)).toBe(MEDIA_CACHE_CONTROL)
       expect(await store.read(key)).toEqual({ body: bytes(10), contentType: 'image/webp' })

@@ -8,11 +8,12 @@ import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql }
 import type { MediaCohortWire, MediaUsageWire, MediaWire, UploadRequest, UploadTicketWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { newId } from '../../../shared/domain/ids.ts'
-import { checkUpload, limitFor, mediaKey, MEDIA_LIMITS, sniffImage, thumbKey, uploadKey, type MediaKind } from '../../../shared/rules/media.ts'
+import { checkUpload, DB_STORE_TOTAL_CAP, limitFor, mediaKey, MEDIA_LIMITS, sniffImage, thumbKey, uploadKey, type MediaKind } from '../../../shared/rules/media.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, Tx } from '../../_db/client.ts'
 import { media, mediaUploads, messageImages, messages, type MediaRow } from '../../_db/schema.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
+import { DbBlobStore } from '../../_lib/db-blob-store.ts'
 import { visibleToSql } from './chat-visible.ts'
 import { lockPerson } from './locks.ts'
 
@@ -180,6 +181,9 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
     return row
   }
 
+  // The shared cap: the database store lives inside Neon's 0.5 GB, so it pauses uploads much sooner than a bucket does.
+  const cohortCap = blobs instanceof DbBlobStore ? DB_STORE_TOTAL_CAP : MEDIA_LIMITS.totalCap
+
   return {
     /** What counts against the person's quota: their own ready and pending bytes, seed rows excluded (as in `requestUpload`). */
     async usage(me: SessionUser): Promise<MediaUsageWire> {
@@ -206,7 +210,7 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
         .where(eq(media.isSeed, false))
       const monthStart = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))
       const [month] = await db.select({ n: count() }).from(mediaUploads).where(gte(mediaUploads.createdAt, monthStart))
-      return { usedBytes: total?.n ?? 0, cap: MEDIA_LIMITS.totalCap, uploadsThisMonth: month?.n ?? 0, uploadsCap: MEDIA_LIMITS.monthlyUploads }
+      return { usedBytes: total?.n ?? 0, cap: cohortCap, uploadsThisMonth: month?.n ?? 0, uploadsCap: MEDIA_LIMITS.monthlyUploads }
     },
 
     /**
@@ -253,7 +257,7 @@ export function createMediaServer(db: Db, blobs: BlobStore | undefined, opts: { 
           .select({ n: sql<number>`coalesce(sum(${media.bytes}), 0)::float8` })
           .from(media)
           .where(eq(media.isSeed, false))
-        if ((cohort?.n ?? 0) + input.bytes > MEDIA_LIMITS.totalCap) throw paused('Image uploads are paused: the shared storage is full. Tell the course admin.')
+        if ((cohort?.n ?? 0) + input.bytes > cohortCap) throw paused('Image uploads are paused: the shared storage is full. Tell the course admin.')
         const monthStart = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1))
         const [month] = await tx.select({ n: count() }).from(mediaUploads).where(gte(mediaUploads.createdAt, monthStart))
         if ((month?.n ?? 0) >= MEDIA_LIMITS.monthlyUploads) throw paused('Image uploads are paused: the shared storage is full. Tell the course admin.')

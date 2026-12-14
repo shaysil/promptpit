@@ -33,6 +33,18 @@ export const MEDIA_LIMITS = {
   headBytes: 64,
 } as const
 
+/**
+ * The most the shared storage may hold when image bytes live in the database (`BLOB_STORE=db`, IM.24): Neon's free plan has
+ * 0.5 GB for everything, so uploads pause well before it fills. S3 uses `MEDIA_LIMITS.totalCap`.
+ */
+export const DB_STORE_TOTAL_CAP = 350 * MB
+
+/**
+ * The largest request body of an upload to this server (`BLOB_STORE=db`): the largest stored image plus room for the form
+ * fields and the multipart framing. The server and the upload route both cap the body with it.
+ */
+export const MEDIA_UPLOAD_BODY_LIMIT = Math.max(MEDIA_LIMITS.webpMaxBytes, MEDIA_LIMITS.gifMaxBytes) + 64 * 1024
+
 /** The only types that are stored. */
 export type MediaMime = 'image/webp' | 'image/gif'
 export type MediaKind = 'post' | 'avatar' | 'message'

@@ -269,6 +269,40 @@ describe('media.upload', () => {
     expect(calls).not.toContain('bucket')
   })
 
+  it('accepts exactly this server\'s upload URL of the database store, and no other relative URL', () => {
+    const ticket = (url: string) => ({ ...TICKET, upload: { ...TICKET.upload, url } })
+    const own = '/api/data/media/blob/uploads/01J-abc?mime=image%2Fwebp&max=1572864&exp=1790000000&sig=Zm9v-_9'
+    expect(uploadTicketSchema.parse(ticket(own)).upload.url).toBe(own)
+    for (const url of [
+      '/api/data/media/blob/media/abc?mime=x&max=1&exp=1&sig=x',
+      '/api/data/media/blob/uploads/abc/def?sig=x',
+      '/api/data/media/blob/uploads/abc',
+      '/api/data/media/blob/uploads/abc?x=<script>',
+      '/api/data/media/uploads',
+      '/api/data/media/blob/uploads/../../auth?sig=x',
+      '//evil.test/api/data/media/blob/uploads/abc?sig=x',
+      'api/data/media/blob/uploads/abc?sig=x',
+    ]) {
+      expect(uploadTicketSchema.safeParse(ticket(url)).success, url).toBe(false)
+    }
+  })
+
+  it('posts to a relative ticket URL on this server (the database store) and completes', async () => {
+    const own = '/api/data/media/blob/uploads/m1?mime=image%2Fwebp&max=1572864&exp=1790000000&sig=abc'
+    let reached = ''
+    server.use(
+      http.post('*/api/data/media/uploads', () => (calls.push('ticket'), data({ ...TICKET, upload: { ...TICKET.upload, url: own } }))),
+      http.post('*/api/data/media/blob/uploads/m1', ({ request }) => {
+        calls.push('blob')
+        reached = new URL(request.url).search
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    expect(await upload()).toEqual(READY)
+    expect(calls).toEqual(['ticket', 'blob', 'complete'])
+    expect(reached).toBe('?mime=image%2Fwebp&max=1572864&exp=1790000000&sig=abc')
+  })
+
   it('refreshes the usage after a completed upload', async () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries')
     await upload()

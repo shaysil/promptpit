@@ -4,7 +4,8 @@
 // suite (api/_lib/blob-store.contract.ts), which also runs against S3BlobStore in the `s3` project.
 import { createHash } from 'node:crypto'
 import { MEDIA_CACHE_CONTROL, MEDIA_LIMITS, type MediaMime } from '../../shared/rules/media.ts'
-import { signingWindow, type BlobState, type BlobStore } from '../_lib/blob-store.ts'
+import { signingWindow, type BlobState } from '../_lib/blob-signing.ts'
+import type { BlobStore } from '../_lib/blob-store.ts'
 import { stateTaggingXml, UPLOAD_KEY } from '../_lib/s3.ts'
 
 export const MEMORY_BLOB_ORIGIN = 'https://memory.blob.test'

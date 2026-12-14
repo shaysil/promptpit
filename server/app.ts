@@ -6,6 +6,7 @@
 // The handlers get the original URL on the configured origin (BETTER_AUTH_URL), never one built from Host.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Transform } from 'node:stream'
+import { MEDIA_UPLOAD_BODY_LIMIT } from '../shared/rules/media.ts'
 import { blobBrowserOrigin } from '../api/_lib/blob-store.ts'
 import { serverEnv } from '../api/_lib/env.ts'
 import { logFailure, sendJson, toRequest, writeResponse } from './adapter.ts'
@@ -86,24 +87,32 @@ function sendTooLarge(res: ServerResponse, extra: Record<string, string> = {}): 
   sendJson(res, 413, 'payload_too_large', 'Request body too large', extra)
 }
 
-/** True when the request declares a Content-Length over the cap. */
-function declaredTooLarge(req: IncomingMessage): boolean {
+/** The uploads of the database image store (`BLOB_STORE=db`, IM.24): the one POST that carries a file, so it has the cap of an image, not of JSON. */
+const BLOB_UPLOAD_PATH = /^\/api\/data\/media\/blob\/uploads\/[^/]+$/
+
+/** The largest body of this request: an image upload may be as large as the largest image, anything else {@link MAX_BODY_BYTES}. */
+export function bodyLimit(verb: string, pathname: string): number {
+  return verb === 'POST' && BLOB_UPLOAD_PATH.test(pathname) ? MEDIA_UPLOAD_BODY_LIMIT : MAX_BODY_BYTES
+}
+
+/** True when the request declares a Content-Length over `limit`. */
+function declaredTooLarge(req: IncomingMessage, limit: number): boolean {
   const declared = Number(req.headers['content-length'])
-  return Number.isFinite(declared) && declared > MAX_BODY_BYTES
+  return Number.isFinite(declared) && declared > limit
 }
 
 /**
- * A copy of the request body that fails past {@link MAX_BODY_BYTES} (for a chunked body, which declares no length).
+ * A copy of the request body that fails past `limit` (for a chunked body, which declares no length).
  * Past the cap the rest of the body is read and dropped, never kept, so the answer (413) can still be sent.
  * `overflowed()` tells whether that happened. A client abort ends the copy with an error, so a reader never waits.
  */
-function cappedBody(req: IncomingMessage, res: ServerResponse): { body: Transform; overflowed: () => boolean } {
+function cappedBody(req: IncomingMessage, res: ServerResponse, limit: number): { body: Transform; overflowed: () => boolean } {
   let seen = 0
   let overflowed = false
   const body = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       seen += chunk.length
-      if (seen <= MAX_BODY_BYTES) return callback(null, chunk)
+      if (seen <= limit) return callback(null, chunk)
       overflowed = true
       req.unpipe(body)
       req.resume()
@@ -166,9 +175,10 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
       const handler = handlers[verb as HandlerMethod] ?? (verb === 'HEAD' ? handlers.GET : undefined)
       if (!handler) return sendJson(res, 405, 'not_found', 'Method not allowed', { Allow: allowHeader(handlers) })
       // Over the cap by its own account: answered before any of it is read, and the connection is not reused.
-      if (declaredTooLarge(req)) return sendTooLarge(res, { Connection: 'close' })
+      const limit = bodyLimit(verb, pathname)
+      if (declaredTooLarge(req, limit)) return sendTooLarge(res, { Connection: 'close' })
       const origin = opts.origin()
-      const capped = verb === 'GET' || verb === 'HEAD' ? undefined : cappedBody(req, res)
+      const capped = verb === 'GET' || verb === 'HEAD' ? undefined : cappedBody(req, res, limit)
       if (capped) overflowed = capped.overflowed
       const response = await handler(toRequest(req, origin, capped?.body))
       if (overflowed()) {
