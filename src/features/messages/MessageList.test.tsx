@@ -3,7 +3,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTES, type MessageWire } from '@shared/chat-api.ts'
 import { OTHER, PATHS, data, empty, failure, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
@@ -12,10 +12,11 @@ import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
 import { HIGHLIGHT_MS, MessageList, type MessageListProps } from './MessageList'
-import { ME_USER, OMAR, YAEL, minutesAgo, mountPage, resetViewport, setViewport, wireMessage } from './thread-test-kit'
+import { ME_USER, OMAR, YAEL, minutesAgo, mountWith, resetViewport, setViewport, wireMessage } from './thread-test-kit'
 import type { Receipt } from './thread-model'
-import type { ThreadMessage } from '@/data'
+import { createHttpDataLayer, type ThreadMessage } from '@/data'
 
+const mountPage = (ui: ReactNode) => mountWith(ui, '/messages/c1', '/messages/:conversationId', (queryClient) => createHttpDataLayer({ queryClient }))
 const people = new Map([ME_USER, OMAR, YAEL].map((u) => [u.id, u]))
 const at = (daysAgo: number, hour = 9) => {
   const d = new Date()
@@ -33,7 +34,7 @@ beforeAll(async () => {
 })
 afterAll(() => server.close())
 beforeEach(() => {
-  server.use(...sessionHandlers(), http.get(`*${PATHS.users}`, () => data([ME_USER, OMAR, YAEL] as never)), http.get(`*/api/data/users/me/friends`, () => data([] as never)))
+  server.use(...sessionHandlers(), http.get(`*${PATHS.users}`, () => data([ME_USER, OMAR, YAEL] as never)), http.get(`*${PATHS.userFriends}`, () => data([] as never)))
   seen = record()
   scrollIntoView.mockReset()
   Element.prototype.scrollIntoView = scrollIntoView

@@ -1,9 +1,11 @@
 // The small pieces of the thread (PLAN RC.15, RC-spec §4, §8): connection line, typing line, code block, shared post, system line.
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SharedPostWire } from '@shared/chat-api.ts'
 import { ToasterHost } from '@/components/ToasterHost'
+import { createHttpDataLayer } from '@/data'
 import { server, sessionHandlers } from '@/data/http/test-server'
 import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
@@ -14,8 +16,10 @@ import { CodeBlockView } from './CodeBlockView'
 import { CONNECTING_DELAY_MS, ConnectionLineView } from './ConnectionLine'
 import { SharedPostCard } from './SharedPostCard'
 import { SystemLine } from './SystemLine'
-import { mountPage, OMAR, PRIYA } from './thread-test-kit'
+import { mountWith, OMAR, PRIYA } from './thread-test-kit'
 import { TypingLine } from './TypingLine'
+
+const mountPage = (ui: ReactNode) => mountWith(ui, '/messages/c1', '/messages/:conversationId', (queryClient) => createHttpDataLayer({ queryClient }))
 
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })

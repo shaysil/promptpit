@@ -7,7 +7,7 @@ import { delay } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTES, type ConversationWire, type MessageWire } from '@shared/chat-api.ts'
-import { useData } from '@/data'
+import { createHttpDataLayer, useData } from '@/data'
 import { keys } from '@/data/http/keys'
 import { PATHS, data, empty, failure, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
@@ -15,11 +15,14 @@ import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
 import { ThreadPage } from './ThreadPage'
-import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, member, minutesAgo, mountPage, resetViewport, setViewport, wireMessage } from './thread-test-kit'
+import type { ReactNode } from 'react'
+import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, member, minutesAgo, mountWith, resetViewport, setViewport, wireMessage } from './thread-test-kit'
 
+const DIRECT = `*${new URL(CHAT_ROUTES.direct('u2'), 'http://x').pathname}`
 let conversation: ConversationWire
 let messages: MessageWire[]
 let seen: Seen[]
+const mountPage = (ui: ReactNode, path = '/messages/c1', route = '/messages/:conversationId') => mountWith(ui, path, route, (queryClient) => createHttpDataLayer({ queryClient }))
 let online: string[]
 let friendState: { state: string }
 const scrollIntoView = vi.fn()
@@ -28,11 +31,11 @@ const handlers = () => [
   ...sessionHandlers(),
   http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online })),
   http.get(`*${CHAT_ROUTES.conversation('c1')}`, () => data(conversation as never)),
-  http.get(`*/api/data/conversations/c1/messages`, () => data({ items: messages, hasMore: false } as never)),
+  http.get(`*${CHAT_ROUTES.messages('c1')}`, () => data({ items: messages, hasMore: false } as never)),
   http.put(`*${CHAT_ROUTES.read('c1')}`, () => empty()),
   http.get(`*${PATHS.users}`, () => data([ME_USER, OMAR, YAEL] as never)),
-  http.get('*/api/data/users/me/friends', () => data([] as never)),
-  http.get('*/api/data/friends/state/*', () => data(friendState as never)),
+  http.get(`*${PATHS.userFriends}`, () => data([] as never)),
+  http.get(`*${PATHS.friendState}`, () => data(friendState as never)),
 ]
 
 beforeAll(async () => {
@@ -124,7 +127,7 @@ describe('the header and the states', () => {
   })
 
   it('shows a retry state when the messages fail to load', async () => {
-    server.use(http.get(`*/api/data/conversations/c1/messages`, () => failure(500, 'server')))
+    server.use(http.get(`*${CHAT_ROUTES.messages('c1')}`, () => failure(500, 'server')))
     open()
     expect(await screen.findByRole('button', { name: en.states.retry })).toBeInTheDocument()
   })
@@ -191,20 +194,20 @@ describe('typing (RC-spec §4)', () => {
     const { queryClient } = open()
     await screen.findByRole('heading', { level: 1, name: 'Project X' })
     await typing(['u2'], queryClient)
-    expect(screen.getByText(`${isolate('Omar Haddad')} is typing…`)).toBeInTheDocument()
+    expect(await screen.findByText(`${isolate('Omar Haddad')} is typing…`)).toBeInTheDocument()
     await typing(['u2', 'u3'], queryClient)
-    expect(screen.getByText(`${isolate('Omar Haddad')} and ${isolate('יעל כהן')} are typing…`)).toBeInTheDocument()
+    expect(await screen.findByText(`${isolate('Omar Haddad')} and ${isolate('יעל כהן')} are typing…`)).toBeInTheDocument()
     await typing(['u2', 'u3', 'u4'], queryClient)
-    expect(screen.getByText(en.chat.typing.many)).toBeInTheDocument()
+    expect(await screen.findByText(en.chat.typing.many)).toBeInTheDocument()
     await typing([], queryClient)
-    expect(screen.queryByText(en.chat.typing.many)).toBeNull()
+    await waitFor(() => expect(screen.queryByText(en.chat.typing.many)).toBeNull())
   })
 
   it('never counts me', async () => {
     const { queryClient } = open()
     await screen.findByRole('heading', { level: 1, name: 'Omar Haddad' })
     await typing(['me', 'u2'], queryClient)
-    expect(screen.getByText(`${isolate('Omar Haddad')} is typing…`)).toBeInTheDocument()
+    expect(await screen.findByText(`${isolate('Omar Haddad')} is typing…`)).toBeInTheDocument()
   })
 })
 
@@ -282,8 +285,8 @@ describe('marking read (RC-spec §4)', () => {
 describe('the thread with no conversation yet (RC-spec §1)', () => {
   beforeEach(() => {
     server.use(
-      http.get(`*${new URL(`http://x/api/data/users/by-handle/omar`).pathname}`, () => data(OMAR as never)),
-      http.get('*/api/data/conversations/direct', () => data(null)),
+      http.get(`*${PATHS.userByHandle}`, ({ params }) => (params.handle === 'omar' ? data(OMAR as never) : failure(404, 'not_found'))),
+      http.get(DIRECT, () => data(null)),
     )
   })
   const unsent = (path = '/messages/to/omar') => mountPage(<ThreadPage />, path, '/messages/to/:handle')
@@ -298,7 +301,7 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
   })
 
   it('opens the conversation that already exists, replacing the URL', async () => {
-    server.use(http.get('*/api/data/conversations/direct', () => data(directWith(OMAR) as never)))
+    server.use(http.get(DIRECT, () => data(directWith(OMAR) as never)))
     messages = [wireMessage({ id: 'm001', body: 'old chat' })]
     const { router } = unsent()
     await waitFor(() => expect(router.state.location.pathname).toBe('/messages/c1'))
@@ -312,7 +315,6 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
   })
 
   it('is not found for an unknown handle and for my own', async () => {
-    server.use(http.get(`*/api/data/users/by-handle/nobody`, () => data(null)))
     unsent('/messages/to/nobody')
     expect(await screen.findByRole('heading', { level: 1, name: en.notFound.title })).toBeInTheDocument()
   })
@@ -320,7 +322,7 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
   it('shows the first message as "Sending…" while it waits, then moves to the conversation', async () => {
     let created = false
     server.use(
-      http.get('*/api/data/conversations/direct', () => data((created ? directWith(OMAR) : null) as never)),
+      http.get(DIRECT, () => data((created ? directWith(OMAR) : null) as never)),
       http.post(`*${CHAT_ROUTES.directMessages()}`, async () => {
         await delay(150)
         created = true

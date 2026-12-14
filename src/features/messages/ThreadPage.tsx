@@ -285,7 +285,10 @@ function ConversationThread({ id }: { id: string }) {
   const conversation = useConversation(id)
   const messages = useMessages(id)
   const onlineFriends = useOnlineFriends()
-  const me = useCurrentUser()
+  const current = useCurrentUser()
+  const keptMe = useRef<User | undefined>(undefined)
+  if (current) keptMe.current = current
+  const me = current ?? keptMe.current
   const { status, error } = conversation
   // Offline the hooks give no data. The thread stays as the person last saw it (its messages and queued sends are still
   // there, RC-spec §8): the conversation is kept from the last time it was read.

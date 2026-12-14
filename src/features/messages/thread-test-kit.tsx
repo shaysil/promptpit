@@ -7,7 +7,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import type { ConversationWire, MemberWire, MessageWire } from '@shared/chat-api.ts'
 import { ToasterHost } from '@/components/ToasterHost'
-import { createHttpDataLayer, DataProvider } from '@/data'
+import { DataProvider, type DataLayer } from '@/data'
 import { OTHER } from '@/data/http/test-server'
 import type { User } from '@/data/types'
 import { ThemeProvider } from '@/design/theme'
@@ -73,7 +73,7 @@ export function resetViewport() {
 }
 
 /** Renders `ui` as the page of `path` (and every other path as "elsewhere"), inside the data layer and the theme. */
-export function mountPage(ui: ReactNode, path = '/messages/c1', route = '/messages/:conversationId') {
+export function mountWith(ui: ReactNode, path: string, route: string, makeLayer: (queryClient: QueryClient) => DataLayer) {
   const queryClient = new QueryClient()
   const router = createMemoryRouter(
     [
@@ -84,7 +84,7 @@ export function mountPage(ui: ReactNode, path = '/messages/c1', route = '/messag
   )
   const utils = render(
     <QueryClientProvider client={queryClient}>
-      <DataProvider layer={createHttpDataLayer({ queryClient })}>
+      <DataProvider layer={makeLayer(queryClient)}>
         <ThemeProvider>
           <RouterProvider router={router} />
           <ToasterHost />
