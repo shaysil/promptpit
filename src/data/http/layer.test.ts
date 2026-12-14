@@ -832,9 +832,15 @@ describe('transport', () => {
       http.get('*/api/data/posts/i2', () => data({ ...post('i2', { type: 'prompt', prompt: 'p' } as Partial<Post>), images: [images[0]], latestLiker: {} } as never)),
       http.get('*/api/data/posts/i3', () => data({ ...post('i3', { type: 'link', url: 'https://a.co' } as Partial<Post>), images, latestLiker: {} } as never)),
     )
-    expect(await layer.posts.get('i1')).toMatchObject({ type: 'image', images })
-    expect(await layer.posts.get('i2')).toMatchObject({ type: 'prompt', images: [images[0]] })
-    expect(await layer.posts.get('i3')).toMatchObject({ type: 'link', images })
+    // The GIF without a thumbnail starts a watcher (gif-thumbs.test.ts); its timer must not outlive this test.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      expect(await layer.posts.get('i1')).toMatchObject({ type: 'image', images })
+      expect(await layer.posts.get('i2')).toMatchObject({ type: 'prompt', images: [images[0]] })
+      expect(await layer.posts.get('i3')).toMatchObject({ type: 'link', images })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('adds the query option to the path', async () => {

@@ -5,14 +5,17 @@ import { lastSignedInId } from '../session-hint'
 import type { FeedPage, Post } from '../types'
 import { orUndefined, type HttpContext } from './context'
 import { dropPost, keys, patchPost } from './keys'
+import { createGifThumbs } from './gif-thumbs'
 import * as wire from './wire'
 
 const repoOf = (post: Post) => ('repo' in post ? post.repo : undefined)
 
-export function createPosts(ctx: HttpContext): PostsRepo {
+export function createPosts(ctx: HttpContext, fetchImpl?: typeof fetch): PostsRepo {
   const { queryClient } = ctx
   /** Posts whose repo this session has asked the server to refresh (§6.5.2): at most one request each. */
   const refreshed = new Set<string>()
+  /** Asks the server to look for the thumbnails of GIFs (IM.16): it does so only for `?v=thumb`, which the grid never loads for a GIF. */
+  const gifThumbs = createGifThumbs(ctx, fetchImpl)
 
   /** One page request, which also fills the caches the post cards read, so they need no request each. */
   async function page(path: string): Promise<FeedPage> {
@@ -33,6 +36,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
           queryClient.setQueryData(keys.comments(id, 2), body.latestComments[id] ?? [])
         }
       }
+      gifThumbs.watch(body.items, epoch)
     }
     return { items: body.items, hasMore: body.hasMore, nextCursor: body.nextCursor }
   }
@@ -72,6 +76,7 @@ export function createPosts(ctx: HttpContext): PostsRepo {
       if (epoch === ctx.session.epoch() && !ctx.touchedSince(`like:${id}`, mark)) {
         queryClient.setQueryData(keys.latestLiker(id), latestLiker[id] ?? null)
       }
+      if (epoch === ctx.session.epoch()) gifThumbs.watch([post], epoch)
       return post
     },
     async create(authorId, input) {
