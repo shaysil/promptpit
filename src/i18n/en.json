@@ -707,6 +707,7 @@
     "empty": "No messages yet",
     "emptyHint": "Start a chat with a friend from their profile or the People page.",
     "findFriends": "Find friends",
+    "newGroup": "New group",
     "pick": "Pick a conversation",
     "pickHint": "Choose a chat from the list to read it here.",
     "unread_one": "{{count}} unread message",

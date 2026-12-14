@@ -26,8 +26,6 @@ import { groupErrorText } from './group-errors'
 import { MemberPicker } from './MemberPicker'
 import { ThreadPage } from './ThreadPage'
 
-type Level = 'h2' | 'h3'
-
 /** A small label for a member: Owner, Blocked, Your account. */
 function Tag({ children }: { children: string }) {
   return <span className="rounded-pill bg-surface px-2 py-0.5 text-small text-muted">{children}</span>
@@ -363,12 +361,12 @@ export function ConversationInfo() {
   const current = useCurrentUser()
   const close = useCloseInfo(conversationId)
   // Offline the hooks give no data: the screen keeps what it last had, as the thread does.
-  const last = useRef<ConversationWire | undefined>(undefined)
-  const keptMe = useRef<User | undefined>(undefined)
-  if (conversation.data) last.current = conversation.data
-  if (current) keptMe.current = current
-  const conv = conversation.data ?? (conversation.status === 'offline' ? last.current : undefined)
-  const me = current ?? keptMe.current
+  const [last, setLast] = useState<ConversationWire | undefined>()
+  const [keptMe, setKeptMe] = useState<User | undefined>()
+  if (conversation.data && conversation.data !== last) setLast(conversation.data)
+  if (current && current !== keptMe) setKeptMe(current)
+  const conv = conversation.data ?? (conversation.status === 'offline' ? last : undefined)
+  const me = current ?? keptMe
   const leave = () => void navigate('/messages', { replace: true })
 
   if (conversation.status === 'error' && conversation.error instanceof DataError && conversation.error.code === 'not_found') return <NotFoundPage />

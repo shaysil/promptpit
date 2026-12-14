@@ -1,6 +1,6 @@
 // Groups (PLAN RC.17, RC-spec §5): the new-group form and the conversation info (a dialog from 640 px, a page on phones).
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
 import { createMemoryRouter } from 'react-router'
@@ -155,7 +155,7 @@ describe('NewGroupPage (RC-spec §5)', () => {
     const user = userEvent.setup()
     mount('/messages/new')
     await nameField()
-    for (let i = 0; i < 18; i++) await user.click(await friend(`Friend ${String(i).padStart(2, '0')}`))
+    for (let i = 0; i < 18; i++) fireEvent.click(await friend(`Friend ${String(i).padStart(2, '0')}`))
     const nineteenth = await friend('Friend 18')
     expect(nineteenth).toBeEnabled()
     await user.click(nineteenth)

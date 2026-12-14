@@ -62,6 +62,8 @@ beforeAll(async () => {
     import('@/features/profile/ProfilePage'),
     import('@/features/alerts/AlertsPage'),
     import('@/features/messages/MessagesLayout'),
+    import('@/features/messages/NewGroupPage'),
+    import('@/features/messages/ConversationInfo'),
     import('@/features/settings/SettingsPage'),
     import('./NotFoundPage'),
   ])
@@ -647,10 +649,10 @@ describe('routes', () => {
     ['/u/maya', 'Profile'],
     ['/alerts', 'Alerts'],
     ['/messages', 'Messages'],
-    ['/messages/new', 'Messages'],
+    ['/messages/new', 'New group'],
     ['/messages/to/omar', 'Messages'],
     ['/messages/c1', 'Messages'],
-    ['/messages/c1/info', 'Messages'],
+    ['/messages/c1/info', 'Group info'],
     ['/settings', 'Settings'],
     ['/nope/nothing', 'Page not found'],
   ]

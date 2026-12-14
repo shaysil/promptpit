@@ -4,6 +4,7 @@ import { Outlet } from 'react-router'
 import { useThreeColumns } from '@/app/useBreakpoint'
 import { PageHeader } from '@/components/PageHeader'
 import { ConversationList } from './ConversationList'
+import { NewGroupLink } from './MessagesPage'
 
 /**
  * The shell of every `/messages/*` route (RC-spec §1). From 1120 px the conversation list is the left pane and the route's
@@ -18,9 +19,12 @@ export function MessagesLayout() {
   return (
     <div data-slot="messages-panes" className="grid grid-cols-[minmax(320px,380px)_minmax(0,1fr)] items-start gap-4">
       <section data-slot="messages-list-pane" aria-labelledby={heading} className="flex min-w-0 flex-col gap-3">
-        <h2 id={heading} className="text-heading">
-          {t('messages.list')}
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id={heading} className="m-0 text-heading">
+            {t('messages.list')}
+          </h2>
+          <NewGroupLink />
+        </div>
         <ConversationList />
       </section>
       <div className="min-w-0">

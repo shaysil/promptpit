@@ -512,3 +512,19 @@ describe('Hebrew', () => {
     }
   })
 })
+
+describe('the way to a new group (RC-spec §5)', () => {
+  it('links to /messages/new from the list page and from the left pane', async () => {
+    setWidth(390)
+    const first = open()
+    expect(await screen.findByRole('link', { name: en.messages.newGroup })).toHaveAttribute('href', '/messages/new')
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    first.router.dispose()
+  })
+
+  it('has the link in the left pane at 1280 px too', async () => {
+    setWidth(1280)
+    open()
+    expect(await screen.findByRole('link', { name: en.messages.newGroup })).toHaveAttribute('href', '/messages/new')
+  })
+})
