@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { useThreeColumns } from '@/app/useBreakpoint'
 import { useCurrentUser } from '@/data'
@@ -18,7 +18,15 @@ export function ChatDock() {
   const { pathname } = useLocation()
   const me = useCurrentUser()
   dockStore.bind(me?.id)
-  if (!wide || onMessagesPages(pathname) || !me) return null
+  const shows = wide && !onMessagesPages(pathname) && !!me
+  // Focus requests made while the dock was hidden (a chat page, a narrow screen) are stale once it shows again. This is
+  // decided here, not when the lazy `Dock` mounts: a window asked for while that chunk is still loading must keep its focus.
+  const wasShown = useRef(false)
+  if (shows !== wasShown.current) {
+    wasShown.current = shows
+    if (shows) dockStore.settle()
+  }
+  if (!shows) return null
   return (
     <Suspense fallback={null}>
       <Dock />

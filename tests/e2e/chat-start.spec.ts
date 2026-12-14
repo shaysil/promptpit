@@ -51,6 +51,20 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(header).toBeVisible()
     })
 
+    test('Message takes the focus into the window even when the dock script is still loading', async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'the dock is a desktop feature (from 1120 px)')
+      // The dock is a lazy chunk: a window asked for while it loads must still get the focus when it shows (RC.19).
+      await page.route(/chat-dock\/Dock\.tsx/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+        await route.continue()
+      })
+      await page.goto('/u/maya-rosen')
+      await page.getByRole('region', { name: nameOf('maya-rosen') }).getByRole('button', { name: t.chat.start.message }).click()
+      const chat = page.getByRole('dialog', { name: nameOf('maya-rosen') })
+      await expect(chat).toBeVisible({ timeout: 15_000 })
+      await expect(chat.getByRole('combobox', { name: t.chat.composer.label })).toBeFocused()
+    })
+
     test('a person who is not a friend has no Message button, on People or on the profile', async ({ page }) => {
       await page.goto('/people')
       const list = page.getByRole('list', { name: t.people.directory })
