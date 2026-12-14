@@ -81,6 +81,8 @@ const same = (a: DockState, b: DockState) => a.open.join('\n') === b.open.join('
 
 let cache: DockSnapshot = { dock: EMPTY, focus: null }
 let counter = 0
+/** The newest focus request that was acted on or dropped. */
+let handled = 0
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((listener) => listener())
 
@@ -124,6 +126,10 @@ export const dockStore = {
    * Swaps an unsent thread for its conversation. The new window takes over the draft (`draftFrom`) and the cursor
    * (`takeHandoff`), as the thread page does after a first send.
    */
+  /** The dock is showing: focus requests made while it was hidden are stale and are dropped. */
+  settle: () => {
+    handled = counter
+  },
   replace: (from: string, to: string, handoff?: { draftFrom: string }) => {
     if (handoff) handoffs.set(to, handoff.draftFrom)
     update((state) => replaceChat(state, from, to))
@@ -138,7 +144,6 @@ export function takeHandoff(id: string): string | undefined {
   return found
 }
 
-let handled = 0
 /** A focus request for this window or head that nothing has acted on yet (read when a window mounts). */
 export function hasPendingFocus(id: string, target: FocusRequest['target']): boolean {
   const { focus } = dockStore.get()

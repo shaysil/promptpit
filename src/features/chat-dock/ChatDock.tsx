@@ -1,12 +1,15 @@
+import { useState } from 'react'
 import { useLocation } from 'react-router'
 import { useThreeColumns } from '@/app/useBreakpoint'
 import { useConversations, useCurrentUser } from '@/data'
 import { ChatHead } from './ChatHead'
 import { DockListPopover } from './DockListPopover'
 import { DockWindow } from './DockWindow'
-import { headsOf, onMessagesPages, useDock, windowsOf } from './dock-state'
+import { dockStore, headsOf, onMessagesPages, useDock, windowsOf } from './dock-state'
 
 function Dock() {
+  // A window asked for while the dock was hidden (a chat page, a narrow screen) does not take the focus when the dock comes back.
+  useState(() => dockStore.settle())
   const { dock } = useDock()
   const conversations = useConversations()
   const windows = windowsOf(dock)
