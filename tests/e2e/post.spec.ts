@@ -88,6 +88,9 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(comments).toHaveCount(2)
       // Another person's post still has the menu, with only "Send in a message" (RC.18).
       await expect(card(page).getByRole('button', { name: t.post.more })).toHaveCount(1)
+      await card(page).getByRole('button', { name: t.post.more }).click()
+      await expect(page.getByRole('menuitem')).toHaveText([t.post.share])
+      await page.keyboard.press('Escape')
 
       try {
         const text = `${MARK} ${lang} ${Date.now()}`

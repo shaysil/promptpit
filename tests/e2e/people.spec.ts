@@ -56,7 +56,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         expect(card.width).toBe(760)
         expect(Math.abs(card.x - (width - card.x - card.width))).toBeLessThanOrEqual(1)
         // The friend button sits at the inline-end of the name.
-        const [action, name] = [await box(maya.getByRole('button')), await box(maya.getByRole('link'))]
+        const [action, name] = [await box(maya.getByRole('button', { name: t.friend.friends })), await box(maya.getByRole('link'))]
         expect(lang === 'he' ? action.x < name.x : action.x > name.x).toBe(true)
       }
       expect(await noSidewaysScroll(page)).toBe(true)
