@@ -175,6 +175,8 @@ test.describe('app shell (English)', () => {
 
   test('there is no floating New post button; the phone Post tab is a plain tab-bar link to /compose', async ({ page }, testInfo) => {
     await page.goto('/')
+    // The shell has rendered first: a count of 0 before the app is up would prove nothing.
+    await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'New post' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'New post' })).toHaveCount(0)
     if (testInfo.project.name === 'phone') {
