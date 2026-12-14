@@ -146,15 +146,14 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
 
   /** The person's friends, newest friendship first, without admin-blocked accounts (the rows stay; unblocking lists them again). */
   const idsOfFriends = async (userId: string, limit?: number): Promise<string[]> => {
-    const rows = await db
-      .select()
+    const query = db
+      .select({ a: friendships.userA, b: friendships.userB })
       .from(friendships)
-      .where(or(eq(friendships.userA, userId), eq(friendships.userB, userId)))
+      .innerJoin(user, sql`${user.id} = case when ${friendships.userA} = ${userId} then ${friendships.userB} else ${friendships.userA} end`)
+      .where(and(or(eq(friendships.userA, userId), eq(friendships.userB, userId)), notBlocked))
       .orderBy(desc(friendships.since), friendships.userA, friendships.userB)
-    const ids = rows.map((r) => (r.userA === userId ? r.userB : r.userA))
-    const blocked = await bannedAmong(db, ids)
-    const live = ids.filter((id) => !blocked.has(id))
-    return limit === undefined ? live : live.slice(0, limit)
+    const rows = await (limit === undefined ? query : query.limit(limit))
+    return rows.map((r) => (r.a === userId ? r.b : r.a))
   }
 
   return {
@@ -178,6 +177,7 @@ export function createFriendsServer(db: Db, opts: { now?: () => Date; hub?: Rout
       const outbox = new Outbox()
       const sent = await db.transaction(async (tx) => {
         if (!(await lockPair(tx, me.userId, toId))) throw new DataError('not_found', 'Person not found')
+        // Also for a blocked person who is already a friend or has a request pending: a repeated Add is 403 by design.
         await refuseBlocked(tx, toId)
         const { friendship, rows } = await loadPair(tx, me.userId, toId)
         if (friendship) {

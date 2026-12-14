@@ -46,13 +46,13 @@ function Faces({ actors, ring }: { actors: User[]; ring: string }) {
  * Accept and Decline, only while there is something to answer. The state changes before the list does, and the button's
  * next state, Friends with Unfriend, has no place here.
  */
-function Answer({ userId, name, onFocus }: { userId: string; name: string; onFocus: () => void }) {
+function Answer({ userId, name, blocked, onFocus }: { userId: string; name: string; blocked?: boolean; onFocus: () => void }) {
   const { data: friend } = useFriendState(userId)
   // Not read yet, or not readable: the button has its own skeleton and Retry.
   if (friend && friend.state !== 'incoming') return null
   return (
     <div className="relative z-10" onFocus={onFocus}>
-      <FriendButton userId={userId} name={name} quiet />
+      <FriendButton userId={userId} name={name} quiet blocked={blocked} />
     </div>
   )
 }
@@ -133,6 +133,7 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
             <Answer
               userId={alert.actorIds[0]!}
               name={actor.displayName}
+              blocked={actor.blocked}
               onFocus={() => {
                 answering.current = true
               }}

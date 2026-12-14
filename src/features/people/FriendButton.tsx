@@ -88,7 +88,8 @@ export function FriendButton({ userId, name, quiet, blocked }: { userId: string;
       await action()
     } catch (error) {
       const offline = error instanceof DataError && error.code === 'offline'
-      toast.error(t(offline ? 'auth.error.offline' : 'common.actionFailed'))
+      const blockedNow = error instanceof DataError && error.code === 'forbidden' && error.reason === 'blocked'
+      toast.error(t(offline ? 'auth.error.offline' : blockedNow ? 'friend.blocked' : 'common.actionFailed'))
       return release()
     }
     if (shown.current !== from) return release()
@@ -106,7 +107,7 @@ export function FriendButton({ userId, name, quiet, blocked }: { userId: string;
   if (blocked && friend.state === 'none') {
     return quiet ? null : (
       <p data-slot="friend-blocked" className="text-meta text-muted">
-        {t('chat.readOnly.blocked')}
+        {t('friend.blocked')}
       </p>
     )
   }

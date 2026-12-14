@@ -210,7 +210,7 @@ describe('header card', () => {
     server.use(http.get(`*${PATHS.userByHandle}`, () => data({ ...OMAR, blocked: true } as never)))
     open()
     const card = await header()
-    expect(await within(card).findByText(en.chat.readOnly.blocked)).toBeInTheDocument()
+    expect(await within(card).findByText(en.friend.blocked)).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: en.friend.add })).toBeNull()
   })
 
@@ -222,7 +222,9 @@ describe('header card', () => {
     open()
     const card = await header()
     expect(await within(card).findByRole('button', { name: new RegExp(en.friend.friends) })).toBeInTheDocument()
-    expect(within(card).queryByText(en.chat.readOnly.blocked)).toBeNull()
+    expect(within(card).queryByText(en.friend.blocked)).toBeNull()
+    // Nobody starts a chat with a blocked account, friend or not.
+    expect(within(card).queryByRole('button', { name: /^Message/ })).toBeNull()
   })
 
   it("a friend's profile has the neutral Message button, which opens the unsent thread; a non-friend's has none", async () => {

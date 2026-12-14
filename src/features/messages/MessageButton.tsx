@@ -11,7 +11,7 @@ import { useOpenChat } from './openChat'
  * else (chats are between friends). It opens the direct conversation when there is one, else the unsent thread, which makes
  * the conversation with its first message. `handle` and `name` are the person's; without them they are read from the id.
  */
-export function MessageButton({ userId, handle, name }: { userId: string; handle?: string; name?: string }) {
+export function MessageButton({ userId, handle, name, blocked }: { userId: string; handle?: string; name?: string; blocked?: boolean }) {
   const { t } = useTranslation()
   const data = useData()
   const open = useOpenChat()
@@ -22,7 +22,8 @@ export function MessageButton({ userId, handle, name }: { userId: string; handle
   // Not `disabled`: a focused button that turns disabled drops the focus. One lookup at a time, however fast the taps are.
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
-  if (friend.data?.state !== 'friends') return null
+  // `blocked` is the person's `User.blocked` (SPEC §6.12): nobody starts a chat with an admin-blocked account.
+  if (blocked || friend.data?.state !== 'friends') return null
 
   async function start() {
     if (running.current) return

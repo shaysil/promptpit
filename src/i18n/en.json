@@ -320,7 +320,8 @@
     "unfriend": "Unfriend",
     "unfriendTitle": "Unfriend {{name}}?",
     "unfriendBody": "Their posts leave your Friends tab. A new request can be sent later.",
-    "requestSent": "Request sent"
+    "requestSent": "Request sent",
+    "blocked": "This account is blocked"
   },
   "postDetail": {
     "title": "Post"

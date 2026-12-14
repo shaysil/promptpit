@@ -42,7 +42,7 @@ function LikerRow({ person, own }: { person: User; own: boolean }) {
           {own ? null : (
             <>
               <FriendButton userId={person.id} name={person.displayName} quiet blocked={person.blocked} />
-              <MessageButton userId={person.id} handle={person.handle} name={person.displayName} />
+              <MessageButton userId={person.id} handle={person.handle} name={person.displayName} blocked={person.blocked} />
             </>
           )}
         </div>

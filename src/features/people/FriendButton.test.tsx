@@ -50,12 +50,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function open(userId = 'u2', quiet = false) {
+function open(userId = 'u2', quiet = false, blocked = false) {
   const queryClient = new QueryClient()
   render(
     <QueryClientProvider client={queryClient}>
       <DataProvider layer={createHttpDataLayer({ queryClient })}>
-        <FriendButton userId={userId} name="Omar" quiet={quiet} />
+        <FriendButton userId={userId} name="Omar" quiet={quiet} blocked={blocked} />
       </DataProvider>
     </QueryClientProvider>,
   )
@@ -102,6 +102,38 @@ describe('FriendButton (SPEC §6.8)', () => {
     expect(said).toHaveBeenCalledWith(en.friend.requestSent)
     // The button that had focus was replaced: focus goes to the new one.
     await waitFor(() => expect(requested).toHaveFocus())
+  })
+
+  it('for a blocked account offers no Add friend: the note on a full-size button, nothing on a quiet row (SPEC §6.12)', async () => {
+    open('u2', false, true)
+    expect(await screen.findByText(en.friend.blocked)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+    cleanup()
+    open('u2', true, true)
+    await waitFor(() => expect(seen.some((s) => s.path.includes('/friends/state/'))).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByText(en.friend.blocked)).toBeNull()
+  })
+
+  it('for a blocked account with a request waiting offers Decline only, and keeps Cancel request for one you sent', async () => {
+    state = { state: 'incoming', requestId: 'r1' }
+    open('u2', false, true)
+    expect(await button(en.friend.decline)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: en.friend.accept })).toBeNull()
+    cleanup()
+    state = { state: 'outgoing' }
+    open('u2', false, true)
+    await userEvent.click(await button(en.friend.requested))
+    expect(await screen.findByRole('menuitem', { name: en.friend.cancel })).toBeInTheDocument()
+  })
+
+  it('a refused Add (403 blocked) says the account is blocked and reads the people again', async () => {
+    const said = vi.spyOn(toast, 'error')
+    server.use(http.post(`*${PATHS.friendRequests}`, () => failure(403, 'forbidden', 'blocked'), { once: true }))
+    open()
+    await userEvent.click(await button(en.friend.add))
+    await waitFor(() => expect(said).toHaveBeenCalledWith(en.friend.blocked))
   })
 
   it('a request that fails says so and can be sent again', async () => {
