@@ -129,6 +129,8 @@ export const PATHS = {
   adminAccounts: '/api/data/admin/accounts',
   mediaUsage: '/api/data/media/usage',
   mediaCohort: '/api/data/media/cohort',
+  /** One media object: HEAD answers 302 when the server still has it, 404 when it is gone. */
+  mediaOne: '/api/data/media/:id',
   adminPassword: '/api/data/admin/accounts/:userId/password',
   adminBlock: '/api/data/admin/accounts/:userId/block',
   adminUnblock: '/api/data/admin/accounts/:userId/unblock',

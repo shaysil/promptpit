@@ -251,7 +251,8 @@ describe('the rows (SPEC §7.4)', () => {
   it("rings a group's front avatar with the card's own fill", async () => {
     alerts = [...seeded(), alert('n7', 'like', [OMAR.id, BEN.id], { postId: 'p4', readAt: at(1), updatedAt: at(5000) })]
     open()
-    const ringed = (row: HTMLElement) => row.querySelector('[data-slot="avatar"].ring-2')!
+    // The ring is on the avatar's outer box (the caller's classes go there, RC.20), around the face.
+    const ringed = (row: HTMLElement) => row.querySelector('.ring-2:has(> [data-slot="avatar"])')!
     const unread = ringed(rows(await unreadList())[1]!)
     expect(unread).toHaveClass('ring-unread')
     expect(unread).not.toHaveClass('ring-bg')

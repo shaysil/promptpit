@@ -550,7 +550,7 @@ describe('drafts, one for each thread', () => {
 
   it('drops draft images the server no longer has, and says so once', async () => {
     server.use(
-      http.head('*/api/data/media/:id', ({ params }) =>
+      http.head(PATHS.mediaOne, ({ params }) =>
         params.id === 'gone' ? failure(404, 'not_found') : new Response(null, { status: 302, headers: { Location: 'https://bucket.test/x' } }),
       ),
     )
