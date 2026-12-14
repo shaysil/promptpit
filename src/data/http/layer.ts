@@ -45,7 +45,7 @@ export function createHttpDataLayer(opts: {
   return {
     session,
     users: createUsers(ctx),
-    posts: createPosts(ctx),
+    posts: createPosts(ctx, opts.fetch),
     comments: createComments(ctx),
     likes: createLikes(ctx),
     friends: createFriends(ctx),
