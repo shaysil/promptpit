@@ -7,8 +7,9 @@ import { media, mediaBlobs } from '../api/_db/schema.ts'
 import { createTestDb, resetTestDb } from '../api/_test/db.ts'
 import { makeUser } from '../api/_test/factories.ts'
 import { MemoryBlobStore } from '../api/_test/memory-blob-store.ts'
+import { DB_STORE_TOTAL_CAP } from '../shared/rules/media.ts'
 // @ts-expect-error plain .mjs without declarations
-import { DEFAULT_MAX_BYTES, parseArgs, resolveEnvironment, runExport } from './media-export.mjs'
+import { cli, DEFAULT_MAX_BYTES, parseArgs, resolveEnvironment, runExport } from './media-export.mjs'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle
@@ -167,8 +168,9 @@ describe('media:export', () => {
     expect((await run(from, to, { maxBytes: 700 })).result.ok).toBe(true)
   })
 
-  it('the default limit is 700 MB', () => {
+  it('the default limit is 700 MB, and the database store limit for --to db', () => {
     expect(DEFAULT_MAX_BYTES).toBe(700 * 1024 * 1024)
+    expect(parseArgs(['--from', 's3', '--to', 'db']).maxBytes).toBeLessThan(DEFAULT_MAX_BYTES)
   })
 
   it('--dry-run lists what it would copy and writes nothing', async () => {
@@ -208,10 +210,179 @@ describe('media:export', () => {
   })
 })
 
+describe('media:export content, switch window and CLI', () => {
+  it('a target key with the same size but other bytes is copied again, in either kind of target store', async () => {
+    for (const makeTarget of [() => new MemoryBlobStore(), dbStore]) {
+      await resetTestDb(handle)
+      const from = new MemoryBlobStore()
+      await seed(from)
+      const to = makeTarget()
+      await to.put('media/a', bytes(100, 9), 'image/webp', 'attached') // 100 bytes like the source, other content
+      const { result } = await run(from, to)
+      expect(result).toMatchObject({ copied: 5, present: 0, ok: true })
+      expect(Buffer.from((await to.read('media/a'))!.body).equals(Buffer.from(bytes(100, 1)))).toBe(true)
+    }
+  })
+
+  it('a store that changes bytes without changing their number fails the check', async () => {
+    class Lossy extends MemoryBlobStore {
+      override async put(key: string, body: Uint8Array, contentType: string, state: 'attached' | 'unattached') {
+        await super.put(key, key === 'media/b' ? bytes(body.length, 99) : body, contentType, state)
+      }
+    }
+    const from = new MemoryBlobStore()
+    await seed(from)
+    const { result } = await run(from, new Lossy())
+    expect(result.ok).toBe(false)
+    expect(result.problems.join('\n')).toContain('media/b has the same size but other bytes')
+  })
+
+  it('after the switch: rows served by the target, objects only in the target, and an object the source lacks are all fine; a second export says OK', async () => {
+    const from = new MemoryBlobStore()
+    const owner = await seed(from)
+    const to = new MemoryBlobStore()
+    expect((await run(from, to)).result.ok).toBe(true)
+    // After the switch: a new picture is uploaded to the target only, and the bucket is emptied.
+    await row(owner.id, 'd', { bytes: 50, thumb: 'ready' })
+    await to.put('media/d', bytes(50, 6), 'image/webp', 'attached')
+    await to.put('thumbs/d.webp', bytes(5, 6), 'image/webp', 'attached')
+    await from.delete(['media/a', 'thumbs/a.webp'])
+    const { result } = await run(from, to)
+    expect(result).toMatchObject({ ok: true, copied: 0, present: 3 })
+    // an emptied bucket is fine too
+    await from.delete(from.keys())
+    expect((await run(from, to)).result.ok).toBe(true)
+  })
+
+  it('a ready row whose object is in neither store is a problem', async () => {
+    const from = new MemoryBlobStore()
+    await seed(from)
+    const to = new MemoryBlobStore()
+    await run(from, to)
+    await from.delete(['media/b'])
+    await to.delete(['media/b'])
+    const { result } = await run(from, to)
+    expect(result.ok).toBe(false)
+    expect(result.problems.join('\n')).toContain('media/b: the row is ready, the target has no object and neither has the source')
+  })
+
+  it('a row with a ready thumbnail that the target lacks is a problem', async () => {
+    const from = new MemoryBlobStore()
+    await seed(from)
+    await from.delete(['thumbs/a.webp'])
+    const { result } = await run(from, new MemoryBlobStore())
+    expect(result.ok).toBe(false)
+    expect(result.problems.join('\n')).toContain('thumbs/a.webp: the row has a thumbnail, the target has none')
+  })
+
+  it('exports from the database store: bytes, type and state arrive', async () => {
+    const source = dbStore()
+    const owner = await makeUser(handle.db)
+    await row(owner.id, 'x', { bytes: 30, thumb: 'ready' })
+    await row(owner.id, 'y', { bytes: 40, attached: false })
+    await source.put('media/x', bytes(30, 1), 'image/gif', 'attached')
+    await source.put('thumbs/x.webp', bytes(3, 2), 'image/webp', 'attached')
+    await source.put('media/y', bytes(40, 3), 'image/webp', 'unattached')
+    const to = new MemoryBlobStore()
+    const lines: string[] = []
+    const result = await runExport({ db: handle.db, from: source, to, dryRun: false, maxBytes: DEFAULT_MAX_BYTES, log: (l: string) => lines.push(l) })
+    expect(result).toMatchObject({ copied: 3, ok: true })
+    const x = await to.read('media/x')
+    expect(x!.contentType).toBe('image/gif')
+    expect(Buffer.from(x!.body).equals(Buffer.from(bytes(30, 1)))).toBe(true)
+    expect(to.stateOf('media/x')).toBe('attached')
+    expect(to.stateOf('thumbs/x.webp')).toBe('attached')
+    expect(to.stateOf('media/y')).toBe('unattached')
+  })
+
+  it('an empty content type from the source falls back to the row mime (thumbnails: image/webp)', async () => {
+    const from = new MemoryBlobStore()
+    await seed(from)
+    await from.put('media/b', bytes(200, 2), '', 'attached')
+    await from.put('thumbs/b.webp', bytes(20, 5), '', 'attached')
+    const to = new MemoryBlobStore()
+    await run(from, to)
+    expect((await to.read('media/b'))!.contentType).toBe('image/webp')
+    expect((await to.read('thumbs/b.webp'))!.contentType).toBe('image/webp')
+  })
+
+  it('a dry run reports the re-tags it would do and leaves the target state alone', async () => {
+    const from = new MemoryBlobStore()
+    await seed(from)
+    const to = new MemoryBlobStore()
+    await run(from, to)
+    expect(to.stateOf('media/c')).toBe('unattached')
+    await handle.db.update(media).set({ attachedAt: new Date() }).where(eq(media.id, 'c'))
+    const { result, lines } = await run(from, to, { dryRun: true })
+    expect(result).toMatchObject({ copied: 0, wouldCopy: 0, wouldRetag: 5, ok: true })
+    expect(lines.join('\n')).toContain('5 would be re-tagged attached')
+    expect(to.stateOf('media/c')).toBe('unattached')
+  })
+
+  it('logs "and N more" when more than 10 problems are capped', async () => {
+    const from = new MemoryBlobStore()
+    const owner = await makeUser(handle.db)
+    for (let i = 0; i < 13; i++) await row(owner.id, `r${String(i).padStart(2, '0')}`, { bytes: 10 })
+    const { result, lines } = await run(from, new MemoryBlobStore())
+    expect(result.ok).toBe(false)
+    expect(lines.filter((l) => l.startsWith('problem: '))).toHaveLength(10)
+    expect(lines).toContain('and 4 more') // 13 rows without objects, plus the bytes line
+  })
+
+  describe('cli', () => {
+    const connectTo = (from: MemoryBlobStore, to: MemoryBlobStore) => async () => ({ db: handle.db, from, to })
+    const quiet = { log: () => {}, error: () => {} }
+
+    it('returns 0 after a copy whose check passes', async () => {
+      const from = new MemoryBlobStore()
+      await seed(from)
+      const to = new MemoryBlobStore()
+      expect(await cli(['--from', 's3', '--to', 'db'], {}, { connect: connectTo(from, to), ...quiet })).toBe(0)
+      expect(to.keys()).toHaveLength(5)
+    })
+
+    it('returns 1 and copies nothing when the size guard refuses', async () => {
+      const from = new MemoryBlobStore()
+      await seed(from)
+      const to = new MemoryBlobStore()
+      const errors: string[] = []
+      const code = await cli(['--from', 's3', '--to', 'db', '--max-bytes', '10'], {}, { connect: connectTo(from, to), log: () => {}, error: (m: string) => errors.push(m) })
+      expect(code).toBe(1)
+      expect(errors.join('\n')).toContain('--max-bytes')
+      expect(to.keys()).toEqual([])
+    })
+
+    it('returns 1 when the final check fails', async () => {
+      class Lossy extends MemoryBlobStore {
+        override async put(key: string, body: Uint8Array, contentType: string, state: 'attached' | 'unattached') {
+          await super.put(key, body.slice(0, 1), contentType, state)
+        }
+      }
+      const from = new MemoryBlobStore()
+      await seed(from)
+      expect(await cli(['--from', 's3', '--to', 'db'], {}, { connect: connectTo(from, new Lossy()), ...quiet })).toBe(1)
+    })
+
+    it('returns 1 for a bad argument, without opening anything', async () => {
+      let opened = false
+      const connect = async () => {
+        opened = true
+        return { db: handle.db, from: new MemoryBlobStore(), to: new MemoryBlobStore() }
+      }
+      expect(await cli(['--from', 's3'], {}, { connect, ...quiet })).toBe(1)
+      expect(opened).toBe(false)
+    })
+  })
+})
+
 describe('media:export arguments and environment', () => {
   it('needs --from and --to, two different stores, and a sane --max-bytes', () => {
-    expect(parseArgs(['--from', 's3', '--to', 'db'])).toEqual({ from: 's3', to: 'db', remote: false, dryRun: false, maxBytes: DEFAULT_MAX_BYTES })
+    expect(parseArgs(['--from', 's3', '--to', 'db'])).toEqual({ from: 's3', to: 'db', remote: false, dryRun: false, maxBytes: DB_STORE_TOTAL_CAP })
+    expect(parseArgs(['--from', 'db', '--to', 's3']).maxBytes).toBe(DEFAULT_MAX_BYTES)
     expect(parseArgs(['--from=s3', '--to=db', '--remote', '--dry-run', '--max-bytes', '1000'])).toEqual({ from: 's3', to: 'db', remote: true, dryRun: true, maxBytes: 1000 })
+    expect(parseArgs(['--from', 's3', '--to', 'db', '--max-bytes', String(DB_STORE_TOTAL_CAP)]).maxBytes).toBe(DB_STORE_TOTAL_CAP)
+    expect(() => parseArgs(['--from', 's3', '--to', 'db', '--max-bytes', String(DB_STORE_TOTAL_CAP + 1)])).toThrow('0.5 GB')
+    expect(parseArgs(['--from', 'db', '--to', 's3', '--max-bytes', String(DB_STORE_TOTAL_CAP + 1)]).maxBytes).toBe(DB_STORE_TOTAL_CAP + 1)
     expect(() => parseArgs([])).toThrow('--from')
     expect(() => parseArgs(['--from', 's3'])).toThrow('--to')
     expect(() => parseArgs(['--from', 's3', '--to', 's3'])).toThrow('different')
@@ -228,6 +399,9 @@ describe('media:export arguments and environment', () => {
     expect(() => resolveEnvironment({ from: 's3', to: 'db', remote: true }, env)).toThrow('production bucket')
     expect(() => resolveEnvironment({ from: 's3', to: 'db', remote: false }, { ...env, S3_BUCKET: 'promptpit-k7q2x' })).toThrow('-dev or -test')
     expect(() => resolveEnvironment({ from: 's3', to: 'db', remote: false }, { ...env, AWS_SECRET_ACCESS_KEY: '' })).toThrow('AWS_SECRET_ACCESS_KEY is not set')
+    // --remote with the production bucket resolves, and BLOB_STORE=db in the environment does not matter
+    expect(resolveEnvironment({ from: 's3', to: 'db', remote: true }, { ...env, S3_BUCKET: 'promptpit-k7q2x' }).s3).toMatchObject({ bucket: 'promptpit-k7q2x', region: 'eu-north-1' })
+    expect(resolveEnvironment({ from: 'db', to: 's3', remote: false }, env).s3).toMatchObject({ bucket: 'promptpit-k7q2x-dev' })
     try {
       resolveEnvironment({ from: 's3', to: 'db', remote: false }, { ...env, AWS_SECRET_ACCESS_KEY: '' })
     } catch (error) {
