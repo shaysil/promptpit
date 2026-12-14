@@ -1,9 +1,9 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConversations } from '@/data'
 import { ChatHead } from './ChatHead'
 import { DockWindow } from './DockWindow'
-import { dockStore, headsOf, useDock, windowsOf } from './dock-state'
+import { headsOf, useDock, windowsOf } from './dock-state'
 
 /** The room the dock takes at the bottom of the page: an open window's height, or the row of heads. */
 const WINDOW_CLEARANCE = '440px'
@@ -11,8 +11,6 @@ const HEADS_CLEARANCE = '72px'
 
 export function Dock() {
   const { t } = useTranslation()
-  // A window asked for while the dock was hidden (a chat page, a narrow screen) does not take the focus when the dock comes back.
-  useState(() => dockStore.settle())
   const { dock } = useDock()
   const conversations = useConversations()
   const windows = windowsOf(dock)
