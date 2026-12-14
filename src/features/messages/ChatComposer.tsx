@@ -10,7 +10,7 @@ import { useBreakpoint } from '@/app/useBreakpoint'
 import { MentionInput } from '@/components/mentions/MentionInput'
 import { composingKey, useHandleOf } from '@/components/mentions/useMentionState'
 import { Button } from '@/components/ui/button'
-import { useData, useDirectWith, useOnline, type ChatDraft, type ChatSendInput, type SendTarget, type User } from '@/data'
+import { useData, useOnline, type ChatDraft, type ChatSendInput, type SendTarget, type User } from '@/data'
 import { Counter } from '@/features/composer/fields/Field'
 import { IMAGE_ACCEPT } from '@/features/composer/fields/ImagesField'
 import { useImages } from '@/features/composer/useImages'
@@ -54,6 +54,12 @@ export interface ChatComposerProps {
   me: User
   /** Put the cursor in the box when it opens (the first message of a direct chat moves the person to the new conversation). */
   autoFocus?: boolean
+  /**
+   * The key of a thread this one replaces (`to:<friend>` of a thread with no conversation yet): a draft left there, newer than
+   * this thread's own, is taken over. The first message of a direct chat moves the person to the new conversation, and what
+   * they typed after sending it is still in the old thread's draft.
+   */
+  draftFrom?: string
 }
 
 /**
@@ -62,7 +68,7 @@ export interface ChatComposerProps {
  * phone Enter adds a line and Send sends. A send goes to the queue at once: the message shows in the thread as "Sending…", so
  * the box empties and the person can write the next one. The draft is kept for this thread on this device.
  */
-export function ChatComposer({ target, candidates, me, autoFocus = false }: ChatComposerProps) {
+export function ChatComposer({ target, candidates, me, autoFocus = false, draftFrom }: ChatComposerProps) {
   const { t } = useTranslation()
   const tRef = useRef(t)
   useEffect(() => {
@@ -86,14 +92,6 @@ export function ChatComposer({ target, candidates, me, autoFocus = false }: Chat
     if (autoFocus) field.current?.focus()
   }, [autoFocus])
 
-  // A thread with no conversation yet keeps its draft under `to:<friend>`. Once the first message made the conversation, what
-  // is typed next belongs to that conversation: the screen is about to be replaced by it, and it reads the draft from there.
-  const direct = useDirectWith('userId' in target ? target.userId : undefined)
-  const conversationKey = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    conversationKey.current = direct.data?.id
-  }, [direct.data?.id])
-
   // The draft: written shortly after a change, and at once when the thread closes. `edited` says the person has typed, so a
   // draft that is read late never replaces it.
   const edited = useRef(false)
@@ -110,11 +108,9 @@ export function ChatComposer({ target, candidates, me, autoFocus = false }: Chat
         ? [{ mediaId: image.mediaId, ...(image.width ? { width: image.width } : {}), ...(image.height ? { height: image.height } : {}), ...(image.mime ? { mime: image.mime } : {}) }]
         : [],
     )
-    const key = conversationKey.current ?? threadKey
     try {
-      if (key !== threadKey) await drafts.clearChat(me.id, threadKey)
       if (text.trim() === '' && !block?.text && ids.length === 0) {
-        await drafts.clearChat(me.id, key)
+        await drafts.clearChat(me.id, threadKey)
         return
       }
       const draft: ChatDraft = {
@@ -123,7 +119,7 @@ export function ChatComposer({ target, candidates, me, autoFocus = false }: Chat
         ...(ids.length > 0 ? { images: ids } : {}),
         savedAt: new Date().toISOString(),
       }
-      await drafts.saveChat(me.id, key, draft)
+      await drafts.saveChat(me.id, threadKey, draft)
     } catch {
       // A full device or a refused draft: the message itself is not lost, only its copy for next time.
     }
@@ -144,7 +140,18 @@ export function ChatComposer({ target, candidates, me, autoFocus = false }: Chat
 
   useEffect(() => {
     let live = true
-    void drafts.restoreChat(me.id, threadKey).then(
+    const read = async () => {
+      if (draftFrom) {
+        const moved = await drafts.getChat(me.id, draftFrom)
+        if (moved) {
+          const there = await drafts.getChat(me.id, threadKey)
+          if (!there || there.savedAt < moved.savedAt) await drafts.saveChat(me.id, threadKey, moved).catch(() => undefined)
+          await drafts.clearChat(me.id, draftFrom)
+        }
+      }
+      return drafts.restoreChat(me.id, threadKey)
+    }
+    void read().then(
       ({ draft, expired }) => {
         if (!live || !draft || edited.current) return
         setBody(draft.body)
@@ -157,7 +164,7 @@ export function ChatComposer({ target, candidates, me, autoFocus = false }: Chat
     return () => {
       live = false
     }
-  }, [drafts, me.id, threadKey, replace])
+  }, [drafts, me.id, threadKey, draftFrom, replace])
   useEffect(
     () => () => {
       void writeDraft()

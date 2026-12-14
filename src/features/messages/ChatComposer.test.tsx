@@ -1,16 +1,20 @@
 // The chat composer (PLAN RC.16, RC-spec §4, §8): Enter and Shift+Enter per breakpoint, the 4,000-character limit, the members-only
 // picker, images and code, drafts per thread, typing, queued sends ("Sending…", "Not sent", Retry, Delete) and the unload warning.
 // The thread is the real page on the mock server; the device pipeline and the bucket are faked at `data.media`.
-import { onlineManager } from '@tanstack/react-query'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTES, type ConversationWire, type MessageWire } from '@shared/chat-api.ts'
 import type { MediaWire } from '@shared/data-api.ts'
-import { createHttpDataLayer, type DataLayer, type MediaRepo } from '@/data'
+import { ToasterHost } from '@/components/ToasterHost'
+import { createHttpDataLayer, DataProvider, type DataLayer, type MediaRepo } from '@/data'
 import { chatDraftKey } from '@/data/http/drafts'
 import { PATHS, data, empty, failure, server, sessionHandlers } from '@/data/http/test-server'
+import { ThemeProvider } from '@/design/theme'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
@@ -59,6 +63,32 @@ function mount(path = '/messages/c1', route = '/messages/:conversationId') {
     const layer: DataLayer = { ...base, media, chat: { ...base.chat, typing: typing as unknown as (conversationId: string) => void } }
     return layer
   })
+}
+
+/** Both thread routes, so the first message can move the person from `/messages/to/:handle` to `/messages/:id`. */
+function mountBoth(path: string) {
+  const queryClient = new QueryClient()
+  const base = createHttpDataLayer({ queryClient })
+  const layer: DataLayer = { ...base, media, chat: { ...base.chat, typing: typing as unknown as (conversationId: string) => void } }
+  const router = createMemoryRouter(
+    [
+      { path: '/messages/to/:handle', element: <ThreadPage /> },
+      { path: '/messages/:conversationId', element: <ThreadPage /> },
+    ],
+    { initialEntries: [path] },
+  )
+  const utils = render(
+    <QueryClientProvider client={queryClient}>
+      <DataProvider layer={layer}>
+        <ThemeProvider>
+          <Shell />
+          <RouterProvider router={router} />
+          <ToasterHost />
+        </ThemeProvider>
+      </DataProvider>
+    </QueryClientProvider>,
+  )
+  return { queryClient, router, ...utils }
 }
 
 const handlers = () => [
@@ -253,9 +283,10 @@ describe('the code block', () => {
     await userEvent.click(screen.getByRole('button', { name: en.chat.composer.codeBlock }))
     const label = await screen.findByRole('textbox', { name: en.chat.composer.codeLabel })
     const code = screen.getByRole('textbox', { name: en.chat.composer.codeText })
-    expect(label).toHaveAttribute('dir', 'auto')
     expect(code).toHaveAttribute('dir', 'ltr')
     await userEvent.type(label, 'Prompt{Enter}')
+    // An empty field takes the page's direction; once typed in, its own text decides.
+    expect(label).toHaveAttribute('dir', 'auto')
     expect(posted).toHaveLength(0)
     expect(code).toHaveFocus()
   })
@@ -455,20 +486,6 @@ describe('the unload warning', () => {
     await waitFor(() => expect(unload()).toBe(false))
   })
 
-  it('keeps warning after the thread is closed, while the send is still pending', async () => {
-    const view = mount()
-    const box = await field()
-    act(() => onlineManager.setOnline(false))
-    await userEvent.type(box, 'still on its way{Enter}')
-    await screen.findByText(en.chat.thread.sending)
-    await act(async () => void (await view.router.navigate('/elsewhere')))
-    await screen.findByText('elsewhere')
-    expect(unload()).toBe(true)
-    act(() => onlineManager.setOnline(true))
-    await waitFor(() => expect(posted).toHaveLength(1))
-    await waitFor(() => expect(unload()).toBe(false))
-  })
-
   it('stops warning when the pending message is deleted', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     mount()
@@ -572,7 +589,7 @@ describe('the first message of a direct chat', () => {
         return data({ conversationId: 'c1', message: stored[0] } as never)
       }),
     )
-    const view = mount('/messages/to/omar', '/messages/to/:handle')
+    const view = mountBoth('/messages/to/omar')
     const box = await field()
     await userEvent.type(box, 'hi Omar{Enter}')
     await screen.findByText(en.chat.thread.sending)

@@ -128,12 +128,12 @@ function ReadOnlyFooter({ reason, other }: { reason: NonNullable<ConversationWir
 }
 
 /** Where the chat composer goes (RC-spec §4): under the typing line, the thread's full width. */
-function ComposerSlot({ target, members, person, me, autoFocus }: { target: SendTarget; members?: readonly MemberWire[]; person?: User; me: User; autoFocus?: boolean }) {
+function ComposerSlot({ target, members, person, me, autoFocus, draftFrom }: { target: SendTarget; members?: readonly MemberWire[]; person?: User; me: User; autoFocus?: boolean; draftFrom?: string }) {
   // The picker offers the members who can be mentioned; a thread with no conversation yet has the one friend.
   const candidates = useMemo(() => (members ? members.filter((m) => m.active && !m.blocked).map((m) => m.user) : person ? [person] : []), [members, person])
   return (
     <div data-slot="chat-composer-slot" className="shrink-0">
-      <ChatComposer target={target} candidates={candidates} me={me} autoFocus={autoFocus} />
+      <ChatComposer target={target} candidates={candidates} me={me} autoFocus={autoFocus} draftFrom={draftFrom} />
     </div>
   )
 }
@@ -291,7 +291,8 @@ function ConversationThread({ id }: { id: string }) {
   const messages = useMessages(id)
   const onlineFriends = useOnlineFriends()
   // The first message of a direct chat brought the person here (`UnsentThreadWith`): the cursor stays in the box.
-  const focusComposer = (useLocation().state as { focusComposer?: boolean } | null)?.focusComposer === true
+  const arrival = useLocation().state as { focusComposer?: boolean; draftFrom?: string } | null
+  const focusComposer = arrival?.focusComposer === true
   const current = useCurrentUser()
   const keptMe = useRef<User | undefined>(undefined)
   if (current) keptMe.current = current
@@ -344,7 +345,7 @@ function ConversationThread({ id }: { id: string }) {
           conv.readOnly ? (
             <ReadOnlyFooter reason={conv.readOnly} other={other} />
           ) : (
-            <ComposerSlot target={{ conversationId: conv.id }} members={conv.members} me={me} autoFocus={focusComposer} />
+            <ComposerSlot target={{ conversationId: conv.id }} members={conv.members} me={me} autoFocus={focusComposer} draftFrom={arrival?.draftFrom} />
           )
         }
       />
@@ -401,7 +402,7 @@ function UnsentThreadWith({ person, me }: { person: User; me: User }) {
   // A first message was sent from this screen (not an old conversation just opened): the box keeps the cursor on the next screen.
   const sentHere = sent || sends.pending.length > 0
   if (sentHere && !sent) setSent(true)
-  if (direct.data) return <Navigate replace state={{ focusComposer: sentHere }} to={`/messages/${encodeURIComponent(direct.data.id)}`} />
+  if (direct.data) return <Navigate replace state={{ focusComposer: sentHere, draftFrom: `to:${person.id}` }} to={`/messages/${encodeURIComponent(direct.data.id)}`} />
   if (direct.status === 'error' || direct.status === 'offline') {
     return (
       <Problem>
