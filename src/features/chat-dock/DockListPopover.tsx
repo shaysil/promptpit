@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { MessageCircleIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -22,12 +22,14 @@ function Row({ row, online, onChoose }: { row: ConversationRowWire; online: bool
   const name = conversationName(row, t)
   const preview = previewText(row.preview, t, i18n.language)
   const unread = row.unread > 0
+  const statusId = useId()
+  const status = rowStatus(row, online, t)
   return (
     <li>
       <button
         type="button"
         data-slot="dock-list-row"
-        aria-description={rowStatus(row, online, t) || undefined}
+        aria-describedby={status ? statusId : undefined}
         onClick={onChoose}
         className="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-panel px-2 py-1.5 text-start outline-none hover:bg-surface focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
       >
@@ -43,6 +45,11 @@ function Row({ row, online, onChoose }: { row: ConversationRowWire; online: bool
             {preview}
           </span>
         </span>
+        {status ? (
+          <span id={statusId} className="sr-only">
+            {status}
+          </span>
+        ) : null}
         {unread && !row.muted ? <span data-slot="unread-dot" aria-hidden className="size-2.5 shrink-0 rounded-pill bg-brand-mark" /> : null}
       </button>
     </li>

@@ -16,11 +16,13 @@ import { ThemeProvider } from '@/design/theme'
 import { isolate } from '@/lib/bidi'
 import { PATHS, data, empty, failure, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import { readUiPrefs } from '@/data/ui-prefs'
+import { useOpenChat } from '@/features/messages/openChat'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
-import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, mountWith, person, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
+import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, minutesAgo, mountWith, person, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
 import { ChatDock } from './ChatDock'
+import { MessagesPopover } from './DockListPopover'
 import { dockStore } from './dock-state'
 
 const DANA = person('u5', 'dana', 'Dana Levi')
@@ -70,10 +72,14 @@ const handlers = () => [
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
+  // The dock and the viewer are lazy chunks: load them once, so no test waits on a cold import.
+  await Promise.all([import('./Dock'), import('@/features/media/ImageViewer')])
 })
 afterAll(() => server.close())
 beforeEach(() => {
   localStorage.clear()
+  dockStore.reload()
+  dockStore.bind('me')
   sockets = []
   unread = 0
   online = []
@@ -97,15 +103,24 @@ afterEach(async () => {
   await initI18n('en')
 })
 
-const mount = (path = '/people') =>
+/** A button that opens a chat the way a Message button does (`useOpenChat`). */
+function Opener({ id = 'c1' }: { id?: string }) {
+  const open = useOpenChat()
+  return <button onClick={() => open({ conversationId: id })}>open chat</button>
+}
+
+let layer: ReturnType<typeof createHttpDataLayer>
+const mount = (path = '/people', { overlayHost = true }: { overlayHost?: boolean } = {}) =>
   mountWith(
     <>
+      <MessagesPopover />
+      <Opener />
       <ChatDock />
-      <OverlayHost />
+      {overlayHost ? <OverlayHost /> : null}
     </>,
     path,
     '*',
-    (queryClient) => createHttpDataLayer({ queryClient }),
+    (queryClient) => (layer = createHttpDataLayer({ queryClient })),
   )
 /** Like `mount`, with a live socket that the test feeds (`sockets[0].frame(...)`). */
 function mountLive(path = '/people') {
@@ -126,6 +141,7 @@ function mountLive(path = '/people') {
         path: '*',
         element: (
           <>
+            <MessagesPopover />
             <ChatDock />
             <OverlayHost />
           </>
@@ -149,42 +165,84 @@ function mountLive(path = '/people') {
 }
 const windows = () => screen.queryAllByRole('dialog').filter((d) => d.matches('[data-slot="dock-window"]'))
 const heads = () => document.querySelectorAll<HTMLElement>('[data-slot="chat-head"]')
-const launcher = () => document.querySelector<HTMLElement>('[data-slot="dock-launcher"]')
+const dockEl = () => document.querySelector<HTMLElement>('[data-slot="chat-dock"]')
+const navMessages = () => document.querySelector<HTMLElement>('[data-slot="nav-messages"]')
+/** What is stored for the dock, without the account. */
+const stored = () => {
+  const dock = readUiPrefs().dock
+  return dock && { open: dock.open, minimized: dock.minimized }
+}
 
 describe('where the dock shows', () => {
-  it('has the Chats button from 1120 px, along the bottom at the inline-end', async () => {
+  it('is a labelled region along the bottom at the inline-end, from 1120 px', async () => {
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
-    expect(launcher()).toHaveAccessibleName(en.dock.launcher)
-    expect(document.querySelector('[data-slot="chat-dock"]')!.className).toMatch(/\bpe-4\b/)
-    expect(document.querySelector('[data-slot="chat-dock"]')!.className).not.toMatch(/\b(left|right|pr|pl)-/)
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    expect(dockEl()!.tagName).toBe('ASIDE')
+    expect(dockEl()).toHaveAccessibleName(en.dock.label)
+    expect(dockEl()!.className).toMatch(/\bpe-4\b/)
+    expect(dockEl()!.className).not.toMatch(/\b(left|right|pr|pl)-/)
   })
 
-  it('is not there at 1119 px, even with windows stored', async () => {
+  it('is not there at 1119 px, even with windows stored; at 1120 px the same state shows', async () => {
+    dockStore.open('c1')
     setViewport(1119)
-    dockStore.open('c1')
+    const first = mount()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(dockEl()).toBeNull()
+    expect(windows()).toHaveLength(0)
+    expect(seen.some((s) => s.path.includes('/conversations') && !s.path.endsWith('/unread'))).toBe(false)
+    first.unmount()
+    setViewport(1120)
     mount()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(launcher()).toBeNull()
-    expect(windows()).toHaveLength(0)
-    expect(seen.some((s) => s.path.includes('/conversations'))).toBe(false)
+    expect(await screen.findByRole('dialog', { name: 'Omar Haddad' })).toBeInTheDocument()
   })
 
-  it.each(['/messages', '/messages/x', '/messages/to/omar'])('is hidden on %s, where the page already shows the chats', async (path) => {
+  it.each(['/messages', '/messages/x', '/messages/to/omar'])('is hidden on %s, where the page already shows the chats, and shows off it', async (path) => {
     dockStore.open('c1')
-    mount(path)
+    const { router } = mount(path)
     await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(launcher()).toBeNull()
-    expect(windows()).toHaveLength(0)
-  })
-
-  it('comes back when the person leaves the chat pages, with the windows that were open', async () => {
-    dockStore.open('c1')
-    const { router } = mount('/messages/c1')
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(dockEl()).toBeNull()
     expect(windows()).toHaveLength(0)
     await act(() => router.navigate('/people'))
     expect(await screen.findByRole('dialog', { name: 'Omar Haddad' })).toBeInTheDocument()
+  })
+
+  it('shows nothing of a dock stored for another account, and the stored one of this account', async () => {
+    localStorage.setItem('pp.ui', JSON.stringify({ dock: { user: 'somebody-else', open: ['c1'], minimized: [] } }))
+    dockStore.reload()
+    const first = mount()
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(windows()).toHaveLength(0)
+    expect(heads()).toHaveLength(0)
+    first.unmount()
+    localStorage.setItem('pp.ui', JSON.stringify({ dock: { user: 'me', open: ['c1'], minimized: [] } }))
+    dockStore.reload()
+    mount()
+    expect(await screen.findByRole('dialog', { name: 'Omar Haddad' })).toBeInTheDocument()
+  })
+
+  it('is cleared when the session ends (sign-out or a 401): the next person starts with an empty dock', async () => {
+    dockStore.open('c1')
+    mount()
+    await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    act(() => (layer.session as unknown as { expire(): void }).expire())
+    await waitFor(() => expect(windows()).toHaveLength(0))
+    expect(readUiPrefs().dock).toBeUndefined()
+    dockStore.reload()
+    dockStore.bind('another')
+    expect(dockStore.get().dock).toEqual({ open: [], minimized: [] })
+  })
+
+  it('keeps the page, the toasts and the install banner clear of it with --dock-clearance', async () => {
+    mount()
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('0px')
+    act(() => dockStore.open('c1'))
+    await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('440px')
+    act(() => dockStore.minimize('c1'))
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('72px'))
   })
 })
 
@@ -213,7 +271,7 @@ describe('a chat window', () => {
 
   it('moves the focus into the window that was just opened (into its box), and holds nobody there', async () => {
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
+    await waitFor(() => expect(dockEl()).not.toBeNull())
     act(() => dockStore.open('c1'))
     const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
@@ -234,7 +292,7 @@ describe('a chat window', () => {
 
   it('Escape minimizes it to a head, and the focus leaves the window for the head', async () => {
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
+    await waitFor(() => expect(dockEl()).not.toBeNull())
     act(() => dockStore.open('c1'))
     const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
     const box = await within(dialog).findByRole('combobox', { name: en.chat.composer.label })
@@ -244,12 +302,12 @@ describe('a chat window', () => {
     expect(dialog.isConnected).toBe(false)
     expect(heads()).toHaveLength(1)
     expect(document.activeElement).toBe(heads()[0])
-    expect(readUiPrefs().dock).toEqual({ open: ['c1'], minimized: ['c1'] })
+    expect(stored()).toEqual({ open: ['c1'], minimized: ['c1'] })
   })
 
   it('leaves Escape to the mention picker that is open in the box', async () => {
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
+    await waitFor(() => expect(dockEl()).not.toBeNull())
     act(() => dockStore.open('c3'))
     const dialog = await screen.findByRole('dialog', { name: 'Project X' })
     const box = await within(dialog).findByRole('combobox', { name: en.chat.composer.label })
@@ -272,17 +330,17 @@ describe('a chat window', () => {
     const second = screen.getByRole('dialog', { name: 'יעל כהן' })
     await userEvent.click(within(second).getByRole('button', { name: en.dock.close }))
     await waitFor(() => expect(windows()).toHaveLength(0))
-    expect(readUiPrefs().dock).toEqual({ open: ['c1'], minimized: ['c1'] })
+    expect(stored()).toEqual({ open: ['c1'], minimized: ['c1'] })
     await userEvent.click(heads()[0]!)
     const back = await screen.findByRole('dialog', { name: 'Omar Haddad' })
     await userEvent.click(within(back).getByRole('link', { name: en.dock.openFull }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/messages/c1'))
-    expect(readUiPrefs().dock).toEqual({ open: [], minimized: [] })
+    expect(stored()).toEqual({ open: [], minimized: [] })
   })
 
   it('adds no history entries when it opens, minimizes or closes', async () => {
     const { router } = mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
+    await waitFor(() => expect(dockEl()).not.toBeNull())
     const key = router.state.location.key
     act(() => dockStore.open('c1'))
     const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
@@ -296,7 +354,7 @@ describe('a chat window', () => {
   it('closes itself when the conversation is not the person\'s (an id left from another account)', async () => {
     dockStore.open('gone')
     mount()
-    await waitFor(() => expect(readUiPrefs().dock).toEqual({ open: [], minimized: [] }))
+    await waitFor(() => expect(stored()).toEqual({ open: [], minimized: [] }))
     expect(windows()).toHaveLength(0)
   })
 
@@ -326,14 +384,14 @@ describe('a chat window', () => {
     expect(within(dialog).getByRole('button', { name: he.dock.minimize })).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: he.dock.openFull })).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: he.dock.close })).toBeInTheDocument()
-    expect(launcher()).toHaveAccessibleName(he.dock.launcher)
+    expect(navMessages()).toHaveAccessibleName(he.nav.messages)
   })
 })
 
 describe('windows and heads', () => {
   it('opening four chats leaves three windows and one head (the oldest)', async () => {
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
+    await waitFor(() => expect(dockEl()).not.toBeNull())
     act(() => {
       for (const id of ['c1', 'c2', 'c3', 'c4']) dockStore.open(id)
     })
@@ -346,7 +404,7 @@ describe('windows and heads', () => {
 
   it('survives a reload: the same three windows and head come back from the device storage', async () => {
     const first = mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
+    await waitFor(() => expect(dockEl()).not.toBeNull())
     act(() => {
       for (const id of ['c1', 'c2', 'c3', 'c4']) dockStore.open(id)
     })
@@ -361,7 +419,7 @@ describe('windows and heads', () => {
 
   it('a head opens its window again and the oldest window collapses', async () => {
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
+    await waitFor(() => expect(dockEl()).not.toBeNull())
     act(() => {
       for (const id of ['c1', 'c2', 'c3', 'c4']) dockStore.open(id)
     })
@@ -384,10 +442,11 @@ describe('windows and heads', () => {
     await waitFor(() => expect(heads()).toHaveLength(2))
     const [omar, yael] = [...heads()]
     await waitFor(() => expect(omar!.querySelector('[data-slot="presence-dot"]')).not.toBeNull())
-    expect(omar).toHaveAccessibleDescription('3 unread messages')
+    expect(omar).toHaveAccessibleDescription('3 unread messages. Online')
     expect(omar!.textContent).toContain('3')
     expect(yael!.querySelector('[data-slot="presence-dot"]')).toBeNull()
     expect(yael!.textContent).not.toContain('4')
+    expect(yael).toHaveAccessibleDescription('4 unread messages. Muted')
   })
 
   it('shows a presence dot on the window of a friend who is online', async () => {
@@ -411,16 +470,16 @@ describe('windows and heads', () => {
 describe('live updates', () => {
   it('a message for a chat that is not open changes only the badge: no window pops up', async () => {
     mountLive()
-    await waitFor(() => expect(launcher()).not.toBeNull())
-    expect(launcher()).toHaveAccessibleName(en.dock.launcher)
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    expect(navMessages()).toHaveAccessibleName(en.nav.messages)
     unread = 1
     conversations.c2 = directWith(YAEL, { id: 'c2', unread: 1 })
     messages.c2 = [wireMessage({ id: 'm9', conversationId: 'c2', authorId: 'u3' })]
     sockets[0]!.frame({ t: 'message.new', message: messages.c2[0] })
-    await waitFor(() => expect(launcher()).toHaveAccessibleName('Chats, 1 unread conversation'))
+    await waitFor(() => expect(navMessages()).toHaveAccessibleName('Messages, 1 unread conversation'))
     expect(windows()).toHaveLength(0)
     expect(heads()).toHaveLength(0)
-    expect(readUiPrefs().dock).toBeUndefined()
+    expect(stored()).toBeUndefined()
   })
 
   it('a message for a head updates its badge and leaves the windows alone', async () => {
@@ -436,16 +495,16 @@ describe('live updates', () => {
     sockets[0]!.frame({ t: 'message.new', message: wireMessage({ id: 'm9', conversationId: 'c2', authorId: 'u3' }) })
     await waitFor(() => expect(heads()[0]!.textContent).toContain('2'))
     expect(windows()).toHaveLength(1)
-    expect(readUiPrefs().dock).toEqual({ open: ['c2', 'c1'], minimized: ['c2'] })
+    expect(stored()).toEqual({ open: ['c2', 'c1'], minimized: ['c2'] })
   })
 })
 
-describe('the Chats button and its list', () => {
+describe('the Messages item and its list', () => {
   it('opens a compact list of the conversations; choosing a row opens its window', async () => {
     conversations.c2 = directWith(YAEL, { id: 'c2', unread: 1, preview: { key: 'chat.preview.text', text: 'שלום לך' } })
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
-    await userEvent.click(launcher()!)
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    await userEvent.click(navMessages()!)
     const list = await screen.findByRole('list', { name: en.dock.listTitle })
     expect(within(list).getAllByRole('button')).toHaveLength(5)
     expect(screen.getByRole('link', { name: en.dock.seeAll })).toHaveAttribute('href', '/messages')
@@ -457,14 +516,14 @@ describe('the Chats button and its list', () => {
   it('names the unread conversations on the button', async () => {
     unread = 2
     mount()
-    await waitFor(() => expect(launcher()).toHaveAccessibleName('Chats, 2 unread conversations'))
+    await waitFor(() => expect(navMessages()).toHaveAccessibleName('Messages, 2 unread conversations'))
   })
 
   it('says when there are no chats yet', async () => {
     conversations = {}
     mount()
-    await waitFor(() => expect(launcher()).not.toBeNull())
-    await userEvent.click(launcher()!)
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    await userEvent.click(navMessages()!)
     expect(await screen.findByText(en.dock.empty)).toBeInTheDocument()
   })
 })
@@ -472,13 +531,17 @@ describe('the Chats button and its list', () => {
 describe('reading and images in a window', () => {
   const reads = () => seen.filter((s) => s.method === 'PUT' && s.path.endsWith('/read'))
 
-  it('marks the newest message read while the window is open, the document visible and focused', async () => {
+  it('marks the newest message read while the window is open, the document visible and the focus inside the window', async () => {
     // jsdom answers `hasFocus()` from the focused element; a browser tab that has the focus says true.
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     messages.c1 = [wireMessage({ id: 'm001', body: 'hello' })]
     dockStore.open('c1')
     mount()
+    const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
     await screen.findByText('hello')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(reads()).toHaveLength(0)
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: en.chat.composer.label }))
     await waitFor(() => expect(reads()).toHaveLength(1))
     focus.mockRestore()
     expect(reads()[0]!.path).toContain('/conversations/c1/read')
@@ -503,6 +566,26 @@ describe('reading and images in a window', () => {
     await screen.findByText('hello')
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(reads()).toHaveLength(0)
+    focus.mockRestore()
+  })
+
+  it('with three windows restored, none is read until one of them has the focus (RC-spec §4)', async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    messages.c1 = [wireMessage({ id: 'm001', conversationId: 'c1', body: 'from Omar' })]
+    messages.c2 = [wireMessage({ id: 'm002', conversationId: 'c2', authorId: 'u3', body: 'from Yael' })]
+    messages.c3 = [wireMessage({ id: 'm003', conversationId: 'c3', authorId: 'u4', body: 'from Priya' })]
+    localStorage.setItem('pp.ui', JSON.stringify({ dock: { user: 'me', open: ['c1', 'c2', 'c3'], minimized: [] } }))
+    dockStore.reload()
+    mount()
+    await screen.findByText('from Omar')
+    await screen.findByText('from Yael')
+    await screen.findByText('from Priya')
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(reads()).toHaveLength(0)
+    const second = screen.getByRole('dialog', { name: 'יעל כהן' })
+    await userEvent.click(await within(second).findByRole('combobox', { name: en.chat.composer.label }))
+    await waitFor(() => expect(reads()).toHaveLength(1))
+    expect(reads()[0]!.path).toContain('/conversations/c2/read')
     focus.mockRestore()
   })
 
@@ -545,7 +628,7 @@ describe('a friend\'s unsent thread in a window', () => {
     const box = await within(dialog).findByRole('combobox', { name: en.chat.composer.label })
     await userEvent.type(box, 'hi Omar')
     await userEvent.click(within(dialog).getByRole('button', { name: en.chat.composer.send }))
-    await waitFor(() => expect(readUiPrefs().dock?.open).toEqual(['c1']))
+    await waitFor(() => expect(stored()?.open).toEqual(['c1']))
     const next = await screen.findByRole('dialog', { name: 'Omar Haddad' })
     expect(next).toHaveAttribute('data-chat', 'c1')
     expect(await within(next).findByText('hi Omar')).toBeInTheDocument()
@@ -555,6 +638,66 @@ describe('a friend\'s unsent thread in a window', () => {
   it('closes when the handle is nobody', async () => {
     dockStore.open('to:nobody')
     mount()
-    await waitFor(() => expect(readUiPrefs().dock?.open).toEqual([]))
+    await waitFor(() => expect(stored()?.open).toEqual([]))
+  })
+})
+
+describe('focus after Close, and keys from menus', () => {
+  it('Close hands the focus to the newest window left (its frame)', async () => {
+    dockStore.open('c1')
+    dockStore.open('c2')
+    mount()
+    const second = await screen.findByRole('dialog', { name: 'יעל כהן' })
+    await userEvent.click(within(second).getByRole('button', { name: en.dock.close }))
+    const first = await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    await waitFor(() => expect(document.activeElement).toBe(first))
+  })
+
+  it('Close hands the focus to the newest head when no window is left', async () => {
+    dockStore.open('c1')
+    dockStore.minimize('c1')
+    dockStore.open('c2')
+    mount()
+    const only = await screen.findByRole('dialog', { name: 'יעל כהן' })
+    await userEvent.click(within(only).getByRole('button', { name: en.dock.close }))
+    await waitFor(() => expect(document.activeElement).toBe(heads()[0]))
+  })
+
+  it('Close of the last chat puts the focus on the Messages item', async () => {
+    dockStore.open('c1')
+    mount()
+    const only = await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    await userEvent.click(within(only).getByRole('button', { name: en.dock.close }))
+    await waitFor(() => expect(document.activeElement).toBe(navMessages()))
+  })
+
+  it('Escape in the message menu or the delete dialog (both rendered outside the window) does not minimize it', async () => {
+    messages.c1 = [wireMessage({ id: 'm001', authorId: 'me', body: 'mine', createdAt: minutesAgo(2) })]
+    dockStore.open('c1')
+    mount()
+    const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: en.chat.thread.options }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: en.chat.thread.delete }))
+    const confirm = await screen.findByRole('alertdialog')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(confirm.isConnected).toBe(false))
+    expect(windows()).toHaveLength(1)
+    expect(heads()).toHaveLength(0)
+    await userEvent.click(within(dialog).getByRole('button', { name: en.chat.thread.options }))
+    await screen.findByRole('menu')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(windows()).toHaveLength(1)
+  })
+})
+
+describe('the Message button path (useOpenChat)', () => {
+  it('closes the dialog that is open, opens the window and moves the focus into it', async () => {
+    const { router } = mount('/people?view=live&post=p1', { overlayHost: false })
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'open chat' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
   })
 })
