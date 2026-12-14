@@ -37,18 +37,18 @@ for (const [lang, t] of LANGS) {
 
       // A like by Bo, in his own browser, updates the count on Ann's card; a second like changes it again, an unlike lowers it.
       // (The likers line names a person only when its list is next opened, RC-spec §7, so the label is the count.)
-      const likersLine = card(ann.page, caption).locator('button:has([data-slot="likers-heart"])')
       const likes = (count: number) => {
         const word = lang === 'he' && count === 2 ? he.postCard.likes_two : count === 1 ? t.postCard.likes_one : t.postCard.likes_other
         return word.replace('{{count}}', String(count))
       }
+      const likersLine = (count: number) => card(ann.page, caption).getByRole('button', { name: likes(count), exact: true })
       await card(bo.page, caption).getByRole('button', { name: t.postCard.like, exact: true }).click()
-      await expect(likersLine).toHaveAttribute('aria-label', likes(1))
+      await expect(likersLine(1)).toBeVisible()
       const liked = await cy.api.put(`/api/data/posts/${postId}/like`)
       expect(liked.ok()).toBe(true)
-      await expect(likersLine).toHaveAttribute('aria-label', likes(2))
+      await expect(likersLine(2)).toBeVisible()
       await card(bo.page, caption).getByRole('button', { name: t.postCard.like, exact: true }).click()
-      await expect(likersLine).toHaveAttribute('aria-label', likes(1))
+      await expect(likersLine(1)).toBeVisible()
 
       // Comments: Cy comments, the count on Ann's card and the comment on Bo's open post page both update.
       const comment = await cy.api.post(`/api/data/posts/${postId}/comments`, { data: { body: `Nice one ${cy.handle}` } })
@@ -61,23 +61,27 @@ for (const [lang, t] of LANGS) {
     test('with the socket refused, polling at 31 s brings the Messages badge and the new-posts pill, and the thread says Reconnecting…', async ({ people }) => {
       test.slow()
       const [ann, bo] = await people('poll', 2)
-      // Ann and Bo already talk, so Ann's thread opens from the list; Ann's socket is refused from the start.
-      const first = await bo.api.post('/api/data/conversations/direct/messages', { data: { userId: ann.id, clientId: clientId(), body: 'hello ann' } })
-      expect(first.ok()).toBe(true)
-      const conversationId: string = (await first.json()).data.conversationId
+      // Ann's socket is refused from the start, and her clock is ours to move.
       await ann.page.routeWebSocket('**/api/ws', (ws) => void ws.close())
       await ann.page.clock.install()
       await ann.page.goto('/')
       const nav = ann.page.getByRole('navigation', { name: t.app.mainNavigation })
       const item = (name: string) => nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))
       const oneBadge = item(t.nav.messagesBadge_one.replace('{{label}}', t.nav.messages).replace('{{count}}', '1'))
-      await expect(item(t.nav.messages).or(oneBadge)).toBeVisible()
-
-      // Bo posts and sends a second chat's worth of change: a new conversation is not needed, one unread already counts.
-      await post(bo, `Polled post ${bo.handle}`)
       const pill = ann.page.getByRole('button', { name: t.feed.newPosts_one.replace('{{count}}', '1') })
+      // The feed has settled (seeded posts are on screen) and nothing is unread.
+      await expect(ann.page.locator('[data-slot="post-card"]').first()).toBeVisible()
+      await expect(item(t.nav.messages)).toBeVisible()
+      await expect(oneBadge).toHaveCount(0)
       await expect(pill).toHaveCount(0)
-      // No socket: nothing arrives before the poll (the clock stands still for the app's timers).
+
+      // Bo sends the first message of their chat and posts. No socket: nothing shows until the poll.
+      const first = await bo.api.post('/api/data/conversations/direct/messages', { data: { userId: ann.id, clientId: clientId(), body: 'hello ann' } })
+      expect(first.ok()).toBe(true)
+      const conversationId: string = (await first.json()).data.conversationId
+      await post(bo, `Polled post ${bo.handle}`)
+      await expect(oneBadge).toHaveCount(0)
+      await expect(pill).toHaveCount(0)
       await ann.page.clock.runFor(31_000)
       await expect(pill).toBeVisible()
       await expect(oneBadge).toBeVisible()

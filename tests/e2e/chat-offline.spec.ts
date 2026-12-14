@@ -13,7 +13,9 @@ for (const [lang, t] of LANGS) {
       await ann.page.goto(`/messages/to/${bo.handle}`)
       await send(ann.page, t, 'first, online')
       await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
+      const conversationId = new URL(ann.page.url()).pathname.split('/').pop()!
       await bo.page.goto('/messages')
+      await expect(row(bo.page, ann.name)).toBeVisible()
       await row(bo.page, ann.name).click()
       await expect(message(bo.page, t, 'first, online')).toBeVisible()
 
@@ -33,9 +35,11 @@ for (const [lang, t] of LANGS) {
       await expect(pending).toHaveCount(1)
       await expect(pending.getByText(t.chat.thread.sending)).toHaveCount(0)
       await expect(message(ann.page, t, 'sent offline')).toHaveCount(1)
-      // Nothing doubles later either (a retry racing the reconnect catch-up).
-      await ann.page.waitForTimeout(1500)
-      await expect(message(bo.page, t, 'sent offline')).toHaveCount(1)
+      // The server stored it once (a retry racing the reconnect catch-up would have stored it twice).
+      const stored = await bo.api.get(`/api/data/conversations/${conversationId}/messages`)
+      expect(stored.ok()).toBe(true)
+      const items: { body?: string }[] = (await stored.json()).data.items
+      expect(items.filter((m) => m.body === 'sent offline')).toHaveLength(1)
       await expect(message(ann.page, t, 'sent offline')).toHaveCount(1)
     })
 
@@ -67,6 +71,7 @@ for (const [lang, t] of LANGS) {
       await send(ann.page, t, 'first, online')
       await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
       await bo.page.goto('/messages')
+      await expect(row(bo.page, ann.name)).toBeVisible()
       await row(bo.page, ann.name).click()
       await expect(message(bo.page, t, 'first, online')).toBeVisible()
 

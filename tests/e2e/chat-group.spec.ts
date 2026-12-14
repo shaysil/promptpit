@@ -36,6 +36,7 @@ for (const [lang, t] of LANGS) {
       await expect(systemLine(ann.page, system('created', ann.name))).toBeVisible()
 
       // Bo's list shows the group with no reload; Bo opens it. Dee, not a member yet, sees nothing.
+      await expect(row(bo.page, group)).toBeVisible()
       await row(bo.page, group).click()
       await expect(systemLine(bo.page, system('created', ann.name))).toBeVisible()
       await expect(composer(bo.page, t)).toBeVisible()
@@ -55,6 +56,7 @@ for (const [lang, t] of LANGS) {
       await ann.page.goBack()
       await expect(systemLine(ann.page, system('added', ann.name, dee.name))).toBeVisible()
       await expect(systemLine(bo.page, system('added', ann.name, dee.name))).toBeVisible()
+      await expect(row(dee.page, group)).toBeVisible()
       await row(dee.page, group).click()
       await expect(systemLine(dee.page, system('added', ann.name, dee.name))).toBeVisible()
       // New members see the messages from when they joined.
@@ -73,10 +75,10 @@ for (const [lang, t] of LANGS) {
       expect(await noSidewaysScroll(cy.page)).toBe(true)
       await alert.click()
       await expect(cy.page).toHaveURL(/\/messages\/[^/?#]+#m-[^/?#]+$/)
-      await expect(cy.page.getByRole('heading', { level: 1, name: group })).toBeVisible()
+      // The highlight lasts a few seconds: look at it first, before anything else is checked.
       const target = message(cy.page, t, 'hello')
-      await expect(target).toBeVisible()
       await expect(target).toHaveAttribute('data-highlighted', 'true')
+      await expect(cy.page.getByRole('heading', { level: 1, name: group })).toBeVisible()
       // Cy sees the whole history from the start, and Dee's join.
       await expect(message(cy.page, t, 'before dee')).toBeVisible()
       await expect(log(cy.page, t).getByText(system('added', ann.name, dee.name))).toBeVisible()

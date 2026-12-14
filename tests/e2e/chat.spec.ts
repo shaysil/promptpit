@@ -9,7 +9,7 @@ for (const [lang, t] of LANGS) {
   test.describe(`direct chat (${lang})`, () => {
     test.use({ lang })
 
-    test('the socket reaches the real server, and a message, Seen, typing, an edit and a delete cross live', async ({ people }) => {
+    test('the socket reaches the real server, and a message, Seen, typing, an edit and a delete cross live', async ({ people, baseURL }) => {
       test.slow()
       const [ann, bo] = await people('dm', 2)
 
@@ -17,24 +17,34 @@ for (const [lang, t] of LANGS) {
       const socket = ann.page.waitForEvent('websocket', (ws) => new URL(ws.url()).pathname === '/api/ws')
       await ann.page.goto(`/messages/to/${bo.handle}`)
       const ws = await socket
-      expect(new URL(ws.url()).origin.replace('ws', 'http')).toBe('http://localhost:5174')
+      expect(ws.url()).toBe(`${baseURL!.replace('http', 'ws')}/api/ws`)
       expect(ws.isClosed()).toBe(false)
+      // The server answers on that socket: Ann's own first message comes back to her as an event (JSON `{ t, … }`).
+      const frame = ws.waitForEvent('framereceived')
       await expect(composer(ann.page, t)).toBeVisible()
       await bo.page.goto('/messages')
       await expect(bo.page.getByText(t.messages.empty, { exact: true })).toBeVisible()
 
       // Ann sends the first message: the conversation row appears at Bo's list with no reload.
+      await expect(row(bo.page, ann.name)).toHaveCount(0)
       await send(ann.page, t, 'hello from ann')
+      expect(JSON.parse(String((await frame).payload))).toHaveProperty('t')
       await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
       await expect(message(ann.page, t, 'hello from ann')).toBeVisible()
+      await expect(row(bo.page, ann.name)).toBeVisible()
       await row(bo.page, ann.name).click()
       await expect(message(bo.page, t, 'hello from ann')).toBeVisible()
       await expect(composer(bo.page, t)).toBeVisible()
 
       // Bo has the thread open and focused, so Ann's message is Seen, at once.
-      await expect(ann.page.locator('[data-slot="receipt-line"]')).toHaveText(t.chat.receipt.seen)
-      const after = (text: string) => message(ann.page, t, text).locator('xpath=following-sibling::li[1]').locator('[data-slot="receipt-line"]')
-      await expect(after('hello from ann')).toHaveText(t.chat.receipt.seen)
+      const receipt = log(ann.page, t).locator('[data-slot="receipt-line"]')
+      await expect(receipt).toHaveText(t.chat.receipt.seen)
+      // "Under" a message, by position: the line sits below that bubble.
+      const under = async (text: string) => {
+        const [line, bubble] = [await receipt.boundingBox(), await message(ann.page, t, text).boundingBox()]
+        return line!.y >= bubble!.y + bubble!.height - 1
+      }
+      expect(await under('hello from ann')).toBe(true)
 
       // Typing: Bo types, Ann sees the line with Bo's name; sending clears it, and the reply arrives live. (The repo reports
       // typing at most every 3 s, so this is Bo's first keystroke.)
@@ -48,8 +58,9 @@ for (const [lang, t] of LANGS) {
       // Seen moves to the newest of Ann's messages once Bo has it open.
       await send(ann.page, t, 'second one')
       await expect(message(bo.page, t, 'second one')).toBeVisible()
-      await expect(after('second one')).toHaveText(t.chat.receipt.seen)
-      await expect(log(ann.page, t).locator('[data-slot="receipt-line"]')).toHaveCount(1)
+      await expect(receipt).toHaveCount(1)
+      await expect(receipt).toHaveText(t.chat.receipt.seen)
+      await expect.poll(() => under('second one')).toBe(true) // the newest of Ann's messages, so it moved from the first
       expect(await noSidewaysScroll(ann.page)).toBe(true)
       expect(await noSidewaysScroll(bo.page)).toBe(true)
 
@@ -94,11 +105,14 @@ for (const [lang, t] of LANGS) {
       // The list row is unread; opening the thread reads it, so the badge goes.
       await bo.page.goto('/messages')
       const unread = row(bo.page, ann.name)
-      await expect(unread).toHaveAccessibleDescription(new RegExp(t.messages.unread_one.replace('{{count}}', '1')), { timeout: 15_000 })
+      // A full app load from cold (the dev server serves the modules again): the row gets more than the usual 5 s.
+      await expect(unread).toBeVisible({ timeout: 15_000 })
+      await expect(unread).toHaveAccessibleDescription(new RegExp(t.messages.unread_one.replace('{{count}}', '1')))
       await unread.click()
       await expect(message(bo.page, t, 'are you there?')).toBeVisible()
       await expect(item(t.nav.messages)).toBeVisible()
       await expect(badged).toHaveCount(0)
+      await expect(bo.page.getByRole('dialog', { name: ann.name })).toHaveCount(0)
     })
   })
 }

@@ -74,8 +74,9 @@ export const test = base.extend<Options & Fixtures>({
     const contexts: BrowserContext[] = []
     const make: MakePeople = async (tag, count) => {
       const who = `${tag}-${testInfo.project.name === 'phone' ? 'p' : 'd'}${lang}${testInfo.repeatEachIndex}${testInfo.retry}`
-      const made: Person[] = []
-      for (let index = 0; index < count; index += 1) {
+      // `auto` leaves language detection to the app, but a made person's `pp.ui` must name one: English.
+      const language = lang === 'auto' ? 'en' : lang
+      const make1 = async (index: number): Promise<Person> => {
         const handle = `${who}-${String.fromCharCode(97 + index)}`
         const name = `Pat ${handle}`
         const api = await playwright.request.newContext({ baseURL: origin, extraHTTPHeaders: { Origin: origin } })
@@ -96,12 +97,14 @@ export const test = base.extend<Options & Fixtures>({
           ...(userAgent ? { userAgent } : {}),
           storageState: {
             cookies,
-            origins: [{ origin, localStorage: [{ name: 'pp.ui', value: JSON.stringify({ theme, language: lang === 'auto' ? 'en' : lang }) }] }],
+            origins: [{ origin, localStorage: [{ name: 'pp.ui', value: JSON.stringify({ theme, language }) }] }],
           },
         })
         contexts.push(context)
-        made.push({ id, name, handle, context, page: await context.newPage(), api })
+        return { id, name, handle, context, page: await context.newPage(), api }
       }
+      // The accounts are independent: made together. (The friendships below take turns, to keep the request rate low.)
+      const made = await Promise.all(Array.from({ length: count }, (_, index) => make1(index)))
       // Everyone is a friend of everyone: the later person asks, the earlier one accepts.
       for (const [index, asker] of made.entries()) {
         for (const other of made.slice(0, index)) {
