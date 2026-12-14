@@ -41,3 +41,10 @@ export function previewText(preview: ChatPreview, t: TFunction, lang: string): s
   if (preview.key === 'chat.preview.sharedPost') return t('chat.preview.sharedPost')
   return t('chat.preview.deleted')
 }
+
+/** What assistive tech hears about a conversation besides its name and preview: the unread count, "Muted", "Online". */
+export function rowStatus(row: Pick<ConversationRowWire, 'unread' | 'muted'>, online: boolean, t: TFunction): string {
+  return [row.unread > 0 ? t('messages.unread', { count: row.unread }) : null, row.muted ? t('messages.muted') : null, online ? t('messages.online') : null]
+    .filter(Boolean)
+    .join('. ')
+}

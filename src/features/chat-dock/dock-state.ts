@@ -1,11 +1,12 @@
 // The floating chat dock's state (RC-spec §3, PLAN RC.19): which chats are open and which are minimized to heads. The
-// rules are pure functions on `DockState`; `dockStore` keeps the state in the device preferences (`pp.ui`, `dock`), so
-// it survives a reload and follows the other tabs, and tells the dock (and the Message buttons) when it changes.
+// rules are pure functions on `DockState`; `dockStore` keeps the state in memory and in the device preferences (`pp.ui`,
+// `dock`, with the account it belongs to), so it survives a reload and follows the other tabs, and tells the dock (and the
+// Message buttons) when it changes. Another account, or nobody, sees an empty dock.
 // An entry is a conversation id, or `to:<handle>` for a friend's unsent thread (it becomes the conversation id after the first send).
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { DOCK_MAX_OPEN, readUiPrefs, subscribeUiPrefs, writeUiPrefs, type DockPrefs } from '@/data/ui-prefs'
 
-export type DockState = DockPrefs
+export type DockState = Pick<DockPrefs, 'open' | 'minimized'>
 
 /** Windows that fit side by side; a fourth collapses the oldest into a head. */
 export const MAX_WINDOWS = 3
@@ -65,10 +66,10 @@ export function replaceChat(state: DockState, from: string, to: string): DockSta
   }
 }
 
-/** Where the focus should go (not stored): into a window that was just opened, or onto the head a window collapsed into. */
+/** Where the focus should go (not stored): into a window or onto its frame, or onto a head. */
 export interface FocusRequest {
   id: string
-  target: 'window' | 'head'
+  target: 'window' | 'frame' | 'head'
   n: number
 }
 
@@ -79,6 +80,10 @@ export interface DockSnapshot {
 
 const same = (a: DockState, b: DockState) => a.open.join('\n') === b.open.join('\n') && a.minimized.join('\n') === b.minimized.join('\n')
 
+/** The stored dock, read once and then kept here (storage events refresh it); it keeps working when storage refuses writes. */
+let memory: DockPrefs | undefined
+/** The signed-in account: only its own dock is shown or changed. */
+let bound: string | undefined
 let cache: DockSnapshot = { dock: EMPTY, focus: null }
 let counter = 0
 /** The newest focus request that was acted on or dropped. */
@@ -86,28 +91,44 @@ let handled = 0
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((listener) => listener())
 
-/** The stored state, as one object that stays the same while nothing changed (what `useSyncExternalStore` needs). */
+function shown(): DockState {
+  memory ??= readUiPrefs().dock ?? EMPTY
+  return bound !== undefined && memory.user === bound ? memory : EMPTY
+}
+
+/** The dock as one object that stays the same while nothing changed (what `useSyncExternalStore` needs). */
 function get(): DockSnapshot {
-  const stored = readUiPrefs().dock ?? EMPTY
-  if (!same(stored, cache.dock)) cache = { ...cache, dock: stored }
+  const now = shown()
+  if (!same(now, cache.dock)) cache = { ...cache, dock: { open: now.open, minimized: now.minimized } }
   return cache
 }
 
 function update(change: (state: DockState) => DockState, focus?: Pick<FocusRequest, 'id' | 'target'>) {
   const before = get()
+  if (bound === undefined) return
   const next = change(before.dock)
-  if (next !== before.dock) writeUiPrefs({ dock: next })
-  cache = { dock: next, focus: focus ? { ...focus, n: ++counter } : before.focus }
+  if (next !== before.dock) {
+    memory = { user: bound, open: next.open, minimized: next.minimized }
+    writeUiPrefs({ dock: memory })
+  }
+  cache = { dock: get().dock, focus: focus ? { ...focus, n: ++counter } : before.focus }
   emit()
 }
 
 let stopStorage: (() => void) | undefined
 
+/** The window that has the focus, if any (a window's frame carries its id). */
+const focusedWindow = (): string | undefined =>
+  document.activeElement?.closest<HTMLElement>('[data-slot="dock-window"]')?.getAttribute('data-chat') ?? undefined
+
 export const dockStore = {
   get,
   subscribe(listener: () => void): () => void {
     listeners.add(listener)
-    stopStorage ??= subscribeUiPrefs(emit)
+    stopStorage ??= subscribeUiPrefs(() => {
+      memory = undefined
+      emit()
+    })
     return () => {
       listeners.delete(listener)
       if (listeners.size === 0) {
@@ -116,23 +137,43 @@ export const dockStore = {
       }
     }
   },
+  /** Names the signed-in account (none: signed out). Called by the dock and the Open chat hook; changes nothing stored. */
+  bind(user: string | undefined) {
+    bound = user
+  },
+  /** Reads the stored dock again (tests; another tab's change comes through the storage event). */
+  reload() {
+    memory = undefined
+    cache = { dock: EMPTY, focus: cache.focus }
+  },
+  /** The dock is showing: focus requests made while it was hidden are stale and are dropped. */
+  settle() {
+    handled = counter
+  },
   /** Opens a chat as the newest window and asks for the focus to move into it. */
   open: (id: string) => update((state) => openChat(state, id), { id, target: 'window' }),
   /** Minimizes a window; `focusHead` asks for the focus to land on its head (Escape). */
   minimize: (id: string, opts: { focusHead?: boolean } = {}) =>
     update((state) => minimizeChat(state, id), opts.focusHead ? { id, target: 'head' } : undefined),
-  close: (id: string) => update((state) => closeChat(state, id)),
+  /**
+   * Closes a chat. `focusNext` (the Close button) hands the focus on: to the newest window left, else the newest head,
+   * else the Messages item of the navigation, so it is never dropped to the page.
+   */
+  close(id: string, opts: { focusNext?: boolean } = {}) {
+    const next = closeChat(get().dock, id)
+    const windows = windowsOf(next)
+    const heads = headsOf(next)
+    const target = windows.at(-1) ?? heads.at(-1)
+    update(() => next, opts.focusNext && target ? { id: target, target: windows.length > 0 ? 'frame' : 'head' } : undefined)
+    if (opts.focusNext && !target) setTimeout(() => document.querySelector<HTMLElement>('[data-slot="nav-messages"]')?.focus(), 0)
+  },
   /**
    * Swaps an unsent thread for its conversation. The new window takes over the draft (`draftFrom`) and the cursor
-   * (`takeHandoff`), as the thread page does after a first send.
+   * (`takeHandoff`), as the thread page does after a first send; and the focus, when the old window had it.
    */
-  /** The dock is showing: focus requests made while it was hidden are stale and are dropped. */
-  settle: () => {
-    handled = counter
-  },
-  replace: (from: string, to: string, handoff?: { draftFrom: string }) => {
+  replace(from: string, to: string, handoff?: { draftFrom: string }) {
     if (handoff) handoffs.set(to, handoff.draftFrom)
-    update((state) => replaceChat(state, from, to))
+    update((state) => replaceChat(state, from, to), focusedWindow() === from ? { id: to, target: 'window' } : undefined)
   },
 }
 

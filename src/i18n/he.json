@@ -761,10 +761,7 @@
     "loadingMore": "שיחות נוספות בטעינה"
   },
   "dock": {
-    "launcher": "שיחות",
-    "launcherBadge_one": "שיחות, שיחה אחת עם הודעות שלא נקראו",
-    "launcherBadge_two": "שיחות, שתי שיחות עם הודעות שלא נקראו",
-    "launcherBadge_other": "שיחות, {{count}} שיחות עם הודעות שלא נקראו",
+    "label": "שיחות",
     "listTitle": "שיחות אחרונות",
     "empty": "אין שיחות עדיין.",
     "seeAll": "כל ההודעות",

@@ -92,6 +92,13 @@ describe('ui-prefs', () => {
       expect(writeUiPrefs({ dock: { open, minimized: [] } }).dock?.open).toEqual(open.slice(4))
     })
 
+    it('keeps the account the dock belongs to', () => {
+      writeUiPrefs({ dock: { user: 'u1', open: ['c1'], minimized: [] } })
+      expect(readUiPrefs().dock).toEqual({ user: 'u1', open: ['c1'], minimized: [] })
+      localStorage.setItem('pp.ui', JSON.stringify({ dock: { user: 7, open: [], minimized: [] } }))
+      expect(readUiPrefs().dock).toEqual({ open: [], minimized: [] })
+    })
+
     it('ignores a dock that is not an object with an open list', () => {
       for (const dock of [null, 5, 'x', [], {}, { open: 'c1' }]) {
         localStorage.setItem('pp.ui', JSON.stringify({ dock }))

@@ -74,9 +74,9 @@ function useActive(): boolean {
  * and never for one the person already read (`lastRead`, from the conversation). A dock window follows the same rules: it
  * is mounted only while it is open and not minimized.
  */
-function useMarkRead(conversationId: string | undefined, newest: string | undefined, lastRead: string | undefined, atBottom: boolean) {
+function useMarkRead(conversationId: string | undefined, newest: string | undefined, lastRead: string | undefined, atBottom: boolean, focused: boolean) {
   const { chat } = useData()
-  const active = useActive()
+  const active = useActive() && focused
   // A failed mark is tried again when the socket opens again: the connection state is one of the effect's inputs.
   const connection = useConnectionState()
   const marked = useRef('')
@@ -115,10 +115,12 @@ export interface ThreadBodyProps {
   anchor?: string
   /** In a dock window: the viewer is told the conversation (`conv`), because the page's route is not this thread; and no Pit in a dialog. */
   dock?: boolean
+  /** In a dock window: the focus is inside it. Several windows are open at once, so only the one being used counts as read (RC-spec §4). The page has no such rule. */
+  focused?: boolean
 }
 
 /** Everything under the header: the connection line, the messages, the typing line and the footer. */
-export function ThreadBody({ conversationId, kind, me, messages, members, extraPeople = [], footer, viewer = false, anchor, dock = false }: ThreadBodyProps) {
+export function ThreadBody({ conversationId, kind, me, messages, members, extraPeople = [], footer, viewer = false, anchor, dock = false, focused = true }: ThreadBodyProps) {
   const { t } = useTranslation()
   const { open } = useOverlay()
   const now = useNow()
@@ -139,7 +141,7 @@ export function ThreadBody({ conversationId, kind, me, messages, members, extraP
     return found?.id
   }, [list, me.id])
   const lastRead = members.find((m) => m.userId === me.id)?.lastReadMessageId
-  useMarkRead(conversationId, newestIncoming, lastRead, atBottom)
+  useMarkRead(conversationId, newestIncoming, lastRead, atBottom, focused)
 
   const openImage = useCallback(
     (messageId: string, index: number) => open({ view: 'image', messageId, index, ...(dock && conversationId ? { conversationId } : {}) }),

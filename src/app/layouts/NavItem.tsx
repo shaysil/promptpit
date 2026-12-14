@@ -58,6 +58,7 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
   return (
     <NavLink
       to={item.to}
+      data-slot={item.id === 'messages' ? 'nav-messages' : undefined}
       end={item.end}
       onClick={item.to === '/' ? (e) => scrollTopIfHome(e, pathname) : undefined}
       className={({ isActive }) =>

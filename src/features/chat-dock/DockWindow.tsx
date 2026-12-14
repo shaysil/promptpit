@@ -26,6 +26,7 @@ function Shell({
   avatar,
   subtitle,
   fullPage,
+  onFocusedChange,
   children,
 }: {
   id: string
@@ -33,6 +34,8 @@ function Shell({
   avatar: ReactNode
   subtitle?: string
   fullPage: string
+  /** Whether the focus is inside the window: what a message needs, besides the window being open, to count as read. */
+  onFocusedChange: (focused: boolean) => void
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -41,6 +44,8 @@ function Shell({
   const frame = useRef<HTMLElement>(null)
   // The focus moves in when the window opens (to the box when there is one), and is not held: no trap.
   useFocusRequest(id, 'window', () => (frame.current?.querySelector<HTMLElement>('textarea') ?? frame.current)?.focus())
+
+  useFocusRequest(id, 'frame', () => frame.current?.focus())
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     // Escape minimizes. Keys from a picker, a menu or a dialog that opened from inside (rendered elsewhere in the page) and
@@ -61,6 +66,10 @@ function Shell({
       data-slot="dock-window"
       data-chat={id}
       onKeyDown={onKeyDown}
+      onFocus={() => onFocusedChange(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onFocusedChange(false)
+      }}
       className={WINDOW}
     >
       <header className="flex min-h-[60px] shrink-0 items-center gap-1 border-b border-line ps-3 pe-1">
@@ -79,7 +88,7 @@ function Shell({
           <ExpandIcon aria-hidden />
           <span className="sr-only">{t('dock.openFull')}</span>
         </Link>
-        <Button variant="ghost" size="icon-sm" onClick={() => dockStore.close(id)}>
+        <Button variant="ghost" size="icon-sm" onClick={() => dockStore.close(id, { focusNext: true })}>
           <XIcon aria-hidden />
           <span className="sr-only">{t('dock.close')}</span>
         </Button>
@@ -116,6 +125,7 @@ function ConversationWindow({ id }: { id: string }) {
   const { t } = useTranslation()
   const conversation = useConversation(id)
   const messages = useMessages(id)
+  const [focused, setFocused] = useState(false)
   const onlineFriends = useOnlineFriends()
   const current = useCurrentUser()
   const keptMe = useRef<User | undefined>(undefined)
@@ -153,6 +163,7 @@ function ConversationWindow({ id }: { id: string }) {
         members={conv.members}
         viewer
         dock
+        focused={focused}
         footer={
           conv.readOnly ? (
             <ReadOnlyFooter reason={conv.readOnly} other={other} />
@@ -169,6 +180,7 @@ function ConversationWindow({ id }: { id: string }) {
       avatar={conv ? <ConversationAvatar row={conv} name={name} online={online} /> : <Skeleton className="size-11 rounded-pill" />}
       subtitle={subtitle}
       fullPage={`/messages/${encodeURIComponent(id)}`}
+      onFocusedChange={setFocused}
     >
       {body}
     </Shell>
@@ -180,22 +192,24 @@ function UnsentWindow({ id, handle }: { id: string; handle: string }) {
   const { t } = useTranslation()
   const { person, loading, online } = useDockEntry(id, undefined)
   const me = useCurrentUser()
+  const [focused, setFocused] = useState(false)
+  const [autoFocus] = useState(() => hasPendingFocus(id, 'window'))
   return (
     <Shell
       id={id}
       name={person?.displayName ?? t('nav.messages')}
       avatar={person ? <ConversationAvatar row={{ kind: 'direct', avatars: [person] }} name={person.displayName} online={online} /> : <Skeleton className="size-11 rounded-pill" />}
       fullPage={`/messages/to/${encodeURIComponent(handle)}`}
+      onFocusedChange={setFocused}
     >
-      {person && me ? <UnsentBody id={id} person={person} me={me} /> : loading ? <Loading /> : null}
+      {person && me ? <UnsentBody id={id} person={person} me={me} autoFocus={autoFocus} focused={focused} /> : loading ? <Loading /> : null}
     </Shell>
   )
 }
 
-function UnsentBody({ id, person, me }: { id: string; person: User; me: User }) {
+function UnsentBody({ id, person, me, autoFocus, focused }: { id: string; person: User; me: User; autoFocus: boolean; focused: boolean }) {
   const { direct, friend, messages, sentHere, notFriends } = useUnsentThread(person)
   const created = direct.data?.id
-  const [focus] = useState(() => hasPendingFocus(id, 'window'))
   // The conversation exists (the first send made it, or it was there all along): this window becomes its window.
   useEffect(() => {
     if (created) dockStore.replace(id, created, sentHere ? { draftFrom: `to:${person.id}` } : undefined)
@@ -210,7 +224,8 @@ function UnsentBody({ id, person, me }: { id: string; person: User; me: User }) 
       members={[]}
       extraPeople={[person]}
       dock
-      footer={person.blocked ? <ReadOnlyFooter reason="blocked" /> : notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot target={{ userId: person.id }} person={person} me={me} autoFocus={focus} />}
+      focused={focused}
+      footer={person.blocked ? <ReadOnlyFooter reason="blocked" /> : notFriends ? <ReadOnlyFooter reason="never_friends" other={person} /> : <ComposerSlot target={{ userId: person.id }} person={person} me={me} autoFocus={autoFocus} />}
     />
   )
 }

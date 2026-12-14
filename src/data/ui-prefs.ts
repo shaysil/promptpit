@@ -9,9 +9,11 @@ export type ThemePref = 'system' | 'light' | 'dark'
 
 /**
  * The floating chat dock (RC-spec §3): the conversations in it, oldest opened first, and which of them are minimized (shown
- * as heads). An entry is a conversation id, or `to:<handle>` for a friend's unsent thread. `minimized` is a subset of `open`.
+ * as heads) for one account (`user`). An entry is a conversation id, or `to:<handle>` for a friend's unsent thread. `minimized` is a subset of `open`.
  */
 export interface DockPrefs {
+  /** The account whose chats these are: another account (or none) sees an empty dock. */
+  user?: string
   open: string[]
   minimized: string[]
 }
@@ -46,7 +48,8 @@ function sanitizeDock(raw: unknown): DockPrefs | undefined {
     Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 128) : []
   const open = [...new Set(ids(r.open))].slice(-DOCK_MAX_OPEN)
   const minimized = [...new Set(ids(r.minimized))].filter((id) => open.includes(id))
-  return { open, minimized }
+  const user = typeof r.user === 'string' && r.user.length > 0 && r.user.length <= 128 ? r.user : undefined
+  return { ...(user ? { user } : {}), open, minimized }
 }
 
 function sanitize(raw: unknown): UiPrefs {

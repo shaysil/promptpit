@@ -1,5 +1,5 @@
 // The dock's window rules (RC-spec §3, PLAN RC.19): three windows, the oldest collapses into a head, the state survives a reload.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readUiPrefs } from '@/data/ui-prefs'
 import { closeChat, dockStore, headsOf, minimizeChat, openChat, replaceChat, windowsOf, type DockState } from './dock-state'
 
@@ -70,14 +70,41 @@ describe('minimizeChat, closeChat and replaceChat', () => {
 describe('dockStore (device storage)', () => {
   beforeEach(() => {
     localStorage.clear()
+    dockStore.reload()
+    dockStore.bind('me')
   })
 
-  it('keeps the state in pp.ui, so a reload finds it', () => {
+  it('keeps the state in pp.ui with its account, so a reload finds it', () => {
     dockStore.open('a')
     dockStore.open('b')
     dockStore.minimize('a')
-    expect(readUiPrefs().dock).toEqual({ open: ['a', 'b'], minimized: ['a'] })
+    expect(readUiPrefs().dock).toEqual({ user: 'me', open: ['a', 'b'], minimized: ['a'] })
     expect(dockStore.get().dock).toEqual({ open: ['a', 'b'], minimized: ['a'] })
+    dockStore.reload()
+    expect(dockStore.get().dock).toEqual({ open: ['a', 'b'], minimized: ['a'] })
+  })
+
+  it('shows nothing to another account or to nobody, and does not change their dock', () => {
+    dockStore.open('a')
+    dockStore.bind('other')
+    expect(dockStore.get().dock).toEqual({ open: [], minimized: [] })
+    dockStore.open('x')
+    expect(readUiPrefs().dock).toEqual({ user: 'other', open: ['x'], minimized: [] })
+    dockStore.bind(undefined)
+    expect(dockStore.get().dock).toEqual({ open: [], minimized: [] })
+    dockStore.open('y')
+    expect(readUiPrefs().dock?.open).toEqual(['x'])
+    dockStore.bind('me')
+    expect(dockStore.get().dock).toEqual({ open: [], minimized: [] })
+  })
+
+  it('keeps working when storage refuses writes', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    dockStore.open('a')
+    expect(dockStore.get().dock.open).toEqual(['a'])
+    vi.restoreAllMocks()
   })
 
   it('notifies subscribers and returns the same snapshot while nothing changed', () => {
@@ -102,9 +129,22 @@ describe('dockStore (device storage)', () => {
     expect(dockStore.get().focus!.n).toBeGreaterThan(first!.n)
   })
 
-  it('sees storage cleared elsewhere', () => {
+  it('closing with focusNext hands the focus to the newest window left, else the newest head', () => {
+    for (const id of ['a', 'b', 'c']) dockStore.open(id)
+    dockStore.close('c', { focusNext: true })
+    expect(dockStore.get().focus).toMatchObject({ id: 'b', target: 'frame' })
+    dockStore.minimize('b')
+    dockStore.minimize('a')
+    dockStore.close('a', { focusNext: true })
+    expect(dockStore.get().focus).toMatchObject({ id: 'b', target: 'head' })
+  })
+
+  it('refreshes from a storage event (another tab)', () => {
     dockStore.open('a')
-    localStorage.clear()
-    expect(dockStore.get().dock).toEqual({ open: [], minimized: [] })
+    const stop = dockStore.subscribe(() => {})
+    localStorage.setItem('pp.ui', JSON.stringify({ dock: { user: 'me', open: ['z'], minimized: [] } }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pp.ui' }))
+    expect(dockStore.get().dock).toEqual({ open: ['z'], minimized: [] })
+    stop()
   })
 })

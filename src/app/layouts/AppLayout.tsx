@@ -54,6 +54,8 @@ export function AppLayout() {
         oneColumn && 'mx-auto max-w-[560px] py-4',
         !phone && !threeColumns && !oneColumn && 'mx-auto max-w-[1176px] px-4 py-4 lg:px-6',
         threeColumns && 'py-4',
+        // From 1120 px the chat dock may cover the bottom of the page: it sets --dock-clearance (an open window or the heads).
+        !phone && 'min-[1120px]:pb-[calc(1rem+var(--dock-clearance))]',
       )}
     >
       <Outlet />

@@ -1,6 +1,8 @@
 import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { useOverlay } from '@/app/overlay'
 import { useThreeColumns } from '@/app/useBreakpoint'
+import { useCurrentUser } from '@/data'
 import { dockStore, onMessagesPages, unsentId } from '@/features/chat-dock/dock-state'
 
 /** A thread to open: a conversation that exists, or a friend's unsent thread (no conversation yet, RC-spec §1). */
@@ -21,12 +23,17 @@ export function useOpenChat(): (destination: ChatDestination) => void {
   const navigate = useNavigate()
   const docked = useThreeColumns()
   const { pathname } = useLocation()
+  const { overlay, close } = useOverlay()
+  dockStore.bind(useCurrentUser()?.id)
   const inDock = docked && !onMessagesPages(pathname)
   return useCallback(
     (destination) => {
-      if (inDock) dockStore.open('conversationId' in destination ? destination.conversationId : unsentId(destination.handle))
-      else void navigate(chatPath(destination))
+      if (inDock) {
+        // A dialog that started the chat (the likers list) closes: the window is what the person asked for.
+        if (overlay) close()
+        dockStore.open('conversationId' in destination ? destination.conversationId : unsentId(destination.handle))
+      } else void navigate(chatPath(destination))
     },
-    [navigate, inDock],
+    [navigate, inDock, overlay, close],
   )
 }

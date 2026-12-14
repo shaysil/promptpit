@@ -36,10 +36,17 @@
   --phone-bottom-clearance: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
   /* Toasts sit just above the tab bar (tab bar + 8px). Tablet and desktop have no tab bar. */
   --toast-bottom: calc(var(--tabbar-h) + 8px + env(safe-area-inset-bottom));
+  /* The room the chat dock takes at the bottom from 1120 px (an open window, or the row of heads); set by the dock. */
+  --dock-clearance: 0px;
 }
 @media (min-width: 640px) {
   :root {
     --toast-bottom: 24px;
+  }
+}
+@media (min-width: 1120px) {
+  :root {
+    --toast-bottom: calc(24px + var(--dock-clearance));
   }
 }
 

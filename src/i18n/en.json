@@ -744,9 +744,7 @@
     "loadingMore": "Loading more conversations"
   },
   "dock": {
-    "launcher": "Chats",
-    "launcherBadge_one": "Chats, {{count}} unread conversation",
-    "launcherBadge_other": "Chats, {{count}} unread conversations",
+    "label": "Chats",
     "listTitle": "Recent chats",
     "empty": "No chats yet.",
     "seeAll": "See all in Messages",

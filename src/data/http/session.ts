@@ -5,6 +5,7 @@ import { DATA_ROUTES, type SessionInfo } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { SessionRepo } from '../repos'
 import { lastSignedInId, rememberSession } from '../session-hint'
+import { writeUiPrefs } from '../ui-prefs'
 import type { User } from '../types'
 import type { Call } from './context'
 import { STALE_MS, keys } from './keys'
@@ -50,6 +51,8 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     inflight = undefined
     put(info)
     clearData()
+    // The chat dock's open chats are the previous person's (a device preference, RC-spec §3): nobody signed in keeps none.
+    if (info === null) writeUiPrefs({ dock: undefined })
     queryClient.setQueryData(keys.session, info)
     notify()
   }

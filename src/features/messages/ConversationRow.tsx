@@ -12,7 +12,7 @@ import { toast } from '@/lib/toast'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 import { ConversationAvatar } from './ConversationAvatar'
-import { conversationName, previewText } from './preview'
+import { conversationName, previewText, rowStatus } from './preview'
 
 /**
  * One row of the conversation list (RC-spec §2). The whole row opens the thread, through the name; the menu (Mute or
@@ -80,9 +80,7 @@ export function ConversationRow({ row, online, current }: { row: ConversationRow
               <span data-slot="unread-dot" aria-hidden className="size-2.5 shrink-0 rounded-pill bg-brand-mark" />
             ) : null}
             <span id={statusId} className="sr-only">
-              {[unread ? t('messages.unread', { count: row.unread }) : null, row.muted ? t('messages.muted') : null, online ? t('messages.online') : null]
-                .filter(Boolean)
-                .join('. ')}
+              {rowStatus(row, online, t)}
             </span>
           </div>
         </div>
