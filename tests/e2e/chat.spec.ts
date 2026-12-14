@@ -73,5 +73,32 @@ for (const [lang, t] of LANGS) {
       await expect(message(bo.page, t, 'second one, fixed')).toHaveCount(0)
       await expect(message(ann.page, t, t.chat.thread.deleted)).toBeVisible()
     })
+
+    test('a message in a chat that is not open raises the Messages badge and the row, and opening it clears both', async ({ people }) => {
+      test.slow()
+      const [ann, bo] = await people('badge', 2)
+      await ann.page.goto(`/messages/to/${bo.handle}`)
+      await expect(composer(ann.page, t)).toBeVisible()
+      // Bo is on the People page, not in the chat: nothing opens by itself, the badge counts one conversation.
+      await bo.page.goto('/people')
+      const nav = bo.page.getByRole('navigation', { name: t.app.mainNavigation })
+      // From 1120 px the item opens the dock's list (a button); below it is a link. Same accessible name.
+      const item = (name: string) => nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))
+      const badged = item(t.nav.messagesBadge_one.replace('{{label}}', t.nav.messages).replace('{{count}}', '1'))
+      await expect(item(t.nav.messages)).toBeVisible()
+      await send(ann.page, t, 'are you there?')
+      await expect(message(ann.page, t, 'are you there?')).toBeVisible()
+      await expect(badged).toBeVisible()
+      await expect(bo.page.getByRole('dialog', { name: ann.name })).toHaveCount(0)
+
+      // The list row is unread; opening the thread reads it, so the badge goes.
+      await bo.page.goto('/messages')
+      const unread = row(bo.page, ann.name)
+      await expect(unread).toHaveAccessibleDescription(new RegExp(t.messages.unread_one.replace('{{count}}', '1')))
+      await unread.click()
+      await expect(message(bo.page, t, 'are you there?')).toBeVisible()
+      await expect(item(t.nav.messages)).toBeVisible()
+      await expect(badged).toHaveCount(0)
+    })
   })
 }
