@@ -125,6 +125,7 @@ describe('MessageButton (RC-spec §1)', () => {
   describe('from 1120 px (the chat dock)', () => {
     beforeEach(() => {
       localStorage.clear()
+      dockStore.reload()
       setViewport(1280)
     })
 
