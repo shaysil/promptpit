@@ -115,6 +115,16 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-busy')
   })
 
+  it('shows the line errorText gives for the error, instead of the general one', async () => {
+    const boom = new Error('boom')
+    const errorText = vi.fn(() => 'Only the owner can do this.')
+    const { onConfirm } = setup({ errorText })
+    onConfirm.mockRejectedValue(boom)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete post' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only the owner can do this.')
+    expect(errorText).toHaveBeenCalledWith(boom)
+  })
+
   it('treats a synchronous throw like a rejection', async () => {
     const onConfirm = vi.fn(() => {
       throw new Error('sync')

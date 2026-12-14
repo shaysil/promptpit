@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { useThreeColumns } from '@/app/useBreakpoint'
 import { Card } from '@/components/ui/card'
 import { ConversationList } from './ConversationList'
+import { NewGroupLink } from './NewGroupLink'
 
 /** The right pane of the two-pane layout while no conversation is open (RC-spec §1). */
 function PickConversation() {
@@ -27,8 +28,9 @@ export function MessagesPage() {
   if (panes) return <PickConversation />
   return (
     <div data-slot="messages" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 max-sm:gap-2">
-      <div className="max-sm:px-1.5">
+      <div className="flex items-center justify-between gap-3 max-sm:px-1.5">
         <PageHeader title={t('nav.messages')} placeholder={false} />
+        <NewGroupLink />
       </div>
       <ConversationList />
     </div>

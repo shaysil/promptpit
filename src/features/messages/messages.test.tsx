@@ -17,7 +17,7 @@ import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
 import { isolate } from '@/lib/bidi'
-import { MessagesLayout, MessagesPlaceholder } from './MessagesLayout'
+import { MessagesLayout } from './MessagesLayout'
 import { MessagesPage } from './MessagesPage'
 
 const person = (id: string, handle: string, displayName: string, extra: Partial<User> = {}): User => ({ ...OTHER, id, handle, displayName, ...extra })
@@ -96,7 +96,7 @@ function open(path = '/messages') {
         element: <MessagesLayout />,
         children: [
           { index: true, element: <MessagesPage /> },
-          { path: ':conversationId', element: <MessagesPlaceholder /> },
+          { path: ':conversationId', element: <h1>{en.nav.messages}</h1> },
         ],
       },
       { path: '*', element: <p>elsewhere</p> },
@@ -510,5 +510,21 @@ describe('Hebrew', () => {
     } finally {
       await initI18n('en')
     }
+  })
+})
+
+describe('the way to a new group (RC-spec §5)', () => {
+  it('links to /messages/new from the list page and from the left pane', async () => {
+    setWidth(390)
+    const first = open()
+    expect(await screen.findByRole('link', { name: en.messages.newGroup })).toHaveAttribute('href', '/messages/new')
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    first.router.dispose()
+  })
+
+  it('has the link in the left pane at 1280 px too', async () => {
+    setWidth(1280)
+    open()
+    expect(await screen.findByRole('link', { name: en.messages.newGroup })).toHaveAttribute('href', '/messages/new')
   })
 })

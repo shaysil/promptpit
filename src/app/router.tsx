@@ -16,8 +16,6 @@ function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: k
   return async () => ({ Component: (await load())[name] as ComponentType })
 }
 
-/** The screens inside the Messages layout that RC.17 to RC.19 have yet to build; each shows a placeholder. */
-const messagesScreen = page(() => import('@/features/messages/MessagesLayout'), 'MessagesPlaceholder')
 const threadScreen = page(() => import('@/features/messages/ThreadPage'), 'ThreadPage')
 
 /**
@@ -91,10 +89,14 @@ export const routes: RouteObject[] = [
                 lazy: page(() => import('@/features/messages/MessagesLayout'), 'MessagesLayout'),
                 children: [
                   { index: true, lazy: page(() => import('@/features/messages/MessagesPage'), 'MessagesPage') },
-                  { path: 'new', lazy: messagesScreen },
+                  { path: 'new', lazy: page(() => import('@/features/messages/NewGroupPage'), 'NewGroupPage') },
                   { path: 'to/:handle', lazy: threadScreen },
-                  { path: ':conversationId', lazy: threadScreen },
-                  { path: ':conversationId/info', lazy: messagesScreen },
+                  {
+                    // The thread stays mounted under its info screen (a dialog from 640 px); ThreadPage renders the Outlet.
+                    path: ':conversationId',
+                    lazy: threadScreen,
+                    children: [{ path: 'info', lazy: page(() => import('@/features/messages/ConversationInfo'), 'ConversationInfo') }],
+                  },
                 ],
               },
               { path: 'settings', lazy: page(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeftIcon, InfoIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, useLocation, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useOutlet, useParams } from 'react-router'
 import type { ConversationWire, MemberWire } from '@shared/chat-api.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { useOverlay } from '@/app/overlay'
-import { useThreeColumns } from '@/app/useBreakpoint'
+import { useBreakpoint, useThreeColumns } from '@/app/useBreakpoint'
 import { NotFoundPage } from '@/app/NotFoundPage'
 import { ErrorState, OfflineState } from '@/components/DataStates'
 import { buttonVariants } from '@/components/ui/button'
@@ -428,9 +428,20 @@ function UnsentThreadWith({ person, me }: { person: User; me: User }) {
   )
 }
 
-/** The thread screen of `/messages/:conversationId` and `/messages/to/:handle`. */
+/**
+ * The thread screen of `/messages/:conversationId` and `/messages/to/:handle`. Its child route `info` (RC.17) renders in the
+ * Outlet: a dialog over the thread from 640 px, which stays mounted; on a phone the info page replaces the thread.
+ */
 export function ThreadPage() {
   const { conversationId, handle } = useParams()
+  const outlet = useOutlet()
+  const wide = useBreakpoint() === 'wide'
   if (handle !== undefined) return <UnsentThread key={handle} handle={handle} />
-  return <ConversationThread key={conversationId} id={conversationId ?? ''} />
+  if (outlet && !wide) return outlet
+  return (
+    <>
+      <ConversationThread key={conversationId} id={conversationId ?? ''} />
+      {outlet}
+    </>
+  )
 }
