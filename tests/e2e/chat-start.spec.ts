@@ -30,6 +30,17 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(message).not.toHaveClass(/\bbg-brand\b/)
       if (testInfo.project.name === 'phone') expect(await smallTargets(page)).toEqual([])
       await message.click()
+      if (testInfo.project.name === 'desktop') {
+        // From 1120 px Message opens a chat window of the dock (RC-spec §3): no navigation, and the box has the focus.
+        const chat = page.getByRole('dialog', { name: nameOf('maya-rosen') })
+        await expect(chat.getByRole('combobox', { name: t.chat.composer.label })).toBeFocused()
+        await expect(page).toHaveURL(/\/u\/maya-rosen$/)
+        await chat.getByRole('link', { name: t.dock.openFull }).click()
+        await expect(page).toHaveURL(/\/messages\/(to\/maya-rosen|[^/?#]+)$/)
+        await page.goBack()
+        await expect(page).toHaveURL(/\/u\/maya-rosen$/)
+        return
+      }
       // No conversation yet: the unsent thread (or the conversation, if another run made it first).
       await expect(page).toHaveURL(/\/messages\/(to\/maya-rosen|[^/?#]+)$/)
       await expect(page.getByRole('heading', { level: 1, name: nameOf('maya-rosen') })).toBeVisible()
