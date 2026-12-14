@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Describes the database as built, 2026-12-13 (migrations `0000`–`0005`, branch `phase-1`) |
+| Status | Describes the database as built, 2026-12-14 (migrations `0000`–`0006`, branch `phase-1`) |
 | Source of truth | `api/_db/schema.ts` (tables), `drizzle/*.sql` (applied DDL), `api/_data/repos/*` (how rows change) |
 | Related | SPEC §8.3–§8.8; `docs/superpowers/specs/2026-12-04-shared-database-design.md` (why a shared DB), `2026-12-11-images-and-mentions-design.md` (IM-spec), `2026-12-11-realtime-and-chat-design.md` (RC-spec) |
 
@@ -20,6 +20,7 @@ This document explains how the data is stored and why. When it and the code disa
                                          Postgres 18 ── local: Docker `db`   │  production: Neon (pooled URL)
                                                                               │
                                          S3 (image bytes, `media/<id>`) ◄─────┘  only ids and metadata live in Postgres
+                                         (BLOB_STORE=db: the bytes go to `media_blobs` instead, §4.7)
                                          Realtime hub ◄── Outbox, flushed after COMMIT
 ```
 
@@ -143,10 +144,12 @@ Visibility: a message is visible to a person when its `created_at` lies in one o
 
 | Table | Key | Purpose and rules |
 |---|---|---|
-| `media` | `id` | metadata only; bytes are in S3 at `media/<id>` (thumbnails by a Lambda). `kind` post / avatar / message, `mime` webp / gif, size checks, `status` pending → ready, `thumb` unknown → ready / none, `attached_at` (null = unattached, swept after 24 h) |
+| `media` | `id` | metadata only; bytes are in the blob store at `media/<id>` (S3, or `media_blobs`; thumbnails by a Lambda, none under `BLOB_STORE=db`). `kind` post / avatar / message, `mime` webp / gif, size checks, `status` pending → ready, `thumb` unknown → ready / none, `attached_at` (null = unattached, swept after 24 h) |
 | `media_uploads` | `id` | append-only ledger of accepted upload tickets, **no FK on purpose**: it outlives the media row and the person, so the cohort's monthly cap holds even for discarded uploads. Rows older than 40 days are pruned on insert. |
 
-Upload flow: ticket inserts a `pending` row → browser posts to `uploads/<id>` with a presigned POST → `complete` checks the object, copies it to `media/<id>`, sets `ready` → a post / avatar / message attaches it (`attached_at`). `post_images.media_id` and `message_images.media_id` cascade from `media` because deleting a person removes their posts and media in one statement, and Postgres fires the two cascades in no fixed order.
+| `media_blobs` | `key` | the file bytes (`bytea`) of every object, **only under `BLOB_STORE=db`** (the free-for-good second store, `DbBlobStore`, IM.24); empty under S3. One row per object key (`uploads/<id>`, `media/<id>`, `thumbs/<id>.webp`) with `content_type` and `state` (S3's `state` tag as a column; `CHECK` attached / unattached). No foreign keys: like S3 it knows keys, not media rows, so `media:orphans` and `media:export` work by key. Only `api/_lib/db-blob-store.ts` reads `body`; unattached rows older than 24 h are swept when an upload is presigned. The cohort cap is 350 MB (`DB_STORE_TOTAL_CAP`) because Neon free holds 0.5 GB. Index `media_blobs_state_created_at_idx` serves the sweep. |
+
+Upload flow: ticket inserts a `pending` row → browser posts to `uploads/<id>` with a presigned POST → `complete` checks the object, copies it to `media/<id>` (an ETag-guarded copy), sets `ready` → a post / avatar / message attaches it (`attached_at`). `post_images.media_id` and `message_images.media_id` cascade from `media` because deleting a person removes their posts and media in one statement, and Postgres fires the two cascades in no fixed order.
 
 ### 4.8 Bookkeeping
 
@@ -162,7 +165,7 @@ Upload flow: ticket inserts a `pending` row → browser posts to `uploads/<id>` 
 | a `user` | sessions, accounts, profile, prefs, media (→ post/message images), posts (→ comments, likes, images, alerts), their comments and likes, requests, friendships, alerts, mentions, membership periods | `conversations.created_by` and `messages.author_id` → null (the conversation lives on for others); `media_uploads` rows stay |
 | a `post` | comments, likes, `post_images`, alerts about it | `messages.shared_post_id` stays (dangling by design); `mentions` swept by code |
 | a `comment` | alerts about it | `posts.comment_count` recounted by code in the same transaction |
-| a `media` row | its `post_images` / `message_images` row | `profiles.avatar_media_id` → null |
+| a `media` row | its `post_images` / `message_images` row | `profiles.avatar_media_id` → null. The stored files (S3 objects or `media_blobs` rows) are not cascaded: code deletes them after the commit, and a failed delete or an account delete leaves them for `npm run media:orphans` (S3 only) |
 | a `conversation` | members, messages (→ images), alerts | — |
 
 Cascades do not touch counters. Any code path that deletes likes or comments indirectly (for example `unseed`) recounts the affected posts in the same transaction.
@@ -223,10 +226,11 @@ History:
 | `0003_media_and_mentions` | `media`, `media_uploads`, `post_images`, `mentions`, avatar column, `image` post type, `mention` alerts |
 | `0004_chat` | conversations, members, messages, message images, chat links on notifications, `show_online` |
 | `0005_chat_no_time_defaults` | drop SQL defaults on chat times (stamped from JS) |
+| `0006_media_blobs` | `media_blobs` (file bytes for `BLOB_STORE=db`) |
 
 ## 9. Seed data
 
-- `npm run db:seed` (idempotent, `api/_db/seed/`) inserts ~16 people, ~36 posts of every type in both languages, likes, comments, friendships, demo requests and alerts; every row has `is_seed = true` and fixed ids.
+- `npm run db:seed` (idempotent, `api/_db/seed/`) inserts ~16 people, ~36 posts of every type in both languages, likes, comments, friendships, demo requests and alerts, and, when the S3 settings are in the environment, writes the small seed images (`api/_db/seed/media/`) to the bucket and adds six image posts, three avatars and mentions (`media` rows with `is_seed`, `ready`, `thumb = 'ready'`, attached); every row has `is_seed = true` and fixed ids.
 - The **welcome package** (`seed/welcome.ts`) gives each new account a few seed friends and one pending request, also flagged `is_seed`.
 - `npm run db:unseed` (`api/_db/unseed.ts`) deletes all seed rows and seed people in one transaction, lets the FKs cascade, recounts real posts that lost seed likes or comments, sweeps mentions and repairs conversations left without an owner.
 - `app_meta.seed_version` tells a deployed database when the seed content changed.
@@ -242,6 +246,7 @@ History:
 
 - Every content row is hard-deleted except chat messages; there is no audit trail or undo.
 - `mentions.source_id` and `messages.shared_post_id` have no FK; cleanup relies on code (`sweepMentions`) and the UI's "no longer available" state.
+- File bytes are outside the foreign keys: deleting a person cascades their `media` rows but not their files, so stray files wait for `npm run media:orphans`. Under `BLOB_STORE=db` the bytes sit in Neon (`media_blobs`, capped at 350 MB), which counts against the free plan's 0.5 GB.
 - Counters are recounted under a row lock; this serializes writers of one post, which is fine at cohort scale (tens of users) but would need a different scheme at large scale.
 - The migrator has no non-transactional escape hatch; add one when a migration needs `CREATE INDEX CONCURRENTLY`.
 - No read replicas, no partitioning, no full-text search index yet.

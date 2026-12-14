@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Approved by the owner, 2026-11-28. Amended 2026-12-04: shared database and basic sign-in (§13.1, design in `docs/superpowers/specs/2026-12-04-shared-database-design.md`). Amended 2026-12-10: GitHub and Google sign-in, and blocking members (§13.1, design in `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`) |
-| Scope | Phase 1 (build now) is a **shared app for the cohort**: real accounts (email + password, GitHub or Google, invite code) and one shared Postgres database, seeded with demo people and posts. Phase 2 (§12) adds email links and self-service password reset, media uploads, push and a clean production database. |
+| Status | Approved by the owner, 2026-11-28. Amended 2026-12-04: shared database and basic sign-in (§13.1, design in `docs/superpowers/specs/2026-12-04-shared-database-design.md`). Amended 2026-12-10: GitHub and Google sign-in, and blocking members (§13.1, design in `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`). Amended 2026-12-14: images, avatars and @mentions as built (§13.1, design in `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, cited as "IM-spec") |
+| Scope | Phase 1 (build now) is a **shared app for the cohort**: real accounts (email + password, GitHub or Google, invite code) and one shared Postgres database, seeded with demo people and posts. Phase 2 (§12) adds email links and self-service password reset, uploaded videos, push and a clean production database. |
 | Owner | Course student (project owner, also the platform admin) |
 | Visual reference | `docs/design/show-and-tell.html` (mockups) and `docs/design/SHOW-AND-TELL.md` (exact values): **Show and Tell**, chosen 2026-12-07. It replaced Pit Board (`docs/design/visual-directions.html`, column A). |
 
@@ -25,7 +25,7 @@ What makes it different from a generic social network: students show **what they
 - The owner can show every feature confidently in English and Hebrew, on Android, on iPhone (installed) and on desktop.
 - A classmate can go from a post to reading the repo's code and trying the live app in two taps, without leaving PromptPit.
 - Nothing feels half-built.
-- Phase 2 (email links, uploads, push) can be added **without rewriting the screens** (see §8.3).
+- Phase 2 (email links, uploaded videos, push) can be added **without rewriting the screens** (see §8.3).
 
 **Over time:**
 - Students open it daily on their phones as an installed app, post their prompts and projects, and react to each other's work.
@@ -42,7 +42,7 @@ Joining is gated by **one cohort invite code** shared by the admin (rotatable). 
 ## 3. Goals, non-goals, anti-goals
 
 ### 3.1 Goals (Phase 1)
-1. Every feature in §6 that doesn't depend on uploads, **shared across users and devices** through one Postgres database (Neon), seeded with a lively demo world.
+1. Every feature in §6 except uploaded videos, **shared across users and devices** through one Postgres database (Neon), seeded with a lively demo world.
 2. Real accounts: email + password, GitHub or Google sign-in, gated by the cohort invite code (§6.2).
 3. Real GitHub previews (repo card, code viewer, live-app viewer) and real link previews through small server routes.
 4. Installable PWA on Android and iPhone. The app shell opens offline (§6.13).
@@ -53,7 +53,7 @@ Joining is gated by **one cohort invite code** shared by the admin (rotatable). 
 ### 3.2 Non-goals (Phase 1)
 magic-link sign-in, passkeys or username sign-in, sign-in providers other than GitHub and Google, disconnecting a provider, setting a password on a GitHub or Google account, importing a provider's photo, sign-in on preview deployments, email of any kind (verification, password reset), uploaded videos and files other than images, OS push notifications, a separate clean production database, deleting accounts, data export, private repos, groups (other than group chats), stories, reactions other than like, comment replies, likes on comments, hashtags (other than market tags), post search (other than market search), sharing links to posts, reporting or flagging, analytics, app-store builds.
 
-*Amended 2026-12-11 (§13.1): images, avatar uploads, @mentions, realtime sockets, chat and the code market are no longer non-goals. They are specified in `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, `2026-12-11-realtime-and-chat-design.md` and `2026-12-11-code-market-design.md`, and are built after the Render deploy (`2026-12-11-render-deploy-design.md`).*
+*Amended 2026-12-11 and 2026-12-14 (§13.1): images, avatar uploads and @mentions are no longer non-goals; they are specified in §6.4, §6.9 to §6.11 and §8.3 to §8.5. Image editing (filters, drawing), cropping anything but avatars, a CDN or public bucket, mentions in prompt, output or bio text, mentions of people outside the cohort, grouped mention alerts and uploaded videos stay non-goals. Realtime sockets, chat and the code market are no longer non-goals either; they are specified in `docs/superpowers/specs/2026-12-11-realtime-and-chat-design.md` and `2026-12-11-code-market-design.md`, and are built after the Render deploy (`2026-12-11-render-deploy-design.md`).*
 
 ### 3.3 Anti-goals (would make this a failure even if it works)
 - **Looks like a generic AI-generated app**: purple/blue gradients, glassmorphism, default shadcn zinc theme, Inter everywhere, rows of identical soft-shadow cards, ALL-CAPS eyebrow labels, "→" in button text. A solid violet accent is the owner-chosen brand colour (2026-12-07), but never as a gradient; soft shadows only on cards, the tab bar and dialogs (§7.3), never stacked or coloured.
@@ -65,12 +65,16 @@ magic-link sign-in, passkeys or username sign-in, sign-in providers other than G
 - Tests or local development writing to the shared database.
 - Passwords stored or logged in plain text.
 - Seeded data that can't be told apart from real data (it must stay removable).
+- **Images:** a photo published with its GPS location or other EXIF data; an image reachable without a session (the bucket is never public, and a signed URL is handed out only after the session and access checks); an upload that bypasses the size, type and content checks and stays in the bucket; an "image" that can run script (stored XSS through SVG or HTML); an AWS bill that grows unnoticed; images downloaded again on every feed refresh because each request got a new signed URL.
+- **Mentions:** a mention that silently points to the wrong person after a handle change.
 - Third-party trackers or ads.
 
 ## 4. Constraints
 
 - **Hosting:** Render (free web service; the course requires it, owner decision 2026-12-11). One Node process serves the built SPA and the `api/` handlers from one origin; it sleeps after about 15 minutes without traffic, so the first request after a pause can take up to a minute. **Database:** Neon Postgres (free tier, created at neon.tech): 1 GB storage, 100 CU-hours a month, scales to zero after 5 minutes idle, so the first request after a pause is slower.
-- **Cost:** near zero. Free tiers only (Render free, Neon free, and later the AWS Free plan for image storage). One free GitHub token (§8.6).
+- **Cost:** near zero. Free tiers only (Render free, Neon free, and the AWS Free plan for image storage). One free GitHub token (§8.6).
+- **AWS: free tier only (owner rule, 2026-12-11; it wins over every other choice).** The account stays on the **Free plan and is never upgraded to Paid**; the plan ends after 6 months or when its credits run out, and then AWS closes the account rather than charging. Only S3 and one Lambda per environment with basic logs (retention 3 days); no CloudFront, NAT, VPC, KMS (SSE-S3 only) or other CloudWatch features. The owner's account allows regional services only in `eu-north-1` (Stockholm), so the buckets and the Lambda are there and the CSP bucket origin is `https://<bucket>.s3.eu-north-1.amazonaws.com` (the Render service stays in Frankfurt). The owner also sets a zero-spend AWS Budget and a month-5 reminder. So S3 is a **6-month store**: all image bytes go through the `BlobStore` interface (§8.5), and before the plan ends `npm run media:export` moves them to the Neon `media_blobs` store (`BLOB_STORE=db`, §8.6), which is free for good.
+- **Image limits (binding; MB = 1,048,576 bytes everywhere, display included):** a post image is at most 1600 px on its longest side, never upscaled, re-encoded on the device to WebP of at most 1.5 MB; input up to 15 MB; an animated GIF up to 2 MB and 1600 px a side, kept as is; an avatar 256 × 256 WebP; 1 to 4 images per post; alt text up to 500 characters; **40 MB stored per person** (post, avatar and chat images; thumbnails and seed do not count); **4 GB stored in total** (350 MB under `BLOB_STORE=db`, because Neon free holds 0.5 GB); **400 uploads a month** for the whole cohort (UTC calendar month); 30 upload tickets per person per 10 minutes. A reached cap pauses uploads only; viewing never stops. Up to 10 mentions per text.
 - **Dev machine:** Windows 11, about 8 GB RAM, often low on free memory. Scripts must be cross-platform (Node scripts, not bash). Keep concurrent heavy processes low (one dev server, one browser for verification at a time).
 - **Local database:** Docker runs **only the database** for local development and tests: one Postgres container (`docker compose`), on Neon's Postgres major version, with capped memory and a named volume. Node, Vite and Playwright stay on the host. Docker Desktop's VM costs 1.5–2.5 GB, so stop Docker when not developing. Local development and tests never touch the shared database.
 - **Runtime:** Node 24.x locally and on Render (`engines.node`; the production server runs TypeScript with Node's built-in type stripping).
@@ -116,8 +120,8 @@ The **Profile** item (phone tab bar and top bar) is a **menu**, not a link (owne
 | `/welcome/create` | Create account (§6.2) |
 | `/onboarding` | First-run profile setup |
 | `/` | Feed (§6.3). Query: `?tab=everyone\|friends&filter=all\|prompts\|projects` |
-| `/p/:postId` | Post detail with all comments |
-| `/compose` | Composer, full screen on phones. On tablet and desktop the composer opens as a dialog over the current page. `?type=text\|video\|link\|prompt` preselects a type. |
+| `/p/:postId` | Post detail with all comments. `#c-<commentId>` scrolls to that comment and marks it for 2 s (a mention alert opens it, §6.10) |
+| `/compose` | Composer, full screen on phones. On tablet and desktop the composer opens as a dialog over the current page. `?type=text\|image\|video\|link\|prompt` preselects a type. |
 | `/people` | Cohort directory + friend requests (§6.8) |
 | `/u/:handle` | Profile, `?tab=posts\|friends` (§6.9) |
 | `/alerts` | Notifications (§6.10) |
@@ -126,7 +130,7 @@ The **Profile** item (phone tab bar and top bar) is a **menu**, not a link (owne
 
 Signed-out visitors to any route other than `/welcome` and `/welcome/create` go to `/welcome`, then back to where they were after signing in. A signed-in account that hasn't finished onboarding goes to `/onboarding`.
 
-Dialogs and full-screen viewers (composer dialog, edit dialog, likers list, code viewer, live-app viewer) **push a history entry**, so the Android back button and browser Back close them instead of leaving the page.
+Dialogs and full-screen viewers (composer dialog, edit dialog, likers list, code viewer, live-app viewer, image viewer, avatar crop) **push a history entry**, so the Android back button and browser Back close them instead of leaving the page. They live in the URL's search params as `?view=compose|edit|likers|code|live|image|avatar` plus their own params, so each one is reachable by Back and by a direct link: the **image viewer** is `?view=image&post=<postId>&i=<index>` (from 0) and the **avatar crop** (Settings → Profile) is `?view=avatar`. A picked file cannot live in a URL, so a reload of `?view=avatar` closes the crop.
 
 ### 6.2 Sign-in, create account and onboarding
 
@@ -157,7 +161,7 @@ Layout and sizes: `docs/design/NETWORK.md` §3 to §5; mockups `docs/design/netw
 
 Top to bottom in the feed column:
 
-1. **Composer card** (from 640 px): the user's avatar and a 48 px pill "Share a prompt or a project" that opens the composer, then three shortcuts: **Prompt** (`type=prompt`), **Repo** (`type=link`) and **Video** (`type=video`).
+1. **Composer card** (from 640 px): the user's avatar and a 48 px pill "Share a prompt or a project" that opens the composer, then four shortcuts: **Prompt** (`type=prompt`), **Repo** (`type=link`), **Video** (`type=video`) and **Image** (`type=image`).
 2. **Phones only:** the tabs and filter row, then the **Live this week row** ("N apps went live this week", opens `filter=projects`; hidden when there are none). From 640 to 1119 px the same one-line row sits under the composer card.
 3. **Tabs and filter:** **Everyone** (all cohort posts) and **Friends** (posts by your friends **plus your own**) as underlined tabs; at the inline-end one text button "All posts" with a chevron that opens a menu: All posts, Prompts, Projects (any post with a GitHub repo). These are the existing `tab` and `filter` params.
 4. **"N new posts" pill:** shown only when polling finds new posts by others; it scrolls to the top and shows them. They never shift the list on their own.
@@ -179,17 +183,18 @@ Every post has an optional **caption** (plain text, max 5,000 characters, URLs a
 | Type | Required | Optional | Limits |
 |---|---|---|---|
 | Text | caption | none | caption required here |
+| Image | 1 to 4 images | caption | alt text up to 500 characters each |
 | Video | one **YouTube or Vimeo link** | none | links only; nothing is uploaded |
-| Link | one URL | none | http/https only. A GitHub repo URL shows the repo card (§6.5) instead of a link card (§6.6). YouTube/Vimeo URLs become embedded players. |
-| Prompt | prompt text | model, output, a GitHub repo link | prompt up to 20,000 characters, output up to 20,000 (Markdown), model up to 60 |
+| Link | one URL | 1 to 4 images ("Screenshots") | http/https only. A GitHub repo URL shows the repo card (§6.5) instead of a link card (§6.6). YouTube/Vimeo URLs become embedded players. |
+| Prompt | prompt text | model, output, a GitHub repo link, 1 to 4 images ("Screenshots") | prompt up to 20,000 characters, output up to 20,000 (Markdown), model up to 60 |
 
-**No uploads in Phase 1 (owner decision, §13.1):** there are no image posts, no output screenshots and no uploaded videos. Nothing a person picks from their device is stored. *(Superseded 2026-12-11: Image and Code post types, 1–4 images on Image, Prompt, Link and Code posts, and avatar upload, stored in Amazon S3 (metadata in Neon). See the images-and-mentions and code-market specs. Until those milestones land, the current behaviour stays.)*
+**Images (amended 2026-12-11, built 2026-12-14; §6.4.5):** Image posts, 1 to 4 screenshots on Prompt and Link posts and avatar upload are in. Uploaded videos are still out: a Video post is a link only, and a Video post takes no images. *(The Code post type is specified in the code-market spec and lands with that milestone.)*
 
 **Model field:** a combobox with suggestions that stores free text. Suggestions come from one editable list in code (seeded with Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 5.5 and Claude Fable 5.2), plus models already used in posts. Anything can be typed.
 
 #### 6.4.2 Composer behavior
 
-- A type switcher (Text, Video, Link, Prompt) changes the fields shown. Switching type keeps the caption.
+- A type switcher (Text, Image, Video, Link, Prompt) changes the fields shown. Switching type keeps the caption. Images added to a Text post make it an Image post (the Text pill then says "Remove the images to make a Text post"); Prompt and Link posts keep their type and show the images as Screenshots; a Video post takes no images (any picked ones are deleted when it is posted).
 - **GitHub detection:** when a repo URL is entered in a Link or Prompt post (debounced about 400 ms), the composer shows the repo card preview with the live site it found (§6.5.2). If none was found, it shows an optional field: "No live site found. Add a link to it?" The author-entered URL is used only when nothing was detected.
 - **Validation:** **Post** stays disabled until the post is valid. Errors appear next to the field and say how to fix them (e.g. "Paste a YouTube or Vimeo link"). The server validates again.
 - **Draft autosave:** unsent drafts are saved on the device and restored when the composer reopens. **Discard** asks for confirmation in an in-app dialog.
@@ -199,9 +204,10 @@ Every post has an optional **caption** (plain text, max 5,000 characters, URLs a
 
 A post is **one card** in every place it appears: feed, profile and post page (details in `docs/design/NETWORK.md` §4). A count of 0 is hidden everywhere.
 
-- **Card:** header (avatar, name linking to the profile, "Shared a prompt / a project / a link / a video / a thought" with the relative time, "edited", and a **more** menu only when the viewer has an action), the caption, the type-specific body, a **counts row** and an **action bar**. On phones the card is full-bleed.
+- **Card:** header (avatar, name linking to the profile, "Shared a prompt / a project / a link / a video / a thought / a photo / N photos" with the relative time, "edited", and a **more** menu only when the viewer has an action), the caption, the type-specific body, a **counts row** and an **action bar**. On phones the card is full-bleed.
 - **Prompt body:** the prompt block with its header ("Prompt" and the model) and no button; in the feed it is clamped to 6 lines (4 on phones) with a "Show full prompt" button shown only when something is hidden. An output, if any, is clamped to 4 lines with "Show more". An attached repo shows as a one-line **attachment**: GitHub logo, `owner/name`, description (opens the code viewer) and at the inline-end a primary **Open app** with a live URL, otherwise a secondary **View code**.
-- **Project body** (a link post with a GitHub repo): the **project card** (§6.5.3).
+- **Project body** (a link post with a GitHub repo): the **project card** (§6.5.3). Screenshots, when there are any, sit above it (above the link card on other Link posts).
+- **Image body:** the image grid (§6.4.5) after the caption. On a Prompt post the grid follows the output block, labelled "Screenshots".
 - **Counts row** (hidden with no likes and no comments): a `--brand` circle with a filled heart and the likers line (§6.7) at the inline-start; "N comments" at the inline-end, opening the post page.
 - **Action bar:** equal-width buttons **Like**, **Comment** (opens the post page with the comment field focused) and, on prompt posts, **Copy prompt** (shows **Copied** for 2 s).
 - No comments inside feed cards.
@@ -214,9 +220,34 @@ A post is **one card** in every place it appears: feed, profile and post page (d
 
 #### 6.4.4 Editing and deleting
 
-- Authors can edit the caption and the type-specific text fields (prompt, model, output, URL), but cannot change the post type. Edited posts show "edited".
-- Delete asks for confirmation in an in-app dialog (never `window.confirm`). Deleting a post deletes its comments, likes and the notifications that point to it.
+- Authors can edit the caption, the type-specific text fields (prompt, model, output, URL) and the images (add, remove, reorder, re-describe; an Image post keeps at least one; removed images are deleted on save), but cannot change the post type. Edited posts show "edited".
+- Delete asks for confirmation in an in-app dialog (never `window.confirm`). Deleting a post deletes its comments, likes, mentions, images and the notifications that point to it. The `media` rows go in the same transaction; the stored files go after the commit (§8.5).
 - The server enforces who may edit or delete (§8.3) and a simple per-person limit on how fast posts and comments can be created.
+
+#### 6.4.5 Images
+
+**Composer.** An **Add images** button (lucide `ImagePlus`) on Image, Prompt and Link posts opens the device picker (JPEG, PNG, WebP or GIF, several at once; phones also offer the camera). Paste and drag-and-drop of image files work in the composer. Each picked image shows as a thumbnail with a progress ring while it is processed and uploaded, and has **Remove**, **Move earlier / later** (buttons, so keyboard and screen-reader users can order them) and **Add description** (alt text, up to 500 characters, optional). **Post** is enabled only when every image has uploaded; a failed upload shows **Retry** on its thumbnail. Remove, Discard and closing the edit dialog without saving delete the upload on the server at once. Leaving the composer stops uploads in flight (each discards its own row) and keeps finished ones for the draft; unposted ones are swept after 24 h.
+
+**Processing on the device**, before upload (`createImageBitmap`, a canvas or `OffscreenCanvas`, `toBlob('image/webp')`; no image library):
+- Formats: JPEG, PNG, WebP and GIF. HEIC and every other format is refused ("This format isn't supported. Use JPEG, PNG, WebP or GIF."); so is a file the browser cannot decode.
+- Input up to 15 MB.
+- A still image (including a one-frame GIF) is decoded upright (`imageOrientation: 'from-image'`), scaled to at most 1600 px on its longest side (never upscaled) and encoded as WebP at quality about 0.82, with one retry at lower quality; above 1.5 MB after that it is refused. Re-encoding drops all EXIF and location data.
+- An animated GIF is kept as it is, up to 2 MB and 1600 px on each side (owner decision 2026-12-13, checked in the browser and again on the server), and refused above that.
+- A draft keeps the uploaded media **ids**, not the bytes (§6.13 still keeps device storage to prefs and drafts). Ids the server has swept are dropped when the draft reopens, with "Some images in your draft expired".
+
+**Showing images.** The grid fills the card width with a 12 px radius and 2 px gaps: one image keeps its ratio, clamped between 4:5 and 16:9 (the rest letterboxed on `--surface`); two sit side by side; with three, one large image at the inline-start and two stacked at the inline-end; four make a 2 × 2 grid. The order follows the UI direction; the pictures themselves never mirror. The feed grid loads the 480 px thumbnail (`?v=thumb`), the viewer loads the original. Every `<img>` has `width` and `height` from the stored size, `decoding="async"`, `loading="lazy"` (except on the first card) and an `alt` from the description, else "Image 2 of 3, by Omar Haddad" (i18n). With `prefers-reduced-motion: reduce` an animated GIF shows a still first frame with a play button, and nothing plays until pressed (WCAG 2.2.2).
+
+**Image viewer.** Tapping an image opens a full-screen overlay at `?view=image&post=<postId>&i=<index>` (§6.1): Back or Escape closes it, focus is trapped and returns to the tapped image. Swipe or the arrow keys move between images (Left and Right follow the reading direction), pinch or double-tap zooms, a counter ("2 / 4") and the description show under the image, and a close button sits in the corner.
+
+**Limits** are in §4. A person over 40 MB, a full 4 GB total or the 400-a-month cap gets a message and no new upload ("You've used your 40 MB of images. Delete some older image posts to add new ones." or "Image uploads are paused: the shared storage is full. Tell the course admin."); text features keep working.
+
+#### 6.4.6 @mentions
+
+- **Where:** post captions and comments (chat uses the same token and picker, in the chat spec). Not in prompt, output or bio text, and only of cohort members.
+- **Typing:** in a caption or comment field, `@` at the start or after a space or punctuation opens a **people picker**; after a letter or digit it does not (so `name@mail.com` and `שלום@x` don't). The text after `@` filters members by display name and handle, in Hebrew and English, case- and niqqud-insensitive. It lists up to 6, friends first and then alphabetical, with avatar, name and `@handle`, as an ARIA **combobox** (Up and Down move, Enter or Tab picks, Escape closes; the field has `role="combobox"`). Picking inserts the mention, shown highlighted. Backspace or Delete at or inside a mention removes all of it; editing inside it turns it into plain text. At most **10** mentions per text. Each field stays a native `<textarea>` (`dir="auto"`) with a highlight layer behind it; IME composition is respected.
+- **Stored form:** the text holds `<@USER_ID>` tokens. The server keeps the first 10 tokens that name a cohort member and rewrites every other one (past the 10th, or an unknown id) to plain `@handle` or `@unknown` text. A token typed by hand outside the picker is a real mention. Character limits count a mention as its displayed `@handle`.
+- **Rendering:** a token shows as a link to `/u/<current handle>`, so a changed handle never breaks it, wrapped in `<bdi dir="ltr">`. An unknown id shows "@unknown". A blocked member still renders. The text-direction rule (§9) ignores tokens, as it ignores web addresses. Alert quotes and chat previews turn tokens into `@handle`.
+- **Alerts:** §6.10. Mentioning yourself is allowed and creates no alert.
 
 ### 6.5 GitHub repo card, code viewer and live-app viewer
 
@@ -284,7 +315,7 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 - Tabs: **Posts** and **Friends** (grid of friends). The Posts tab starts with a **Projects** card (project cards in a grid, 2 columns from 640 px, this person's posts that have a GitHub repo, hidden when none; it replaces "Live apps"), then the person's posts as post cards (§6.4.3).
 - A Posts or Friends tab with nothing in it, and a profile that is not found, show Pit (§7.4, `docs/design/MASCOT.md` §3).
 - Profile editing lives in Settings → Profile. No cover photo.
-- **Avatars:** round: initials on the person's tint (§7.1), or the GitHub avatar (`https://github.com/<username>.png`) when a GitHub username is set, falling back to initials if it doesn't load. Nothing is uploaded or stored. Seeded people use initials.
+- **Avatars:** round. The order is the **uploaded photo**, then the GitHub avatar (`https://github.com/<username>.png`) when a GitHub username is set, then initials on the person's tint (§7.1); each falls back to the next when it is missing or doesn't load. **Change photo** in Settings → Profile opens the picker and then a square **crop** overlay (`?view=avatar`, §6.1): the picture fills a circle preview, drag moves it and the arrow keys move it by 8 px, a slider or `+` / `-` zoom it from 1 to 4 times, and the output is **256 × 256 WebP**, processed on the device like a post image. **Remove photo** (after a confirmation) falls back to the next source. A changed photo replaces the old media row (the old files are deleted after the commit), and the avatar URL carries the media id, so a cache never shows a stale face. Three seeded people have photos; the rest use initials.
 
 ### 6.10 Alerts (in-app notifications)
 
@@ -297,11 +328,13 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 | `friend_request` | Someone sends you a request |
 | `friend_accept` | Someone accepts your request |
 | `friend_post` | A friend publishes a post |
+| `mention` | Someone mentions you in a post caption or a comment (§6.4.6). "Omar mentioned you in a post" / "… in a comment" |
 
 **Rules:**
 - No notifications for your own actions.
-- **Grouping:** unread `like` and `comment` notifications for the same post merge ("Omar and 3 others liked your post") and move to the top. Unliking removes that person from an unread group; an empty group is deleted.
+- **Grouping:** unread `like` and `comment` notifications for the same post merge ("Omar and 3 others liked your post") and move to the top. `mention` alerts are **never grouped**, and a mention alert and a `comment` alert for the same comment both appear (different reasons); mentioning the post's own author in a comment creates only the `mention` alert. Unliking removes that person from an unread group; an empty group is deleted.
 - An accepted request turns the `friend_request` alert into "You and Omar are now friends".
+- **Mentions and edits:** only mentions *added* by an edit create alerts; removing a mention deletes its unread alert; deleting the post or comment deletes its mention alerts. Tapping a mention alert opens the post, and for a comment goes to `/p/:postId#c-<commentId>` (§6.1). Mentioning yourself creates no alert.
 - **Preferences** (§6.11) are per type. When a type is off, its notifications are not created.
 
 **The Alerts page:**
@@ -315,13 +348,13 @@ The resolved URL and its source (`pages`, `homepage`, `author`) are stored on th
 
 | Section | Contents |
 |---|---|
-| Profile | Edit name, handle, bio, GitHub username (also used for the avatar, §6.9), website |
+| Profile | Edit name, handle, bio, GitHub username (also used for the avatar, §6.9), website; **Change photo** and **Remove photo** (§6.9); "Images: 12.4 MB of 40 MB" (this person's stored media) |
 | Language | English / עברית. Defaults to the browser language, falling back to English. |
 | Theme | System / Light / Dark |
-| Alerts | A toggle per alert type (§6.10) |
+| Alerts | A toggle per alert type (§6.10), including **Mentions** ("Mentions in posts and comments", on by default; off creates no mention alerts) |
 | Install the app | Platform-specific instructions and an install button where supported (§6.13), plus storage used on this device (`navigator.storage.estimate()`) |
 | Account | **Connected sign-ins**: GitHub and Google, each **Connected** or a **Connect** button (hidden when the server has no provider set up; the provider's email may differ from the account's). **Change password** (current + new; signs out other devices; hidden for an account with no password) and **Sign out** |
-| Accounts (admin only) | The list of real accounts (name and email) with **Reset password** (only for accounts that have a password: the admin sets a new one and passes it on by hand) and **Block** / **Unblock** (§6.12). Your own row has neither |
+| Accounts (admin only) | The shared image totals ("All images: N of 4 GB", "N of 400 uploads this month") and the list of real accounts (name and email) with **Reset password** (only for accounts that have a password: the admin sets a new one and passes it on by hand) and **Block** / **Unblock** (§6.12). Your own row has neither |
 | Demo tools | **Local development only** (see below). Never shown on the deployed app. |
 
 **Demo tools** (local development against a local database only; they would let anyone tamper with real people's data, so the server refuses them anywhere else):
@@ -534,12 +567,13 @@ scripts/                  cross-platform Node scripts (hooks, checks, database)
   - `LikesRepo`
   - `FriendsRepo`: requests, friendships
   - `NotificationsRepo`
-  - `DraftsRepo` (device-local)
+  - `DraftsRepo` (device-local). Its `restore` also reports drafted images the server has swept (`expired`)
   - `PrefsRepo` (UI prefs device-local, alert prefs on the server)
   - `AdminRepo`: account list, password reset, block and unblock (admin only)
   - `DemoRepo`: **local development only** (§6.11)
   - `DeviceRepo`: storage estimate
-  - There is no `MediaRepo`: nothing is uploaded (§6.4.1). *(Amended 2026-12-11: `MediaRepo`, `ChatRepo`, `PresenceRepo`, `MarketRepo` and a realtime client in `src/data/` arrive with the three 2026-12-11 specs.)*
+  - `MediaRepo` (images, §6.4.5): `process(file, kind, crop?)` (the device pipeline, in a Web Worker where `OffscreenCanvas` exists, else on the main thread), `upload(image, kind, onProgress, signal?)` (requests the ticket, sends the file to the bucket with `XMLHttpRequest` for progress, then calls `complete`), `remove(mediaId)` (discards the person's own unattached upload), `urlFor(mediaId, variant?: 'thumb')` (a URL, no request: the browser follows the redirect) and `usage()` / `cohort()` (the person's and, for admins, the shared totals). `XMLHttpRequest` is allowed only under `src/data/` (`src/architecture.test.ts`).
+  - *(Amended 2026-12-11: `ChatRepo`, `PresenceRepo`, `MarketRepo` and a realtime client in `src/data/` arrive with the other 2026-12-11 specs.)*
 - All methods return Promises, plus hooks for reading data. The Phase 1 implementation calls our `api/data/*` and `api/auth/*` routes over HTTP; TanStack Query caches the results, polls while the tab is visible and updates likes optimistically. A single provider chooses the implementation, so a later backend change touches **only** `src/data/` and the provider.
 - **Domain rules run on the server, never only in the browser:**
   - notification creation and grouping (§6.10)
@@ -547,8 +581,9 @@ scripts/                  cross-platform Node scripts (hooks, checks, database)
   - like/comment counters
   - cascade deletes (§6.4.4)
   - permission checks (author or admin)
+  - image quotas, caps and the checks of an uploaded file (§8.5), and mention validation and alerts (§6.4.6, §6.10)
 
-  The pure rule functions live in `shared/rules/` with unit tests; the server repositories apply them inside database transactions. The browser may use the same functions to decide what to show, but the server decides what happens.
+  The pure rule functions live in `shared/rules/` with unit tests (including `media.ts`: limits, magic-byte sniffing and header dimensions, grid layout, S3 keys; and `mentions.ts`: tokens, trigger detection, edit diffs, the 10-mention cap); the server repositories apply them inside database transactions. The browser may use the same functions to decide what to show, but the server decides what happens.
 - The server takes the acting user only from the session cookie, never from the request body or URL.
 - The UI never calls `fetch` for app data or touches storage outside `src/data/`, and a test enforces this.
 
@@ -559,7 +594,8 @@ type Lang = 'en' | 'he'
 
 interface User {                       // public profile: never includes the email
   id: ID; handle: string; displayName: string; role: 'member' | 'admin'
-  bio?: string; githubUsername?: string; website?: string   // avatar derives from githubUsername (§6.9)
+  bio?: string; githubUsername?: string; website?: string   // avatar: avatarMediaId, else githubUsername (§6.9)
+  avatarMediaId?: ID
   locale: Lang; createdAt: string
 }
 interface RepoRef {                    // url is always https://github.com/<owner>/<name>
@@ -569,11 +605,20 @@ interface RepoRef {                    // url is always https://github.com/<owne
 }
 interface LinkPreview { url: string; title?: string; description?: string; image?: string; siteName?: string; favicon?: string; fetchedAt: string }
 
+interface Media {                      // one stored image; the bytes are in the blob store, never in Postgres
+  id: ID; ownerId: ID; kind: 'post' | 'avatar' | 'message'
+  mime: 'image/webp' | 'image/gif'; width: number; height: number; bytes: number
+  status: 'pending' | 'ready'; thumb: 'unknown' | 'ready' | 'none'
+  createdAt: string; attachedAt?: string        // missing = unattached (swept after 24 h)
+}
+interface PostImage { mediaId: ID; alt?: string }   // ordered, 1 to 4, alt up to 500
+
 type PostBody =
   | { type: 'text' }
+  | { type: 'image'; images: PostImage[] }
   | { type: 'video'; video: { source: 'youtube' | 'vimeo'; id: string; url: string } }
-  | { type: 'link'; url: string; preview?: LinkPreview; repo?: RepoRef }
-  | { type: 'prompt'; prompt: string; model?: string; output?: string; repo?: RepoRef }
+  | { type: 'link'; url: string; preview?: LinkPreview; repo?: RepoRef; images?: PostImage[] }
+  | { type: 'prompt'; prompt: string; model?: string; output?: string; repo?: RepoRef; images?: PostImage[] }
 
 type Post = PostBody & {
   id: ID; authorId: ID; caption?: string
@@ -586,22 +631,23 @@ interface FriendRequest { id: ID; fromId: ID; toId: ID; status: 'pending' | 'acc
 interface Friendship { userA: ID; userB: ID; since: string }                                               // userA < userB
 interface Notification {
   id: ID; recipientId: ID
-  type: 'like' | 'comment' | 'friend_request' | 'friend_accept' | 'friend_post'
-  actorIds: ID[]; postId?: ID; requestId?: ID
+  type: 'like' | 'comment' | 'friend_request' | 'friend_accept' | 'friend_post' | 'mention'
+  actorIds: ID[]; postId?: ID; commentId?: ID; requestId?: ID    // commentId: a mention in a comment
   createdAt: string; updatedAt: string; readAt?: string
 }
-interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_request: boolean; friend_accept: boolean; friend_post: boolean }
+interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_request: boolean; friend_accept: boolean; friend_post: boolean; mention: boolean }
 ```
 
 **Database tables** follow these types, plus:
 - the auth library's own tables (users, sessions, accounts with hashed passwords, rate limits) and a 1:1 profile table for the `User` fields above;
 - an `is_seed` flag on every table that holds seed content (people, posts, comments, likes, friendships, requests, notifications), so the seed can be removed later (`npm run db:unseed`) without touching real data;
 - indexes for the feed (`created_at`, author, type) and notifications (recipient, `updated_at`);
+- **image tables** (`docs/DB-ARCHITECTURE.md` §4.7): `media` (the `Media` fields plus `thumb_checked_at`, `sha256`, `is_seed`; index on `(owner_id, attached_at)` for the quota and the cleanup); `post_images (post_id, media_id, position, alt)` with `ON DELETE CASCADE` from posts and from media and a unique `media_id`; `media_uploads`, an append-only log of accepted upload tickets with no foreign key, so the monthly cap survives discarded uploads; `mentions (source_type, source_id, user_id)`, so edits can work out what was added or removed and the cascade can find alerts; and `media_blobs (key, body bytea, content_type, state, created_at)`, which holds the files only under `BLOB_STORE=db` (§8.5) and is empty otherwise;
 - transactions for multi-row changes (like + counter + notification; delete cascades).
 
 **Seed data** (deterministic, in `api/_db/seed/`; inserted by an idempotent `npm run db:seed`, all rows marked `is_seed`):
-- About 16 people with a mix of English and Hebrew names, including one regular student used for local demos. Seeded people have no passwords, never sign in, and use initials avatars. There is no seeded admin.
-- About 36 posts covering every type (text, video links, links, prompts), in both languages, some mixed (a Hebrew caption over an English prompt). No image posts.
+- About 16 people with a mix of English and Hebrew names, including one regular student used for local demos. Seeded people have no passwords, never sign in, and use initials avatars, except three with photos. There is no seeded admin.
+- About 36 posts covering every type (text, video links, links, prompts), in both languages, some mixed (a Hebrew caption over an English prompt), plus six image posts (two Prompt posts and two Link posts with a screenshot, one photo post with three pictures, one animated GIF). A few captions and comments mention other seeded people and the demo student.
 - Likes, comments and friendships among seeded people, and for the local demo student two pending incoming requests, one outgoing request and a few unread alerts.
 - The **welcome package** (§6.2): which seeded people befriend a new account and which one sends it a request.
 
@@ -613,15 +659,29 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
   - a site that refuses framing (1)
 - Record each repo's expected behavior in the seed comments. Mirror their API responses as MSW fixtures, so tests and offline dev don't need the network.
 
-**Seed media:** none. Video posts use YouTube/Vimeo links; avatars are initials.
+**Seed media:** a few small flat-colour WebP and GIF images made for the repo (no third-party photos, no real faces) in `api/_db/seed/media/`, with their thumbnails. `npm run db:seed` writes them to the S3 bucket (the `-dev` bucket locally, the production bucket with `--remote`; `db:seed` and `db:unseed` refuse `BLOB_STORE=db`) and inserts `media` rows with `is_seed`, `ready`, `thumb = 'ready'` and attached; seed images count toward no quota, and `npm run db:unseed` deletes the rows and, when the S3 settings are in the environment, their files (otherwise `npm run media:orphans -- --delete` removes them later). Without S3 settings the seed skips the image posts and avatars and says so; a later run with them adds them. Video posts use YouTube/Vimeo links.
 
 ### 8.5 Server routes (`api/`)
-- Responses are JSON: `{ data }` or `{ error: { code, message } }`. Inputs and outputs are zod-validated with schemas from `shared/`. Error codes include `rate_limited`, `not_found`, `upstream_error`, `blocked_url`, `invalid_input`, `unauthenticated`, `forbidden`, `conflict`, `bad_origin` and `server_error`. Error messages never include stack traces, SQL or secrets.
+- Responses are JSON: `{ data }` or `{ error: { code, message } }`. Inputs and outputs are zod-validated with schemas from `shared/`. Error codes include `rate_limited`, `not_found`, `upstream_error`, `blocked_url`, `invalid_input`, `unauthenticated`, `forbidden`, `conflict`, `bad_origin`, `payload_too_large` and `server_error`. The data layer adds a finer `reason` where the UI shows its own message: for images `quota_exceeded`, `uploads_paused` (a cap is reached, or no blob store is configured), `media_invalid` (the file failed its checks) and, in the browser only, `upload_failed`. Error messages never include stack traces, SQL or secrets.
 - **Every route requires a signed-in session** except the auth routes themselves. Without one they return 401 `unauthenticated`. This keeps strangers from spending `GITHUB_TOKEN` or using the server to fetch arbitrary URLs. Because of that, the cache times in the table below apply as `Cache-Control: private, max-age` plus the in-memory LRU, never as shared CDN caching, so the CDN can't hand a gated response to someone without a session.
 - **Proxy routes** (the table below) are GET with zod-validated query params.
 - **Data routes** (`/api/data/*`, one function with a small router) serve the §8.3 repositories. Reads use GET; changes use POST, PUT, PATCH or DELETE. Every changing request must also carry an `Origin` header equal to the app's own origin, or it gets 403 `bad_origin`. Data responses are `Cache-Control: no-store`. Liking is idempotent (`PUT` to like, `DELETE` to unlike), so two devices liking at once still give one like.
 - **Auth routes** (`/api/auth/*`) are the auth library's handler, behind an allow-list: sign up (with the invite-code check), sign in, sign out, session, change password, GitHub and Google sign-in with their two callbacks, connect a provider and list the connected ones; plus our own list of the providers that are on. Sign-in and sign-up are rate-limited.
 - **Dev routes** (`/api/data/dev/*`, the demo tools of §6.11) answer 404 unless the server runs locally against a local database.
+
+**Image routes** (`/api/data/media/*`; session required unless noted; the app server never carries or decodes the bytes, it reads 64 header bytes):
+1. `POST /media/uploads` with `{ kind: 'post'|'avatar'|'message', mime: 'image/webp'|'image/gif', bytes, width, height }`. The server checks the declared limits (§4), the person's 40 MB quota, the shared caps and the rate (30 tickets per person in 10 minutes), counted under one advisory lock (`pg_advisory_xact_lock`, pooler-safe) so concurrent requests cannot both pass the last slot; an upload ticket counts even if the upload is later discarded. It inserts a `media` row (`status = 'pending'`) and a `media_uploads` row, and answers `{ mediaId, upload: { url, fields } }`: a **presigned POST** for the staging key `uploads/<mediaId>` (never `media/`), valid for 10 minutes, whose policy fixes `content-length-range` [1, the limit], `Content-Type`, the `Cache-Control` below and the tag `state=unattached`. Rows left unattached for more than 24 hours are swept when their owner next asks for an upload ticket, and by `npm run media:orphans`.
+2. The browser sends the file in a multipart POST (XHR, for progress) straight to the bucket; the bucket's CORS allows `POST` from the app's origins only.
+3. `POST /media/:id/complete` locks the media row (`SELECT … FOR UPDATE`, 3 s `lock_timeout`; a timeout is a retryable `conflict`), reads `HeadObject` of `uploads/<id>` (size and type must match the row; it keeps the ETag) and the first 64 bytes, checks the **magic bytes** (WebP or GIF only; never the declared type or the file name) and reads the real dimensions from the header. On a match it copies the object to `media/<id>` with the ETag as a precondition (`copyIfMatch`, S3 `CopySourceIfMatch`, so an object changed after the check is refused), deletes `uploads/<id>`, then marks the row `ready` with the real size. A retry after a half-finished call checks `media/<id>` the same way. On any mismatch (a PNG renamed `.webp`, SVG, HTML, a wrong avatar size, a GIF header on other bytes, header dimensions that differ from the declared ones, a file larger than declared) it deletes the objects and the row and answers `invalid_input` (`media_invalid`); a file that has not arrived yet answers `media_invalid` too but keeps the row, and the browser retries. Only `ready` media can be attached; `uploads/<id>` is never served. The presigned POST can be reused until it expires, which is why nothing under `uploads/` is trusted and only the checked copy is served.
+4. `GET /media/:id` and `GET /media/:id?v=thumb` answer `302` to a **signed GET URL** with `Cache-Control: private, max-age=3600`. Access: attached post media for every member, avatars for every member, message images only to the conversation's members (the owner may read ready media before it is attached), and `not_found` for a pending row and for everything else. **Signed URLs are stable for a week** (free-tier rule, so the browser cache works): the signing date is 00:00 UTC on Monday of the current week and the URL expires at the end of that week (604,800 s, the SigV4 maximum), so the same image has the same URL all week; the signing date is **never in the future**, and in the last hour of the week the date is the start of the current hour instead, so a URL never has less than an hour left. Signing is pure computation. `?v=thumb` redirects to `thumbs/<id>.webp` when `thumb = 'ready'`; while it is `'unknown'` the server looks for the thumbnail at most once a minute per id, from 10 s after the upload is confirmed, and settles `ready` or, 5 minutes after the upload is confirmed, `none`, and until then (and for `none`) redirects to the original. The feed grid uses the thumbnail, the viewer the original. A reader's browser also looks for a GIF's still thumbnail with a `HEAD` request on `?v=thumb` (§6.4.5, reduced motion).
+5. `DELETE /media/:id` by the owner while the media is unattached (discard); attached media answers `conflict` ("remove it from its post first"); the browser treats `not_found` as already removed.
+6. `GET /media/usage` (the person's stored bytes and quota) and `GET /media/cohort` (admins only: stored bytes against the cap, this month's uploads against 400); seed rows count in neither.
+- **Attaching.** Post create and edit take `images` (`ready` media owned by the author, unattached or already on that post); profile update takes `avatarMediaId` (owned, `kind = 'avatar'`, `ready`) or `null`. The server sets `attached_at` under per-person row locks (in a fixed order, §6 of `docs/DB-ARCHITECTURE.md`), then tags the original and the thumbnail `state=attached` (originals first) as the last statement before the commit, so a failure can leave an orphan object but never loses a posted image. A removed or replaced image, a deleted post and an admin's delete remove their `media` rows in the same transaction and their files after the commit; a failed file delete is logged by name and left for `npm run media:orphans`.
+- **Stored objects.** Keys: `uploads/<id>` (staging), `media/<id>` (the checked WebP or GIF, written only by the server's copy) and `thumbs/<id>.webp`. Only `image/webp` and `image/gif` are ever stored, with `Cache-Control: private, max-age=31536000, immutable` (a media id never changes content). A bucket lifecycle rule expires objects tagged `state=unattached` and everything under `uploads/` after 1 day, so the app runs no S3 sweep.
+- **`BlobStore`** (`api/_lib/blob-store.ts`, server-only) is the only way routes reach file bytes: `presignUpload`, `signedGetUrl`, `head` (size, type, ETag), `copyIfMatch`, `readHead`, `setStateTag` (originals before thumbnails), `delete`, `list` (`media/`, `thumbs/`, `uploads/`), `read` and `put` (seed and export). `S3BlobStore` (`api/_lib/s3.ts`, the AWS SDK) is the default; `DbBlobStore` (`api/_lib/db-blob-store.ts`) keeps the bytes in `media_blobs` and is chosen with `BLOB_STORE=db`: the upload URL is then `POST /api/data/media/blob/uploads/<id>?mime&max&exp&sig` and a read URL is `GET /api/data/media/blob/<media|thumbs>/<name>?exp&sig`, both authorized by an HMAC (key derived from `BETTER_AUTH_SECRET`) in place of an S3 signature (no session needed; the upload URL lasts 10 minutes and the read URL follows the week rule above; the upload body is read only after the signature passes and is capped at the signed size plus 64 KB, at most `MEDIA_UPLOAD_BODY_LIMIT`). With any other store those two routes answer 404. The database store has its own pool of 3 connections, makes no thumbnails (so `thumb` ends `none`) and caps the cohort at 350 MB. An in-memory `MemoryBlobStore` (`api/_test/`) stands in for both in route tests and passes the same contract suite.
+- **Thumbnails** are made by one S3-triggered Lambda per environment (`lambda/thumbnails/`, Node.js 26 on `arm64`, 512 MB, 15 s, trigger `s3:ObjectCreated:*` on prefix `media/`, which includes the copy): a 480 px wide WebP (never upscaled, the first frame of a GIF, quality about 0.8) written to `thumbs/<id>.webp` with the same `Cache-Control` and `state` tag. It is the only place that decodes images and has its own `package.json` and lockfile (`sharp`). Production has `promptpit-thumbnails`, `npm run aws:setup -- --dev` makes `promptpit-thumbnails-dev` for the `-dev` bucket; the `-test` bucket has none. The Lambda role may only read `media/*` and write `thumbs/*` of its own bucket (`infra/s3/`).
+- **Why stored XSS stays out:** the bucket serves only `image/webp` or `image/gif` (fixed by the POST policy and checked after the upload) from the AWS origin, not ours, so a hostile file cannot reach the app's cookies or DOM. Under `BLOB_STORE=db` the read route sends the stored type with `X-Content-Type-Options: nosniff`.
+- **Buckets and keys.** One private bucket per environment, Block Public Access on, SSE-S3, versioning off: `promptpit-<suffix>` (production), `-dev` (local `npm run dev` and e2e) and `-test` (Vitest, expires everything after a day). Two IAM users, `promptpit-app` (production bucket only; keys only in Render and `.env.production.local`) and `promptpit-dev` (dev and test buckets; keys in `.env.local`), so local work cannot touch production images. Guards (messages name the variable, never the value): under Vitest only a `-test` bucket is accepted, a server that is not deployed (`npm run dev`, e2e) accepts only a `-dev` or `-test` bucket, and a deployed server refuses both. A server with none of the four S3 variables runs with uploads paused (`uploads_paused`); a partial set is a `ConfigError`. `npm run aws:setup` (owner, a dry run unless `--apply`; `--verify` checks the result) creates all of it, the Lambda and a zero-spend budget, on the Free plan only. Only `*.s3.test.ts` call AWS (`npm run test:s3`, part of `verify`, not of `check`).
 
 | Route | Returns | Cache |
 |---|---|---|
@@ -643,7 +703,7 @@ interface AlertPrefs { userId: ID; like: boolean; comment: boolean; friend_reque
 - At most 3 redirects, each re-validated. 5 s timeout. Read at most about 1 MB (stop after `</head>` for previews). Require `text/html` for previews.
 - Never forward cookies.
 
-**Our own response headers** (`server/headers.ts`, on every response of the production server; tested in `server/headers.test.ts`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` and a CSP with `default-src 'self'`, `script-src 'self'` (no inline script, no eval), `style-src 'self' 'unsafe-inline'` (the UI libraries add `<style>` elements), `font-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, and the following. The CSP for the app shell allows `frame-src https:`, `img-src https: data: blob:`, `media-src https: blob:`, YouTube/Vimeo, and `connect-src 'self'`. Never set `Referrer-Policy: no-referrer` globally, because YouTube embeds break.
+**Our own response headers** (`server/headers.ts`, on every response of the production server; tested in `server/headers.test.ts`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` and a CSP with `default-src 'self'`, `script-src 'self'` (no inline script, no eval), `style-src 'self' 'unsafe-inline'` (the UI libraries add `<style>` elements), `font-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, and the following. The CSP for the app shell allows `frame-src https:`, `img-src https: data: blob:`, `media-src https: blob:`, YouTube/Vimeo, and `connect-src 'self'` plus, when image bytes are in S3, the bucket origin (`https://<bucket>.s3.<region>.amazonaws.com`, read from the server env, so the browser can POST uploads to it). Never set `Referrer-Policy: no-referrer` globally, because YouTube embeds break.
 
 ### 8.6 Configuration and secrets
 All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, never printed or logged. Secrets never pass through chat; the owner sets them.
@@ -659,13 +719,18 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 | `GITHUB_TOKEN` | Fine-grained personal access token with **public repositories read-only** access (5,000 requests/hour). Optional locally, **required for the deployed app**. | `.env.local` and Render |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app for sign-in (§6.2), unrelated to `GITHUB_TOKEN`. One app per address, callback `<origin>/api/auth/callback/github`. Optional: without both there is no GitHub button. | `.env.local` and Render |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google OAuth client for sign-in, with `<origin>/api/auth/callback/google` registered for each address and the consent screen published. Optional in the same way. | `.env.local` and Render |
+| `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Image storage (§8.5). Set all four or none: with none (and `BLOB_STORE` unset or `s3`) the server runs with image uploads paused, a partial set is a startup `ConfigError`. `S3_BUCKET` is `<bucket>-dev` locally and `<bucket>` in production. The keys are the IAM user's (`promptpit-dev` locally, `promptpit-app` in production), written by `npm run aws:setup`, never printed. | `.env.local` (dev) and Render (production; also `.env.production.local` for the owner's scripts) |
+| `S3_TEST_BUCKET` | The `-test` bucket, used only by `npm run test:s3` | `.env.local` only |
+| `BLOB_STORE` | Where image bytes live: `s3` (default) or `db` (the Neon `media_blobs` store, §8.5). Any other value is a `ConfigError`. | Render and `.env.local` (optional) |
 
 - Render sets `RENDER=true` and `PORT`; the app treats `RENDER=true` (or `VERCEL=1`) in the real process environment as "deployed": secrets required, an https origin, no demo tools. Neither is ever read from an env file.
 - The owner's production values live in `.env.production.local` (git-ignored, read only by `db:* --remote`), never in `.env`: Vite and the dev bridge load `.env` in every mode.
 - `.env*` files are git-ignored except `.env.example` (lists every variable, no values) and `.env.e2e` (non-secret test values for the local e2e database).
+- **Moving the images off S3 (owner procedure, before the Free plan ends at month 6):** run `npm run db:migrate -- --remote` (production needs `0006_media_blobs` first), then `npm run media:export -- --from s3 --to db --remote` (copies every original and thumbnail and checks the target against the `media` rows; add `--dry-run` first), add `BLOB_STORE=db` in the Render dashboard (it is not in `render.yaml`) and let it redeploy, run the same export again (it copies the uploads made between the first export and the redeploy and must end `OK`), and only then empty the bucket. Nothing in the script deletes from either store. The export refuses more than 350 MB when the target is `db` (Neon free holds 0.5 GB). `npm run media:orphans` (a dry run; `--delete` removes what it lists; `--remote` for production) lists `uploads/`, `media/` and `thumbs/` objects that no `media` row owns and rows never attached after 24 hours; it reads S3 only, so it needs `BLOB_STORE` unset or `s3`.
 
 ### 8.7 Local development
 *Amended 2026-12-12 (M6.5):* e2e runs against the local e2e database with the server in fixture mode (`PP_GITHUB_FIXTURES=1`, refused when deployed), which answers GitHub, the Pages confirmation, the embed check and link previews from recorded fixtures; browser MSW is no longer used. Only one e2e run at a time.
+- **Images locally:** there is no S3 container (owner decision 2026-12-11). Local `npm run dev` and e2e use the real `-dev` bucket and `npm run test:s3` the `-test` bucket, with the dev IAM user's keys that `npm run aws:setup -- --dev` writes to `.env.local`; without them uploads are paused and everything else works. Route and repository tests use `MemoryBlobStore`. The thumbnail Lambda has its own packages: `npm run lambda:install` once per clone, `npm run lambda:build` for the zip.
 - **Database:** `docker compose up -d db` starts one local Postgres (same major version as Neon, capped memory, named volume). `npm run db:migrate` and `npm run db:seed` target it by default.
 - `npm run dev` runs everything: Vite plus `api/` routes (proxy, data and auth) through a small dev-only Vite plugin that loads the `api/` handlers (`server.ssrLoadModule`), supports every HTTP method and catch-all routes, and adapts them to Node. It uses the local database unless the owner opts in to the shared one.
 - Because handlers are Web-standard `Request → Response`, tests call them directly. Route and repository tests run against the local container in a separate test database created per test file, so they never see development data. Pure-rule tests need no database. `npm run check` fails with a clear "start Docker: docker compose up -d db" message when the database isn't running.
@@ -678,7 +743,7 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 - **Neon free** is created by the owner at neon.tech, in the same region as the Render service (default Frankfurt). `DATABASE_URL` on Render is the **pooled** string; `DATABASE_URL_UNPOOLED` (direct) is only in the owner's `.env.production.local`, for `db:migrate -- --remote` and `db:seed -- --remote`, which the owner runs explicitly after each schema change. Builds never migrate.
 - The owner enters every §8.6 variable in the Render dashboard; none is in git. A deployed server refuses to start its first API request without the required ones (`ConfigError`, naming the variable only).
 - **Share the production URL with the cohort**, with the invite code. The free service sleeps when idle, so the first visit after a quiet period can take up to a minute (the README says so); Neon free also scales to zero.
-- The first deploy comes right after the core loop works (after M3, §11), and again after later milestones: pushing to the deploy branch redeploys. Image files will live in an AWS S3 bucket (AWS Free plan only) once the images milestone ships; the design is `docs/superpowers/specs/2026-12-11-render-deploy-design.md`.
+- The first deploy comes right after the core loop works (after M3, §11), and again after later milestones: pushing to the deploy branch redeploys. Image files live in a private AWS S3 bucket (AWS Free plan only, §4) or, after the move, in Neon (`BLOB_STORE=db`); the Render design is `docs/superpowers/specs/2026-12-11-render-deploy-design.md` and the images design `2026-12-11-images-and-mentions-design.md`. The four S3 variables are declared in `render.yaml` and are filled in by the owner once the production bucket exists (`npm run aws:setup` without `--dev`); until then the deployed app runs with uploads paused.
 
 ---
 
@@ -715,17 +780,19 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 
 | Layer | What it covers |
 |---|---|
-| Unit (Vitest) | Pure domain rules in `shared/rules/`: notifications and grouping, friend state machine, permissions, feed filters, handles. URL parsers: GitHub, YouTube, Vimeo. Live-site resolver. Frame-policy parser. Safe-fetch IP filtering. i18n key parity. |
-| Route and repository (Vitest, local test database) | Every data route: the rules applied in transactions (counters, cascades, notifications), permissions (acting on another person's post, comment, profile, request or notification is refused), concurrency (double like from two devices, accept twice, simultaneous sign-ups), no session → 401, no `Origin` → 403. Auth: invite code, admin emails, welcome package, admin password reset, rate limits. Seed and unseed. Dev routes refuse outside local development. |
+| Unit (Vitest) | Pure domain rules in `shared/rules/`: notifications and grouping, friend state machine, permissions, feed filters, handles. URL parsers: GitHub, YouTube, Vimeo. Live-site resolver. Frame-policy parser. Safe-fetch IP filtering. i18n key parity. Images and mentions: magic-byte sniffing (WebP, GIF, a PNG renamed `.webp`, SVG, HTML with a `RIFF` prefix), header dimensions, limits, grid choice, mention tokens, trigger rules (`a@b` against `@b`), edit diffs and the 10-mention cap, the signing week (Sunday 23:00:00, 23:59:59 and Monday 00:00:00 UTC; the signing date never in the future, at least an hour left, at most 604,800 s), the thumbnail state machine, the lifecycle and IAM policy JSON, the bucket-name guards, and the thumbnail Lambda's `makeThumbnail` (in the `server` project, which needs `npm run lambda:install`). |
+| Route and repository (Vitest, local test database) | Every data route: the rules applied in transactions (counters, cascades, notifications), permissions (acting on another person's post, comment, profile, request or notification is refused), concurrency (double like from two devices, accept twice, simultaneous sign-ups), no session → 401, no `Origin` → 403. Auth: invite code, admin emails, welcome package, admin password reset, rate limits. Seed and unseed. Dev routes refuse outside local development. Images (with `MemoryBlobStore`): hostile uploads are refused and leave no object, the person quota and the shared and monthly caps (two concurrent requests at 399 uploads give one ticket), owner-only access to unattached media, attach and discard, cascades on post, account and message delete, mention alerts on create, edit and delete, the preference off, no self-alert. |
+| Image storage on AWS (`*.s3.test.ts`, `npm run test:s3`) | The `BlobStore` contract for `S3BlobStore` against the real `-test` bucket (the same suite runs on `MemoryBlobStore` and `DbBlobStore`); the presigned POST policy (a larger body, another `Content-Type` or a missing tag is refused by the storage server); signing; tagging; delete. Part of `npm run verify`, not of `npm run check`; without the dev keys it fails with "run npm run aws:setup -- --dev", it never skips. |
 | Client data layer (Vitest + MSW) | Each repository method calls the right route; 401 signs out; offline refuses writes and shows no stale data; reads retry once after a cold start; polling pauses when the tab is hidden. |
-| Component (Testing Library) | Every post-card variant. Composer validation per type. Friend button states. Likers list. Sign-in, create-account and onboarding forms. |
-| End to end (Playwright) | Phone (about 390×844) and desktop (1280×800) viewports, English and Hebrew, against a local seeded e2e database. Covers: create account with the invite code, onboarding, sign out and in; GitHub and Google up to the redirect to the provider (real providers are never called); block and unblock a member; compose each post type; like, unlike and the likers list; comment, edit and delete; friend request via Act as (local only) → accept → Friends tab and alert; open the code viewer and the live viewer (MSW fixtures); install banner logic; offline shell. |
+| Component (Testing Library) | Every post-card variant. Composer validation per type, image states (processing, uploading, failed with Retry, too large, GIF too large, quota, paused), the grid for 1 to 4, the viewer, the mention picker and the avatar crop. Friend button states. Likers list. Sign-in, create-account and onboarding forms. |
+| End to end (Playwright) | Phone (about 390×844) and desktop (1280×800) viewports, English and Hebrew, against a local seeded e2e database. Covers: create account with the invite code, onboarding, sign out and in; GitHub and Google up to the redirect to the provider (real providers are never called); block and unblock a member; compose each post type; like, unlike and the likers list; comment, edit and delete; friend request via Act as (local only) → accept → Friends tab and alert; open the code viewer and the live viewer (MSW fixtures); mention someone in a comment and open the alert (IM.22); post an image post with alt text, open the viewer and close it with Back (IM.22; the composer image spec runs only with `PP_E2E_S3=1`, once the dev bucket and its Lambda are set up); install banner logic; offline shell. |
 | Gates before any milestone is done | Typecheck, lint, unit, e2e and production build all pass. Plus a visual check of the touched screens in light and dark, LTR and RTL. |
 
 ### 10.4 Security
 - Sanitize all rendered HTML/Markdown.
+- Uploaded images are checked by their bytes on the server before anything serves them (§8.5); the bucket is private and a signed URL is given only after the session and access checks; only `image/webp` and `image/gif` are stored; EXIF is dropped by re-encoding on the device. AWS keys are server-only, and a test fails when `src/` imports `@aws-sdk`, reads `process.env` or names an AWS key or bucket variable.
 - Sandbox iframes. SSRF-safe fetch.
-- No secrets in the client bundle (check the build output for `GITHUB_TOKEN`, database URLs, `BETTER_AUTH_SECRET`, `INVITE_CODE` and the four GitHub and Google client variables).
+- No secrets in the client bundle (check the build output for `GITHUB_TOKEN`, database URLs, `BETTER_AUTH_SECRET`, `INVITE_CODE`, the four GitHub and Google client variables and the AWS and S3 variables).
 - Passwords are hashed by the auth library and never logged. Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax`.
 - Every write is authorized on the server from the session; changing requests also check `Origin` (§8.5).
 - Dependencies come from official packages only.
@@ -762,7 +829,7 @@ The shared database, email + password accounts, the invite code and server-side 
 - **Email:** an email service for verification and self-service password reset (replacing the admin reset).
 - **Admin:** an invite-code screen (rotation without editing environment variables), deleting accounts with session invalidation and cascades, other moderation tools. (Blocking a member is in Phase 1 since 2026-12-10.)
 - **A clean production database**, separate from the seeded one, with the seed removed (`db:unseed`) or never inserted.
-- **Media:** *(images and avatars moved forward 2026-12-11, stored in S3, images-and-mentions spec; uploaded videos stay here)* cloud storage (S3, as in the images design) with direct client uploads for image posts, output screenshots, uploaded videos and avatars. Server-side image processing optional.
+- **Media:** uploaded videos. *(Images, screenshots and avatars moved into Phase 1 on 2026-12-11 and are built, §6.4.5 and §8.5: stored in S3, later in Neon.)*
 - **Push:**
   - Web Push with VAPID keys, a subscriptions table, and per-type preferences from §6.11.
   - On iOS 16.4+ push works only for installed apps.
@@ -822,15 +889,25 @@ The shared database, email + password accounts, the invite code and server-side 
   5. **Chat:** 1-to-1 between friends (read-only after unfriending) and group chats of up to 20; text, mentions, images, code blocks and shared posts; read receipts, typing, presence (friends only, with an off switch), edit within 15 min and delete; a Messages nav item with a floating dock on desktop; queued sends while offline; history kept, no search yet. **The admin has no access to chats they are not in.**
   6. **Code market:** free only; a listing is a Prompt, Code (new type) or project post marked for the market with title, category, tags and usage notes; saves, ratings with reviews (not by the author, average shown from 3 ratings) and a distinct-member used count; categories, tags, search and sorts; a Market nav item and a "Popular in the market" side card.
 
-  §3.2, §6.4.1, §8.3 and §12 carry pointers now; the other sections (§6.1, §6.3, §6.4, §6.9, §6.10, §6.11, §8.4, §8.5, §8.8) are rewritten by each milestone as it lands.
+  §3.2, §6.4.1, §8.3 and §12 carried pointers at first; the sections for images and mentions were rewritten as built on 2026-12-14 (next entry), and the others (§6.1, §6.3, §6.10, §8.4, §8.5, §8.8 for chat and the market) are rewritten by each milestone as it lands.
+- **2026-12-14: images and @mentions as built** (IM milestone; design `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, the "IM-spec"). §3.2, §3.3, §4, §6.1, §6.3, §6.4 (new §6.4.5 Images and §6.4.6 @mentions), §6.9, §6.10, §6.11, §8.3 to §8.8, §10.3, §10.4 and §12 amended. The decisions taken while building, which the sections above now state:
+  1. **Free tier wins over everything.** The AWS account stays on the Free plan, never upgraded. The owner's account allows regional services only in `eu-north-1` (Stockholm), so the buckets and the Lambda are there (not `eu-central-1`); Render stays in Frankfurt.
+  2. **Storage only through `BlobStore`**, with the names `head`, `delete`, `read`, `put`, `copyIfMatch`, `readHead`, `setStateTag`, `list`, `presignUpload` and `signedGetUrl`. The second store is **Neon `bytea`** (`DbBlobStore`, `BLOB_STORE=db`; R2 was set aside because it has no presigned POST policies or object tagging). `npm run media:export` moves the files between the two stores either way; the owner's order is export, switch `BLOB_STORE`, export again, then empty the bucket (§8.6). The database store caps the cohort at 350 MB and makes no thumbnails.
+  3. **Signed read URLs are weekly, never daily and never dated in the future:** signing date 00:00 UTC Monday, expiry at the end of the week (at most 604,800 s); in the last hour of the week the date is the start of the current hour, so a URL always has at least an hour left (§8.5).
+  4. **Uploads go to a staging key** `uploads/<id>`; only the server's checked, ETag-guarded copy writes `media/<id>`; a lifecycle rule expires `uploads/` and unattached objects after a day. An animated GIF may be 2 MB and 1600 px on a side (owner, 2026-12-13).
+  5. **The monthly cap of 400 is counted from an append-only `media_uploads` log** under a transaction-level advisory lock (pooler-safe), so discarded uploads still count.
+  6. **The image viewer and the avatar crop are `?view=` overlays** (`?view=image&post=<id>&i=<n>`, `?view=avatar`), not URL-less (§6.1). A mention alert in a comment opens `/p/:postId#c-<commentId>`.
+  7. **MB means 1,048,576 bytes everywhere**, display included.
+  8. **One thumbnail Lambda and role per environment** (`promptpit-thumbnails`, `promptpit-thumbnails-dev`), Node.js 26 on `arm64`; `sharp` lives only in `lambda/thumbnails/` with its own lockfile (`npm run lambda:install`, `npm run lambda:build`).
+  9. **Mentions:** a token typed by hand outside the picker is a real mention (any cohort member may be mentioned, the server is the guard); the server keeps the first 10 valid tokens and rewrites the rest to plain text; mention alerts are never grouped.
 
 ### 13.2 Decided by the spec author (owner may override)
 - Email sign-in will be a **magic link** (no passwords). *(Superseded 2026-12-04: email + password, §13.1.)*
 - The Friends tab includes your own posts.
 - Fonts are self-hosted, with Heebo as the Hebrew companion to Archivo. *(Superseded 2026-12-07: Rubik covers both scripts, §7.2.)*
 - The model field is free text with suggestions.
-- Limits: caption 5,000, prompt/output 20,000, comment 2,000, bio 160. *(The image and video limits are gone with uploads, 2026-12-04.)*
-- Images are downscaled on the device (2048 px; avatars 512 px). *(Superseded 2026-12-04: no uploads.)*
+- Limits: caption 5,000, prompt/output 20,000, comment 2,000, bio 160. *(The image limits are back since 2026-12-11, §4; there are still no video limits, as videos are links.)*
+- Images are downscaled on the device (2048 px; avatars 512 px). *(Superseded 2026-12-04: no uploads; then 2026-12-11: 1600 px, avatars 256 px, §4.)*
 - Two latest comments show in the feed.
 - Demo tools (Act as, Simulate activity, Reset) are visible in the deployed Phase 1 demo. *(Superseded 2026-12-04: local development only.)*
 - `GITHUB_TOKEN` is required for the deployed app.
