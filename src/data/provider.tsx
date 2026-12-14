@@ -1,9 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { SessionInfo } from '@shared/data-api.ts'
 import { createHttpDataLayer } from './http/layer'
 import { keys } from './http/keys'
-import { once } from '@/lib/deferred'
+import { once, prefetch, whenIdle } from '@/lib/deferred'
 import type { Realtime } from './realtime'
 import { socketUrl } from './realtime-cache'
 import type { DataLayer } from './repos'
@@ -41,30 +41,46 @@ function RealtimeHost({ layer, children }: { layer: DataLayer; children: ReactNo
     if (me === undefined) return
     let live = true
     let started: Realtime | undefined
-    loadRealtime().then(
-      ({ createRealtime }) => {
-        if (!live) return
-        started = createRealtime({
-          queryClient,
-          url: socketUrl(window.location),
-          me,
-          // The session cache may still be fresh for 30 s: make the next read go to the server.
-          onSessionEnded: () => layer.session.stale?.(),
-          onSessionRead: () => queryClient.getQueryData<SessionInfo | null>(keys.session)?.user.id === me,
-        })
-        started.start()
-        setRealtime(started)
-      },
-      // The chunk could not load (offline, an old file name after a deploy): the live queries keep polling.
-      () => undefined,
-    )
+    let stopWaiting: (() => void) | undefined
+    const begin = () =>
+      loadRealtime().then(
+        ({ createRealtime }) => {
+          if (!live) return
+          started = createRealtime({
+            queryClient,
+            url: socketUrl(window.location),
+            me,
+            // The session cache may still be fresh for 30 s: make the next read go to the server.
+            onSessionEnded: () => layer.session.stale?.(),
+            onSessionRead: () => queryClient.getQueryData<SessionInfo | null>(keys.session)?.user.id === me,
+          })
+          started.start()
+          setRealtime(started)
+        },
+        // The chunk could not load (offline, an old file name after a deploy): the live queries keep polling, and the load is
+        // tried again when the network is back.
+        () => {
+          if (!live || stopWaiting) return
+          stopWaiting = onlineManager.subscribe((online) => {
+            if (!online) return
+            stopWaiting?.()
+            stopWaiting = undefined
+            void begin()
+          })
+        },
+      )
+    void begin()
+    // The chat code (the Messages badge, a thread) loads at its first call; fetching it when idle makes that call quick.
+    const cancelIdle = whenIdle(() => prefetch(() => import('./http/chat')))
     return () => {
       live = false
+      cancelIdle()
+      stopWaiting?.()
       started?.stop()
       setRealtime(null)
     }
   }, [me, queryClient, layer])
-  return <RealtimeContext.Provider value={realtime}>{children}</RealtimeContext.Provider>
+  return <RealtimeContext.Provider value={me === undefined ? null : realtime}>{children}</RealtimeContext.Provider>
 }
 
 /**

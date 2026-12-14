@@ -2,7 +2,9 @@
 import { QueryClient, onlineManager } from '@tanstack/react-query'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DataLayer } from '../repos'
+import type { ChatRepo, DataLayer } from '../repos'
+import { createLazyChat } from './chat-lazy'
+import type { HttpContext } from './context'
 import { createHttpDataLayer } from './layer'
 import { ME, data, server, sessionHandlers } from './test-server'
 
@@ -49,5 +51,41 @@ describe('before the chat code is loaded', () => {
     layer.chat.discard(CLIENT)
     expect(layer.chat.pendingSends()).toEqual([])
     await expect(done).rejects.toBeDefined()
+  })
+})
+
+describe('a chunk that fails to load', () => {
+  const context = { queryClient: new QueryClient() } as unknown as HttpContext
+  const deps = { drafts: {} } as never
+  const fakeChat = (extra: Partial<ChatRepo> = {}) => ({ unreadCount: vi.fn(async () => 3), ...extra }) as unknown as ChatRepo
+  const moduleOf = (chat: ChatRepo) => ({ createChat: () => chat }) as unknown as typeof import('./chat')
+
+  it('rejects "server" online and "offline" offline, and the next call tries again', async () => {
+    const chat = fakeChat()
+    const importChat = vi
+      .fn<() => Promise<typeof import('./chat')>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
+      .mockResolvedValue(moduleOf(chat))
+    const lazy = createLazyChat(context, deps, importChat)
+    await expect(lazy.unreadCount()).rejects.toMatchObject({ name: 'DataError', code: 'server' })
+    onlineManager.setOnline(false)
+    await expect(lazy.unreadCount()).rejects.toMatchObject({ name: 'DataError', code: 'offline' })
+    onlineManager.setOnline(true)
+    await expect(lazy.unreadCount()).resolves.toBe(3)
+    await expect(lazy.unreadCount()).resolves.toBe(3)
+    expect(importChat).toHaveBeenCalledTimes(3)
+  })
+
+  it('an early listener that leaves after the load leaves the real queue too', async () => {
+    const off = vi.fn()
+    const chat = fakeChat({ onPendingChange: vi.fn(() => off) })
+    const lazy = createLazyChat(context, deps, async () => moduleOf(chat))
+    const fn = vi.fn()
+    const leave = lazy.onPendingChange(fn)
+    await lazy.unreadCount()
+    expect(chat.onPendingChange).toHaveBeenCalledWith(fn)
+    leave()
+    expect(off).toHaveBeenCalledOnce()
   })
 })
