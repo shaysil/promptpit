@@ -46,7 +46,6 @@ for (const [lang, t] of LANGS) {
       await expect(bo.page.getByText(t.messages.empty, { exact: true })).toBeVisible()
       await ann.page.goto(`/messages/to/${bo.handle}`)
       await expect(composer(ann.page, t)).toBeVisible()
-      await ann.page.waitForLoadState('networkidle')
       await ann.context.setOffline(true)
       await send(ann.page, t, 'hello, offline')
       await expect(message(ann.page, t, 'hello, offline').getByText(t.chat.thread.sending)).toBeVisible()

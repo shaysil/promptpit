@@ -28,3 +28,7 @@ export async function send(page: Page, t: Strings, text: string): Promise<void> 
 export const row = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(escape(name)) })
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+/** A client id the server accepts (26 Crockford characters; the server does not check the time part). */
+export const clientId = () => Array.from({ length: 26 }, () => CROCKFORD[Math.floor(Math.random() * 32)]).join('')
