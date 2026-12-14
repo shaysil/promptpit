@@ -38,7 +38,7 @@ npm run dev          # http://localhost:5173 (Vite plus the api/ routes)
 - Demo tools (Act as, Simulate activity, Reset demo data) exist in local development only.
 - `GITHUB_TOKEN` is optional locally. Copy `.env.example` to `.env.local` to set it. Never prefix a variable with `VITE_`.
 - Never point local development at the shared database. The dev server and the tests refuse a remote `DATABASE_URL`.
-- Images need AWS: there is no local S3. Without the dev keys in `.env.local` (from `npm run aws:setup -- --dev`, owner) the app runs with image uploads paused and everything else works. The variable names are in `.env.example`.
+- Images need AWS: there is no local S3. With `BLOB_STORE` unset or `s3` and without the dev keys in `.env.local` (from `npm run aws:setup -- --dev`, owner) the app runs with image uploads paused and everything else works. The variable names are in `.env.example`.
 - `npm run db:down` stops the container. Quit Docker Desktop when you are not developing.
 
 | Command | What it does |
@@ -48,7 +48,7 @@ npm run dev          # http://localhost:5173 (Vite plus the api/ routes)
 | `npm run build` | production build into `dist/` |
 | `npm start` | production server: serves `dist/` and `/api` on one port (run `npm run build` first) |
 | `npm run test:s3` | live tests of the image storage on the AWS `-test` bucket (needs the dev keys; part of `verify`, not of `check`) |
-| `npm run verify` | everything above plus the S3 tests, the dependency check and the PWA and bundle checks, before a deploy |
+| `npm run verify` | everything above plus the S3 tests, the dependency check, the PWA e2e, the bundle size check and the secrets scan, before a deploy |
 
 ## Hosting (for the owner)
 
@@ -57,7 +57,7 @@ One free Render web service (`render.yaml`) serves the app and the API from one 
 ## Image storage (for the owner)
 
 - Images are files in a **private AWS S3 bucket**; the database holds only their records. The browser uploads straight to the bucket, our server checks each file, and a small Lambda makes thumbnails. The account stays on the **AWS Free plan and is never upgraded to Paid**: only S3 and one Lambda per environment, with a zero-spend budget and a reminder at month 5. The Free plan lasts 6 months.
-- Setup (once, owner): `npm run lambda:build`, then `npm run aws:setup -- --dev --bucket promptpit-<suffix> --email <address> --profile <name> --region <region>`. It is a dry run; add `--apply` to run it and `--verify` to check it. Without `--dev` it sets up production (`--origin` needed), and the four S3 variables then go to the Render dashboard. Steps: `infra/s3/README.md`.
+- Setup (once, owner): `npm run lambda:build`, then `npm run aws:setup -- --dev --bucket promptpit-<suffix> --email <address> --profile <name> --region eu-north-1`. It is a dry run; add `--apply` to run it and `--verify` to check it. Without `--dev` it sets up production (`--origin` needed), and the four S3 variables then go to the Render dashboard. Steps: `infra/s3/README.md`.
 - Limits: 40 MB per person, 4 GB in total, 400 uploads a month for the whole cohort. Uploads pause when a limit is reached; viewing never stops. `npm run media:orphans` lists stray files and unattached rows (add `--delete` to remove them).
-- **Before month 6, move the images to the database** (free for good): `npm run media:export -- --from s3 --to db --remote`, then set `BLOB_STORE=db` on Render, then run the export again (it copies the uploads made in between and must say OK), then empty the bucket. The database store holds up to 350 MB.
+- **Before month 6, move the images to the database** (free for good): `npm run db:migrate -- --remote` (production needs `0006_media_blobs` first), then `npm run media:export -- --from s3 --to db --remote`, then add `BLOB_STORE=db` in the Render dashboard (it is not in `render.yaml`), then run the export again (it copies the uploads made in between and must say OK), then empty the bucket. The database store holds up to 350 MB.
 - Design: `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`; the database tables: `docs/DB-ARCHITECTURE.md`.
