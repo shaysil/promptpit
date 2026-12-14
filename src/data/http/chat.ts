@@ -5,7 +5,7 @@ import { CHAT_ROUTES, type ConversationWire, type MessageWire } from '@shared/ch
 import { DataError } from '@shared/domain/errors.ts'
 import { newId } from '@shared/domain/ids.ts'
 import type { ChatRepo, DraftsRepo, PendingSend, SendResult } from '../repos'
-import { mergeMessages, realtimeOf, type MessagesCache } from '../realtime'
+import { mergeMessages, realtimeOf, type MessagesCache } from '../realtime-cache'
 import { createChatQueue } from './chat-queue'
 import * as wire from './chat-wire'
 import type { HttpContext } from './context'

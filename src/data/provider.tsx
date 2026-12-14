@@ -1,10 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { SessionInfo } from '@shared/data-api.ts'
 import { createHttpDataLayer } from './http/layer'
 import { keys } from './http/keys'
-import { createRealtime, socketUrl, type Realtime } from './realtime'
+import { once } from '@/lib/deferred'
+import type { Realtime } from './realtime'
+import { socketUrl } from './realtime-cache'
 import type { DataLayer } from './repos'
+
+// The socket client loads once someone is signed in, not with the feed (SPEC §10.2). Until it has, the live queries poll.
+const loadRealtime = once(() => import('./realtime'))
 
 const DataContext = createContext<DataLayer | null>(null)
 const RealtimeContext = createContext<Realtime | null>(null)
@@ -31,24 +36,34 @@ function RealtimeHost({ layer, children }: { layer: DataLayer; children: ReactNo
     () => queryClient.getQueryData<SessionInfo | null>(keys.session),
   )
   const me = info?.user.id
-  const realtime = useMemo(
-    () =>
-      me === undefined
-        ? null
-        : createRealtime({
-            queryClient,
-            url: socketUrl(window.location),
-            me,
-            // The session cache may still be fresh for 30 s: make the next read go to the server.
-            onSessionEnded: () => layer.session.stale?.(),
-            onSessionRead: () => queryClient.getQueryData<SessionInfo | null>(keys.session)?.user.id === me,
-          }),
-    [me, queryClient, layer],
-  )
+  const [realtime, setRealtime] = useState<Realtime | null>(null)
   useEffect(() => {
-    realtime?.start()
-    return () => realtime?.stop()
-  }, [realtime])
+    if (me === undefined) return
+    let live = true
+    let started: Realtime | undefined
+    loadRealtime().then(
+      ({ createRealtime }) => {
+        if (!live) return
+        started = createRealtime({
+          queryClient,
+          url: socketUrl(window.location),
+          me,
+          // The session cache may still be fresh for 30 s: make the next read go to the server.
+          onSessionEnded: () => layer.session.stale?.(),
+          onSessionRead: () => queryClient.getQueryData<SessionInfo | null>(keys.session)?.user.id === me,
+        })
+        started.start()
+        setRealtime(started)
+      },
+      // The chunk could not load (offline, an old file name after a deploy): the live queries keep polling.
+      () => undefined,
+    )
+    return () => {
+      live = false
+      started?.stop()
+      setRealtime(null)
+    }
+  }, [me, queryClient, layer])
   return <RealtimeContext.Provider value={realtime}>{children}</RealtimeContext.Provider>
 }
 
