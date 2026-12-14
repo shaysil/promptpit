@@ -1,6 +1,8 @@
-import { render } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { Mascot, PIT_EXPRESSIONS, type PitExpression } from './Mascot'
+import { Mascot as LazyMascot, PIT_EXPRESSIONS, type PitExpression } from './Mascot'
+import MascotStill from './MascotStill'
 import { PIT_FIXED_COLORS } from './mascotColors'
 import sourceWaveCard from '../../docs/design/mascot/pit-themed.svg?raw'
 import sourceWave from '../../docs/design/mascot/pit-wave-themed.svg?raw'
@@ -35,6 +37,11 @@ const SOURCES: Record<Still, string> = {
   offline: sourceOffline,
   error: sourceError,
   lost: sourceLost,
+}
+
+/** Pit as the app draws it, with the still expressions drawn at once: `Mascot` loads them on first use (see the last describe). */
+function Mascot(props: ComponentProps<typeof LazyMascot>) {
+  return props.expression === 'walk' ? <LazyMascot {...props} /> : <MascotStill {...props} expression={props.expression} />
 }
 
 const SHAPE_TAGS = new Set(['path', 'circle', 'ellipse', 'rect'])
@@ -565,5 +572,23 @@ describe('walk (the loading screen Pit)', () => {
       const svg = renderPit(expression, { extras: true })
       expect(svg.outerHTML, expression).not.toMatch(/pit-walk/)
     }
+  })
+})
+
+describe('Mascot loads the still expressions on first use (SPEC §10.2)', () => {
+  it('holds the place with an empty box of the same size, then draws Pit', async () => {
+    const { container } = render(<LazyMascot expression="rest" size={170} className="probe" />)
+    const box = container.querySelector('svg.probe')!
+    expect(box.getAttribute('data-expression')).toBe('rest')
+    expect(box.getAttribute('aria-hidden')).toBe('true')
+    expect(box.getAttribute('width')).toBe('170')
+    await waitFor(() => expect(container.querySelector('svg.probe [data-pit="body"]')).not.toBeNull())
+    expect(container.querySelectorAll('svg')).toHaveLength(1)
+    expect(container.querySelector('svg.probe')!.getAttribute('height')).toBe(box.getAttribute('height'))
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+  it('draws the walking Pit at once', () => {
+    const { container } = render(<LazyMascot expression="walk" size={260} />)
+    expect(container.querySelector('[data-pit="body"]')).not.toBeNull()
   })
 })

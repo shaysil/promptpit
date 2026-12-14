@@ -84,7 +84,8 @@ const RULES: Rule[] = [
     // §7.2: the stock `cn` reads `text-meta` as a colour and drops one of `text-meta text-muted`. src/lib/utils.ts builds
     // the configured `cn` (it knows the type roles, radii and shadow); every other file imports it from '@/lib/utils'.
     name: "no file imports 'cn' except src/lib/utils.ts (use cn from '@/lib/utils')",
-    applies: (file) => file !== THIS_FILE && file !== 'src/lib/utils.ts',
+    // src/lib/cn-tables.ts is generated (npm run cn:build); only its header comment shows how to import 'cn/engine'.
+    applies: (file) => file !== THIS_FILE && file !== 'src/lib/utils.ts' && file !== 'src/lib/cn-tables.ts',
     pattern: /(?:\bfrom|\bimport|\brequire|\bmock|\bdoMock)\s*\(?\s*['"]cn(?:\/[^'"]*)?['"]/,
   },
   {
@@ -122,6 +123,13 @@ const RULES: Rule[] = [
     name: 'create*DataLayer( appears only under src/data/ and in tests',
     applies: (file) => !file.startsWith('src/data/') && !/\.test\.tsx?$/.test(file),
     pattern: /\bcreate\w*DataLayer\(/,
+  },
+  {
+    // §10.2: the browser build strips zod's JSON Schema generation (vite/zod-slim.ts, about 4 KB gzip). Using it in src/ or
+    // shared/ would find it missing at run time.
+    name: 'no toJSONSchema or Standard Schema jsonSchema in src/ or shared/ (the build strips them from zod)',
+    applies: (file) => file !== THIS_FILE,
+    pattern: /\b(?:toJSONSchema|jsonSchema)\b/,
   },
 ]
 
@@ -422,6 +430,16 @@ describe('architecture', () => {
           'src/features/C.tsx': `const id = '#a1b2c3d4e5'`,
         }),
       ).toEqual([])
+    })
+    it('zod JSON Schema rule flags toJSONSchema and jsonSchema, not the words in prose', () => {
+      const rule = RULES.find((r) => r.name.startsWith('no toJSONSchema'))!
+      expect(
+        findViolations(rule, {
+          'src/a.ts': `const json = schema.toJSONSchema()`,
+          'shared/b.ts': `const j = schema['~standard'].jsonSchema.input()`,
+          'src/c.ts': `// a JSON Schema document`,
+        }),
+      ).toEqual(['shared/b.ts', 'src/a.ts'])
     })
     it('router rule flags react-router-dom, not react-router', () => {
       expect(

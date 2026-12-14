@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, type NonIndexRouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -62,7 +62,10 @@ function open(path: string) {
   return router
 }
 
+// The Pit is a lazy chunk (SPEC §10.2) with an empty box in its place: `pit` finds the box, `drawn` waits for the drawing.
 const pit = (expression: string) => document.querySelector(`svg[data-expression="${expression}"]`)
+const drawn = (expression: string) =>
+  waitFor(() => expect(document.querySelector(`svg[data-expression="${expression}"] [data-pit="body"]`)).not.toBeNull())
 
 describe('route error element', () => {
   it('online, a page whose code fails to load shows the error Pit, the message and Retry', async () => {
@@ -70,7 +73,7 @@ describe('route error element', () => {
     await screen.findByRole('heading', { name: 'Home' })
     await act(() => router.navigate('/lazy'))
     expect(await screen.findByText(en.states.loadError)).toBeInTheDocument()
-    expect(pit('error')).not.toBeNull()
+    await drawn('error')
     expect(pit('offline')).toBeNull()
     expect(screen.getByRole('alert')).toHaveTextContent(en.states.loadError)
     expect(screen.getByRole('button', { name: en.states.retry })).toBeInTheDocument()
@@ -104,7 +107,7 @@ describe('route error element', () => {
     await act(() => router.navigate('/lazy'))
     expect(await screen.findByText(en.states.offline)).toBeInTheDocument()
     expect(screen.getByText(en.states.offlineHint)).toBeInTheDocument()
-    expect(pit('offline')).not.toBeNull()
+    await drawn('offline')
     expect(pit('error')).toBeNull()
     expect(screen.getByRole('button', { name: en.states.retry })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.notFound.backToFeed })).toHaveAttribute('href', '/')
@@ -114,13 +117,13 @@ describe('route error element', () => {
   it('a loader that throws shows it too', async () => {
     open('/loader')
     expect(await screen.findByText(en.states.loadError)).toBeInTheDocument()
-    expect(pit('error')).not.toBeNull()
+    await drawn('error')
   })
 
   it('a first page whose code fails to load shows it', async () => {
     open('/lazy')
     expect(await screen.findByText(en.states.loadError)).toBeInTheDocument()
-    expect(pit('error')).not.toBeNull()
+    await drawn('error')
     expect(screen.queryByRole('status', { name: en.auth.loading })).toBeNull()
   })
 

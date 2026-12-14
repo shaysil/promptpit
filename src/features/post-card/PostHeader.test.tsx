@@ -48,3 +48,18 @@ describe('PostHeader kind', () => {
     expect(screen.getByText(/Shared a video/)).toBeInTheDocument()
   })
 })
+
+describe('PostHeader meta line', () => {
+  it('wraps the age in a <time> element with the post date, in English and in Hebrew', async () => {
+    const post: Post = { ...BASE, type: 'text' }
+    const en = header(post)
+    const time = en.container.querySelector('time')
+    expect(time).toHaveAttribute('datetime', BASE.createdAt)
+    expect(time?.textContent).toBeTruthy()
+    expect(time?.parentElement?.textContent).toMatch(/^Shared a thought, .+/)
+    en.unmount()
+    await initI18n('he')
+    const he = header(post)
+    expect(he.container.querySelector('time')).toHaveAttribute('datetime', BASE.createdAt)
+  })
+})

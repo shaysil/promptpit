@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
@@ -12,6 +12,22 @@ import type { PostAuthor } from './types'
 /** What the post is, for "Shared a ...": a link post with a GitHub repo is a project. An image post has its own verb (below). */
 function kindOf(post: Exclude<Post, { type: 'image' }>): 'text' | 'prompt' | 'project' | 'video' | 'link' {
   return post.type === 'link' && post.repo ? 'project' : post.type
+}
+
+/**
+ * The "post.meta" line: the translation marks the age with `<time>...</time>`, which becomes a `<time>` element. A small split
+ * instead of react-i18next's `Trans`, which would bring an HTML parser (about 3 KB gzip) into the feed route's JS (SPEC §10.2).
+ */
+function MetaLine({ text, dateTime }: { text: string; dateTime: string }) {
+  const match = /^([\s\S]*?)<time>([\s\S]*?)<\/time>([\s\S]*)$/.exec(text)
+  if (!match) return text
+  return (
+    <>
+      {match[1]}
+      <time dateTime={dateTime}>{match[2]}</time>
+      {match[3]}
+    </>
+  )
 }
 
 /**
@@ -36,11 +52,7 @@ export function PostHeader({ post, author, menu, now }: { post: Post; author: Po
         </Link>
         <p className="m-0 flex flex-wrap gap-x-2 text-meta text-muted">
           <span>
-            <Trans
-              i18nKey="post.meta"
-              values={{ kind: verb, when: shortAgoPhrase(post.createdAt, t, i18n.language, now) }}
-              components={{ time: <time dateTime={post.createdAt} /> }}
-            />
+            <MetaLine text={t('post.meta', { kind: verb, when: shortAgoPhrase(post.createdAt, t, i18n.language, now) })} dateTime={post.createdAt} />
           </span>
           {post.editedAt ? <span>{t('post.edited')}</span> : null}
         </p>

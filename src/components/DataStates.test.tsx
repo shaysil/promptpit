@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { act } from 'react'
@@ -13,6 +13,9 @@ beforeAll(async () => {
 })
 
 const pit = (container: HTMLElement) => container.querySelectorAll('svg[data-expression]')
+// The Pit is a lazy chunk (SPEC §10.2) with an empty box in its place: wait for the drawing before the box is read.
+const drawn = (container: HTMLElement, count = 1) =>
+  waitFor(() => expect(container.querySelectorAll('svg[data-expression] [data-pit="body"]')).toHaveLength(count))
 
 describe('DataStates', () => {
   it('renders as before without a mascot', () => {
@@ -33,6 +36,7 @@ describe('DataStates', () => {
   it('shows the offline Pit with its hint and a secondary Retry', async () => {
     const retry = vi.fn()
     const { container } = render(<OfflineState mascot="offline" onRetry={retry} />)
+    await drawn(container)
     const art = pit(container)
     expect(art).toHaveLength(1)
     expect(art[0]).toHaveAttribute('data-expression', 'offline')
@@ -46,18 +50,20 @@ describe('DataStates', () => {
   it('shows the error Pit with Retry and no explanation', async () => {
     const retry = vi.fn()
     const { container } = render(<ErrorState mascot="error" onRetry={retry} />)
+    await drawn(container)
     expect(pit(container)[0]).toHaveAttribute('data-expression', 'error')
     expect(screen.getByRole('alert')).toHaveTextContent(en.states.loadError)
     await userEvent.click(screen.getByRole('button', { name: en.states.retry }))
     expect(retry).toHaveBeenCalledOnce()
   })
 
-  it('lays an empty state out as Pit, a title, one explanation and one action', () => {
+  it('lays an empty state out as Pit, a title, one explanation and one action', async () => {
     const { container } = render(
       <MemoryRouter>
         <EmptyState mascot="rest" title="Nothing here" hint="Come back later." action={<a href="/x">Go</a>} />
       </MemoryRouter>,
     )
+    await drawn(container)
     expect(pit(container)).toHaveLength(1)
     expect(pit(container)[0]).toHaveAttribute('data-expression', 'rest')
     expect(screen.getByText('Nothing here')).toHaveClass('text-heading')
@@ -85,6 +91,7 @@ describe('DataStates', () => {
     await act(() => i18n.changeLanguage('he'))
     try {
       const { container } = render(<OfflineState mascot="offline" onRetry={() => {}} />)
+      await drawn(container)
       expect(pit(container)[0]).toHaveAttribute('data-expression', 'offline')
       expect(screen.getByRole('status')).toHaveTextContent(he.states.offline)
       expect(screen.getByText(he.states.offlineHint)).toBeInTheDocument()

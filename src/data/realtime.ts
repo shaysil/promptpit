@@ -3,12 +3,16 @@
 // TanStack Query cache and catches up after every reopen. Events only ever call `setQueryData` or `invalidateQueries`;
 // writes stay HTTP. While the socket is open the polling of the live queries is off (`useLive`, hooks.ts).
 import type { QueryClient } from '@tanstack/react-query'
-import { z } from 'zod'
-import { CHAT_ROUTES, messageWireSchema, type MessageWire } from '@shared/chat-api.ts'
+import { CHAT_ROUTES, type MessageWire } from '@shared/chat-api.ts'
 import { serverEventSchema, type ClientFrame, type ServerEvent } from '@shared/realtime/events.ts'
 import { REALTIME, WS_CLOSE, backoffDelay } from '@shared/rules/realtime.ts'
 import { request } from './http/client'
 import { keys, patchPost } from './http/keys'
+import { mergeMessages, messagePageSchema, registry, type MessagesCache } from './realtime-cache'
+
+// Not loaded with the feed (provider.tsx imports this module once someone is signed in, SPEC §10.2); what the chat code
+// needs at once lives in realtime-cache.ts and is re-exported here.
+export { mergeMessages, realtimeOf, socketUrl, type MessagesCache } from './realtime-cache'
 
 export type ConnectionState = 'connecting' | 'open' | 'reconnecting' | 'closed'
 
@@ -57,20 +61,8 @@ export interface RealtimeOptions {
   onSessionRead?: () => boolean
 }
 
-/** `ws://` or `wss://` for the page's own origin and `/api/ws`. */
-export function socketUrl(location: Pick<Location, 'protocol' | 'host'>): string {
-  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/ws`
-}
-
-/** One socket per query client, for the data layer's own use (`chat.typing`); components never reach it. */
-const registry = new WeakMap<QueryClient, Realtime>()
-export const realtimeOf = (queryClient: QueryClient): Realtime | undefined => registry.get(queryClient)
-
 /** A connection that has not opened by then is dropped and tried again. */
 const CONNECT_TIMEOUT_MS = 10_000
-
-const messagePageSchema = z.object({ items: z.array(messageWireSchema), hasMore: z.boolean() })
-export type MessagesCache = z.infer<typeof messagePageSchema>
 
 /** A catch-up that never ends (a server that keeps saying `hasMore`) stops after this many pages. */
 const CATCH_UP_PAGES = 50
@@ -88,25 +80,6 @@ const KNOWN: Record<ServerEvent['t'], true> = {
   'post.counts': true,
   'comment.changed': true,
   pong: true,
-}
-
-/**
- * The messages of one conversation as cached under `keys.messages(id)`: oldest first, `hasMore` = older ones remain.
- * Puts `incoming` in by `id` or `clientId` (a repeat or an echo of our own send replaces, never doubles) and keeps the order.
- */
-export function mergeMessages(items: readonly MessageWire[], incoming: readonly MessageWire[]): MessageWire[] {
-  const out = [...items]
-  for (const message of incoming) {
-    const at = out.findIndex((m) => m.id === message.id || (m.clientId !== '' && m.clientId === message.clientId))
-    if (at >= 0) {
-      out[at] = message
-      continue
-    }
-    let i = out.length
-    while (i > 0 && out[i - 1]!.id > message.id) i--
-    out.splice(i, 0, message)
-  }
-  return out
 }
 
 function patchMessages(queryClient: QueryClient, conversationId: string, patch: (items: MessageWire[]) => MessageWire[]): void {

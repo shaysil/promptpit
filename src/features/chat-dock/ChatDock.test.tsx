@@ -525,6 +525,20 @@ describe('the Messages item and its list', () => {
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
   })
 
+  it('opens with Enter and puts the focus inside the list; Escape closes it and gives the focus back to the item', async () => {
+    mount()
+    await waitFor(() => expect(dockEl()).not.toBeNull())
+    const user = userEvent.setup()
+    navMessages()!.focus()
+    await user.keyboard('{Enter}')
+    const list = await screen.findByRole('list', { name: en.dock.listTitle })
+    const popup = list.closest('[data-slot="popover-content"]') as HTMLElement
+    await waitFor(() => expect(popup.contains(document.activeElement)).toBe(true))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('list', { name: en.dock.listTitle })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(navMessages()))
+  })
+
   it('names the unread conversations on the button', async () => {
     unread = 2
     mount()

@@ -1,5 +1,5 @@
 // How a thread's cached messages (`keys.messages(id)`, a `MessagesCache`) take a fresh newest page. Pure.
-import { mergeMessages, type MessagesCache } from '../realtime'
+import { mergeMessages, type MessagesCache } from '../realtime-cache'
 
 /**
  * The newest page read again, put with what the cache holds NOW (read after the request, so a message that a live event, a send

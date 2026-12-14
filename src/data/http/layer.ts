@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { z } from 'zod'
 import type { DataLayer } from '../repos'
 import { createAdmin } from './admin'
-import { createChat } from './chat'
+import { createLazyChat } from './chat-lazy'
 import { request, type Method } from './client'
 import { createComments } from './comments'
 import { createContext } from './context'
@@ -54,7 +54,7 @@ export function createHttpDataLayer(opts: {
     friends: createFriends(ctx),
     notifications: createNotifications(ctx),
     drafts,
-    chat: createChat(ctx, { drafts }),
+    chat: createLazyChat(ctx, { drafts }),
     presence: createPresence(ctx),
     media: createMedia(ctx, opts.uploadRetryMs === undefined ? {} : { retryMs: opts.uploadRetryMs }),
     prefs: createPrefs(ctx),

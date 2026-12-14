@@ -65,8 +65,11 @@ describe('Community look reference sections', () => {
     expect(avatars.some((el) => el.classList.contains('bg-brand'))).toBe(false)
   })
 
-  it('Pit: every expression, light and dark, LTR and RTL; the badges only on wave-card; decorative and never mirrored; only walk walks', () => {
+  it('Pit: every expression, light and dark, LTR and RTL; the badges only on wave-card; decorative and never mirrored; only walk walks', async () => {
     const { container } = render(<PitReference />)
+    // The still expressions load on first use (MascotStill.tsx), and until then an empty box holds the place: wait until all 11
+    // Pits of the 4 frames are drawn (the walking one is not lazy).
+    await waitFor(() => expect(container.querySelectorAll('svg[data-expression] [data-pit="body"]')).toHaveLength(44))
     const frames = [...container.querySelectorAll<HTMLElement>('[data-frame]')]
     expect(frames.map((f) => f.dataset.frame).sort()).toEqual(['dark-ltr', 'dark-rtl', 'light-ltr', 'light-rtl'])
     for (const frame of frames) {
