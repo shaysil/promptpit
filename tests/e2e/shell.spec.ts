@@ -242,8 +242,10 @@ test.describe('app shell (English)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
     await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
     // A mention alert opens a message by its hash (RC.8); the shell keeps it for the thread to act on (RC.15).
+    // `x` is no conversation of this member, so the thread page settles on not-found (RC-spec §1) after its loading state
+    // (whose h1 is "Messages"): the test waits for the settled state, not for the one that is gone in a moment.
     await page.goto('/messages/x#m-y')
-    await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
     expect(page.url()).toMatch(/\/messages\/x#m-y$/)
     await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
     await nav.getByRole('link', { name: 'Alerts' }).click()
