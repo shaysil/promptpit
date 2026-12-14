@@ -78,12 +78,21 @@ function getHighlighter(): Promise<HighlighterCore> {
 
 const loaded = new Map<ViewerLanguage, Promise<void>>()
 
+/** Words, a string, a number, punctuation and a comment: enough to compile the patterns most lines use. */
+const WARM_UP = 'const a = { b: "c", d: 1 } // e\nexport default a'
+
 function loadLanguage(core: HighlighterCore, lang: ViewerLanguage): Promise<void> {
   let done = loaded.get(lang)
   if (!done) {
     done = GRAMMARS[lang]
       .load()
-      .then((module) => core.loadLanguage(...module.default))
+      .then(async (module) => {
+        await core.loadLanguage(...module.default)
+        // The JavaScript engine compiles each grammar pattern on first use. On a slow or busy device that first line can
+        // pass Shiki's 500 ms per-line limit, and the rest of the line is then one plain token. One small warm-up line with
+        // no limit (0) compiles the common patterns, so the file's own lines keep the limit and still get their colours.
+        core.codeToTokensBase(WARM_UP, { lang: GRAMMARS[lang].name, tokenizeTimeLimit: 0 })
+      })
       .catch((error: unknown) => {
         loaded.delete(lang)
         throw error
