@@ -282,7 +282,8 @@ describe('a chat window', () => {
 
   it('does not take the focus for a window that was only restored (a reload)', async () => {
     // As after a reload: the stored state is there, and nobody asked for a window.
-    localStorage.setItem('pp.ui', JSON.stringify({ dock: { open: ['c1'], minimized: [] } }))
+    localStorage.setItem('pp.ui', JSON.stringify({ dock: { user: 'me', open: ['c1'], minimized: [] } }))
+    dockStore.reload()
     document.body.focus()
     mount()
     const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
@@ -409,7 +410,7 @@ describe('windows and heads', () => {
       for (const id of ['c1', 'c2', 'c3', 'c4']) dockStore.open(id)
     })
     await waitFor(() => expect(windows()).toHaveLength(3))
-    expect(JSON.parse(localStorage.getItem('pp.ui')!).dock).toEqual({ open: ['c1', 'c2', 'c3', 'c4'], minimized: ['c1'] })
+    expect(JSON.parse(localStorage.getItem('pp.ui')!).dock).toEqual({ user: 'me', open: ['c1', 'c2', 'c3', 'c4'], minimized: ['c1'] })
     first.unmount()
     mount()
     await waitFor(() => expect(windows()).toHaveLength(3))
@@ -445,7 +446,7 @@ describe('windows and heads', () => {
     expect(omar).toHaveAccessibleDescription('3 unread messages. Online')
     expect(omar!.textContent).toContain('3')
     expect(yael!.querySelector('[data-slot="presence-dot"]')).toBeNull()
-    expect(yael!.textContent).not.toContain('4')
+    expect(yael!.querySelector('[data-slot="badge"]')).toBeNull()
     expect(yael).toHaveAccessibleDescription('4 unread messages. Muted')
   })
 
@@ -678,7 +679,7 @@ describe('focus after Close, and keys from menus', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
     await userEvent.click(await within(dialog).findByRole('button', { name: en.chat.thread.options }))
     await userEvent.click(await screen.findByRole('menuitem', { name: en.chat.thread.delete }))
-    const confirm = await screen.findByRole('alertdialog')
+    const confirm = await screen.findByRole('dialog', { name: en.chat.thread.deleteTitle })
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(confirm.isConnected).toBe(false))
     expect(windows()).toHaveLength(1)
