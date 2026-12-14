@@ -28,6 +28,7 @@ Write all chat replies to the user in ASD-STE100 Simplified Technical English. T
 | `npm run db:migrate` | apply `drizzle/*.sql` to the local database (`--remote` is for the owner only) |
 | `npm run aws:setup -- --dev --bucket promptpit-<suffix> --email <address>` | dry run of the AWS S3 setup (buckets, IAM user, zero-spend budget, the thumbnail Lambda and its trigger; run `npm run lambda:build` first); add `--apply` to run it, `--verify` to check it, `--profile <name>` and `--region` (default `eu-central-1`; the owner's account allows only `eu-north-1`); without `--dev` it sets up production (`--origin` needed). Owner only; secrets go to `.env.local` and are never printed |
 | `npm run test:s3` | live S3 tests (`*.s3.test.ts`, Vitest project `s3`) on the `-test` bucket; needs the dev keys in `.env.local` from `npm run aws:setup -- --dev`; never prints values. Part of `verify` |
+| `npm run cn:build` | rewrites `src/lib/cn-tables.ts`, the `cn` merge tables compiled for the Tailwind classes in `src/`. Run it after you add a new class group (a new utility, type role, radius or shadow in a `className`); the drift test `scripts/cn-build.test.ts` fails `check` until you do. |
 | `npm run check` | db:check + typecheck + lint + test. Fast, never modifies files. Run constantly. |
 | `npm run e2e` | Playwright, Chromium, `phone` 390×844 and `desktop` 1280×800 projects |
 | `npm run build` | production build |
