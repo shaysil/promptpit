@@ -553,6 +553,71 @@
       "removed": "{{actor}} removed {{target}}",
       "left": "{{actor}} left",
       "renamed": "{{actor}} renamed the group to {{name}}"
+    },
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "thread": {
+      "messages": "Messages",
+      "you": "You",
+      "loading": "Loading messages",
+      "empty": "No messages yet. Say hello.",
+      "members_one": "{{count}} member",
+      "members_two": "{{count}} members",
+      "members_other": "{{count}} members",
+      "info": "Conversation info",
+      "newMessages": "New messages",
+      "loadOlder": "Load earlier messages",
+      "loadingOlder": "Loading earlier messages",
+      "loadOlderFailed": "Couldn't load earlier messages.",
+      "deleted": "Message deleted",
+      "edited": "edited",
+      "options": "Message options",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteTitle": "Delete this message?",
+      "deleteBody": "It is replaced for everyone by \"Message deleted\", and its images are removed.",
+      "editLabel": "Edit message",
+      "editCodeLabel": "Edit code",
+      "editFailed": "Couldn't save the change. Try again.",
+      "editClosed": "Messages can be edited for 15 minutes.",
+      "deleteFailed": "Couldn't delete the message. Try again.",
+      "sending": "Sending…",
+      "notSent": "Not sent",
+      "retry": "Retry",
+      "sharedPending": "Sending a shared post…",
+      "sharedUnavailable": "This post is no longer available"
+    },
+    "code": {
+      "label": "Code",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy the code. Try again.",
+      "showMore": "Show more",
+      "showLess": "Show less"
+    },
+    "receipt": {
+      "seen": "Seen",
+      "seenBy_one": "Seen by {{count}} person",
+      "seenBy_two": "Seen by {{count}} people",
+      "seenBy_other": "Seen by {{count}} people",
+      "readers": "Seen by"
+    },
+    "typing": {
+      "one": "{{name}} is typing…",
+      "two": "{{first}} and {{second}} are typing…",
+      "many": "Several people are typing…"
+    },
+    "connection": {
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…"
+    },
+    "readOnly": {
+      "notFriends": "You're no longer friends",
+      "neverFriends": "You can message friends only",
+      "blocked": "This account is blocked",
+      "left": "You're no longer in this group"
     }
   },
   "messages": {

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, XIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useMatch } from 'react-router'
 import type { Post, PostImageView } from '@shared/domain/types.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { altFallback } from '@shared/rules/media.ts'
@@ -13,7 +14,7 @@ import type { OverlayState } from '@/app/overlay'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useData, usePost } from '@/data'
+import { useData, useMessages, usePost, useUser, type ThreadMessage } from '@/data'
 import { imagesOf } from '@/features/post-card/post-images'
 import { useAuthor } from '@/features/post-card/useAuthor'
 import { useReducedMotion } from '@/lib/useReducedMotion'
@@ -52,6 +53,8 @@ export function ImageViewer({ overlay, onClose }: { overlay: OverlayState; onClo
           <DialogTitle className="sr-only">{t('media.viewer.title')}</DialogTitle>
           {overlay.postId ? (
             <ViewerForPost key={overlay.postId} postId={overlay.postId} start={overlay.index ?? 0} popup={shared} />
+          ) : overlay.messageId ? (
+            <ViewerForMessage key={overlay.messageId} messageId={overlay.messageId} start={overlay.index ?? 0} popup={shared} />
           ) : (
             <Frame>
               <Unavailable />
@@ -98,6 +101,34 @@ function ViewerForPost({ postId, start, popup }: { postId: string; start: number
       {post.status === 'loading' ? <Skeleton className="size-full rounded-none" /> : <Unavailable />}
     </Frame>
   )
+}
+
+/** The images of a chat message (`?view=image&msg=<id>`): the message is in the thread of the route's conversation. */
+function ViewerForMessage({ messageId, start, popup }: { messageId: string; start: number; popup: Popup }) {
+  const conversationId = useMatch('/messages/:conversationId/*')?.params.conversationId
+  const messages = useMessages(conversationId)
+  const message = messages.data?.find((m) => m.id === messageId)
+  if (message && message.images.length > 0) return <ViewerForMessageImages message={message} start={start} popup={popup} />
+  return (
+    <Frame>
+      {messages.status === 'loading' ? <Skeleton className="size-full rounded-none" /> : <Unavailable />}
+    </Frame>
+  )
+}
+
+function ViewerForMessageImages({ message, start, popup }: { message: ThreadMessage; start: number; popup: Popup }) {
+  const { t } = useTranslation()
+  const author = useUser(message.authorId)
+  // A message image has no description and no still thumbnail to check: a GIF waits behind its play button when motion is reduced.
+  const images = message.images.map((image) => ({ ...image, thumbReady: false }))
+  if (message.authorId && author.status === 'loading') {
+    return (
+      <Frame>
+        <Skeleton className="size-full rounded-none" />
+      </Frame>
+    )
+  }
+  return <Gallery images={images} start={start} authorName={author.data?.displayName ?? t('feed.unknownAuthor')} popup={popup} />
 }
 
 function ViewerForImages({ post, start, popup }: { post: Post; start: number; popup: Popup }) {

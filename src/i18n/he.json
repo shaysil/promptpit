@@ -570,6 +570,71 @@
       "removed": "הסרה מהקבוצה: {{target}}, על ידי {{actor}}",
       "left": "עזיבת הקבוצה: {{actor}}",
       "renamed": "שם הקבוצה שונה ל־{{name}} על ידי {{actor}}"
+    },
+    "day": {
+      "today": "היום",
+      "yesterday": "אתמול"
+    },
+    "thread": {
+      "messages": "הודעות",
+      "you": "ההודעה שלך",
+      "loading": "ההודעות בטעינה",
+      "empty": "אין עדיין הודעות. אפשר לפתוח בשלום.",
+      "members_one": "משתתף אחד",
+      "members_two": "שני משתתפים",
+      "members_other": "{{count}} משתתפים",
+      "info": "פרטי השיחה",
+      "newMessages": "הודעות חדשות",
+      "loadOlder": "טעינת הודעות קודמות",
+      "loadingOlder": "הודעות קודמות בטעינה",
+      "loadOlderFailed": "טעינת ההודעות הקודמות נכשלה.",
+      "deleted": "ההודעה נמחקה",
+      "edited": "נערכה",
+      "options": "אפשרויות להודעה",
+      "edit": "עריכה",
+      "delete": "מחיקה",
+      "deleteTitle": "למחוק את ההודעה?",
+      "deleteBody": "ההודעה תוחלף אצל כולם ב\"ההודעה נמחקה\", והתמונות שלה יוסרו.",
+      "editLabel": "עריכת ההודעה",
+      "editCodeLabel": "עריכת הקוד",
+      "editFailed": "שמירת השינוי נכשלה. אפשר לנסות שוב.",
+      "editClosed": "אפשר לערוך הודעה במשך 15 דקות.",
+      "deleteFailed": "מחיקת ההודעה נכשלה. אפשר לנסות שוב.",
+      "sending": "בשליחה…",
+      "notSent": "לא נשלחה",
+      "retry": "ניסיון חוזר",
+      "sharedPending": "פוסט משותף בשליחה…",
+      "sharedUnavailable": "הפוסט הזה כבר לא זמין"
+    },
+    "code": {
+      "label": "קוד",
+      "copy": "העתקה",
+      "copied": "הועתק",
+      "copyFailed": "העתקת הקוד נכשלה. אפשר לנסות שוב.",
+      "showMore": "הצגת עוד",
+      "showLess": "הצגת פחות"
+    },
+    "receipt": {
+      "seen": "נצפתה",
+      "seenBy_one": "נצפתה על ידי אדם אחד",
+      "seenBy_two": "נצפתה על ידי שני אנשים",
+      "seenBy_other": "נצפתה על ידי {{count}} אנשים",
+      "readers": "נצפתה על ידי"
+    },
+    "typing": {
+      "one": "{{name}} בהקלדה…",
+      "two": "{{first}} ו{{second}} בהקלדה…",
+      "many": "כמה אנשים בהקלדה…"
+    },
+    "connection": {
+      "connecting": "מתבצע חיבור…",
+      "reconnecting": "מתבצע חיבור מחדש…"
+    },
+    "readOnly": {
+      "notFriends": "החברות הסתיימה",
+      "neverFriends": "אפשר לשלוח הודעות רק לחברים",
+      "blocked": "החשבון הזה חסום",
+      "left": "ההשתתפות בקבוצה הסתיימה"
     }
   },
   "messages": {

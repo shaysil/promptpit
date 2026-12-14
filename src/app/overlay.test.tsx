@@ -79,6 +79,14 @@ describe('useOverlay', () => {
     expect(router.state.location.search).toBe('?view=image&post=p1&i=2')
   })
 
+  it('opens the image viewer on a chat message: ?view=image&msg=<id>&i=<n> (RC.15)', async () => {
+    const { router } = await mount('/messages/c1')
+    act(() => api.open({ view: 'image', messageId: 'm9', index: 1 }))
+    await waitFor(() => expect(api.overlay).toEqual({ view: 'image', messageId: 'm9', index: 1 }))
+    expect(router.state.location.search).toBe('?view=image&msg=m9&i=1')
+    expect(withoutOverlay(router.state.location.search).toString()).toBe('')
+  })
+
   it('keeps unrelated search params when opening and closing', async () => {
     const { router } = await mount('/?tab=friends')
     act(() => api.open({ view: 'likers', postId: 'p1' }))
