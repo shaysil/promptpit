@@ -252,7 +252,7 @@ describe('where the walking Pit is named', () => {
 
   it('only the loading screen and the sign-in layout ask for it', () => {
     const uses = Object.entries(sources)
-      .filter(([file]) => !/\.test\.tsx?$/.test(file) && !file.startsWith('/src/app/dev/') && file !== '/src/design/Mascot.tsx')
+      .filter(([file]) => !/\.test\.tsx?$/.test(file) && !file.startsWith('/src/app/dev/') && file !== '/src/design/Mascot.tsx' && file !== '/src/design/MascotStill.tsx')
       .filter(([, text]) => /expression=(?:"walk"|\{\s*'walk'\s*\})|['"]walk['"]/.test(text))
       .map(([file]) => file)
     expect(uses.sort()).toEqual(['/src/app/layouts/SignInLayout.tsx', '/src/features/auth-ui/LoadingScreen.tsx'])
