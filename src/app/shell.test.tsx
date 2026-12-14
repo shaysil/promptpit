@@ -39,7 +39,12 @@ const emptyPeople = () => [http.get(`*${PATHS.users}`, () => data([])), http.get
 // The sign-in and create-account pages read which social providers are set up; here none is, so the page does not
 // wait on (or retry) a request nothing answers.
 const noProviders = () => http.get(`*${PATHS.providers}`, () => HttpResponse.json({ providers: [] }))
-beforeEach(() => server.use(chatUnreadHandler(), ...sessionHandlers(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
+// The Messages list reads the conversations and who is online; here there are none.
+const emptyMessages = () => [
+  http.get(`*${CHAT_ROUTES.conversations()}`, () => data({ items: [] })),
+  http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online: [] })),
+]
+beforeEach(() => server.use(chatUnreadHandler(), ...emptyMessages(), ...sessionHandlers(), noProviders(), emptyFeed(), ...emptyColumns(), ...emptyPeople()))
 afterEach(() => server.resetHandlers())
 
 beforeAll(async () => {

@@ -6,6 +6,7 @@ import { ChevronsUpDownIcon, CheckIcon, PlusIcon, TrashIcon } from 'lucide-react
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/toast'
 import { Avatar } from '@/components/Avatar'
+import { PresenceDot } from '@/components/PresenceDot'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -73,12 +74,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import type { User } from '@/data/types'
 import type { ThemePref } from '@/data/ui-prefs'
 import { useOverlay } from '@/app/overlay'
 import { SocialButtons } from '@/features/auth-ui/SocialButtons'
 import { Field } from '@/features/composer/fields/Field'
 import { ModelInput } from '@/features/composer/fields/ModelCombobox'
 import { BlockField } from '@/features/composer/fields/PromptFields'
+import { ConversationAvatar } from '@/features/messages/ConversationAvatar'
 import { useTheme } from '@/design/theme'
 import { detectLanguage, setLanguage, type Lang } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -103,6 +106,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Row({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('flex flex-wrap items-center gap-3', className)}>{children}</div>
 }
+
+const DEMO_MAYA: User = { id: 'demo-maya', handle: 'maya-rosen', displayName: 'Maya Rosen', role: 'member', locale: 'en', createdAt: '2026-01-01T00:00:00.000Z' }
+const DEMO_YAEL: User = { ...DEMO_MAYA, id: 'demo-yael', handle: 'yael-cohen', displayName: 'יעל כהן', locale: 'he' }
 
 const MODELS = ['Claude Sonnet', 'Claude Opus', 'GPT-5', 'Gemini 3 Pro', 'Llama 4']
 
@@ -575,6 +581,15 @@ function Gallery() {
 
       <Section title="Avatars">
         <AvatarGrid />
+      </Section>
+
+      <Section title="Conversation avatars and presence dot">
+        <Row>
+          <ConversationAvatar row={{ kind: 'direct', avatars: [DEMO_MAYA] }} name="Maya Rosen" online />
+          <ConversationAvatar row={{ kind: 'direct', avatars: [DEMO_MAYA] }} name="Maya Rosen" online={false} />
+          <ConversationAvatar row={{ kind: 'group', avatars: [DEMO_MAYA, DEMO_YAEL] }} name="Project X" online={false} />
+          <PresenceDot />
+        </Row>
       </Section>
 
       <Section title="Pit, the mascot">

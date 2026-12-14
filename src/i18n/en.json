@@ -540,6 +540,40 @@
     "unreachable": "PromptPit couldn't check this site, so it isn't previewed here.",
     "noLive": "This post has no live app to show."
   },
+  "chat": {
+    "preview": {
+      "deleted": "Message deleted",
+      "photo": "Photo",
+      "code": "Code",
+      "sharedPost": "Shared a post"
+    },
+    "system": {
+      "created": "{{actor}} created the group",
+      "added": "{{actor}} added {{target}}",
+      "removed": "{{actor}} removed {{target}}",
+      "left": "{{actor}} left",
+      "renamed": "{{actor}} renamed the group to {{name}}"
+    }
+  },
+  "messages": {
+    "loading": "Loading conversations",
+    "list": "Conversations",
+    "empty": "No messages yet",
+    "emptyHint": "Start a chat with a friend from their profile or the People page.",
+    "findFriends": "Find friends",
+    "pick": "Pick a conversation",
+    "pickHint": "Choose a chat from the list to read it here.",
+    "unread_one": "{{count}} unread message",
+    "unread_two": "{{count}} unread messages",
+    "unread_other": "{{count}} unread messages",
+    "muted": "Muted",
+    "online": "Online",
+    "options": "Options for {{name}}",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "loadMore": "Load more",
+    "loadingMore": "Loading more conversations"
+  },
   "time": {
     "now": "now",
     "minutes": "{{n}} min",

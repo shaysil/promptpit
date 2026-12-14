@@ -16,7 +16,7 @@ function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: k
   return async () => ({ Component: (await load())[name] as ComponentType })
 }
 
-/** The screens inside the Messages layout; RC.14 to RC.19 give each route its own page. */
+/** The screens inside the Messages layout that RC.15 to RC.19 have yet to build; each shows a placeholder. */
 const messagesScreen = page(() => import('@/features/messages/MessagesLayout'), 'MessagesPlaceholder')
 
 /**
@@ -89,7 +89,7 @@ export const routes: RouteObject[] = [
                 path: 'messages',
                 lazy: page(() => import('@/features/messages/MessagesLayout'), 'MessagesLayout'),
                 children: [
-                  { index: true, lazy: messagesScreen },
+                  { index: true, lazy: page(() => import('@/features/messages/MessagesPage'), 'MessagesPage') },
                   { path: 'new', lazy: messagesScreen },
                   { path: 'to/:handle', lazy: messagesScreen },
                   { path: ':conversationId', lazy: messagesScreen },
