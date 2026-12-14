@@ -3,7 +3,8 @@
 // with the socket refused (`page.routeWebSocket`) and the clock moved by 31 s, polling brings the Messages badge and the
 // pill, and the thread shows "Reconnecting…". Each test makes its own people (see `people` in fixtures.ts).
 import type { Page } from '@playwright/test'
-import { clientId, isolate, LANGS, message, noSidewaysScroll, row } from './chat-helpers.ts'
+import he from '../../src/i18n/he.json' with { type: 'json' }
+import { clientId, LANGS, message, noSidewaysScroll } from './chat-helpers.ts'
 import { expect, test, type Person } from './fixtures.ts'
 
 const card = (page: Page, caption: string) => page.locator('[data-slot="post-card"]').filter({ hasText: caption })
@@ -34,19 +35,20 @@ for (const [lang, t] of LANGS) {
       await expect(ann.page.getByRole('button', { name: t.feed.newPosts_one.replace('{{count}}', '1') })).toBeVisible()
       expect(await noSidewaysScroll(ann.page)).toBe(true)
 
-      // A like by Bo, in his own browser, updates the likers line on Ann's card; a second like changes it again.
+      // A like by Bo, in his own browser, updates the count on Ann's card; a second like changes it again, an unlike lowers it.
+      // (The likers line names a person only when its list is next opened, RC-spec §7, so the label is the count.)
       const likersLine = card(ann.page, caption).locator('button:has([data-slot="likers-heart"])')
+      const likes = (count: number) => {
+        const word = lang === 'he' && count === 2 ? he.postCard.likes_two : count === 1 ? t.postCard.likes_one : t.postCard.likes_other
+        return word.replace('{{count}}', String(count))
+      }
       await card(bo.page, caption).getByRole('button', { name: t.postCard.like, exact: true }).click()
-      await expect(likersLine).toBeVisible()
-      await expect(likersLine).toHaveAttribute('aria-label', new RegExp(isolate(bo.name)))
+      await expect(likersLine).toHaveAttribute('aria-label', likes(1))
       const liked = await cy.api.put(`/api/data/posts/${postId}/like`)
       expect(liked.ok()).toBe(true)
-      await expect(likersLine).toHaveAttribute('aria-label', new RegExp(isolate(cy.name)))
-      await expect(bo.page.locator('[data-slot="likers-heart"]')).toBeVisible()
-      // Bo unlikes: the count goes down for everyone who holds the post.
+      await expect(likersLine).toHaveAttribute('aria-label', likes(2))
       await card(bo.page, caption).getByRole('button', { name: t.postCard.like, exact: true }).click()
-      await expect(likersLine).toHaveAttribute('aria-label', new RegExp(isolate(cy.name)))
-      await expect(likersLine).not.toHaveAttribute('aria-label', new RegExp(isolate(bo.name)))
+      await expect(likersLine).toHaveAttribute('aria-label', likes(1))
 
       // Comments: Cy comments, the count on Ann's card and the comment on Bo's open post page both update.
       const comment = await cy.api.post(`/api/data/posts/${postId}/comments`, { data: { body: `Nice one ${cy.handle}` } })
@@ -68,11 +70,8 @@ for (const [lang, t] of LANGS) {
       await ann.page.goto('/')
       const nav = ann.page.getByRole('navigation', { name: t.app.mainNavigation })
       const item = (name: string) => nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))
-      const badged = (count: number) =>
-        item(t.nav.messagesBadge_other.replace('{{label}}', t.nav.messages).replace('{{count}}', String(count)))
       const oneBadge = item(t.nav.messagesBadge_one.replace('{{label}}', t.nav.messages).replace('{{count}}', '1'))
       await expect(item(t.nav.messages).or(oneBadge)).toBeVisible()
-      void badged
 
       // Bo posts and sends a second chat's worth of change: a new conversation is not needed, one unread already counts.
       await post(bo, `Polled post ${bo.handle}`)
@@ -93,7 +92,6 @@ for (const [lang, t] of LANGS) {
       expect(second.ok()).toBe(true)
       await ann.page.clock.runFor(31_000)
       await expect(message(ann.page, t, 'second by poll')).toBeVisible()
-      void row
     })
   })
 }
