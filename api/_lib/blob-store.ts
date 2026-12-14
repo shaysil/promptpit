@@ -2,6 +2,8 @@
 // production store, `MemoryBlobStore` (IM.6) stands in for it in route tests and `DbBlobStore` (IM.24) is the second store.
 import type { MediaMime } from '../../shared/rules/media.ts'
 import { ConfigError, type ServerEnv } from './env.ts'
+import { getDb } from '../_db/client.ts'
+import { DbBlobStore } from './db-blob-store.ts'
 import { S3BlobStore } from './s3.ts'
 
 export type BlobState = 'attached' | 'unattached'
@@ -64,7 +66,8 @@ export function signingWindow(now: Date): { signingDate: Date; expiresIn: number
 
 /** The store the server runs on: S3 (default) or, with `BLOB_STORE=db`, the Neon store of IM.24. */
 export function createBlobStore(env: ServerEnv): BlobStore {
-  if (env.blobStore === 'db') throw new ConfigError('BLOB_STORE=db is not available yet')
+  // The database is opened on first use, so building the store (and booting the server) touches no pool.
+  if (env.blobStore === 'db') return new DbBlobStore({ db: getDb, secret: env.authSecret })
   if (!env.s3) throw new ConfigError('S3 is not configured: AWS_REGION, S3_BUCKET, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are not set')
   const { region, bucket, accessKeyId, secretAccessKey } = env.s3
   return new S3BlobStore({ region, bucket, credentials: { accessKeyId, secretAccessKey } })

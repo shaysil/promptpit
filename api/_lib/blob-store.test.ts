@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blobBrowserOrigin, createBlobStore, signingWindow } from './blob-store.ts'
 import { ConfigError, serverEnv } from './env.ts'
+import { DbBlobStore } from './db-blob-store.ts'
 import { S3BlobStore } from './s3.ts'
 
 const at = (iso: string) => new Date(iso)
@@ -92,10 +93,14 @@ describe('createBlobStore and blobBrowserOrigin', () => {
     expect(createBlobStore(serverEnv(s3Vars))).toBeInstanceOf(S3BlobStore)
   })
 
-  it('refuses without S3 settings or for the db store that does not exist yet, naming the setting', () => {
+  it('refuses without S3 settings, naming the setting', () => {
     expect(() => createBlobStore(serverEnv({}))).toThrow(ConfigError)
     expect(() => createBlobStore(serverEnv({}))).toThrow('S3_BUCKET')
-    expect(() => createBlobStore(serverEnv({ ...s3Vars, BLOB_STORE: 'db' }))).toThrow('BLOB_STORE')
+  })
+
+  it('builds a DbBlobStore for BLOB_STORE=db, with or without S3 settings and without a database call (IM.24)', () => {
+    expect(createBlobStore(serverEnv({ BLOB_STORE: 'db' }))).toBeInstanceOf(DbBlobStore)
+    expect(createBlobStore(serverEnv({ ...s3Vars, BLOB_STORE: 'db' }))).toBeInstanceOf(DbBlobStore)
   })
 
   it('gives the bucket origin for the CSP, or nothing without a bucket', () => {

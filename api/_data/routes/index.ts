@@ -14,6 +14,7 @@ import { devRoutes } from './dev.ts'
 import { friendsRoutes } from './friends.ts'
 import { healthRoutes } from './health.ts'
 import { likesRoutes } from './likes.ts'
+import { mediaBlobRoutes } from './media-blob.ts'
 import { mediaRoutes } from './media.ts'
 import { meRoutes } from './me.ts'
 import { notificationsRoutes } from './notifications.ts'
@@ -36,6 +37,7 @@ export function createDataRoutes(deps: RouteDeps): Route[] {
     ...likesRoutes(deps),
     ...chatRoutes(deps),
     ...mediaRoutes(deps),
+    ...mediaBlobRoutes(deps),
     // Proxy routes (PLAN M6): session-gated GETs that fetch outside sites.
     ...embedCheckRoutes(deps),
     ...devRoutes(deps),
