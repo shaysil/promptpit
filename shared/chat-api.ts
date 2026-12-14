@@ -132,7 +132,7 @@ const userWireSchema: z.ZodType<User> = z.object({
   createdAt: isoTime,
 })
 
-const chatSystemSchema: z.ZodType<ChatSystem> = z.object({
+export const chatSystemSchema: z.ZodType<ChatSystem> = z.object({
   kind: z.enum(['created', 'added', 'removed', 'left', 'renamed']),
   actorId: idText,
   targetIds: z.array(idText).optional(),

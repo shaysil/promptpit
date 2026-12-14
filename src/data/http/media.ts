@@ -150,7 +150,7 @@ export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): 
       return processImage(file, kind, crop)
     },
 
-    async upload(image: ProcessedImage, kind: Exclude<MediaKind, 'message'>, onProgress, signal) {
+    async upload(image: ProcessedImage, kind: MediaKind, onProgress, signal) {
       onProgress(0)
       const ticket = await ctx.call('POST', DATA_ROUTES.mediaUploads(), uploadTicketSchema, {
         kind,

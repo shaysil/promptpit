@@ -3,8 +3,9 @@ import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { HttpResponse } from 'msw'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { ChatDraft } from '../repos'
 import type { Draft } from '../types'
-import { createDrafts, draftKey } from './drafts'
+import { chatDraftKey, createDrafts, draftKey } from './drafts'
 import { createHttpDataLayer } from './layer'
 import { mediaExists } from './media'
 import { server } from './test-server'
@@ -104,6 +105,77 @@ describe('restore', () => {
     await drafts.save('me', draft())
     expect((await drafts.restore('me')).expired).toBe(false)
     expect(exists).not.toHaveBeenCalled()
+  })
+})
+
+const chat = (body: string, extra: Partial<ChatDraft> = {}): ChatDraft => ({ body, savedAt: '2026-01-01T00:00:00.000Z', ...extra })
+
+describe('chat drafts', () => {
+  const drafts = () => createDrafts({ exists: async () => true })
+
+  it('are kept per person and thread under pp.chatDraft.<userId>.<threadKey>', async () => {
+    const d = drafts()
+    await d.saveChat('me', 'c1', chat('one'))
+    await d.saveChat('me', 'to:u2', chat('two'))
+    await d.saveChat('u9', 'c1', chat('theirs'))
+    expect(chatDraftKey('me', 'to:u2')).toBe('pp.chatDraft.me.to:u2')
+    expect(localStorage.getItem('pp.chatDraft.me.c1')).not.toBeNull()
+    expect(await d.getChat('me', 'c1')).toEqual(chat('one'))
+    expect(await d.getChat('me', 'to:u2')).toEqual(chat('two'))
+    expect(await d.getChat('u9', 'c1')).toEqual(chat('theirs'))
+    expect(await d.getChat('me', 'c2')).toBeUndefined()
+  })
+
+  it('round-trip code with its label and uploaded image ids', async () => {
+    const d = drafts()
+    const value = chat('', { code: { text: 'let x = 1', label: 'js' }, images: [{ mediaId: 'm1' }, { mediaId: 'm2' }] })
+    await d.saveChat('me', 'c1', value)
+    expect(await d.getChat('me', 'c1')).toEqual(value)
+  })
+
+  it('clearing one thread leaves the others and the post draft', async () => {
+    const d = drafts()
+    await d.save('me', draft())
+    await d.saveChat('me', 'c1', chat('one'))
+    await d.saveChat('me', 'c2', chat('two'))
+    await d.clearChat('me', 'c1')
+    expect(await d.getChat('me', 'c1')).toBeUndefined()
+    expect(await d.getChat('me', 'c2')).toEqual(chat('two'))
+    expect(await d.get('me')).toEqual(draft())
+  })
+
+  it('saving one never changes the post draft, and the post draft never shows as a chat draft', async () => {
+    const d = drafts()
+    await d.save('me', draft())
+    await d.saveChat('me', 'c1', chat('one'))
+    expect(await d.get('me')).toEqual(draft())
+    await d.clear('me')
+    expect(await d.getChat('me', 'c1')).toEqual(chat('one'))
+    localStorage.setItem(draftKey('me'), JSON.stringify(draft()))
+    expect(await d.getChat('me', 'me')).toBeUndefined()
+  })
+
+  it('read as no draft when the stored text is damaged or has more than 4 images', async () => {
+    const d = drafts()
+    localStorage.setItem(chatDraftKey('me', 'c1'), '{not json')
+    expect(await d.getChat('me', 'c1')).toBeUndefined()
+    localStorage.setItem(chatDraftKey('me', 'c2'), JSON.stringify(chat('x', { images: ['a', 'b', 'c', 'd', 'e'].map((mediaId) => ({ mediaId })) })))
+    expect(await d.getChat('me', 'c2')).toBeUndefined()
+  })
+
+  it('save refuses a draft that would read back as none (more than 4 images), with invalid, and stores nothing', async () => {
+    const d = drafts()
+    const images = ['a', 'b', 'c', 'd', 'e'].map((mediaId) => ({ mediaId }))
+    await expect(d.saveChat('me', 'c1', chat('x', { images }))).rejects.toMatchObject({ code: 'invalid' })
+    expect(localStorage.getItem(chatDraftKey('me', 'c1'))).toBeNull()
+  })
+
+  it('save rejects quota when the storage is full', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await expect(drafts().saveChat('me', 'c1', chat('x'))).rejects.toMatchObject({ code: 'quota' })
+    full.mockRestore()
   })
 })
 

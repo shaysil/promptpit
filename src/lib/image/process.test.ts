@@ -98,6 +98,13 @@ describe('processImage refusals', () => {
 })
 
 describe('processImage animated GIF', () => {
+  it('keeps an animated GIF in a message too, and refuses an oversized one, as for a post', async () => {
+    const kept = await processImage(new File([animatedGif.slice()], 'a.gif', { type: 'image/gif' }), 'message')
+    expect(kept).toMatchObject({ mime: 'image/gif', width: 64, height: 48 })
+    const big = padGif(animatedGif, 2.5 * MB)
+    expect(await code(processImage(new File([big.slice()], 'a.gif', { type: 'image/gif' }), 'message'))).toBe('gif_too_large')
+  })
+
   it('keeps an animated GIF of 2 MB or less byte for byte', async () => {
     const result = await processImage(new File([animatedGif.slice()], 'a.gif', { type: 'image/gif' }), 'post')
     expect(result.mime).toBe('image/gif')

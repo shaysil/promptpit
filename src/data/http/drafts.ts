@@ -3,12 +3,15 @@
 import { z } from 'zod'
 import { DataError } from '@shared/domain/errors.ts'
 import { MEDIA_LIMITS } from '@shared/rules/media.ts'
-import type { DraftsRepo } from '../repos'
+import { CHAT_LIMITS } from '@shared/rules/chat.ts'
+import type { ChatDraft, DraftsRepo } from '../repos'
 import type { Draft } from '../types'
 
 // Exported so tests name the stored entry without repeating the literal (src/architecture.test.ts keeps it under src/data/).
 export const draftKey = (userId: string) => `pp.draft.${userId}`
 const key = draftKey
+/** One entry per person and thread: the thread key is a conversation id or `to:<userId>`. */
+export const chatDraftKey = (userId: string, threadKey: string) => `pp.chatDraft.${userId}.${threadKey}`
 
 // Browsers name a full storage differently; old Firefox and WebKit are recognised by name or legacy code.
 const isQuota = (error: unknown) =>
@@ -30,6 +33,13 @@ const draft = z.object({
   savedAt: z.string(),
 })
 
+const chatDraft = z.object({
+  body: z.string(),
+  code: z.object({ text: z.string(), label: z.string().optional() }).optional(),
+  images: z.array(z.object({ mediaId: z.string().min(1) })).max(CHAT_LIMITS.imagesMax).optional(),
+  savedAt: z.string(),
+})
+
 export function createDrafts(deps: {
   /** Whether the server still has this media id for the person: `undefined` when that cannot be told. */
   exists: (mediaId: string) => Promise<boolean | undefined>
@@ -42,16 +52,38 @@ export function createDrafts(deps: {
       return undefined
     }
   }
-  async function save(userId: string, value: Draft): Promise<void> {
+  async function write(storageKey: string, value: unknown): Promise<void> {
     try {
-      localStorage.setItem(key(userId), JSON.stringify(value))
+      localStorage.setItem(storageKey, JSON.stringify(value))
     } catch (error) {
       throw new DataError(isQuota(error) ? 'quota' : 'server', 'The draft was not saved')
+    }
+  }
+  const save = (userId: string, value: Draft) => write(key(userId), value)
+  async function forget(storageKey: string): Promise<void> {
+    try {
+      localStorage.removeItem(storageKey)
+    } catch {
+      // Storage unavailable: there is nothing saved to remove.
     }
   }
   return {
     get,
     save,
+    async getChat(userId, threadKey) {
+      try {
+        const text = localStorage.getItem(chatDraftKey(userId, threadKey))
+        return text === null ? undefined : (chatDraft.parse(JSON.parse(text)) as ChatDraft)
+      } catch {
+        return undefined
+      }
+    },
+    async saveChat(userId, threadKey, value) {
+      // What is stored must be readable again: a draft that would read back as none is refused.
+      if (!chatDraft.safeParse(value).success) throw new DataError('invalid', 'The draft is not valid')
+      await write(chatDraftKey(userId, threadKey), value)
+    },
+    clearChat: (userId, threadKey) => forget(chatDraftKey(userId, threadKey)),
     async restore(userId) {
       const saved = await get(userId)
       if (!saved?.images?.length) return { draft: saved, expired: false }
@@ -68,12 +100,6 @@ export function createDrafts(deps: {
       await save(userId, cleaned).catch(() => undefined) // not saved: the next open finds them gone again
       return { draft: cleaned, expired: true }
     },
-    async clear(userId) {
-      try {
-        localStorage.removeItem(key(userId))
-      } catch {
-        // Storage unavailable: there is nothing saved to remove.
-      }
-    },
+    clear: (userId) => forget(key(userId)),
   }
 }

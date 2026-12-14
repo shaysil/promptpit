@@ -3,6 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { z } from 'zod'
 import type { DataLayer } from '../repos'
 import { createAdmin } from './admin'
+import { createChat } from './chat'
 import { request, type Method } from './client'
 import { createComments } from './comments'
 import { createContext } from './context'
@@ -14,6 +15,7 @@ import { createLikes } from './likes'
 import { createMedia, mediaExists } from './media'
 import { createNotifications } from './notifications'
 import { createPosts } from './posts'
+import { createPresence } from './presence'
 import { createPrefs } from './prefs'
 import { createSession, type HttpSession } from './session'
 import { createUsers } from './users'
@@ -41,6 +43,7 @@ export function createHttpDataLayer(opts: {
   const data = send(true)
   const session: HttpSession = createSession(queryClient, data, send(false))
   const ctx = createContext(queryClient, session, data)
+  const drafts = createDrafts({ exists: mediaExists(opts.fetch) })
 
   return {
     session,
@@ -50,7 +53,9 @@ export function createHttpDataLayer(opts: {
     likes: createLikes(ctx),
     friends: createFriends(ctx),
     notifications: createNotifications(ctx),
-    drafts: createDrafts({ exists: mediaExists(opts.fetch) }),
+    drafts,
+    chat: createChat(ctx, { drafts }),
+    presence: createPresence(ctx),
     media: createMedia(ctx, opts.uploadRetryMs === undefined ? {} : { retryMs: opts.uploadRetryMs }),
     prefs: createPrefs(ctx),
     admin: createAdmin(ctx),

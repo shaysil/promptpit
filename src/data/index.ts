@@ -9,6 +9,16 @@ export type { ConnectionState } from './realtime'
 export { createHttpDataLayer } from './http/layer'
 export * from './hooks'
 export { lastSignedInId, wasSignedIn } from './session-hint'
+export type {
+  ConversationPageWire,
+  ConversationRowWire,
+  ConversationWire,
+  MemberWire,
+  MessagePageWire,
+  MessageWire,
+  PrivacyPrefs,
+  SharedPostWire,
+} from '@shared/chat-api.ts'
 export type { AccountSummary, IncomingRequest, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 export { PASSWORD_MAX } from '@shared/data-api.ts'
 export type { SocialProvider } from '@shared/domain/social.ts'

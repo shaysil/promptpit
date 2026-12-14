@@ -96,6 +96,15 @@ describe('media.upload', () => {
     expect([...progress].sort((a, b) => a - b)).toEqual(progress)
   })
 
+  it('takes a message image: the ticket asks for kind "message"', async () => {
+    const result = await layer.media.upload(IMAGE, 'message', () => {})
+    expect(result).toEqual(READY)
+    expect(ticketBody).toMatchObject({ kind: 'message' })
+    processImage.mockResolvedValue(IMAGE)
+    await layer.media.process(new Blob(['x']), 'message')
+    expect(processImage).toHaveBeenCalledWith(expect.anything(), 'message', undefined)
+  })
+
   it('rejects upload_failed when the bucket refuses (403) and never calls complete', async () => {
     server.use(http.post(BUCKET, ({ request }) => new HttpResponse('<Error/>', { status: 403, headers: cors(request) })))
     const error = await failureOf(upload())
