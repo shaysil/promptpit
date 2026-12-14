@@ -26,7 +26,7 @@ import { recountComments, recountLikes } from '../_data/repos/locks.ts'
 import { repairConversations } from '../_data/repos/chat-groups.ts'
 import { sweepMentions } from '../_data/repos/mentions.ts'
 import type { Db } from './client.ts'
-import { appMeta, comments, conversationMembers, friendRequests, friendships, likes, media, notifications, posts, profiles, user } from './schema.ts'
+import { appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, media, messages, notifications, posts, profiles, user } from './schema.ts'
 import { SEED_VERSION_KEY } from './seed/version.ts'
 
 /** What `unseed` did. `media` is how many images went; `objectsLeft` is how many of them still have objects in a bucket (no store given). */
@@ -57,6 +57,10 @@ export async function unseedRows(db: Db): Promise<{ deleted: number; mediaIds: s
     let deleted = 0
     // Children first, so each count is the rows the flag named and not rows a cascade took with them.
     deleted += (await tx.delete(notifications).where(eq(notifications.isSeed, true)).returning({ id: notifications.id })).length
+    // The seed chats (RC.21): messages and seats before their conversations (a message cascades its images and mention alerts).
+    deleted += (await tx.delete(messages).where(eq(messages.isSeed, true)).returning({ id: messages.id })).length
+    deleted += (await tx.delete(conversationMembers).where(eq(conversationMembers.isSeed, true)).returning({ id: conversationMembers.id })).length
+    deleted += (await tx.delete(conversations).where(eq(conversations.isSeed, true)).returning({ id: conversations.id })).length
     deleted += (await tx.delete(likes).where(eq(likes.isSeed, true)).returning({ id: likes.postId })).length
     deleted += (await tx.delete(comments).where(eq(comments.isSeed, true)).returning({ id: comments.id })).length
     deleted += (await tx.delete(friendships).where(eq(friendships.isSeed, true)).returning({ id: friendships.userA })).length

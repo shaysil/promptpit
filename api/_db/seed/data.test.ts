@@ -155,14 +155,15 @@ describe('the seed social graph', () => {
     }
   })
 
-  it('gives Dana 5 friends, 2 incoming and 1 outgoing pending request, and 4 unread alerts', () => {
+  it('gives Dana 5 friends, 2 incoming and 1 outgoing pending request, and 5 unread alerts (4, and the mention in a chat group)', () => {
     const danaFriends = rows.friendships.filter((f) => f.userA === DEMO_USER_ID || f.userB === DEMO_USER_ID)
     expect(danaFriends).toHaveLength(5)
     const pending = rows.friendRequests.filter((r) => r.status === 'pending')
     expect(pending.filter((r) => r.toId === DEMO_USER_ID)).toHaveLength(2)
     expect(pending.filter((r) => r.fromId === DEMO_USER_ID)).toHaveLength(1)
     const unread = rows.notifications.filter((n) => n.recipientId === DEMO_USER_ID && n.readAt === undefined)
-    expect(unread).toHaveLength(4)
+    expect(unread).toHaveLength(5)
+    expect(unread.filter((n) => n.messageId == null)).toHaveLength(4)
     expect(rows.notifications.some((n) => n.recipientId === DEMO_USER_ID && n.readAt !== undefined)).toBe(true)
   })
 
@@ -377,5 +378,60 @@ describe('the seed mentions', () => {
 
   it('give every seed person an id that is a mention token id (26 Crockford characters)', () => {
     for (const p of SEED_USERS) expect(p.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+  })
+})
+
+describe('the seed chats (RC.21)', () => {
+  const rows = buildSeedRows(NOW)
+  const SEED_IDS = new Set(SEED_USERS.map((u) => u.id))
+
+  it('are 3 direct chats and a group of 5, between seed people and the demo student', () => {
+    expect(rows.conversations.filter((c) => c.kind === 'direct')).toHaveLength(3)
+    expect(rows.conversations.filter((c) => c.kind === 'group')).toHaveLength(1)
+    const group = rows.conversations.find((c) => c.kind === 'group')
+    expect(rows.conversationMembers.filter((m) => m.conversationId === group?.id)).toHaveLength(5)
+    expect(rows.conversationMembers.every((m) => SEED_IDS.has(m.userId) && m.isSeed === true)).toBe(true)
+    expect(rows.conversationMembers.some((m) => m.userId === DEMO_USER_ID)).toBe(true)
+    expect(rows.conversations.every((c) => c.isSeed === true)).toBe(true)
+  })
+
+  it('use ids that are unique, 26 Crockford characters, and older than any id made now (messages keep their time order)', () => {
+    for (const list of [rows.conversations, rows.conversationMembers, rows.messages]) {
+      const ids = list.map((r) => r.id as string)
+      expect(new Set(ids).size).toBe(ids.length)
+      for (const id of ids) expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+    }
+    // A ULID made in 2026 starts with `01`; the seed's time part is 0 so a new message always sorts after the seed ones.
+    for (const m of rows.messages) expect((m.id as string) < '01').toBe(true)
+  })
+
+  it('leave Dana with unread messages in three conversations, and nothing unread for the others', () => {
+    const unreadOf = (userId: string) =>
+      rows.conversationMembers
+        .filter((m) => m.userId === userId)
+        .map((seat) => rows.messages.filter((m) => m.conversationId === seat.conversationId && m.authorId !== userId && m.system == null && (seat.lastReadMessageId == null || (m.id as string) > seat.lastReadMessageId)).length)
+    expect(unreadOf(DEMO_USER_ID).filter((n) => n > 0)).toHaveLength(3)
+    for (const id of SEED_IDS) if (id !== DEMO_USER_ID) expect(unreadOf(id).every((n) => n === 0), id).toBe(true)
+  })
+
+  it('hold one code block, one shared post (an existing post without images) and one mention of Dana', () => {
+    expect(rows.messages.filter((m) => m.codeText != null)).toHaveLength(1)
+    const shared = rows.messages.filter((m) => m.sharedPostId != null)
+    expect(shared).toHaveLength(1)
+    const post = SEED_POSTS.find((p) => p.id === shared[0].sharedPostId)
+    expect(post && !hasImages(post)).toBe(true)
+    const mentioned = rows.mentions.filter((m) => m.sourceType === 'message')
+    expect(mentioned).toHaveLength(1)
+    expect(mentioned[0].userId).toBe(DEMO_USER_ID)
+    const alerts = rows.notifications.filter((n) => n.messageId != null)
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toMatchObject({ recipientId: DEMO_USER_ID, type: 'mention', messageId: mentioned[0].sourceId, isSeed: true })
+    expect(alerts[0].readAt).toBeUndefined()
+  })
+
+  it('give the same rows (ids and values) for any `now`, except the times', () => {
+    const later = buildSeedRows(new Date(NOW.getTime() + 86_400_000))
+    expect(later.messages.map((m) => m.id)).toEqual(rows.messages.map((m) => m.id))
+    expect(later.conversationMembers.map((m) => m.lastReadMessageId)).toEqual(rows.conversationMembers.map((m) => m.lastReadMessageId))
   })
 })
