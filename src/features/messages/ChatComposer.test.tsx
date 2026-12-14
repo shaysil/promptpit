@@ -10,11 +10,11 @@ import { CHAT_ROUTES, type ConversationWire, type MessageWire } from '@shared/ch
 import type { MediaWire } from '@shared/data-api.ts'
 import { createHttpDataLayer, type DataLayer, type MediaRepo } from '@/data'
 import { chatDraftKey } from '@/data/http/drafts'
-import { PATHS, data, empty, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { PATHS, data, empty, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import he from '@/i18n/he.json'
-import { ME_USER, OMAR, PRIYA, YAEL, directWith, groupOf, member, mountWith, person, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
+import { ME_USER, OMAR, PRIYA, YAEL, groupOf, member, mountWith, person, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
 import { ThreadPage } from './ThreadPage'
 
 const NOA = person('u9', 'noa', 'Noa Levi')
@@ -23,7 +23,6 @@ const DANA = person('u8', 'dana', 'Dana Rosen')
 let conversation: ConversationWire
 let posted: Record<string, unknown>[]
 let stored: MessageWire[]
-let seen: Seen[]
 let typing: ReturnType<typeof vi.fn>
 let media: MediaRepo & Record<keyof MediaRepo, ReturnType<typeof vi.fn>>
 let failPosts: boolean
@@ -44,7 +43,7 @@ const fakeMedia = () =>
 function mount(path = '/messages/c1', route = '/messages/:conversationId') {
   return mountWith(<ThreadPage />, path, route, (queryClient) => {
     const base = createHttpDataLayer({ queryClient })
-    const layer: DataLayer = { ...base, media, chat: { ...base.chat, typing } }
+    const layer: DataLayer = { ...base, media, chat: { ...base.chat, typing: typing as unknown as (conversationId: string) => void } }
     return layer
   })
 }
@@ -83,7 +82,6 @@ beforeEach(() => {
   typing = vi.fn()
   media = fakeMedia()
   server.use(...handlers())
-  seen = record()
   Element.prototype.scrollIntoView = vi.fn()
   URL.createObjectURL = vi.fn(() => 'blob:preview')
   URL.revokeObjectURL = vi.fn()

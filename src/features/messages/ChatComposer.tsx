@@ -123,7 +123,9 @@ export function ChatComposer({ target, candidates, me }: ChatComposerProps) {
   const imgs = useImages({ kind: 'message', onChange: schedule })
   const { replace } = imgs
   const images = imgs.images
-  latest.current = { body, code, images }
+  useEffect(() => {
+    latest.current = { body, code, images }
+  })
 
   useEffect(() => {
     let live = true
