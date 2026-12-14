@@ -134,6 +134,10 @@ export const PATHS = {
   adminPassword: '/api/data/admin/accounts/:userId/password',
   adminBlock: '/api/data/admin/accounts/:userId/block',
   adminUnblock: '/api/data/admin/accounts/:userId/unblock',
+  /** Any conversation, its messages and its read mark (RC.19: tests that serve several conversations by id). */
+  chatConversation: '/api/data/conversations/:id',
+  chatMessages: '/api/data/conversations/:id/messages',
+  chatRead: '/api/data/conversations/:id/read',
   me: '/api/data/me',
   alertPrefs: '/api/data/prefs/alerts',
   changePassword: '/api/auth/change-password',

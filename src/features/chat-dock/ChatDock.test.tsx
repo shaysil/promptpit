@@ -56,9 +56,9 @@ const handlers = () => [
   http.get(`*${CHAT_ROUTES.presence()}`, () => data({ online })),
   http.get(DIRECT, () => data(null as never)),
   http.get(`*${CHAT_ROUTES.conversations()}`, () => data({ items: Object.values(conversations) } as never)),
-  http.get('*/api/data/conversations/:id', ({ params }) => (conversations[String(params.id)] ? data(conversations[String(params.id)] as never) : failure(404, 'not_found'))),
-  http.get('*/api/data/conversations/:id/messages', ({ params }) => data({ items: messages[String(params.id)] ?? [], hasMore: false } as never)),
-  http.put('*/api/data/conversations/:id/read', () => empty()),
+  http.get(`*${PATHS.chatConversation}`, ({ params }) => (conversations[String(params.id)] ? data(conversations[String(params.id)] as never) : failure(404, 'not_found'))),
+  http.get(`*${PATHS.chatMessages}`, ({ params }) => data({ items: messages[String(params.id)] ?? [], hasMore: false } as never)),
+  http.put(`*${PATHS.chatRead}`, () => empty()),
   http.get(`*${PATHS.userByHandle}`, ({ params }) => {
     const found = PEOPLE.find((p) => p.handle === params.handle)
     return found ? data(found as never) : failure(404, 'not_found')
@@ -311,7 +311,7 @@ describe('a chat window', () => {
   })
 
   it('shows a retry when the conversation fails to load', async () => {
-    server.use(http.get('*/api/data/conversations/:id', () => failure(500, 'server')))
+    server.use(http.get(`*${PATHS.chatConversation}`, () => failure(500, 'server')))
     dockStore.open('c1')
     mount()
     const dialog = await screen.findByRole('dialog')
