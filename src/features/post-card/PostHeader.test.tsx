@@ -51,7 +51,7 @@ describe('PostHeader kind', () => {
 
 describe('PostHeader meta line', () => {
   it('wraps the age in a <time> element with the post date, in English and in Hebrew', async () => {
-    const post: Post = { ...BASE, type: 'text', body: 'Hi' }
+    const post: Post = { ...BASE, type: 'text' }
     const en = header(post)
     const time = en.container.querySelector('time')
     expect(time).toHaveAttribute('datetime', BASE.createdAt)
