@@ -358,7 +358,7 @@ describe('the thread with no conversation yet (RC-spec §1)', () => {
     server.use(
       http.get(DIRECT, () => data((created ? directWith(OMAR) : null) as never)),
       http.post(`*${CHAT_ROUTES.directMessages()}`, async () => {
-        await delay(150)
+        await delay(1500)
         created = true
         messages = [wireMessage({ id: 'm001', authorId: 'me', body: 'hi Omar', clientId: 'CLIENT' })]
         return data({ conversationId: 'c1', message: messages[0] } as never)
