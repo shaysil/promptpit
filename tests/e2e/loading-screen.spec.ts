@@ -36,10 +36,15 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       await expect(page.locator(WALK)).toHaveAttribute('direction', 'ltr')
       const wordmark = status.getByText(t.app.name, { exact: true })
       await expect(wordmark).toBeVisible()
-      const box = (await wordmark.boundingBox())!
       const width = page.viewportSize()!.width
-      if (lang === 'he') expect(width - (box.x + box.width)).toBeLessThan(64)
-      else expect(box.x).toBeLessThan(64)
+      // Retried: the router's start-up screen hands over to RequireSession's, so the wordmark can be replaced
+      // between the visibility check and this read (boundingBox() is null for a detached element).
+      await expect(async () => {
+        const box = await wordmark.boundingBox()
+        expect(box).not.toBeNull()
+        if (lang === 'he') expect(width - (box!.x + box!.width)).toBeLessThan(64)
+        else expect(box!.x).toBeLessThan(64)
+      }).toPass({ timeout: 5000 })
       // Nothing in the loading screen can take focus.
       await expect(status.locator('a, button, input, [tabindex]')).toHaveCount(0)
 

@@ -172,12 +172,16 @@ test.describe('device image pipeline', () => {
     expect(Buffer.from(out.b64!, 'base64').equals(fixture('animated.gif'))).toBe(true)
   })
 
-  test('an animated GIF of 1.5 MB is kept byte for byte, whatever its pixel size', async ({ page }) => {
+  test('an animated GIF of 1.5 MB and 1600 px is kept byte for byte; 1601 px is refused', async ({ page }) => {
+    // GIF side cap, owner decision 2026-12-13 (PLAN notes): 1600 px per side, like the server's checkUpload.
     const gif = padGif(fixture('animated.gif'), 1.5 * MB)
-    gif.writeUInt16LE(5000, 6) // logical screen 5000 wide: a GIF has no side limit
+    gif.writeUInt16LE(1600, 6) // logical screen 1600 wide
     const out = await run(page, { from: 'bytes', b64: gif.toString('base64'), name: 'wide.gif' }, 'post')
-    expect(out).toMatchObject({ ok: true, mime: 'image/gif', width: 5000 })
+    expect(out).toMatchObject({ ok: true, mime: 'image/gif', width: 1600 })
     expect(Buffer.from(out.b64!, 'base64').equals(gif)).toBe(true)
+    gif.writeUInt16LE(1601, 6)
+    const wide = await run(page, { from: 'bytes', b64: gif.toString('base64'), name: 'wider.gif' }, 'post')
+    expect(wide.code).toBe('gif_too_wide')
   })
 
   test('refuses HEIC, an animated GIF over 2 MB and a 16 MB file', async ({ page }) => {

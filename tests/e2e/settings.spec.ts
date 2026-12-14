@@ -57,18 +57,19 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       // Cards stack in the order of SPEC §6.11.
       const titles = await page.locator('[data-slot="settings"] > section h2').allTextContents()
       // (A Connected sign-ins card follows when the server has a provider.)
-      expect(titles.slice(0, 6)).toEqual([
+      expect(titles.slice(0, 7)).toEqual([
         t.profile.title,
         t.settings.language.title,
         t.settings.theme.title,
         t.alerts.title,
+        t.settings.privacy.title,
         t.settings.install.title,
         t.settings.account.title,
       ])
       expect(await smallTargets(page)).toEqual([])
     })
 
-    for (const anchor of ['language', 'theme', 'alerts', 'install', 'account'] as const) {
+    for (const anchor of ['language', 'theme', 'alerts', 'privacy', 'install', 'account'] as const) {
       test(`#${anchor} scrolls to its section`, async ({ page, baseURL }, testInfo) => {
         await makeAccount(page.request, baseURL!, who(`a-${anchor}`, lang, testInfo))
         await page.goto(`/settings#${anchor}`)
