@@ -270,7 +270,7 @@ export function ChatComposer({ target, candidates, me, autoFocus = false, draftF
       onDrop={drop}
       noValidate
       data-dragging={dragging || undefined}
-      className="flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-3 py-2.5 data-dragging:outline-2 data-dragging:-outline-offset-2 data-dragging:outline-dashed data-dragging:outline-brand-line"
+      className="@container flex min-w-0 flex-col gap-2 border-t border-line bg-surface px-3 py-2.5 data-dragging:outline-2 data-dragging:-outline-offset-2 data-dragging:outline-dashed data-dragging:outline-brand-line"
     >
       <ComposerImages images={images} onRemove={imgs.remove} onRetry={imgs.retry} />
       {code ? (
@@ -286,7 +286,7 @@ export function ChatComposer({ target, candidates, me, autoFocus = false, draftF
           onLabelEnter={() => codeField.current?.focus()}
         />
       ) : null}
-      <div className="flex items-end gap-2">
+      <div data-slot="chat-composer-row" className="flex items-end gap-1">
         <MentionInput
           ref={field}
           value={body}
@@ -299,7 +299,7 @@ export function ChatComposer({ target, candidates, me, autoFocus = false, draftF
           aria-describedby={bodyTooLong ? hintId : undefined}
           enterKeyHint={phone ? 'enter' : 'send'}
           onKeyDown={onKeyDown}
-          wrapperClassName="flex-1"
+          wrapperClassName="min-w-0 flex-1"
           className="max-h-40 overflow-y-auto"
         />
         <input
@@ -348,10 +348,11 @@ export function ChatComposer({ target, candidates, me, autoFocus = false, draftF
         <Button
           type="submit"
           aria-disabled={!canSend || undefined}
-          className={cn('aria-disabled:pointer-events-none aria-disabled:opacity-50')}
+          // In a narrow window (the 328 px dock, a phone) only the icon stays, so the box keeps the row; the name is still its name.
+          className={cn('aria-disabled:pointer-events-none aria-disabled:opacity-50 @max-md:w-11 @max-md:px-0')}
         >
           <SendHorizontalIcon aria-hidden className="size-4 rtl:-scale-x-100" />
-          {t('chat.composer.send')}
+          <span className="@max-md:sr-only">{t('chat.composer.send')}</span>
         </Button>
       </div>
       {notes ? (

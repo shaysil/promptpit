@@ -80,15 +80,15 @@ function Shell({
           </p>
           {subtitle ? <p className="m-0 truncate text-small text-muted">{subtitle}</p> : null}
         </div>
-        <Button variant="ghost" size="icon-sm" onClick={() => dockStore.minimize(id, { focusHead: true })}>
+        <Button variant="ghost" size="icon" onClick={() => dockStore.minimize(id, { focusHead: true })}>
           <MinusIcon aria-hidden />
           <span className="sr-only">{t('dock.minimize')}</span>
         </Button>
-        <Link to={fullPage} onClick={() => dockStore.close(id)} className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}>
+        <Link to={fullPage} onClick={() => dockStore.close(id)} className={buttonVariants({ variant: 'ghost', size: 'icon' })}>
           <ExpandIcon aria-hidden />
           <span className="sr-only">{t('dock.openFull')}</span>
         </Link>
-        <Button variant="ghost" size="icon-sm" onClick={() => dockStore.close(id, { focusNext: true })}>
+        <Button variant="ghost" size="icon" onClick={() => dockStore.close(id, { focusNext: true })}>
           <XIcon aria-hidden />
           <span className="sr-only">{t('dock.close')}</span>
         </Button>

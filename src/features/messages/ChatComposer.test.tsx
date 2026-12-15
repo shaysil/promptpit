@@ -145,6 +145,21 @@ const key = (thread: string) => chatDraftKey('me', thread)
 const draftOf = (thread: string) => JSON.parse(localStorage.getItem(key(thread)) ?? 'null')
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
 
+describe('the row of the box and its buttons', () => {
+  it('lets the box take the width the buttons leave, and shrinks Send to its icon in a narrow window (the 328 px dock, a phone)', async () => {
+    mount()
+    const box = await field()
+    // The box's holder grows and may shrink below its text; it is the one flexible item of the row.
+    expect(box.parentElement).toHaveClass('flex-1', 'min-w-0')
+    // Send keeps its name; its words are only for a composer that is at least 448 px wide (a container query, so the dock counts as narrow).
+    expect(sendButton()).toHaveTextContent(en.chat.composer.send)
+    const words = within(sendButton()).getByText(en.chat.composer.send)
+    expect(words).toHaveClass('@max-md:sr-only')
+    expect(sendButton()).toHaveClass('@max-md:w-11')
+    expect(box.closest('[data-slot="chat-composer"]')).toHaveClass('@container')
+  })
+})
+
 describe('Enter and Shift+Enter', () => {
   it('on a wide screen Enter sends and the box empties; the message waits in the thread as it posts', async () => {
     mount()
@@ -522,6 +537,16 @@ describe('drafts, one for each thread', () => {
     expect(draftOf('to:u2').body).toBe('for Omar')
     mount('/messages/to/omar', '/messages/to/:handle')
     expect(await field()).toHaveValue('for Omar')
+  })
+
+  it('keeps Remove outside the clipped picture tile, so its 44 px hit area is not cut off at the tile edge', async () => {
+    localStorage.setItem(key('c1'), JSON.stringify({ body: '', images: [{ mediaId: 'img7' }], savedAt: new Date().toISOString() }))
+    mount()
+    const remove = await screen.findByRole('button', { name: 'Remove image 1' })
+    const tile = remove.closest('li')!
+    // No ancestor of Remove up to its tile clips; the picture's own box does.
+    for (let el = remove.parentElement; el && el !== tile.parentElement; el = el.parentElement) expect(el).not.toHaveClass('overflow-hidden')
+    expect(tile.querySelector('img')!.parentElement).toHaveClass('overflow-hidden')
   })
 
   it('keeps the code block and the uploaded images, and drops the draft once the message is sent', async () => {

@@ -108,6 +108,11 @@ describe('CodeBlockView (RC-spec §4)', () => {
     expect(screen.queryByRole('button', { name: en.chat.code.showMore })).toBeNull()
   })
 
+  it('has a Copy button that is a 44 px box, not a 32 px one with a larger hit area', () => {
+    render(<CodeBlockView code={{ text: 'const a = 1' }} />)
+    expect(screen.getByRole('button', { name: en.chat.code.copy }).className).toMatch(/\bmin-h-11\b/)
+  })
+
   it('without a label it is called "Code"', () => {
     render(<CodeBlockView code={{ text: 'x' }} />)
     expect(screen.getByRole('group', { name: en.chat.code.label })).toBeInTheDocument()

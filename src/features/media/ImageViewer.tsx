@@ -266,7 +266,9 @@ function ZoomStage({ image, alt, onSwipe }: { image: PostImageView; alt: string;
   const placeholder = still && !image.thumbReady
   return (
     <>
-      <div {...zoom.handlers} data-slot="image-stage" className="absolute inset-0 flex touch-none items-center justify-center select-none">
+      {/* The picture sits clear of the controls: a 64 px band at the bottom (the zoom and play buttons are in it) and, from 640 px,
+          one at each side (the arrows). Zoomed in, it may grow over them. */}
+      <div {...zoom.handlers} data-slot="image-stage" className="absolute inset-0 flex touch-none items-center justify-center pb-16 select-none sm:px-16">
         {placeholder ? (
           <div
             role="img"

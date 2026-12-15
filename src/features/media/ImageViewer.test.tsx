@@ -85,6 +85,12 @@ describe('ImageViewer', () => {
     expect(within(dialog).getByRole('heading', { name: 'Image viewer' })).toBeInTheDocument()
   })
 
+  it('keeps the picture clear of the zoom button and the arrows (a band at the bottom, and from 640 px at each side)', async () => {
+    const { dialog } = await open(0)
+    const stage = dialog.querySelector<HTMLElement>('[data-slot="image-stage"]')!
+    expect(stage).toHaveClass('pb-16', 'sm:px-16')
+  })
+
   it('starts at the index of the overlay and falls back to "Image n of N, by <name>"', async () => {
     const { dialog } = await open(1)
     expect(counter(dialog)).toHaveTextContent('2 / 4')

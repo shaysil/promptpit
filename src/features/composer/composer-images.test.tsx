@@ -331,6 +331,19 @@ describe('ordering, descriptions and removing', () => {
   })
 })
 
+describe('Add description', () => {
+  it('is a neutral button with its border, not bare text, and its field has a short placeholder that fits a phone', async () => {
+    mount('image')
+    await ready()
+    await pickFiles(file())
+    await settledReady()
+    expect(named(en.composer.images.addDescription)).toHaveClass('border-line-strong')
+    await userEvent.click(named(en.composer.images.addDescription))
+    expect(screen.getByRole('textbox', { name: 'Description of image 1' })).toHaveAttribute('placeholder', en.composer.images.descriptionPlaceholder)
+    expect(en.composer.images.descriptionPlaceholder.length).toBeLessThanOrEqual(24)
+  })
+})
+
 describe('focus', () => {
   it('moves the focus into the description field when Add description is pressed', async () => {
     mount('image')

@@ -54,7 +54,7 @@ export function CodeBlockView({ code }: { code: { text: string; label?: string }
         <button
           type="button"
           onClick={() => void copy()}
-          className="relative flex h-8 items-center gap-1.5 rounded-pill px-2 text-small font-semibold text-brand-text hit-area hover:bg-brand-soft"
+          className="flex min-h-11 items-center gap-1.5 rounded-pill px-2 text-small font-semibold text-brand-text hover:bg-brand-soft"
         >
           {copied ? <CheckIcon aria-hidden className="size-4" /> : <CopyIcon aria-hidden className="size-4" />}
           {copied ? t('chat.code.copied') : t('chat.code.copy')}

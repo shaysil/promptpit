@@ -161,6 +161,15 @@
   height: max(100%, 44px);
 }
 
+/* The image viewer covers the whole screen (IM-spec §1). A dialog locks the page scroll but keeps the scrollbar's strip (a stable
+   gutter, or a scrollbar that stays and cannot be used), and a `fixed` box never reaches into it: a bare strip showed beside
+   the viewer's header and backdrop. While the viewer is open the page has neither (nothing behind it shows or scrolls); the
+   dialog's own lock restores the page as it was on close, so nothing moves. */
+html:has([data-slot='image-viewer']) {
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+
 /* Reduced motion (SPEC §7.3, §10.1): overlays fade only; no sliding, zooming or drawer travel. */
 @media (prefers-reduced-motion: reduce) {
   * {

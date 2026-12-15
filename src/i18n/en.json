@@ -395,7 +395,7 @@
       "moved": "Image moved to place {{index}} of {{total}}",
       "addDescription": "Add description",
       "description": "Description of image {{index}}",
-      "descriptionPlaceholder": "Describe the image for people who can't see it",
+      "descriptionPlaceholder": "Describe this image",
       "retry": "Retry",
       "fail": {
         "unsupported": "This format isn't supported. Use JPEG, PNG, WebP or GIF.",

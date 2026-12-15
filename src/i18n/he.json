@@ -411,7 +411,7 @@
       "moved": "התמונה הועברה למקום {{index}} מתוך {{total}}",
       "addDescription": "הוספת תיאור",
       "description": "תיאור של תמונה {{index}}",
-      "descriptionPlaceholder": "תיאור התמונה עבור מי שאינו רואה אותה",
+      "descriptionPlaceholder": "תיאור התמונה",
       "retry": "ניסיון חוזר",
       "fail": {
         "unsupported": "הפורמט אינו נתמך. יש להשתמש ב-JPEG, PNG, WebP או GIF.",

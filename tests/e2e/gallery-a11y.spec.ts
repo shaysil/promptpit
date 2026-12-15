@@ -270,13 +270,26 @@ for (const theme of ['light', 'dark'] as const) {
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(44)
     })
 
-    test('the dialog close button has a 44x44 hit area and stays position:absolute', async ({ page }) => {
+    test('the dialog close button is a 44x44 box and stays position:absolute', async ({ page }) => {
       await page.getByRole('button', { name: 'Dialog', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: 'Edit caption' })
       await expect(dialog).toBeVisible()
       // Wait out the open animation (zoom/fade) so the rects are final.
       await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
-      await expectHitArea('dialog close', dialog.locator('[data-slot=dialog-close]'), { hostPosition: 'absolute' })
+      // A 44 px button of its own (not a smaller one with a `hit-area`): the box itself is the target.
+      const close = dialog.locator('[data-slot=dialog-close]')
+      expect(await close.evaluate((el) => getComputedStyle(el).position), 'dialog close host position').toBe('absolute')
+      const box = await close.boundingBox()
+      expect(box?.width ?? 0, 'dialog close width').toBeGreaterThanOrEqual(44)
+      expect(box?.height ?? 0, 'dialog close height').toBeGreaterThanOrEqual(44)
+      // The box is a circle: its centre and the middle of each side take a click (the square's corners do not).
+      const misses = await close.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const cx = r.left + r.width / 2
+        const cy = r.top + r.height / 2
+        return [[0, 0], [-20, 0], [20, 0], [0, -20], [0, 20]].filter(([dx, dy]) => !el.contains(document.elementFromPoint(cx + dx!, cy + dy!)))
+      })
+      expect(misses, 'dialog close: points that do not hit the control').toEqual([])
     })
 
     test('the sheet close button has a 44x44 hit area and stays position:absolute', async ({ page }) => {
