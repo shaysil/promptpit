@@ -87,7 +87,8 @@ The full file map is in `docs/PLAN.md`.
 - Commits: `feat(M3.2): <summary> (§6.4)`, on branch `phase-1`.
 
 ## Machine limits (Windows 11, ~8 GB RAM, often <1.5 GB free)
-- At most 3 subagents at a time, and only one implementer (shared working tree).
+- **Delegate to subagents whenever possible (owner rule 2026-12-15):** the main session orchestrates; implementation, review, research, UI checks and long test runs go to subagents (`implementer`, `spec-reviewer`, `ui-verifier`, `Explore`, ...). Do work inline only when it is a few quick commands or a step a subagent cannot do (owner-only steps, merges).
+- At most 3 subagents at a time. At most 2 implementers, each in its own git worktree and only for tasks that share no files; otherwise one implementer.
 - One dev server, started in the background and shared. One Playwright browser at a time, closed after use.
 - Vitest `maxWorkers: 2`, Playwright `workers: 2` (set in config; don't raise them).
 - Scripts are cross-platform Node (no bash-only commands in npm scripts).
