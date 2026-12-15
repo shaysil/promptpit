@@ -33,26 +33,29 @@ export function ComposerImages({
             aria-label={t('composer.images.item', { index: index + 1, total: images.length })}
             className={cn('flex w-20 flex-col gap-1', image.status === 'failed' && 'w-40')}
           >
-            <div className={cn('relative size-20 overflow-hidden rounded-panel bg-surface', image.status === 'failed' && 'border border-danger')}>
-              {src ? (
-                <img src={src} alt="" width={80} height={80} decoding="async" className="size-full object-cover" />
-              ) : (
-                <span className="flex size-full items-center justify-center text-muted">
-                  <ImageIcon aria-hidden className="size-6" />
-                </span>
-              )}
-              {busy ? (
-                <span
-                  role="progressbar"
-                  aria-label={t(image.status === 'uploading' ? 'composer.images.uploadProgress' : 'composer.images.processing')}
-                  aria-valuemin={image.status === 'uploading' ? 0 : undefined}
-                  aria-valuemax={image.status === 'uploading' ? 100 : undefined}
-                  aria-valuenow={image.status === 'uploading' ? Math.round(image.progress * 100) : undefined}
-                  className="absolute inset-0 flex items-center justify-center bg-bg/70"
-                >
-                  <LoaderCircleIcon aria-hidden className="size-6 animate-spin text-muted motion-reduce:animate-none" />
-                </span>
-              ) : null}
+            {/* The tile clips its picture; Remove sits outside the clip, so its 44 px hit area is not cut off at the tile's edge. */}
+            <div className="relative size-20">
+              <div className={cn('relative size-full overflow-hidden rounded-panel bg-surface', image.status === 'failed' && 'border border-danger')}>
+                {src ? (
+                  <img src={src} alt="" width={80} height={80} decoding="async" className="size-full object-cover" />
+                ) : (
+                  <span className="flex size-full items-center justify-center text-muted">
+                    <ImageIcon aria-hidden className="size-6" />
+                  </span>
+                )}
+                {busy ? (
+                  <span
+                    role="progressbar"
+                    aria-label={t(image.status === 'uploading' ? 'composer.images.uploadProgress' : 'composer.images.processing')}
+                    aria-valuemin={image.status === 'uploading' ? 0 : undefined}
+                    aria-valuemax={image.status === 'uploading' ? 100 : undefined}
+                    aria-valuenow={image.status === 'uploading' ? Math.round(image.progress * 100) : undefined}
+                    className="absolute inset-0 flex items-center justify-center bg-bg/70"
+                  >
+                    <LoaderCircleIcon aria-hidden className="size-6 animate-spin text-muted motion-reduce:animate-none" />
+                  </span>
+                ) : null}
+              </div>
               <Button
                 type="button"
                 variant="ghost"

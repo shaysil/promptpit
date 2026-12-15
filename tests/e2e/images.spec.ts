@@ -8,6 +8,9 @@ import he from '../../src/i18n/he.json' with { type: 'json' }
 import { expect, test } from './fixtures.ts'
 import { bucketReady, expectLoaded, fixture, needsBucket, noSidewaysScroll, openImageComposer, trackPosts } from './image-helpers.ts'
 
+// The browser's own scrollbars, which headless Chromium hides: a page that scrolls has a strip that a fixed overlay does not cover.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
 for (const [lang, t] of [['en', en], ['he', he]] as const) {
   test.describe(`images (${lang})`, () => {
     test.skip(!bucketReady, needsBucket)
@@ -56,6 +59,10 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
 
         // The second picture opens the viewer on it; the address names the overlay, so Back closes it.
         const feedUrl = page.url()
+        // A long page, as a real feed is: its scrollbar would leave a strip beside the viewer (checked below).
+        await page.addStyleTag({ content: 'body { min-height: 4000px }' })
+        await page.evaluate(() => window.scrollTo(0, 150))
+        const before = await page.evaluate(() => ({ y: window.scrollY, client: document.documentElement.clientWidth }))
         await card.getByRole('button', { name: alts[1]! }).click()
         const viewer = page.getByRole('dialog', { name: t.media.viewer.title })
         await expect(viewer).toBeVisible()
@@ -66,6 +73,24 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         await expect(viewer.getByText(alts[1]!, { exact: true })).toHaveAttribute('dir', textDir)
         await expect(viewer.locator(`img[alt="${alts[1]}"]`)).toBeVisible()
         await expectLoaded(viewer.locator(`img[alt="${alts[1]}"]`))
+        // It covers the whole screen: no strip of the page's scrollbar beside it (IM + RC gate), and the picture sits clear of the
+        // zoom button and, from 640 px, of the arrows.
+        const frame = await viewer.evaluate((el) => ({ right: el.getBoundingClientRect().right, inner: window.innerWidth, client: document.documentElement.clientWidth }))
+        expect(frame.right).toBe(frame.inner)
+        expect(frame.client).toBe(frame.inner)
+        const picture = (await viewer.locator(`img[alt="${alts[1]}"]`).boundingBox())!
+        const zoom = (await viewer.getByRole('button', { name: t.media.viewer.zoomIn }).boundingBox())!
+        expect(picture.y + picture.height).toBeLessThanOrEqual(zoom.y)
+        if (testInfo.project.name === 'desktop') {
+          // Previous is at the right in Hebrew: left and right, not previous and next.
+          const [left, right] = (
+            await Promise.all([t.media.viewer.previous, t.media.viewer.next].map((name) => viewer.getByRole('button', { name }).boundingBox()))
+          )
+            .map((box) => box!)
+            .sort((a, b) => a.x - b.x)
+          expect(picture.x).toBeGreaterThanOrEqual(left!.x + left!.width)
+          expect(picture.x + picture.width).toBeLessThanOrEqual(right!.x)
+        }
         // The arrows move through the pictures; the description under the picture follows.
         await viewer.getByRole('button', { name: t.media.viewer.previous }).click()
         await expect(viewer.getByText(counter(1), { exact: true })).toBeVisible()
@@ -77,6 +102,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         await page.goBack()
         await expect(viewer).toHaveCount(0)
         await expect(page).toHaveURL(feedUrl)
+        // The page is as it was: the same scroll position, and the scrollbar is back (no jump of the layout).
+        expect(await page.evaluate(() => ({ y: window.scrollY, client: document.documentElement.clientWidth }))).toEqual(before)
         // The focus went back to the picture that was tapped.
         await expect(card.getByRole('button', { name: alts[1]! })).toBeFocused()
       } finally {

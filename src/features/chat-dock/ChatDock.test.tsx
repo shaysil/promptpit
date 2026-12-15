@@ -268,6 +268,19 @@ describe('a chat window', () => {
     expect(within(dialog).getByRole('button', { name: en.dock.close })).toBeInTheDocument()
   })
 
+  it('has 44 px controls in its header (a 34 px box with a larger hit area would overlap its neighbours at 4 px apart)', async () => {
+    dockStore.open('c1')
+    mount()
+    const dialog = await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    for (const control of [
+      within(dialog).getByRole('button', { name: en.dock.minimize }),
+      within(dialog).getByRole('link', { name: en.dock.openFull }),
+      within(dialog).getByRole('button', { name: en.dock.close }),
+    ]) {
+      expect(control.className).toMatch(/\bsize-11\b/)
+    }
+  })
+
   it('shows the thread parts: messages, typing area and the box', async () => {
     messages.c1 = [wireMessage({ id: 'm001', body: 'hello from Omar' })]
     dockStore.open('c1')
