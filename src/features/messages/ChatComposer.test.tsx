@@ -539,6 +539,16 @@ describe('drafts, one for each thread', () => {
     expect(await field()).toHaveValue('for Omar')
   })
 
+  it('keeps Remove outside the clipped picture tile, so its 44 px hit area is not cut off at the tile edge', async () => {
+    localStorage.setItem(key('c1'), JSON.stringify({ body: '', images: [{ mediaId: 'img7' }], savedAt: new Date().toISOString() }))
+    mount()
+    const remove = await screen.findByRole('button', { name: 'Remove image 1' })
+    const tile = remove.closest('li')!
+    // No ancestor of Remove up to its tile clips; the picture's own box does.
+    for (let el = remove.parentElement; el && el !== tile.parentElement; el = el.parentElement) expect(el).not.toHaveClass('overflow-hidden')
+    expect(tile.querySelector('img')!.parentElement).toHaveClass('overflow-hidden')
+  })
+
   it('keeps the code block and the uploaded images, and drops the draft once the message is sent', async () => {
     localStorage.setItem(key('c1'), JSON.stringify({ body: 'see this', code: { text: 'a()', label: 'JS' }, images: [{ mediaId: 'img7' }], savedAt: new Date().toISOString() }))
     mount()
