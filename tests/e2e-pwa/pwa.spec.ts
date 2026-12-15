@@ -168,3 +168,34 @@ test('a navigation to a sign-in callback reaches the server, not the app shell',
   expect(answer.status()).toBeGreaterThanOrEqual(300)
   expect(answer.status()).toBeLessThan(400)
 })
+
+test('a navigation online gets the server’s current headers; the precached shell is only the offline fallback', async ({ page, context }) => {
+  await loadUnderWorker(page)
+  // Age the precached shell the way production did: the same page, but with the CSP it was cached with (the S3 bucket was
+  // added to the CSP by env later, and an env-only redeploy leaves the precache revision as it was).
+  const stale = "default-src 'self'; connect-src 'self'; x-stale-shell"
+  await page.evaluate(async (csp) => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name)
+      for (const key of await cache.keys()) {
+        if (new URL(key.url).pathname !== '/index.html') continue
+        const old = await cache.match(key)
+        await cache.put(key, new Response(await old!.text(), { headers: { 'content-type': 'text/html', 'content-security-policy': csp } }))
+      }
+    }
+  }, stale)
+
+  const online = await page.reload()
+  expect(online!.headers()['content-security-policy']).not.toContain('x-stale-shell')
+  expect(online!.headers()['content-security-policy']).toContain("connect-src 'self'")
+  await expect(cards(page).first()).toBeVisible()
+  // A deep link takes the same way.
+  const people = await page.goto('/people')
+  expect(people!.headers()['content-security-policy']).not.toContain('x-stale-shell')
+
+  // Offline, the precached shell answers.
+  await context.setOffline(true)
+  const offline = await page.goto('/people')
+  expect(offline!.headers()['content-security-policy']).toContain('x-stale-shell')
+  await expect(page.getByRole('navigation').first()).toBeVisible()
+})
