@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { RuntimeCaching } from 'workbox-build'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { chunkFileNames, manifest, pwaOptions } from './pwa-options.ts'
 
 const root = (file: string) => fileURLToPath(new URL(`../${file}`, import.meta.url))
@@ -71,14 +71,70 @@ describe('service worker (§6.13)', () => {
     expect(workbox.globPatterns).toEqual([expect.stringMatching(/html.*js.*css.*woff2/)])
   })
 
+  it('answers navigations network first, so the server’s current headers (the CSP) reach the page; the precached shell is only the offline fallback', () => {
+    const workbox = pwaOptions.workbox!
+    // No NavigationRoute (`navigateFallback`) and no directory-index match: either would serve the precached index.html
+    // first, with the headers of the day it was cached (a CSP from before an env change stayed in place for ever).
+    // vite-plugin-pwa defaults it to 'index.html' unless the key is present (Object.assign), so the key must exist.
+    expect(workbox).toHaveProperty('navigateFallback', undefined)
+    expect(workbox.directoryIndex).toBeNull()
+    const rule = ruleFor('/', 'navigate')
+    expect(rule?.handler).toBeTypeOf('function')
+    expect(ruleFor('/people', 'navigate')).toBe(rule)
+    expect(ruleFor('/u/someone', 'navigate')).toBe(rule)
+    expect(ruleFor('/assets/index.js')).toBeUndefined()
+  })
+
+  describe('the navigation handler', () => {
+    const handler = () => pwaOptions.workbox!.runtimeCaching!.find((r) => typeof r.handler === 'function')!.handler as (o: {
+      request: Request
+    }) => Promise<Response>
+    const request = new Request('https://promptpit.example/people')
+
+    it('returns the network answer, headers and all, and keeps no copy of it', async () => {
+      const network = new Response('fresh', { headers: { 'content-security-policy': "connect-src 'self' https://bucket.example" } })
+      const fetchSpy = vi.fn().mockResolvedValue(network)
+      const caches = { match: vi.fn() }
+      vi.stubGlobal('fetch', fetchSpy)
+      vi.stubGlobal('caches', caches)
+      try {
+        const response = await handler()({ request })
+        expect(response).toBe(network)
+        expect(caches.match).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('falls back to the precached index.html (whatever its revision) when the network fails', async () => {
+      const shell = new Response('shell')
+      const caches = { match: vi.fn().mockResolvedValue(shell) }
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+      vi.stubGlobal('caches', caches)
+      try {
+        expect(await handler()({ request })).toBe(shell)
+        expect(caches.match).toHaveBeenCalledWith('/index.html', { ignoreSearch: true })
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('answers a network error when there is neither network nor shell', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+      vi.stubGlobal('caches', { match: vi.fn().mockResolvedValue(undefined) })
+      try {
+        expect((await handler()({ request })).type).toBe('error')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+  })
+
   it('never answers a navigation to /api/ with the app shell (the sign-in callbacks)', () => {
-    const denied = (path: string) => pwaOptions.workbox!.navigateFallbackDenylist!.some((re) => re.test(path))
-    expect(denied('/api/auth/callback/github')).toBe(true)
-    expect(denied('/api/auth/callback/google')).toBe(true)
-    expect(denied('/api/data/feed')).toBe(true)
-    expect(denied('/')).toBe(false)
-    expect(denied('/u/someone')).toBe(false)
-    expect(denied('/apiary')).toBe(false)
+    for (const path of ['/api/auth/callback/github', '/api/auth/callback/google', '/api/data/feed']) {
+      expect(ruleFor(path, 'navigate'), path).toBeUndefined()
+    }
+    expect(ruleFor('/apiary', 'navigate')).toBeDefined()
   })
 
   it('never caches data or auth answers', () => {
