@@ -135,6 +135,25 @@ const RULES: Rule[] = [
     pattern: /\b(?:toJSONSchema|jsonSchema)\b/,
   },
   {
+    // §10.2: the browser build also strips zod's read-only introspection getters (vite/zod-slim.ts). Only files that use zod are
+    // checked, so a DOM `input.minLength` elsewhere is fine; a method call such as `.minLength(` is not a getter read.
+    name: 'no zod introspection getter (minLength, maxLength, minValue, maxValue, isInt, minDate, maxDate) in src/ or shared/ zod code',
+    applies: (file) => file !== THIS_FILE && !/\.test\.tsx?$/.test(file),
+    pattern: /^(?=[\s\S]*\bfrom\s+['"]zod['"])[\s\S]*\.(?:minLength|maxLength|minValue|maxValue|isInt|minDate|maxDate)\b(?!\s*\()/,
+  },
+  {
+    // §10.2: the hooks of the lazy screens sit in files that only lazy chunks import, directly. The shell, the feed and the
+    // post card are in the first-paint chunk (the home side column is its own lazy chunk), so importing one of these files
+    // there would pull the hooks back into the entry. Tests are not part of the bundle.
+    name: 'the shell, the feed and the post card do not import the lazy-only hook files (chat-, screen-, github-, market-hooks)',
+    applies: (file) =>
+      !/\.test\.tsx?$/.test(file) &&
+      (file.startsWith('src/app/layouts/') ||
+        file.startsWith('src/features/post-card/') ||
+        (file.startsWith('src/features/feed/') && file !== 'src/features/feed/SideColumn.tsx')),
+    pattern: /['"]@\/data\/(?:chat|screen|github|market)-hooks['"]/,
+  },
+  {
     // UX-spec D10, D20: the five reaction glyphs are the only emoji of the UI and they are \u{...} escapes in
     // shared/rules/reactions.ts, so no source file of src/ or shared/ (that one included) holds an emoji character.
     // Tests may use emoji as data (code-point counting, mentions); src/lib/cn-tables.ts is generated binary-like text.
@@ -388,6 +407,38 @@ describe('architecture', () => {
           'src/mocks/f.ts': `'/api/data/me'`,
         }),
       ).toEqual(['src/features/a.tsx', 'src/features/b.tsx', 'src/features/c.tsx'])
+    })
+
+    it('zod getter rule flags a getter read in a file that uses zod, not a DOM read or a method call', () => {
+      const rule = RULES.find((r) => r.name.startsWith('no zod introspection getter'))!
+      const zod = `import { z } from 'zod'\n`
+      expect(
+        findViolations(rule, {
+          'shared/a.ts': `${zod}const n = schema.minLength`,
+          'src/b.ts': `${zod}const m = z.number().maxValue ?? 0`,
+          'src/c.ts': `${zod}if (s.isInt) {}`,
+          'src/d.tsx': `const n = input.minLength`,
+          'src/e.ts': `${zod}const ok = z.string().min(1); const f = x.minLength(2)`,
+          'src/f.test.ts': `${zod}schema.minLength`,
+        }),
+      ).toEqual(['shared/a.ts', 'src/b.ts', 'src/c.ts'])
+    })
+
+    it('lazy hooks rule flags the shell, the feed and the post card, not the lazy screens, SideColumn or tests', () => {
+      const rule = RULES.find((r) => r.name.startsWith('the shell, the feed and the post card'))!
+      const text = `import { useMessages } from '@/data/chat-hooks'`
+      expect(
+        findViolations(rule, {
+          'src/app/layouts/A.tsx': text,
+          'src/features/feed/B.tsx': `import { useLikers } from "@/data/screen-hooks"`,
+          'src/features/post-card/C.tsx': `import { useReadme } from '@/data/github-hooks'`,
+          'src/features/feed/D.tsx': `import { useMarket } from '@/data/market-hooks'`,
+          'src/features/feed/SideColumn.tsx': `import { useSuggestions } from '@/data/screen-hooks'`,
+          'src/features/feed/E.test.tsx': text,
+          'src/features/messages/F.tsx': text,
+          'src/features/feed/G.tsx': `import { useFeed } from '@/data'`,
+        }),
+      ).toEqual(['src/app/layouts/A.tsx', 'src/features/feed/B.tsx', 'src/features/feed/D.tsx', 'src/features/post-card/C.tsx'])
     })
 
     it('draft key rule flags pp.draft outside src/data/', () => {

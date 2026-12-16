@@ -5,6 +5,7 @@
 // and the error messages are not touched. `api/` and the tests run the unpatched zod: only `vite build` applies this.
 // The same goes for the read-only getters `minLength`, `maxLength`, `format`, `minValue`, `maxValue`, `isInt`, `minDate` and `maxDate`: they
 // read a schema's checks through the same JSON Schema module, and nothing here asks a schema for them (about 0.5 KB gzip).
+// These getters are not in the browser build: reading one in src/ or shared/ finds it missing (src/architecture.test.ts flags it).
 // `slimZod` throws when zod's file no longer looks as expected (a zod upgrade), so the saving cannot vanish unseen.
 import type { Plugin } from 'vite'
 
