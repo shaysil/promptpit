@@ -123,18 +123,10 @@ export function createLikes(ctx: HttpContext): LikesRepo {
         // The server's count is for its own state; a tap since then is one more or one less.
         const ahead = weight(channel.shown) - weight(channel.confirmed)
         queryClient.setQueryData(keys.hasLiked(postId), channel.shown)
-        // A removal does not say which circles are left (only an answer to a PUT does), unless nobody is.
-        patchPost(queryClient, postId, (post) => {
-          const counted = { ...post, likeCount: answer.likeCount + ahead }
-          return answer.liked || answer.likeCount === 0 ? withTopReactions(counted, answer.topReactions) : counted
-        })
+        // The answer to a PUT and to a DELETE both say which circles the post has now (none left out: only likes remain).
+        patchPost(queryClient, postId, (post) => withTopReactions({ ...post, likeCount: answer.likeCount + ahead }, answer.topReactions))
       }
       ctx.invalidate(keys.post(postId), keys.likers(postId), keys.latestLiker(postId))
-      // The circles of a post that lost a reaction are the server's to say: the lists read them at their next view.
-      if (last && !last.liked) {
-        void queryClient.invalidateQueries({ queryKey: keys.feeds, refetchType: 'none' })
-        void queryClient.invalidateQueries({ queryKey: keys.userPostsAll, refetchType: 'none' })
-      }
       return last ?? outcome(postId, channel.confirmed)
     } catch (error) {
       // After a sign-out or a 401 the cache is already empty; there is nothing to roll back into.

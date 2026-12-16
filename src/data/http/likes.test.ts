@@ -133,6 +133,19 @@ describe('react and toggle (UX-spec §8.8)', () => {
     expect(reactionOf()).toBeNull()
   })
 
+  it('the answer to an unlike sets the circles that remain, and takes them away when only likes remain', async () => {
+    let answer: Reaction[] | undefined = ['wow']
+    server.use(http.delete(LIKE, () => data({ liked: false, likeCount: 1, ...(answer ? { topReactions: answer } : {}) })), http.put(LIKE, () => liked('fire', 2)))
+    seedPost('fire')
+    queryClient.setQueryData(keys.post('p1'), post('p1', { likeCount: 2, topReactions: ['fire', 'wow'] }))
+    await layer.likes.toggle('me', 'p1')
+    expect(cached()).toMatchObject({ likeCount: 1, topReactions: ['wow'] })
+    answer = undefined
+    await layer.likes.react('me', 'p1', 'fire')
+    await layer.likes.toggle('me', 'p1')
+    expect(cached()).not.toHaveProperty('topReactions')
+  })
+
   it('reads the reaction first when the cache does not know it', async () => {
     server.use(
       http.get(LIKE, () => data({ liked: true, reaction: 'laugh' })),
