@@ -2,7 +2,7 @@
 
 The chosen logo is concept C, **Ring P**: a rounded stem and a ring that together read as the letter P, with a dot in the middle of the ring. `preview.png` shows every file at a glance.
 
-These are design source files. The app does not use them until they are copied into `public/` and wired up (see "Using them in the app").
+These are the design source files. The app uses them through `public/` (favicons, manifest icons) and `src/components/LogoMark.tsx`; see "Using them in the app".
 
 ## Files
 
@@ -27,7 +27,7 @@ Each file carries an embedded content-credentials metadata block (about 6 to 8 K
 
 ## Colours
 
-| Role | Value | Token (`docs/design/COMMUNITY-LOOK.md`) |
+| Role | Value | Token (`src/design/tokens.css`) |
 |---|---|---|
 | Icon background, dot on light | #7C3AED | `--brand` |
 | Mark and name on light | #212121 | `--ink` |
@@ -53,7 +53,7 @@ In the app icon the mark is scaled 3.5× and centred on the 512 square. Its fart
 
 ## Using them in the app
 
-- `favicon.svg`, `favicon.ico` and `apple-touch-icon.png` go to `public/`. `favicon.svg` replaces the current `public/favicon.svg`.
-- `app-icon.svg` is the single source for `@vite-pwa/assets-generator` (PLAN M9.2, `public/pwa-icon.svg`). The maskable and Apple icons need a full-bleed #7C3AED background; `app-icon-maskable.svg` and the PNGs here show the target result.
-- In the header the mark sits before the text wordmark (`src/app/layouts/Wordmark.tsx`). Build it as an inline SVG component that takes its colours from tokens (`currentColor` for the P, `--brand-text` for the dot), not from hex values, so it follows light and dark themes and the tokens-only rule.
-- SPEC §6.13 still describes the icon as a "P" with a bubble tail. It needs a short amendment to Ring P.
+- `public/` holds the favicon set (`favicon.svg`, `favicon.ico`, `apple-touch-icon.png`) and the manifest icons.
+- `app-icon.svg` is the single source for `@vite-pwa/assets-generator`: `public/pwa-icon.svg` is the same file without its export metadata, and `npm run pwa:assets` regenerates the PNGs (`pwa-assets.config.ts`).
+- In the header the mark sits before the text wordmark (`src/app/layouts/Wordmark.tsx`), drawn by `src/components/LogoMark.tsx` as an inline SVG that takes its colours from tokens (`currentColor` for the P, `--brand-text` for the dot).
+- Colour values and tokens: `src/design/tokens.css`.

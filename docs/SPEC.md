@@ -5,7 +5,7 @@
 | Status | Approved by the owner, 2026-11-28. Amended 2026-12-04: shared database and basic sign-in (§13.1, design in `docs/archive/2026-12-04-shared-database-design.md`). Amended 2026-12-10: GitHub and Google sign-in, and blocking members (§13.1, design in `docs/superpowers/specs/2026-12-10-social-sign-in-design.md`). Amended 2026-12-14: images, avatars and @mentions as built (§13.1, design in `docs/superpowers/specs/2026-12-11-images-and-mentions-design.md`, cited as "IM-spec") |
 | Scope | Phase 1 (build now) is a **shared app for the cohort**: real accounts (email + password, GitHub or Google, invite code) and one shared Postgres database, seeded with demo people and posts. Phase 2 (§12) adds email links and self-service password reset, uploaded videos, push and a clean production database. |
 | Owner | Course student (project owner, also the platform admin) |
-| Visual reference | `docs/archive/show-and-tell.html` (mockups) and `docs/archive/SHOW-AND-TELL.md` (exact values): **Show and Tell**, chosen 2026-12-07. It replaced Pit Board (`docs/archive/visual-directions.html`, column A). |
+| Visual reference | `docs/design/NETWORK.md` (layout) with mockups `docs/design/network.html`, on top of `docs/design/CLEAN-PASS.md` and `docs/design/COMMUNITY-LOOK.md` (colour, block, type and shape rules); `docs/design/SIGN-IN.md` and `MASCOT.md` for the sign-in pages and Pit. Earlier directions (Pit Board, Show and Tell) are history in `docs/archive/`. |
 
 Section numbers (§) are stable. Plans, tasks and code comments should cite them, e.g. "implements §6.5.3".
 

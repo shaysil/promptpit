@@ -4,7 +4,7 @@ A private, bilingual (English and Hebrew) app where students of the AI-dev cours
 
 ## Join
 
-- Open the app: **https://TBD.onrender.com** (the address is filled in after the first deploy).
+- Open the app: **https://promptpit.onrender.com**.
 - Ask the course admin for the **invite code**. You enter it on the "Create account" screen first, also when you plan to sign in with GitHub or Google.
 - Sign up with an email and a password, or with GitHub or Google.
 - Forgotten password: ask the admin to reset it.

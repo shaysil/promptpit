@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Owner decision 2026-12-10. To be folded into `docs/SPEC.md` §6.2 and §7; until then this file wins over them for `/welcome` and `/welcome/create`. |
+| Status | Owner decision 2026-12-10. Folded into `docs/SPEC.md` §6.2 and §7. This file wins over them for `/welcome` and `/welcome/create`. |
 | Reference | Figma "Login Page Design (Community)", the owner's copy: `https://www.figma.com/design/HAQtQYtDmQJXRHoZ3jPwOy/Login-Page-Design--Community-?node-id=112-2`. Used for layout only. |
 | Mockups | `docs/design/sign-in.html` (sign in desktop light and dark, create account, phone, phone in Hebrew, Pit) |
 | Mascot files | `docs/design/mascot/` (Pit as SVG and PNG; `pit-themed.svg` is the source for the component) |

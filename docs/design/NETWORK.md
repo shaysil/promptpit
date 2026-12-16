@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Owner decision 2026-12-09, from the "D2" mockups. To be folded into `docs/SPEC.md`; until then this file wins over SPEC §6 and §7 and over `CLEAN-PASS.md` where they differ. |
+| Status | Owner decision 2026-12-09, from the "D2" mockups. Folded into `docs/SPEC.md`. This file wins over SPEC §6 and §7 and over `CLEAN-PASS.md` where they differ. |
 | Revises | `CLEAN-PASS.md` (the Shelves home and the three post forms). Everything in it that this file does not change still applies. |
 | Mockups | `docs/design/network.html` (home desktop light and dark, phone, phone in Hebrew, profile) |
-| Unchanged | **All colour tokens, both themes** (`src/design/tokens.css`), the three radii (pill, 16, 12), the card and dialog shadows, Rubik and DM Mono, the type scale, the **Ring P logo and icons** (`docs/design/icons/`, `public/`), lucide icons and simple-icons brand logos, routes, query params, data, the five-tab phone bar, the prompt and output blocks, the direction rule |
+| Unchanged | **All colour tokens, both themes** (`src/design/tokens.css`), the three radii (pill, 16, 12), the card and dialog shadows, Rubik and DM Mono, the type scale, the **Ring P logo and icons** (`docs/design/icons/`, `public/`), lucide icons and simple-icons brand logos, routes, query params, data, the seven-tab phone bar, the prompt and output blocks, the direction rule |
 
 ## 1. The idea
 

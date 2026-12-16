@@ -1,5 +1,7 @@
 # GitHub and Google Sign-in Implementation Plan
 
+> **Built 2026-12-10 (PLAN MS.1–MS.6); historical — do not execute.**
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Task state is also ticked in `docs/PLAN.md` (milestone MS).
 
 **Goal:** Add GitHub and Google sign-in beside email + password, with the invite code still required to join, Connect buttons in Settings, and an admin accounts card with Reset password and Block.
