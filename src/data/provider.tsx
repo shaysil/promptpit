@@ -71,7 +71,12 @@ function RealtimeHost({ layer, children }: { layer: DataLayer; children: ReactNo
       )
     void begin()
     // The chat code (the Messages badge, a thread) loads at its first call; fetching it when idle makes that call quick.
-    const cancelIdle = whenIdle(() => prefetch(() => import('./http/chat')))
+    const cancelIdle = whenIdle(() => {
+      prefetch(() => import('./http/chat'))
+      // The same for the image upload (the composer) and the market (saving a listing); both load at their first call.
+      prefetch(() => import('./http/media'))
+      prefetch(() => import('./http/market'))
+    })
     return () => {
       live = false
       cancelIdle()

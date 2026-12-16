@@ -9,7 +9,6 @@ import { RootLayout } from './RootLayout'
 import { PageError, RouteError } from './RouteError'
 import { AppLayout, type RouteHandle } from './layouts/AppLayout'
 import { AuthLayout } from './layouts/AuthLayout'
-import { SignInLayout } from './layouts/SignInLayout'
 
 /** Lazy route: the page chunk loads on first visit; named exports are mapped to `Component`. */
 function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T & string): RouteObject['lazy'] {
@@ -32,7 +31,8 @@ export const routes: RouteObject[] = [
     ErrorBoundary: RouteError,
     children: [
       {
-        element: <SignInLayout />,
+        // The signed-out screens' layout (the card and its backdrop) is not needed by a signed-in start: its chunk loads with /welcome.
+        lazy: page(() => import('./layouts/SignInLayout'), 'SignInLayout'),
         children: [
           {
             element: <SignedOutOnly />,

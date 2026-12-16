@@ -9,7 +9,7 @@ import { DataError } from '@shared/domain/errors.ts'
 import type { ProcessedImage } from '@/lib/image/types'
 import type { DataLayer } from '../repos'
 import { createHttpDataLayer } from './layer'
-import { mediaExists } from './media'
+import { mediaExists } from './media-exists'
 import { data, failure, server, sessionHandlers } from './test-server'
 
 const processImage = vi.hoisted(() => vi.fn())

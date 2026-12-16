@@ -6,7 +6,7 @@ import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { MENTION_TOKEN_RE, deserialize, displayText } from '@shared/rules/mentions.ts'
 import { linkify } from '@/lib/urls'
-import { useMentionNames } from './useMentionState'
+import { useMentionNames } from './mention-people'
 
 /** Shown for a mention while the people are on their way: not a link, never "@unknown". */
 const PENDING = '…'

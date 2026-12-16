@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '@/app/useBreakpoint'
-import { useHandleOf } from '@/components/mentions/useMentionState'
+import { useHandleOf } from '@/components/mentions/mention-people'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser, useData } from '@/data'
 import { CommentCounter, CommentField } from './CommentField'
