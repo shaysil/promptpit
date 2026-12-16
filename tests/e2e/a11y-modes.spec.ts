@@ -250,6 +250,7 @@ test.describe('reduced motion', () => {
   test('the detector sees the motion that reduced motion removes (sanity)', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'the desktop dialog')
     await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await watch(page)
     await page.goto('/')
     await page.getByRole('banner').getByRole('button', { name: STRINGS.en.nav.post }).click()
     await expect(page.getByRole('dialog', { name: STRINGS.en.composer.title })).toBeVisible()
