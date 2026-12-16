@@ -8,8 +8,9 @@ import { mentionIds } from '../../../shared/rules/mentions.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { Db, Tx } from '../client.ts'
 import { postRow } from '../mappers.ts'
-import { appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, media, mentions, messages, notifications, postImages, posts, profiles, user } from '../schema.ts'
+import { appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, listingRatings, listings, listingSaves, listingUses, media, mentions, messages, notifications, postImages, posts, profiles, user } from '../schema.ts'
 import { buildChat, seedChatPair } from './chat.ts'
+import { buildMarket, type MarketRows } from './market.ts'
 import { buildMediaRows, hasImages, SEED_AVATARS, seedObjects, type SeedMediaRows } from './media.ts'
 import { SEED_POSTS } from './posts.ts'
 import { buildSocial, type SocialRows } from './social.ts'
@@ -17,7 +18,8 @@ import { seedEmail, SEED_USERS } from './users.ts'
 import { SEED_VERSION, SEED_VERSION_KEY } from './version.ts'
 
 export { SEED_POSTS } from './posts.ts'
-export { SEED_REPOS, type SeedRepo } from './repos.ts'
+export { SEED_REPOS, SEED_TEMPLATE_REPO, type SeedRepo } from './repos.ts'
+export { SEED_LISTINGS, SEED_RATINGS, SEED_SAVES, SEED_USES } from './market.ts'
 export { DEMO_USER_ID, SEED_USERS, U } from './users.ts'
 export { hasImages, SEED_AVATARS, SEED_IMAGE, SEED_MEDIA_FILES } from './media.ts'
 export { applyWelcomePackage, WELCOME_PACKAGE } from './welcome.ts'
@@ -32,7 +34,7 @@ const USER_AGE_HOURS = 24 * 21
 
 type Insert<T extends { $inferInsert: unknown }> = T['$inferInsert']
 
-export interface SeedRows extends SocialRows, SeedMediaRows {
+export interface SeedRows extends Omit<SocialRows, 'notifications'>, MarketRows, SeedMediaRows {
   users: Insert<typeof user>[]
   profiles: Insert<typeof profiles>[]
   posts: Insert<typeof posts>[]
@@ -56,6 +58,7 @@ export function buildSeedRows(now: Date, withMedia = true): SeedRows {
   const social = buildSocial(postTimes, now)
   const images = withMedia ? buildMediaRows(seedPosts, postTimes, joined) : { media: [], postImages: [] }
 
+  const market = buildMarket(seedPosts, postTimes, now)
   const chat = buildChat(now)
   const likeCount = new Map<string, number>()
   for (const like of social.likes) likeCount.set(like.postId, (likeCount.get(like.postId) ?? 0) + 1)
@@ -92,8 +95,9 @@ export function buildSeedRows(now: Date, withMedia = true): SeedRows {
     conversationMembers: chat.conversationMembers,
     messages: chat.messages,
     ...social,
-    // Dana's alerts about posts and requests, then the chat mention alerts (after the messages they name).
-    notifications: [...social.notifications, ...chat.mentionAlerts],
+    ...market,
+    // Dana's alerts about posts and requests, those about her listing, then the chat mention alerts (after the messages they name).
+    notifications: [...social.notifications, ...market.notifications, ...chat.mentionAlerts],
   }
 }
 
@@ -159,6 +163,11 @@ export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promis
     inserted += await chunks(rows.postImages, async (v) => (await tx.insert(postImages).values(v).onConflictDoNothing({ target: [postImages.postId, postImages.position] }).returning({ id: postImages.postId })).length)
     inserted += await chunks(rows.comments, async (v) => (await tx.insert(comments).values(v).onConflictDoNothing({ target: comments.id }).returning({ id: comments.id })).length)
     inserted += await chunks(rows.likes, async (v) => (await tx.insert(likes).values(v).onConflictDoNothing({ target: [likes.postId, likes.userId] }).returning({ id: likes.postId })).length)
+    // The market (MK.16): each listing is its post, so after the posts; its saves, ratings and uses after the people and the listing.
+    inserted += await chunks(rows.listings, async (v) => (await tx.insert(listings).values(v).onConflictDoNothing({ target: listings.postId }).returning({ id: listings.postId })).length)
+    inserted += await chunks(rows.listingSaves, async (v) => (await tx.insert(listingSaves).values(v).onConflictDoNothing({ target: [listingSaves.postId, listingSaves.userId] }).returning({ id: listingSaves.postId })).length)
+    inserted += await chunks(rows.listingRatings, async (v) => (await tx.insert(listingRatings).values(v).onConflictDoNothing({ target: [listingRatings.postId, listingRatings.userId] }).returning({ id: listingRatings.postId })).length)
+    inserted += await chunks(rows.listingUses, async (v) => (await tx.insert(listingUses).values(v).onConflictDoNothing({ target: [listingUses.postId, listingUses.userId] }).returning({ id: listingUses.postId })).length)
     inserted += await chunks(rows.friendRequests, async (v) => (await tx.insert(friendRequests).values(v).onConflictDoNothing({ target: friendRequests.id }).returning({ id: friendRequests.id })).length)
     inserted += await chunks(rows.friendships, async (v) => (await tx.insert(friendships).values(v).onConflictDoNothing({ target: [friendships.userA, friendships.userB] }).returning({ id: friendships.userA })).length)
     inserted += await chunks(rows.conversations, async (v) => (await tx.insert(conversations).values(v).onConflictDoNothing({ target: conversations.id }).returning({ id: conversations.id })).length)

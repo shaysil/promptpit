@@ -1,12 +1,13 @@
-// The seeded posts (SPEC §8.4, IM-spec Seed): 42, oldest first, spread over the 21 days before `now`. 36 without images:
+// The seeded posts (SPEC §8.4, IM-spec Seed, MK-spec Seed): 46, oldest first, spread over the 21 days before `now`. 36 without images:
 // text, video (YouTube and Vimeo links), link and prompt, in English and Hebrew, some mixed. Six with images (IMAGE_ENTRIES,
 // left out when the seed has no blob store): two prompt posts with an output screenshot, two link posts with an app
 // screenshot, an Image post with three pictures and one with an animated GIF; two captions mention seeded people. Includes the long
 // content the layout must survive (a 300-character unbroken URL and a 6,000-character prompt, PLAN Review focus 2) and
-// prompt and link posts carrying a RepoRef with a snapshot. Ids are fixed strings.
+// prompt and link posts carrying a RepoRef with a snapshot. Four more (MARKET_ENTRIES, MK.16): three Code posts and a link to a GitHub
+// template repository, all listed in the market (market.ts). Ids are fixed strings.
 import type { NewPostInput, PostImage } from '../../../shared/domain/types.ts'
 import { SEED_IMAGE } from './media.ts'
-import { repoRef } from './repos.ts'
+import { repoRef, SEED_TEMPLATE_REPO } from './repos.ts'
 import { U } from './users.ts'
 
 export interface SeedPost {
@@ -188,6 +189,73 @@ const IMAGE_ENTRIES: Array<[id: string, authorId: string, ago: number, input: Ne
   }],
 ]
 
+// The posts the market seed adds (MK.16): three Code posts and a link to a template repository. Fixed ages, so adding one never moves
+// the others; whole and half hours that no other seed post uses. They have no images.
+const MARKET_ENTRIES: Array<[id: string, authorId: string, ago: number, input: NewPostInput]> = [
+  ['p-43', OMAR, 110.5, {
+    type: 'code',
+    caption: 'The hook I put in front of every search box. The request fires 300 ms after the last keystroke.',
+    language: 'TypeScript',
+    code: [
+      "import { useEffect, useState } from 'react'",
+      '',
+      'export function useDebouncedValue<T>(value: T, delayMs = 300): T {',
+      '\tconst [debounced, setDebounced] = useState(value)',
+      '\tuseEffect(() => {',
+      '\t\tconst timer = setTimeout(() => setDebounced(value), delayMs)',
+      '\t\treturn () => clearTimeout(timer)',
+      '\t}, [value, delayMs])',
+      '\treturn debounced',
+      '}',
+      '',
+    ].join('\n'),
+  }],
+  ['p-44', TAMAR, 78.5, {
+    type: 'code',
+    caption: 'כרטיס שנראה נכון גם בעברית וגם באנגלית, בלי שורה אחת של left או right.',
+    language: 'CSS',
+    code: [
+      '/* כרטיס שמתאים לעברית ולאנגלית: מאפיינים לוגיים בלבד */',
+      '.card {',
+      '  display: grid;',
+      '  gap: 0.75rem;',
+      '  padding-block: 0.75rem;',
+      '  padding-inline: 1rem;',
+      '  border-inline-start: 4px solid var(--brand);',
+      '  text-align: start;',
+      '}',
+      '',
+      '.card__icon {',
+      '  /* האייקון תמיד בתחילת השורה */',
+      '  margin-inline-end: 0.5rem;',
+      '}',
+      '',
+    ].join('\n'),
+  }],
+  ['p-45', BEN, 52.5, {
+    type: 'code',
+    caption: 'Friday cleanup: delete every local branch that is already merged into main.',
+    language: 'Bash',
+    code: [
+      '#!/usr/bin/env bash',
+      '# Delete local branches that are already merged into main.',
+      'set -euo pipefail',
+      '',
+      'git fetch --prune',
+      'git branch --merged main \\',
+      "  | grep -v -E '^\\*|^\\s*(main|master)$' \\",
+      '  | xargs -r git branch -d',
+      '',
+    ].join('\n'),
+  }],
+  ['p-46', ITAI, 27.5, {
+    type: 'link',
+    caption: 'תבנית מצוינת להתחלת GitHub Action ב-TypeScript: בדיקות, לינט ופריסה כבר מוכנים.',
+    url: SEED_TEMPLATE_REPO.url,
+    repo: SEED_TEMPLATE_REPO,
+  }],
+]
+
 const FIRST_AGO = 500 // hours before `now` for the oldest post (just under 21 days)
 const LAST_AGO = 5
 
@@ -197,6 +265,7 @@ const agoFor = (index: number) => Math.round(FIRST_AGO - ((FIRST_AGO - LAST_AGO)
 export const SEED_POSTS: readonly SeedPost[] = [
   ...ENTRIES.map(([id, authorId, input], index) => ({ id, authorId, ago: agoFor(index), input })),
   ...IMAGE_ENTRIES.map(([id, authorId, ago, input]) => ({ id, authorId, ago, input })),
+  ...MARKET_ENTRIES.map(([id, authorId, ago, input]) => ({ id, authorId, ago, input })),
 ].sort((a, b) => b.ago - a.ago) // oldest first
 
 /** The ids of the posts with images: the seed leaves them out (with their likes and comments) when it has no blob store. */

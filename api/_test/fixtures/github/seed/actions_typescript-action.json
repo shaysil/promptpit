@@ -1,0 +1,88 @@
+{
+  "repo": {
+    "id": 193558319,
+    "name": "typescript-action",
+    "full_name": "actions/typescript-action",
+    "owner": {
+      "login": "actions",
+      "type": "Organization"
+    },
+    "private": false,
+    "html_url": "https://github.com/actions/typescript-action",
+    "description": "Create a TypeScript Action with tests, linting, workflow, publishing, and versioning",
+    "fork": false,
+    "homepage": "https://github.com/actions",
+    "language": "TypeScript",
+    "stargazers_count": 2420,
+    "pushed_at": "2026-07-20T03:32:43Z",
+    "created_at": "2019-06-24T18:28:35Z",
+    "default_branch": "main",
+    "has_pages": false,
+    "is_template": true,
+    "archived": false
+  },
+  "tree": {
+    "sha": "57b9acc0d972b482f0db345fa09703f3612fda95",
+    "truncated": false,
+    "tree": [
+      {
+        "path": ".gitignore",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "80a899159813dc46afdb78d0e90506fbeeaa2983",
+        "size": 1528
+      },
+      {
+        "path": "LICENSE",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5f9e342dcc1e39277b96077541676ce6307de2c7",
+        "size": 1053
+      },
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ec71ad6577331cc7180aeba063bbbbb45b6e0279",
+        "size": 10157
+      },
+      {
+        "path": "__tests__",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "933ea4a7124119c6245d17e778aba2660b82c137"
+      },
+      {
+        "path": "action.yml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "96be18ba3f5a60b5cdf986f75fd8e02c9bf33dd4",
+        "size": 504
+      },
+      {
+        "path": "package.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f54212bd5112d8d9fb6aa5e35ae5c2377e5b3ead",
+        "size": 2252
+      },
+      {
+        "path": "src",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "b0fb03fb9510fb658c3d1d549f0c16270d01c11b"
+      },
+      {
+        "path": "tsconfig.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "819131194fefbea4688af6d0174db45746d6af9c",
+        "size": 730
+      }
+    ]
+  },
+  "readme": {
+    "path": "README.md",
+    "html": "<div id=\"readme\" class=\"md\" data-path=\"README.md\"><article class=\"markdown-body entry-content container-lg\" itemprop=\"text\"><h1 dir=\"auto\">Create a GitHub Action Using TypeScript</h1>\n<p dir=\"auto\">Use this template to bootstrap the creation of a TypeScript action.</p></article></div>"
+  }
+}

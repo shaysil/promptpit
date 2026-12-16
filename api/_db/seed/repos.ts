@@ -124,6 +124,27 @@ export const SEED_REPOS: SeedRepo[] = [
   },
 ]
 
+/**
+ * The seed's one GitHub template repository (MK.16): `actions/typescript-action`, listed under Templates. Checked 2026-12-16 with
+ * one unauthenticated `GET https://api.github.com/repos/actions/typescript-action`: `is_template` true, `has_pages` false, homepage
+ * `https://github.com/actions` (not a live app, so no `liveUrl`). It is not in `SEED_REPOS` (those are the live-app cases of M6);
+ * its recorded answer is `api/_test/fixtures/github/seed/actions_typescript-action.json`, so the fixture GitHub client says
+ * `is_template: true` for it.
+ */
+export const SEED_TEMPLATE_REPO: RepoRef = {
+  owner: 'actions',
+  name: 'typescript-action',
+  url: url('actions', 'typescript-action'),
+  snapshot: {
+    description: 'Create a TypeScript Action with tests, linting, workflow, publishing, and versioning',
+    language: 'TypeScript',
+    stars: 2420,
+    pushedAt: '2026-07-20T03:32:43Z',
+    defaultBranch: 'main',
+    fetchedAt: '2026-12-16T09:00:00.000Z',
+  },
+}
+
 /** The RepoRef of a seed repo, by `owner/name`. Throws on a typo so a bad seed fails loudly. */
 export function repoRef(fullName: string): RepoRef {
   const found = SEED_REPOS.find((r) => `${r.owner}/${r.name}` === fullName)

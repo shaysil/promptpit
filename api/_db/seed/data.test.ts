@@ -69,9 +69,9 @@ describe('the seed people', () => {
 })
 
 describe('the seed posts', () => {
-  it('are 42 (36 without images, 6 with), every one a valid input, with every type present', () => {
-    expect(SEED_POSTS).toHaveLength(42)
-    expect(SEED_POSTS.filter((p) => !hasImages(p))).toHaveLength(36)
+  it('are 46 (40 without images, 6 with), every one a valid input, with every type present', () => {
+    expect(SEED_POSTS).toHaveLength(46)
+    expect(SEED_POSTS.filter((p) => !hasImages(p))).toHaveLength(40)
     expect(new Set(SEED_POSTS.map((p) => p.id)).size).toBe(SEED_POSTS.length)
     for (const { input } of SEED_POSTS) {
       expect(newPostInputSchema.safeParse(input).success).toBe(true)
@@ -82,7 +82,7 @@ describe('the seed posts', () => {
       if (preview !== undefined) expect(linkPreviewSchema.parse(preview)).toEqual(preview)
     }
     const types = new Set(SEED_POSTS.map((p) => p.input.type))
-    expect([...types].sort()).toEqual(['image', 'link', 'prompt', 'text', 'video'])
+    expect([...types].sort()).toEqual(['code', 'image', 'link', 'prompt', 'text', 'video'])
     const sources = new Set(SEED_POSTS.flatMap((p) => (p.input.type === 'video' ? [p.input.video.source] : [])))
     expect([...sources].sort()).toEqual(['vimeo', 'youtube'])
   })
@@ -453,5 +453,89 @@ describe('the seed chats (RC.21)', () => {
     const later = buildSeedRows(new Date(NOW.getTime() + 86_400_000))
     expect(later.messages.map((m) => m.id)).toEqual(rows.messages.map((m) => m.id))
     expect(later.conversationMembers.map((m) => m.lastReadMessageId)).toEqual(rows.conversationMembers.map((m) => m.lastReadMessageId))
+  })
+})
+
+describe('the seed market (MK.16)', () => {
+  const rows = buildSeedRows(NOW)
+  const hebrew = (s = '') => /[֐-׿]/.test(s)
+  const authorOf = new Map(SEED_POSTS.map((p) => [p.id, p.authorId]))
+
+  it('lists 11 posts: 3 new Code posts, 1 template repository, and prompt and project posts with Hebrew and English titles and tags', () => {
+    expect(rows.listings).toHaveLength(11)
+    const types = rows.listings.map((l) => SEED_POSTS.find((p) => p.id === l.postId)?.input.type)
+    expect(types.filter((t) => t === 'code')).toHaveLength(3)
+    expect(rows.listings.filter((l) => l.category === 'templates')).toHaveLength(1)
+    expect(rows.listings.filter((l) => l.isTemplate)).toHaveLength(1)
+    expect(rows.listings.find((l) => l.isTemplate)?.postId).toBe('p-46')
+    expect(rows.listings.some((l) => hebrew(l.title))).toBe(true)
+    expect(rows.listings.some((l) => !hebrew(l.title))).toBe(true)
+    expect(rows.listings.some((l) => l.tags?.some((t) => hebrew(t)))).toBe(true)
+    expect(rows.listings.every((l) => l.isSeed === true)).toBe(true)
+  })
+
+  it('has valid code posts (code kept as written: tabs, a Hebrew comment, a trailing newline) and a template post that names its repo', () => {
+    const codes = SEED_POSTS.flatMap((p) => (p.input.type === 'code' ? [p.input] : []))
+    expect(codes).toHaveLength(3)
+    expect(codes.some((c) => c.code.includes('\t'))).toBe(true)
+    expect(codes.some((c) => hebrew(c.code))).toBe(true)
+    expect(codes.every((c) => c.code.endsWith('\n') && charCount(c.code) <= LIMITS.code)).toBe(true)
+    const template = SEED_POSTS.find((p) => p.id === 'p-46')?.input
+    expect(template).toMatchObject({ type: 'link', url: 'https://github.com/actions/typescript-action', repo: { owner: 'actions', name: 'typescript-action' } })
+  })
+
+  it('has counters that equal the rows, no action by the author, and every action after the listing and before now', () => {
+    const listedAt = new Map(rows.listings.map((l) => [l.postId, (l.listedAt as Date).getTime()]))
+    for (const l of rows.listings) {
+      const of = <T extends { postId: string }>(table: T[]) => table.filter((r) => r.postId === l.postId)
+      expect(l.saveCount, l.postId).toBe(of(rows.listingSaves).length)
+      expect(l.usedCount, l.postId).toBe(of(rows.listingUses).length)
+      expect(l.ratingCount, l.postId).toBe(of(rows.listingRatings).length)
+      expect(l.ratingSum, l.postId).toBe(of(rows.listingRatings).reduce((sum, r) => sum + r.stars, 0))
+    }
+    const all = [
+      ...rows.listingSaves.map((r) => ({ ...r, at: r.createdAt as Date })),
+      ...rows.listingRatings.map((r) => ({ ...r, at: r.createdAt as Date })),
+      ...rows.listingUses.map((r) => ({ ...r, at: r.firstAt as Date })),
+    ]
+    for (const r of all) {
+      expect(r.userId, r.postId).not.toBe(authorOf.get(r.postId))
+      expect(r.at.getTime()).toBeGreaterThanOrEqual(listedAt.get(r.postId) as number)
+      expect(r.at.getTime()).toBeLessThanOrEqual(NOW.getTime())
+      expect(r.isSeed).toBe(true)
+    }
+    // One row for each person and listing.
+    for (const table of [rows.listingSaves, rows.listingRatings, rows.listingUses]) {
+      expect(new Set(table.map((r) => `${r.postId}|${r.userId}`)).size).toBe(table.length)
+    }
+  })
+
+  it('has listings with 2 ratings (they show "New"), one with at least 5, one with none, and reviews in both languages', () => {
+    expect(rows.listings.filter((l) => l.ratingCount === 2).length).toBeGreaterThanOrEqual(1)
+    expect(rows.listings.some((l) => (l.ratingCount ?? 0) >= 5)).toBe(true)
+    expect(rows.listings.some((l) => l.ratingCount === 0)).toBe(true)
+    const reviews = rows.listingRatings.flatMap((r) => (r.review ? [r.review] : []))
+    expect(reviews.some(hebrew)).toBe(true)
+    expect(reviews.some((r) => !hebrew(r))).toBe(true)
+    expect(rows.listingRatings.some((r) => !r.review)).toBe(true)
+    for (const r of rows.listingRatings) expect([1, 2, 3, 4, 5]).toContain(r.stars)
+  })
+
+  it('spreads the saves over the last 30 days, so Popular in the market has something to show', () => {
+    const recent = rows.listingSaves.filter((s) => (s.createdAt as Date).getTime() > NOW.getTime() - 30 * DAY)
+    expect(recent).toHaveLength(rows.listingSaves.length)
+    expect(new Set(recent.map((s) => s.postId)).size).toBeGreaterThanOrEqual(3)
+  })
+
+  it('leaves out nothing without images: no listed post has images, so a seed with no blob store has all 11', () => {
+    expect(buildSeedRows(NOW, false).listings).toHaveLength(11)
+  })
+
+  it('gives Dana only read alerts about her listing', () => {
+    const mine = rows.notifications.filter((n) => n.type === 'listing_saved' || n.type === 'listing_reviewed')
+    expect(mine.map((n) => n.type).sort()).toEqual(['listing_reviewed', 'listing_saved'])
+    expect(mine.every((n) => n.recipientId === DEMO_USER_ID && n.readAt !== undefined && n.postId === 'p-14')).toBe(true)
+    const saved = mine.find((n) => n.type === 'listing_saved')
+    expect([...(saved?.actorIds ?? [])].sort()).toEqual(rows.listingSaves.filter((s) => s.postId === 'p-14').map((s) => s.userId).sort())
   })
 })
