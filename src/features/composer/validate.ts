@@ -2,8 +2,9 @@
 // the field rules here only choose which message says how to fix a field.
 import { LIMITS, charCount } from '@shared/domain/limits.ts'
 import { newPostInputSchema } from '@shared/domain/schemas.ts'
-import type { MediaMime, NewPostInput, PostImage, PostType, RepoRef } from '@shared/domain/types.ts'
+import type { ListingDraft, ListingInput, MediaMime, NewPostInput, PostImage, PostType, RepoRef } from '@shared/domain/types.ts'
 import { repoRefFromUrl } from '@shared/rules/github.ts'
+import { MARKET, isListable, normalizeTags } from '@shared/rules/market.ts'
 import { displayLength, floorLength, type HandleOf } from '@shared/rules/mentions.ts'
 import { isHttpUrl, parseVideoUrl } from '@/lib/urls'
 import type { ImageFailure } from './image-failure'
@@ -37,11 +38,29 @@ export interface ComposerState {
   caption: string
   /** Every type-specific field by name (`video`, `url`, `prompt`, `model`, `output`, `repo`, `liveUrl`), kept across type switches. */
   fields: Record<string, string>
-  /** The images in order (Image, Prompt and Link posts; kept, unsent, on a Video post). */
+  /** The images in order (Image, Prompt, Link and Code posts; kept, unsent, on a Video post). */
   images: ComposerImage[]
+  /** The market listing as typed (MK-spec §2); absent until the switch was touched. It is sent only for a post that can be listed. */
+  listing?: ListingDraft
 }
 
-export type FieldName = 'caption' | 'video' | 'url' | 'prompt' | 'model' | 'output' | 'repo' | 'liveUrl' | 'images'
+export type FieldName =
+  | 'caption'
+  | 'video'
+  | 'url'
+  | 'prompt'
+  | 'model'
+  | 'output'
+  | 'repo'
+  | 'liveUrl'
+  | 'images'
+  | 'code'
+  | 'language'
+  | 'sourceUrl'
+  | 'listingTitle'
+  | 'listingCategory'
+  | 'listingTags'
+  | 'listingNotes'
 
 /** The i18n key of the message that fixes a field. */
 export type ErrorKey =
@@ -54,12 +73,21 @@ export type ErrorKey =
   | 'composer.error.liveUrl'
   | 'composer.error.images'
   | 'composer.error.invalid'
+  | 'composer.error.codeRequired'
+  | 'composer.error.invalidCode'
+  | 'composer.error.sourceUrl'
+  | 'composer.error.listingTitle'
+  | 'composer.error.listingCategory'
+  | 'composer.error.tagInvalid'
 
 export type FieldErrors = Partial<Record<FieldName, ErrorKey>>
 
 export { repoRefFromUrl }
 
 export const EMPTY_STATE: ComposerState = { type: 'text', caption: '', fields: {}, images: [] }
+
+/** The listing switch as it first shows: off, with nothing typed. */
+export const EMPTY_LISTING: ListingDraft = { on: false, title: '', category: '', tags: [], notes: '' }
 
 /** A text post with images is an Image post (IM-spec §1). */
 export const effectiveType = (state: ComposerState): PostType => (state.type === 'text' && state.images.length > 0 ? 'image' : state.type)
@@ -87,7 +115,18 @@ export function repoSource(state: ComposerState): string {
 /** What GitHub detection said (SPEC §6.4.2): the lower-case `owner/name` of the repository found with a live site. */
 export interface Detection {
   liveDetectedFor?: string | null
+  /** GitHub says the listed repository is a template, so the Templates category is allowed (the server checks again). */
+  isTemplate?: boolean
 }
+
+/** The post can be listed in the market (MK-spec §2): a prompt or code post, or a link post whose address names a repository. */
+export const canList = (state: ComposerState): boolean => {
+  const type = effectiveType(state)
+  return isListable({ type, ...(type === 'link' && repoRefFromUrl(field(state, 'url')) ? { repo: repoRefFromUrl(field(state, 'url'))! } : {}) })
+}
+
+/** The listing the form will send: the switch is on and the post can be listed. */
+const listingOn = (state: ComposerState): ListingDraft | undefined => (state.listing?.on && canList(state) ? state.listing : undefined)
 
 /** How the form is measured, apart from what GitHub said. */
 export interface Measure {
@@ -110,8 +149,17 @@ function repoOf(state: ComposerState, detection: Detection): RepoRef | undefined
 }
 
 /** The field a schema issue at `path` belongs to, and the message that says how to fix it. */
-export function issueError(type: PostType, path: readonly PropertyKey[]): [FieldName, ErrorKey] {
+export function issueError(type: PostType, path: readonly PropertyKey[], message?: string): [FieldName, ErrorKey] {
   const [head, next] = path
+  if (head === 'code') return ['code', message === 'code_required' ? 'composer.error.codeRequired' : message === 'invalid_code' ? 'composer.error.invalidCode' : 'composer.error.invalid']
+  if (head === 'language') return ['language', 'composer.error.invalid']
+  if (head === 'sourceUrl') return ['sourceUrl', 'composer.error.sourceUrl']
+  if (head === 'listing') {
+    if (next === 'title') return ['listingTitle', 'composer.error.listingTitle']
+    if (next === 'category') return ['listingCategory', 'composer.error.listingCategory']
+    if (next === 'tags') return ['listingTags', message === 'invalid_tag' ? 'composer.error.tagInvalid' : 'composer.error.invalid']
+    if (next === 'notes') return ['listingNotes', 'composer.error.invalid']
+  }
   if (head === 'images') return ['images', 'composer.error.images']
   if (head === 'video') return ['video', 'composer.error.video']
   if (head === 'url') return ['url', 'composer.error.url']
@@ -120,7 +168,7 @@ export function issueError(type: PostType, path: readonly PropertyKey[]): [Field
     return type === 'link' ? ['url', 'composer.error.url'] : ['repo', 'composer.error.repo']
   }
   if (head === 'caption' || head === 'prompt' || head === 'model' || head === 'output') return [head, 'composer.error.invalid']
-  const primary: Record<PostType, FieldName> = { text: 'caption', image: 'caption', video: 'video', link: 'url', prompt: 'prompt', code: 'caption' }
+  const primary: Record<PostType, FieldName> = { text: 'caption', image: 'caption', video: 'video', link: 'url', prompt: 'prompt', code: 'code' }
   return [primary[type], 'composer.error.invalid']
 }
 
@@ -130,6 +178,8 @@ function candidate(state: ComposerState, detection: Detection): unknown {
   const common = caption ? { caption } : {}
   const images = readyImages(state)
   const withImages = images.length > 0 ? { images } : {}
+  const draft = listingOn(state)
+  const withListing = draft ? { listing: listingInput(draft) } : {}
   switch (effectiveType(state)) {
     case 'text':
       return { type: 'text', ...common }
@@ -143,7 +193,7 @@ function candidate(state: ComposerState, detection: Detection): unknown {
     case 'link': {
       const repo = repoOf(state, detection)
       // The preview is not sent: the server reads the page itself and stores its own (SPEC §6.6).
-      return { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}), ...withImages }
+      return { type: 'link', ...common, url: field(state, 'url').trim(), ...(repo ? { repo } : {}), ...withImages, ...withListing }
     }
     case 'prompt': {
       const model = field(state, 'model').trim()
@@ -157,9 +207,44 @@ function candidate(state: ComposerState, detection: Detection): unknown {
         ...(output.trim() ? { output } : {}),
         ...(repo ? { repo } : {}),
         ...withImages,
+        ...withListing,
+      }
+    }
+    case 'code': {
+      const language = field(state, 'language').trim()
+      const sourceUrl = field(state, 'sourceUrl').trim()
+      // The code is sent as typed: never trimmed (MK-spec §1).
+      return {
+        type: 'code',
+        ...common,
+        code: field(state, 'code'),
+        ...(language ? { language } : {}),
+        ...(sourceUrl ? { sourceUrl } : {}),
+        ...withImages,
+        ...withListing,
       }
     }
   }
+}
+
+/** The listing as the server takes it. The category may still be unchosen: the field rules say so before this is sent. */
+function listingInput(draft: ListingDraft): ListingInput {
+  const notes = draft.notes.trim()
+  return { title: draft.title.trim(), category: draft.category as ListingInput['category'], tags: draft.tags, ...(notes ? { notes } : {}) }
+}
+
+/** The problems of the listing fields, when the listing is on (MK-spec §2). */
+function listingErrors(draft: ListingDraft, detection: Detection): FieldErrors {
+  const errors: FieldErrors = {}
+  const title = draft.title.trim()
+  if (!title) errors.listingTitle = 'composer.error.listingTitle'
+  else if (charCount(title) > MARKET.titleMax) errors.listingTitle = 'composer.error.tooLong'
+  if (draft.category === '' || (draft.category === 'templates' && !detection.isTemplate)) errors.listingCategory = 'composer.error.listingCategory'
+  const { tags, invalid } = normalizeTags(draft.tags)
+  if (invalid.length > 0) errors.listingTags = 'composer.error.tagInvalid'
+  else if (tags.length > MARKET.tagsMax) errors.listingTags = 'composer.error.invalid'
+  if (charCount(draft.notes.trim()) > MARKET.notesMax) errors.listingNotes = 'composer.error.tooLong'
+  return errors
 }
 
 /** Every problem the current input has, required fields included (the screen shows those of fields the person touched). */
@@ -181,6 +266,15 @@ export function fieldErrors(state: ComposerState, detection: Detection = {}, mea
     if (charCount(field(state, 'output')) > LIMITS.output) errors.output = 'composer.error.tooLong'
     if (field(state, 'repo').trim() && !repoRefFromUrl(field(state, 'repo'))) errors.repo = 'composer.error.repo'
   }
+  if (type === 'code') {
+    const code = field(state, 'code')
+    if (!code.trim()) errors.code = 'composer.error.codeRequired'
+    else if (charCount(code) > LIMITS.code) errors.code = 'composer.error.tooLong'
+    else if (code.includes('\u0000')) errors.code = 'composer.error.invalidCode'
+    if (charCount(field(state, 'language').trim()) > LIMITS.language) errors.language = 'composer.error.tooLong'
+  }
+  const draft = listingOn(state)
+  if (draft) Object.assign(errors, listingErrors(draft, detection))
   // Every image must be uploaded and checked (a failed one is removed or retried first); an Image post needs at least one.
   if (takesImages(type) && (state.images.some((image) => image.status !== 'ready') || (type === 'image' && state.images.length === 0))) {
     errors.images = 'composer.error.images'
@@ -195,7 +289,7 @@ export function fieldErrors(state: ComposerState, detection: Detection = {}, mea
   const parsed = newPostInputSchema.safeParse(candidate(state, detection))
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      const [name, key] = issueError(type, issue.path)
+      const [name, key] = issueError(type, issue.path, issue.message)
       errors[name] ??= key
     }
   }
@@ -211,5 +305,7 @@ export function buildInput(state: ComposerState, detection: Detection = {}, meas
 
 /** Nothing typed anywhere: there is no draft worth keeping. */
 export function isBlank(state: ComposerState): boolean {
-  return !state.caption.trim() && Object.values(state.fields).every((value) => !value.trim()) && state.images.length === 0
+  const listing = state.listing
+  const listed = listing !== undefined && (listing.on || listing.title.trim() !== '' || listing.tags.length > 0 || listing.notes.trim() !== '')
+  return !state.caption.trim() && Object.values(state.fields).every((value) => !value.trim()) && state.images.length === 0 && !listed
 }

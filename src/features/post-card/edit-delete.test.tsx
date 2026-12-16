@@ -265,6 +265,24 @@ describe('editing', () => {
     await waitFor(() => expect(sent('PATCH').map((r) => r.body)).toEqual([{ prompt: 'Do it well', output: '' }]))
   })
 
+  it('edits the code, language and source of a code post, byte for byte; clearing the language removes it', async () => {
+    posts = [mine({ type: 'code', code: 'a\tb  ', language: 'Python', sourceUrl: 'https://github.com/a/b' })]
+    server.use(patching())
+    open()
+    await choose(en.post.edit)
+    const dialog = await editDialog()
+    const code = await waitFor(() => box(dialog, en.composer.code.label))
+    expect(code).toHaveValue('a\tb  ')
+    expect(code).toHaveAttribute('dir', 'ltr')
+    const language = within(dialog).getByRole('combobox', { name: en.composer.code.language })
+    expect(language).toHaveValue('Python')
+    await userEvent.click(code)
+    await userEvent.keyboard('{Control>}{End}{/Control}{Tab}z')
+    await userEvent.clear(language)
+    await userEvent.click(save(dialog))
+    await waitFor(() => expect(sent('PATCH').map((r) => r.body)).toEqual([{ code: 'a\tb    z', language: '' }]))
+  })
+
   it('edits the address of a link post', async () => {
     posts = [mine({ type: 'link', url: 'https://example.com/a' })]
     server.use(patching())

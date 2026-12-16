@@ -92,6 +92,13 @@ describe('on a phone', () => {
     expect(await screen.findByRole('button', { name: en.composer.images.add })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: en.composer.type.image })).toHaveAttribute('aria-pressed', 'true')
   })
+
+  it('/compose?type=code selects Code and shows the code box', async () => {
+    width(false)
+    open('/compose?type=code')
+    expect(await screen.findByRole('textbox', { name: en.composer.code.label })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en.composer.type.code })).toHaveAttribute('aria-pressed', 'true')
+  })
 })
 
 describe('from 640 px', () => {

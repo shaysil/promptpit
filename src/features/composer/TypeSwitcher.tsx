@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ImageIcon, LinkIcon, TerminalIcon, TypeIcon, VideoIcon } from 'lucide-react'
+import { CodeXmlIcon, ImageIcon, LinkIcon, TerminalIcon, TypeIcon, VideoIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PostType } from '@/data'
 import { cn } from '@/lib/utils'
@@ -8,7 +8,7 @@ import { POST_TYPES, type ComposerType } from './type-param'
 interface TypeSwitcherProps {
   value: PostType
   onChange(type: PostType): void
-  /** Types on offer; defaults to all five. */
+  /** Types on offer; defaults to all six. */
   types?: readonly ComposerType[]
 }
 
@@ -19,6 +19,7 @@ const MARKS: Record<ComposerType, { tint: string; icon: ReactNode }> = {
   video: { tint: 'bg-tint-blush text-on-tint', icon: <VideoIcon aria-hidden className="size-4" /> },
   link: { tint: 'bg-tint-sky text-on-tint', icon: <LinkIcon aria-hidden className="size-4" /> },
   prompt: { tint: 'bg-brand-soft text-brand-text', icon: <TerminalIcon aria-hidden className="size-4" /> },
+  code: { tint: 'bg-tint-butter text-on-tint', icon: <CodeXmlIcon aria-hidden className="size-4" /> },
 }
 
 /**

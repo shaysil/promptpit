@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataError, lastSignedInId, useCurrentUser, useData, useOnline, type Post, type PostType } from '@/data'
-import type { PostImage } from '@/data/types'
+import type { ListingDraft, PostImage } from '@/data/types'
 import { useHandleOf } from '@/components/mentions/useMentionState'
 import { toast } from '@/lib/toast'
 import { useImages, type ImagesController } from './useImages'
 import {
   EMPTY_STATE,
   buildInput,
+  canList,
   effectiveType,
   fieldErrors,
   isBlank,
@@ -45,12 +46,17 @@ export type SubmitFailure =
   | 'composer.error.signedOutUnsaved'
   | 'composer.error.imagesPaused'
   | 'composer.error.imageExpired'
+  | 'composer.error.listingRate'
   | 'common.actionFailed'
 
 /** `hasImages`: the post carried images, so a refusal as invalid is most likely an image the server no longer accepts (older than a day). */
 function failureKey(error: unknown, hasImages: boolean): SubmitFailure {
   if (error instanceof DataError) {
     if (error.reason === 'uploads_paused') return 'composer.error.imagesPaused'
+    // The listing's own limit (10 in 10 minutes) is told apart from the post limit, which has no reason.
+    if (error.reason === 'listing_rate') return 'composer.error.listingRate'
+    // Not reachable from the form (it only offers what can be listed): not an image problem either.
+    if (error.reason === 'not_listable' || error.reason === 'template_only') return 'common.actionFailed'
     if (hasImages && (error.reason === 'media_invalid' || error.code === 'invalid')) return 'composer.error.imageExpired'
   }
   switch (error instanceof DataError ? error.code : undefined) {
@@ -74,6 +80,10 @@ export interface Composer {
   /** Text was pressed while images are in the form: it did nothing, and the screen says why until the next change. */
   typeHint: boolean
   setType(type: PostType): void
+  /** The listing fields of the form (MK-spec §2). */
+  setListing(listing: ListingDraft): void
+  /** The post can be listed: the switch shows. */
+  listable: boolean
   /** `caption` sets the caption; any other name is a type-specific field. */
   setField(name: string, value: string): void
   /** Marks a field as visited (on blur), so its message shows. */
@@ -166,6 +176,7 @@ export function useComposer(initialType?: PostType): Composer {
           type: current.type,
           caption: current.caption,
           fields: current.fields,
+          ...(current.listing ? { listing: current.listing } : {}),
           ...(images.length > 0 ? { images } : {}),
           savedAt: new Date().toISOString(),
         })
@@ -194,14 +205,20 @@ export function useComposer(initialType?: PostType): Composer {
     void data.drafts.restore(userId).then(({ draft, expired }) => {
       if (!live) return
       if (draft && !edited.current) {
-        const next: Typed = { type: initialType ?? draft.type, caption: draft.caption, fields: draft.fields }
+        const next: Typed = { type: initialType ?? draft.type, caption: draft.caption, fields: draft.fields, ...(draft.listing ? { listing: draft.listing } : {}) }
         const images = (draft.images ?? []).map(fromDraft)
         latest.current = { ...next, images }
         setTyped(next)
         replace(images)
         if (expired) toast(tRef.current('composer.images.expired'))
         // What was typed in an earlier visit shows its messages at once, so a draft that cannot be posted says why.
-        setTouched(new Set(['caption', ...Object.entries(next.fields).filter(([, value]) => value.trim()).map(([name]) => name)]))
+        setTouched(
+          new Set([
+            'caption',
+            ...Object.entries(next.fields).filter(([, value]) => value.trim()).map(([name]) => name),
+            ...(next.listing?.title.trim() ? ['listingTitle'] : []),
+          ]),
+        )
         setDraftStatus('saved')
       }
       setLoaded(true)
@@ -255,6 +272,7 @@ export function useComposer(initialType?: PostType): Composer {
     },
     [change],
   )
+  const setListing = useCallback((listing: ListingDraft) => change((current) => ({ ...current, listing })), [change])
   const addImages = useCallback(
     (files: readonly File[]) => {
       if (!takesImages(typedRef.current.type)) return 0
@@ -343,6 +361,8 @@ export function useComposer(initialType?: PostType): Composer {
     acceptsImages: takesImages(state.type),
     typeHint,
     setType,
+    setListing,
+    listable: canList(state),
     setField,
     touch,
     errors,

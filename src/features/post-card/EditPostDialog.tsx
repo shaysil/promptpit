@@ -12,6 +12,7 @@ import { DataError, useData, usePost, useSession } from '@/data'
 import type { Post } from '@/data/types'
 import { useHandleOf } from '@/components/mentions/useMentionState'
 import { CaptionField } from '@/features/composer/fields/CaptionField'
+import { CodeFields } from '@/features/composer/fields/CodeFields'
 import { ImagesField } from '@/features/composer/fields/ImagesField'
 import { LinkField } from '@/features/composer/fields/LinkField'
 import { PromptFields } from '@/features/composer/fields/PromptFields'
@@ -113,6 +114,7 @@ function EditForm({ post, actorId, captionRef, busyRef, onClose }: EditFormProps
         <LinkField value={field('url')} error={errors.url} onChange={(value) => set('url', value)} onBlur={() => {}} />
       ) : null}
       {post.type === 'prompt' ? <PromptFields field={field} errors={errors} set={set} touch={() => {}} withRepo={false} /> : null}
+      {post.type === 'code' ? <CodeFields field={field} errors={errors} set={set} touch={() => {}} /> : null}
       {editsImages(post.type) ? (
         <ImagesField
           type={post.type}

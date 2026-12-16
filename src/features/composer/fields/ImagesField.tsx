@@ -46,7 +46,7 @@ export function ImagesField({ type, images, limitHit, onAdd, onFull, onRemove, o
   const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(announceTimer.current), [])
   const full = images.length >= MEDIA_LIMITS.maxImages
-  const screenshots = type === 'prompt' || type === 'link'
+  const screenshots = type === 'prompt' || type === 'link' || type === 'code'
   const waiting = images.some((image) => image.status === 'processing' || image.status === 'uploading')
 
   // The moved image has a new place in the list: its button keeps the focus (an edge button is not enabled, so the other one).

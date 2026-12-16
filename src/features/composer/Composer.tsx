@@ -5,7 +5,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import type { PostType } from '@/data'
 import { cn } from '@/lib/utils'
+import { ListingFields } from '@/features/market/ListingFields'
 import { CaptionField } from './fields/CaptionField'
+import { CodeFields } from './fields/CodeFields'
 import { ImagesField } from './fields/ImagesField'
 import { LinkField } from './fields/LinkField'
 import { PromptFields } from './fields/PromptFields'
@@ -14,6 +16,10 @@ import { VideoField } from './fields/VideoField'
 import { announcePosted } from './posted'
 import { TypeSwitcher } from './TypeSwitcher'
 import { useComposer } from './useComposer'
+import { EMPTY_LISTING } from './validate'
+
+/** The listing field names of the form, as the composer's errors know them. */
+const LISTING_FIELD = { title: 'listingTitle', category: 'listingCategory', tags: 'listingTags', notes: 'listingNotes' } as const
 
 interface ComposerProps {
   initialType?: PostType
@@ -118,6 +124,7 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
         </>
       ) : null}
       {state.type === 'prompt' ? <PromptFields field={field} errors={errors} set={setField} touch={touch} onLiveDetected={composer.setLiveDetected} /> : null}
+      {state.type === 'code' ? <CodeFields field={field} errors={errors} set={setField} touch={touch} /> : null}
       {composer.acceptsImages ? (
         <ImagesField
           type={state.type}
@@ -129,6 +136,15 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
           onMove={images.move}
           onAlt={images.setAlt}
           onRetry={images.retry}
+        />
+      ) : null}
+      {composer.listable ? (
+        <ListingFields
+          value={state.listing ?? EMPTY_LISTING}
+          onChange={composer.setListing}
+          isTemplate={false}
+          errors={{ title: errors.listingTitle, category: errors.listingCategory, tags: errors.listingTags, notes: errors.listingNotes }}
+          touch={(name) => touch(LISTING_FIELD[name])}
         />
       ) : null}
       {composer.typeHint ? (

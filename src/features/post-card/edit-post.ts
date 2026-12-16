@@ -5,8 +5,7 @@ import type { Post, PostPatch, PostType } from '@/data/types'
 import { fieldErrors, readyImages, type ComposerImage, type ComposerState, type FieldErrors, type FieldName } from '@/features/composer/validate'
 
 // The text fields only: the image list of an edit (IM-spec §1) is its own control (`ImagesField`) and its own patch value.
-// The code fields (`code`, `language`, `sourceUrl`) join them with the Code post's edit form (MK.11).
-type PatchField = Exclude<keyof PostPatch, 'images' | 'code' | 'language' | 'sourceUrl'>
+type PatchField = Exclude<keyof PostPatch, 'images'>
 
 /** What the author may change, by post type (the server's list). The type, the video and an attached repo stay. */
 const EDITABLE: Record<PostType, readonly PatchField[]> = {
@@ -15,11 +14,11 @@ const EDITABLE: Record<PostType, readonly PatchField[]> = {
   video: ['caption'],
   link: ['caption', 'url'],
   prompt: ['caption', 'prompt', 'model', 'output'],
-  code: ['caption'],
+  code: ['caption', 'code', 'language', 'sourceUrl'],
 }
 
-/** The post types whose images the author can change: an Image post (keeps at least one), and Prompt and Link posts (Screenshots). */
-export const editsImages = (type: PostType): boolean => type === 'image' || type === 'prompt' || type === 'link'
+/** The post types whose images the author can change: an Image post (keeps at least one), and Prompt, Link and Code posts (Screenshots). */
+export const editsImages = (type: PostType): boolean => type === 'image' || type === 'prompt' || type === 'link' || type === 'code'
 
 const imagesOf = (post: Post) => ('images' in post ? (post.images ?? []) : [])
 
@@ -30,6 +29,10 @@ const TIDY: Record<PatchField, (value: string) => string> = {
   model: (value) => value.trim(),
   prompt: (value) => value.trimEnd(),
   output: (value) => (value.trim() ? value.trimEnd() : ''),
+  // The code is compared and sent as it is, byte for byte (MK-spec §1).
+  code: (value) => value,
+  language: (value) => value.trim(),
+  sourceUrl: (value) => value.trim(),
 }
 
 const stored = (post: Post, name: PatchField): string => (post as Partial<Record<PatchField, string>>)[name] ?? ''

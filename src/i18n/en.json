@@ -257,7 +257,8 @@
       "prompt": "Prompt",
       "repo": "Repo",
       "video": "Video",
-      "image": "Image"
+      "image": "Image",
+      "code": "Code"
     },
     "side": {
       "profileLabel": "Your profile",
@@ -273,7 +274,17 @@
     }
   },
   "market": {
-    "title": "Market"
+    "title": "Market",
+    "category": {
+      "prompts": "Prompts",
+      "prompt_packs": "Prompt packs",
+      "agent_skills": "Agent skills",
+      "claude_md": "CLAUDE.md files",
+      "code_snippets": "Code snippets",
+      "ui_components": "UI components",
+      "templates": "Templates",
+      "scripts_tools": "Scripts and tools"
+    }
   },
   "people": {
     "title": "People",
@@ -354,6 +365,7 @@
       "video": "Video",
       "link": "Link",
       "prompt": "Prompt",
+      "code": "Code",
       "removeImagesFirst": "Remove the images to make a Text post"
     },
     "caption": {
@@ -378,6 +390,21 @@
       "modelOptions": "Model suggestions",
       "output": "Output (optional)",
       "outputPlaceholder": "What it produced. Markdown works."
+    },
+    "code": {
+      "label": "Code",
+      "hint": "Tab adds two spaces. Escape, then Tab, moves on.",
+      "language": "Language (optional)",
+      "source": "Source link (optional)"
+    },
+    "listing": {
+      "switch": "List in the market",
+      "title": "Title",
+      "category": "Category",
+      "tags": "Tags (optional)",
+      "tagsFull": "Up to {{max}} tags.",
+      "removeTag": "Remove tag {{tag}}",
+      "notes": "Notes (optional)"
     },
     "repo": {
       "label": "GitHub repository (optional)",
@@ -449,7 +476,14 @@
       "signedOutUnsaved": "Your session ended, and your device storage is full, so the draft isn't saved. Copy what you wrote before signing in again.",
       "images": "Add an image, and wait for each one to finish uploading.",
       "imagesPaused": "Image uploads are paused: the shared storage is full. Tell the course admin.",
-      "imageExpired": "An image in this post expired. Remove it and add it again."
+      "imageExpired": "An image in this post expired. Remove it and add it again.",
+      "codeRequired": "Add the code to post",
+      "invalidCode": "The code has a null character",
+      "sourceUrl": "Use a github.com or gist.github.com link",
+      "listingTitle": "Add a title",
+      "listingCategory": "Choose a category",
+      "tagInvalid": "Use letters, digits and hyphens",
+      "listingRate": "You're listing fast. Wait a few minutes."
     }
   },
   "auth": {
