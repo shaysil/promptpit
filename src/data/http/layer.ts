@@ -12,6 +12,7 @@ import { createDevice } from './device'
 import { createDrafts } from './drafts'
 import { createFriends } from './friends'
 import { createLikes } from './likes'
+import { createMarket } from './market'
 import { createMedia, mediaExists } from './media'
 import { createNotifications } from './notifications'
 import { createPosts } from './posts'
@@ -57,6 +58,7 @@ export function createHttpDataLayer(opts: {
     chat: createLazyChat(ctx, { drafts }),
     presence: createPresence(ctx),
     media: createMedia(ctx, opts.uploadRetryMs === undefined ? {} : { retryMs: opts.uploadRetryMs }),
+    market: createMarket(ctx),
     prefs: createPrefs(ctx),
     admin: createAdmin(ctx),
     // A static `import.meta.env.DEV`, so a production build drops createDemo and the dev paths with it.

@@ -79,6 +79,7 @@ const KNOWN: Record<ServerEvent['t'], true> = {
   'feed.posted': true,
   'post.counts': true,
   'comment.changed': true,
+  'listing.changed': true,
   pong: true,
 }
 
@@ -264,6 +265,14 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       case 'comment.changed':
         if (event.actorId !== me) invalidate(keys.commentsOf(event.postId))
         return
+      case 'listing.changed':
+        if (event.actorId === me) return
+        invalidate(keys.listing(event.postId))
+        invalidate(keys.listingRatings(event.postId))
+        invalidate(keys.marketPopular)
+        // The lists are many pages long: they read again when they are next shown, not under the person's finger.
+        invalidate(keys.marketLists, 'none')
+        return
       case 'pong':
         return
     }
@@ -351,6 +360,11 @@ export function createRealtime(o: RealtimeOptions): Realtime {
       if (typeof conversationId === 'string') void catchUpThread(conversationId, run)
     }
     refreshPolled(keys.conversations)
+    // What a missed `listing.changed` leaves stale. Polling reads the open listing and Popular; the lists read when shown.
+    invalidate(keys.listings)
+    invalidate(keys.listingRatingsAll)
+    invalidate(keys.marketPopular)
+    invalidate(keys.marketLists, 'none')
   }
 
   // --- The connection ----------------------------------------------------------------------------------------------

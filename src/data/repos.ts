@@ -8,7 +8,17 @@ import type {
   MessageWire,
   PrivacyPrefs,
 } from '@shared/chat-api.ts'
-import type { MessageImageView } from '@shared/domain/types.ts'
+import type { ListingInput, ListingUseVia, Stars, MessageImageView } from '@shared/domain/types.ts'
+import type {
+  ListingWire,
+  MarketCardWire,
+  MarketPageWire,
+  MarketQuery,
+  RatingResult,
+  RatingsPageWire,
+  SaveResult,
+  TagSuggestion,
+} from '@shared/market-api.ts'
 import type { DataError } from '@shared/domain/errors.ts'
 import type { AccountSummary, MediaCohortWire, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 import type { CropBox, ProcessedImage } from '@/lib/image/types'
@@ -268,6 +278,36 @@ export interface MediaRepo {
   cohort(): Promise<MediaCohortWire>
 }
 
+/**
+ * The code market (MK-spec "Client"). The signed-in person is the session's: no call takes an actor id. `setSaved`, `rate` and
+ * `unrate` show their change in every cached copy of the listing (its own query, the market lists, Popular) before the server
+ * answers, and take it back when the server refuses (`offline`, `not_found`, `forbidden`/`own_listing`, `rate_limited`).
+ */
+export interface MarketRepo {
+  /** Pages of 10; `nextCursor` is opaque (an offset), so a page may repeat a card: the hooks keep each `postId` once. */
+  search(q: Partial<MarketQuery>, cursor?: string): Promise<MarketPageWire>
+  /** Rejects `not_found` for an unlisted listing that is not the person's own. */
+  listing(postId: string): Promise<ListingWire>
+  /** The author lists (or edits, or lists again) a post; the post and the listing show it at once. Rejects `not_listable`, `template_only`, `conflict`, `rate_limited`. */
+  putListing(postId: string, input: ListingInput): Promise<ListingWire>
+  /** Idempotent. Saves, ratings and the used count are kept. */
+  unlist(postId: string): Promise<void>
+  /** Rejects `forbidden`/`own_listing` for the author's own listing, `not_found` for an unlisted one. */
+  setSaved(postId: string, on: boolean): Promise<SaveResult>
+  rate(postId: string, input: { stars: Stars; review?: string }): Promise<RatingResult>
+  unrate(postId: string): Promise<RatingResult>
+  /** 20 a page, newest first. */
+  ratings(postId: string, cursor?: string): Promise<RatingsPageWire>
+  /** Admins only (`forbidden` for anyone else): the whole rating, review included. */
+  removeRating(postId: string, userId: string): Promise<void>
+  /** The first use of the person counts; the server answers 204 for the rest. Rejects `rate_limited` over 60 a minute. */
+  recordUse(postId: string, via: ListingUseVia): Promise<void>
+  /** At most 8 tags that start with `prefix`, most used first. */
+  tags(prefix: string): Promise<TagSuggestion[]>
+  /** At most 3 listings; empty when there are none. */
+  popular(): Promise<MarketCardWire[]>
+}
+
 export interface PrefsRepo {
   getUi(): UiPrefs
   setUi(patch: Partial<UiPrefs>): UiPrefs
@@ -307,6 +347,7 @@ export interface DataLayer {
   chat: ChatRepo
   presence: PresenceRepo
   media: MediaRepo
+  market: MarketRepo
   prefs: PrefsRepo
   admin: AdminRepo
   demo: DemoRepo

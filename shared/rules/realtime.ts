@@ -82,6 +82,7 @@ export type RoutedEvent =
   | { t: 'feed.posted'; authorId: ID }
   | { t: 'post.counts' }
   | { t: 'comment.changed' }
+  | { t: 'listing.changed' }
   | { t: 'pong' }
 
 /**
@@ -117,6 +118,7 @@ export function audienceFor(e: RoutedEvent, recipientId?: ID): Audience | null {
       return { kind: 'everyone', except: e.authorId }
     case 'post.counts':
     case 'comment.changed':
+    case 'listing.changed':
       return { kind: 'everyone' }
     default:
       return null

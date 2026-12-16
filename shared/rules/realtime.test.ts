@@ -173,6 +173,8 @@ describe('audienceFor', () => {
     const changed = { t: 'comment.changed', postId: 'p', actorId: A } as const
     expect(audienceFor(counts)).toEqual({ kind: 'everyone' })
     expect(audienceFor(changed)).toEqual({ kind: 'everyone' })
+    const listing = { t: 'listing.changed', postId: 'p', actorId: A } as const
+    expect(audienceFor(listing)).toEqual({ kind: 'everyone' })
   })
 
   it('has no audience for pong (answered on the one socket) or an unknown kind', () => {

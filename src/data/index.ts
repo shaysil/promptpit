@@ -19,6 +19,19 @@ export type {
   PrivacyPrefs,
   SharedPostWire,
 } from '@shared/chat-api.ts'
+export type {
+  ListingWire,
+  MarketCardWire,
+  MarketPageWire,
+  MarketQuery,
+  MarketSort,
+  MarketTab,
+  RatingResult,
+  RatingsPageWire,
+  RatingWire,
+  SaveResult,
+  TagSuggestion,
+} from '@shared/market-api.ts'
 export type { AccountSummary, IncomingRequest, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 export { PASSWORD_MAX } from '@shared/data-api.ts'
 export type { SocialProvider } from '@shared/domain/social.ts'

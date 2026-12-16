@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, ResetResult, SessionInfo, SimulateResult, UnreadCount } from '@shared/data-api.ts'
 import { SOCIAL_PROVIDERS } from '@shared/domain/social.ts'
 import { LISTING_CATEGORIES } from '@shared/rules/market.ts'
+import type { ListingWire, MarketCardWire, MarketPageWire, RatingResult, RatingsPageWire, SaveResult, TagSuggestion } from '@shared/market-api.ts'
 import type { AlertPrefs, Comment, FriendRequest, FriendState, Post, User } from '@shared/domain/types.ts'
 
 const str = z.string()
@@ -178,3 +179,44 @@ export const accounts: z.ZodType<AccountSummary[]> = z.array(
 /** The demo tools (M2.12). */
 export const simulateResult: z.ZodType<SimulateResult> = z.looseObject({ actions: z.number() })
 export const resetResult: z.ZodType<ResetResult> = z.looseObject({ inserted: z.number() })
+
+// The code market (MK.3 shapes).
+const stars = z.literal([1, 2, 3, 4, 5])
+
+export const listingWire: z.ZodType<ListingWire> = z.looseObject({
+  postId: str,
+  title: str,
+  category: z.enum(LISTING_CATEGORIES),
+  tags: z.array(str),
+  notes: opt,
+  isTemplate: z.boolean().optional(),
+  listedAt: str,
+  unlistedAt: opt,
+  updatedAt: str,
+  saveCount: z.number(),
+  usedCount: z.number(),
+  ratingCount: z.number(),
+  ratingSum: z.number(),
+  listed: z.boolean(),
+  viewerSaved: z.boolean(),
+  viewerRating: z.looseObject({ stars, review: opt }).optional(),
+})
+
+export const marketCard: z.ZodType<MarketCardWire> = z.looseObject({
+  postId: str,
+  type: z.enum(['prompt', 'code', 'link']),
+  listing: listingWire,
+  author: user,
+  preview: opt,
+  repo: repo.optional(),
+})
+export const marketCards = z.array(marketCard)
+export const marketPage: z.ZodType<MarketPageWire> = z.looseObject({ items: marketCards, nextCursor: str.nullable() })
+
+export const ratingsPage: z.ZodType<RatingsPageWire> = z.looseObject({
+  items: z.array(z.looseObject({ postId: str, user, stars, review: opt, createdAt: str, editedAt: opt })),
+  nextCursor: str.nullable(),
+})
+export const saveResult: z.ZodType<SaveResult> = z.looseObject({ saved: z.boolean(), saveCount: z.number() })
+export const ratingResult: z.ZodType<RatingResult> = z.looseObject({ ratingCount: z.number(), ratingSum: z.number() })
+export const tagSuggestions: z.ZodType<TagSuggestion[]> = z.array(z.looseObject({ tag: str, count: z.number() }))
