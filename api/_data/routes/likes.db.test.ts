@@ -42,11 +42,11 @@ describe('PUT and DELETE /posts/:id/like', () => {
   it('B likes: count 1 and A has the group [B]; C likes: [C, B]; C unlikes: [B]', async () => {
     const first = await as(b)<LikeResult>('PUT', DATA_ROUTES.postLike(postId))
     expect(first.status).toBe(200)
-    expect(first.data).toEqual({ liked: true, likeCount: 1 })
+    expect(first.data).toEqual({ liked: true, likeCount: 1, reaction: 'like' })
     expect(await likeAlerts(a.id)).toHaveLength(1)
     expect((await likeAlerts(a.id))[0]).toMatchObject({ actorIds: [b.id], groupKey: `like:${postId}`, readAt: null })
 
-    expect((await as(c)<LikeResult>('PUT', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: true, likeCount: 2 })
+    expect((await as(c)<LikeResult>('PUT', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: true, likeCount: 2, reaction: 'like' })
     const grouped = await likeAlerts(a.id)
     expect(grouped).toHaveLength(1)
     expect(grouped[0]!.actorIds).toEqual([c.id, b.id])
@@ -77,14 +77,14 @@ describe('PUT and DELETE /posts/:id/like', () => {
 
   it('a person liking their own post creates no alert', async () => {
     const res = await as(a)<LikeResult>('PUT', DATA_ROUTES.postLike(postId))
-    expect(res.data).toEqual({ liked: true, likeCount: 1 })
+    expect(res.data).toEqual({ liked: true, likeCount: 1, reaction: 'like' })
     expect(await db().select().from(notifications)).toHaveLength(0)
   })
 
   it('liking is idempotent: a second PUT keeps count 1, one row, one actor; DELETE twice never goes below 0', async () => {
     await as(b)('PUT', DATA_ROUTES.postLike(postId))
     const again = await as(b)<LikeResult>('PUT', DATA_ROUTES.postLike(postId))
-    expect(again.data).toEqual({ liked: true, likeCount: 1 })
+    expect(again.data).toEqual({ liked: true, likeCount: 1, reaction: 'like' })
     expect(await likeRows()).toHaveLength(1)
     expect((await likeAlerts(a.id))[0]!.actorIds).toEqual([b.id])
 
@@ -124,8 +124,8 @@ describe('PUT and DELETE /posts/:id/like', () => {
     ])
     expect(results.map((r) => r.status)).toEqual([200, 200])
     expect(results.map((r) => r.data)).toEqual([
-      { liked: true, likeCount: 1 },
-      { liked: true, likeCount: 1 },
+      { liked: true, likeCount: 1, reaction: 'like' },
+      { liked: true, likeCount: 1, reaction: 'like' },
     ])
     expect(await likeRows()).toHaveLength(1)
     expect(await countOf()).toBe(1)
@@ -182,9 +182,106 @@ describe('PUT and DELETE /posts/:id/like', () => {
   })
 
   it('takes the person from the session: there is no way to like as somebody else', async () => {
-    const res = await as(b)('PUT', DATA_ROUTES.postLike(postId), { userId: c.id })
+    const refused = await as(b)('PUT', DATA_ROUTES.postLike(postId), { userId: c.id }) // the body has no such field (strict)
+    expect(refused.status).toBe(400)
+    expect(await likeRows()).toHaveLength(0)
+    const res = await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
     expect(res.status).toBe(200)
     expect((await likeRows()).map((r) => r.userId)).toEqual([b.id])
+  })
+})
+
+const put = (p: Person, body?: unknown) => as(p)<LikeResult>('PUT', DATA_ROUTES.postLike(postId), body)
+
+describe('reactions on PUT /posts/:id/like (UX-spec §9.3)', () => {
+  it('takes no body, {} and { reaction }: an existing row and a new like with no body read as like', async () => {
+    expect((await put(b)).data).toEqual({ liked: true, likeCount: 1, reaction: 'like' })
+    expect((await put(c, {})).data).toEqual({ liked: true, likeCount: 2, reaction: 'like' })
+    const fire = await put(d, { reaction: 'fire' })
+    expect(fire.status).toBe(200)
+    expect(fire.data).toEqual({ liked: true, likeCount: 3, reaction: 'fire', topReactions: ['like', 'fire'] })
+    expect((await likeRows()).map((r) => [r.userId, r.reaction]).sort()).toEqual([[b.id, 'like'], [c.id, 'like'], [d.id, 'fire']].sort())
+  })
+
+  it('refuses an unknown reaction and an unknown key with invalid_input, and writes nothing', async () => {
+    for (const body of [{ reaction: 'love' }, { x: 1 }, { reaction: '' }, { reaction: 3 }]) {
+      const res = await put(b, body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+      expect(res.error?.code).toBe('invalid_input')
+    }
+    expect(await likeRows()).toHaveLength(0)
+    expect(await countOf()).toBe(0)
+  })
+
+  it('replacing keeps created_at and the count, adds no alert row and leaves the actor in the group', async () => {
+    await put(b, { reaction: 'laugh' })
+    const [before] = await likeRows()
+    const [alertBefore] = await likeAlerts(a.id)
+    await new Promise((r) => setTimeout(r, 15))
+    const res = await put(b, { reaction: 'fire' })
+    expect(res.data).toEqual({ liked: true, likeCount: 1, reaction: 'fire', topReactions: ['fire'] })
+    const [after] = await likeRows()
+    expect(after!.reaction).toBe('fire')
+    expect(after!.createdAt.getTime()).toBe(before!.createdAt.getTime())
+    expect(await countOf()).toBe(1)
+    const alerts = await likeAlerts(a.id)
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toMatchObject({ id: alertBefore!.id, actorIds: [b.id] })
+    expect(alerts[0]!.updatedAt.getTime()).toBe(alertBefore!.updatedAt.getTime()) // the group does not move
+    expect(await db().select().from(notifications)).toHaveLength(1)
+  })
+
+  it('replacing back to like gives no topReactions; the same reaction twice changes nothing', async () => {
+    await put(b, { reaction: 'fire' })
+    expect((await put(b, { reaction: 'fire' })).data).toEqual({ liked: true, likeCount: 1, reaction: 'fire', topReactions: ['fire'] })
+    expect((await put(b, { reaction: 'like' })).data).toEqual({ liked: true, likeCount: 1, reaction: 'like' })
+  })
+
+  it('does not bring a read alert back when the reaction changes', async () => {
+    await put(b)
+    await db().update(notifications).set({ readAt: new Date() })
+    await put(b, { reaction: 'wow' })
+    const alerts = await likeAlerts(a.id)
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]!.readAt).not.toBeNull()
+  })
+
+  it('two devices of one person reacting fire and wow at once end with one row and count 1', async () => {
+    const laptop = await signInAgain(app, b)
+    const results = await Promise.all([
+      client(app, b.cookie)<LikeResult>('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' }),
+      client(app, laptop)<LikeResult>('PUT', DATA_ROUTES.postLike(postId), { reaction: 'wow' }),
+    ])
+    expect(results.map((r) => r.status)).toEqual([200, 200])
+    expect(await likeRows()).toHaveLength(1)
+    expect(await countOf()).toBe(1)
+    expect(['fire', 'wow']).toContain((await likeRows())[0]!.reaction)
+    expect(await likeAlerts(a.id)).toHaveLength(1)
+  })
+
+  it('a person reacting to their own post gets no alert; unliking after a replace takes the person out of the unread group', async () => {
+    await put(a, { reaction: 'fire' })
+    expect(await db().select().from(notifications)).toHaveLength(0)
+    await put(b, { reaction: 'laugh' })
+    await put(c)
+    await put(b, { reaction: 'fire' })
+    expect((await likeAlerts(a.id))[0]!.actorIds).toEqual([c.id, b.id])
+    await as(b)('DELETE', DATA_ROUTES.postLike(postId))
+    expect((await likeAlerts(a.id))[0]!.actorIds).toEqual([c.id])
+  })
+
+  it('DELETE answers as before, and a post delete removes the rows with their reactions', async () => {
+    await put(b, { reaction: 'insight' })
+    expect((await as(b)<LikeResult>('DELETE', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false, likeCount: 0 })
+    await put(c, { reaction: 'celebrate' })
+    expect((await as(a)('DELETE', DATA_ROUTES.post(postId))).status).toBe(204)
+    expect(await db().select().from(likes)).toHaveLength(0)
+  })
+
+  it('GET reports the caller reaction', async () => {
+    await put(b, { reaction: 'wow' })
+    expect((await as(b)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: true, reaction: 'wow' })
+    expect((await as(c)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false })
   })
 })
 
@@ -192,7 +289,7 @@ describe('GET /posts/:id/like and /likers', () => {
   it('says whether the caller likes the post', async () => {
     expect((await as(b)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false })
     await as(b)('PUT', DATA_ROUTES.postLike(postId))
-    expect((await as(b)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: true })
+    expect((await as(b)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: true, reaction: 'like' })
     expect((await as(c)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false })
   })
 

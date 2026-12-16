@@ -94,7 +94,7 @@ describe('likes', () => {
     await as(b)('PUT', DATA_ROUTES.postLike(postId))
     quiet()
     const again = await as(b)<LikeResult>('PUT', DATA_ROUTES.postLike(postId))
-    expect(again.data).toEqual({ liked: true, likeCount: 1 })
+    expect(again.data).toEqual({ liked: true, likeCount: 1, reaction: 'like' })
     expect(rec.calls).toEqual([])
   })
 
@@ -441,6 +441,66 @@ describe('comment locks', () => {
   })
 })
 
+describe('reactions (UX-spec §9.3)', () => {
+  it('a new reaction sends post.counts with reactions, and alert.changed to the author', async () => {
+    const postId = await mkPost(a)
+    quiet()
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    expect(rec.events).toEqual([
+      { t: 'post.counts', postId, likeCount: 1, commentCount: 0, actorId: b.id, reactions: ['fire'] },
+      { t: 'alert.changed', unread: 1 },
+    ])
+  })
+
+  it('a replace sends one post.counts with the new reactions and no alert.changed', async () => {
+    const postId = await mkPost(a)
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'laugh' })
+    quiet()
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    expect(rec.events).toEqual([{ t: 'post.counts', postId, likeCount: 1, commentCount: 0, actorId: b.id, reactions: ['fire'] }])
+    expect(alertsTo(a)).toEqual([])
+  })
+
+  it('a replace back to like leaves reactions out (never an empty list); the same reaction twice publishes nothing', async () => {
+    const postId = await mkPost(a)
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    quiet()
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    expect(rec.calls).toEqual([])
+    await as(b)('PUT', DATA_ROUTES.postLike(postId))
+    expect(rec.events).toEqual([{ t: 'post.counts', postId, likeCount: 1, commentCount: 0, actorId: b.id }])
+    expect('reactions' in rec.events[0]!).toBe(false)
+  })
+
+  it('a comment event and an unlike event carry the post reactions too, so a client never clears them by mistake', async () => {
+    const postId = await mkPost(a)
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'wow' })
+    await as(c)('PUT', DATA_ROUTES.postLike(postId))
+    quiet()
+    await as(d)('POST', DATA_ROUTES.postComments(postId), { body: 'nice' })
+    expect(ofType('post.counts')).toEqual([{ t: 'post.counts', postId, likeCount: 2, commentCount: 1, actorId: d.id, reactions: ['like', 'wow'] }])
+    quiet()
+    await as(c)('DELETE', DATA_ROUTES.postLike(postId))
+    expect(ofType('post.counts')).toEqual([{ t: 'post.counts', postId, likeCount: 1, commentCount: 1, actorId: c.id, reactions: ['wow'] }])
+  })
+
+  it('a throwing publisher still answers 200 for a reaction', async () => {
+    const postId = await mkPost(a)
+    current = () => ({
+      publish() {
+        throw new Error('hub down')
+      },
+      invalidateUser() {
+        throw new Error('hub down')
+      },
+      onlineFriends: async () => [],
+      isMember: async () => true,
+    }) as unknown as TestHub
+    const res = await as(b)<LikeResult>('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    expect(res).toMatchObject({ status: 200, data: { liked: true, likeCount: 1, reaction: 'fire' } })
+  })
+})
+
 describe('publish only after the commit', () => {
   // A trigger that fails the alert insert of one person makes the request fail AFTER the like or comment rows were written.
   const failAlertsOf = async (p: Person) => {
@@ -531,7 +591,7 @@ describe('publish only after the commit', () => {
     }
     current = () => boom
     const liked = await as(b)<LikeResult>('PUT', DATA_ROUTES.postLike(postId))
-    expect(liked).toMatchObject({ status: 200, data: { liked: true, likeCount: 1 } })
+    expect(liked).toMatchObject({ status: 200, data: { liked: true, likeCount: 1, reaction: 'like' } })
     const commented = await as(b)('POST', DATA_ROUTES.postComments(postId), { body: 'still saved' })
     expect(commented.status).toBe(201)
     expect((await as(c)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'p' })).status).toBe(201)

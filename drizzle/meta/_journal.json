@@ -57,6 +57,13 @@
       "when": 1797406090994,
       "tag": "0007_code_market",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797412520945,
+      "tag": "0008_reactions",
+      "breakpoints": true
     }
   ]
 }

@@ -242,6 +242,20 @@ describe('posts, comments and likes', () => {
     expect(await count('posts')).toBe(0)
   })
 
+  it('reads an existing like row as like and refuses a reaction outside the list (UX-spec §9.2)', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    const post = await makePost(handle.db, a.id)
+    await handle.db.execute(sql`insert into likes (post_id, user_id) values (${post.id}, ${b.id})`) // the old code's insert names no reaction
+    expect((await handle.db.select().from(likes))[0]!.reaction).toBe('like')
+    const c = await makeUser(handle.db)
+    expect(await pgCode(handle.db.insert(likes).values({ postId: post.id, userId: c.id, reaction: 'love' }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(likes).values({ postId: post.id, userId: c.id, reaction: 'fire' }))).toBeUndefined()
+    expect(await pgCode(handle.db.update(likes).set({ reaction: '' }).where(sql`${likes.userId} = ${c.id}`))).toBe(CHECK)
+    const res = await handle.db.execute(sql`select conname from pg_constraint where conname = 'likes_reaction_valid'`)
+    expect(res.rows).toHaveLength(1)
+  })
+
   it('indexes comments by author and time (the per-person rate limit counts them)', async () => {
     const res = await handle.db.execute(sql`select indexdef from pg_indexes where indexname = 'comments_author_created_at_idx'`)
     expect(res.rows).toEqual([{ indexdef: expect.stringMatching(/ON public\.comments USING btree \(author_id, created_at\)$/) }])

@@ -93,13 +93,27 @@ async function readLimited(request: Request, maxBytes: number): Promise<string> 
 
 /** Reads and validates a JSON body. Non-JSON, over `maxBytes` (default 200,000) or a schema mismatch -> InvalidInputError. */
 export async function parseBody<T>(request: Request, schema: z.ZodType<T>, maxBytes = 200_000): Promise<T> {
+  return parseText(await readLimited(request, maxBytes), schema)
+}
+
+/** Like `parseBody`, but an empty body (none sent, or only white space) is read as `whenEmpty` and still checked by the schema. */
+export async function parseOptionalBody<T>(request: Request, schema: z.ZodType<T>, whenEmpty: unknown, maxBytes = 200_000): Promise<T> {
   const text = await readLimited(request, maxBytes)
+  if (text.trim() === '') return parseValue(whenEmpty, schema)
+  return parseText(text, schema)
+}
+
+function parseText<T>(text: string, schema: z.ZodType<T>): T {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
     throw new InvalidInputError('Request body must be JSON')
   }
+  return parseValue(raw, schema)
+}
+
+function parseValue<T>(raw: unknown, schema: z.ZodType<T>): T {
   const result = schema.safeParse(raw)
   if (!result.success) throw new InvalidInputError(describeIssues(result.error))
   return result.data
