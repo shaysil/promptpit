@@ -17,6 +17,12 @@ export const smallTargets = async (page: Page) => {
     elements.flatMap((el) => {
       const box = el.getBoundingClientRect()
       if (box.width <= 1 && box.height <= 1) return [] // visually hidden until focused (the skip link)
+      // WCAG 2.5.8 "inline": a link inside a sentence takes its size from the line (README and comment prose).
+      const inSentence =
+        el.tagName === 'A' &&
+        getComputedStyle(el).display === 'inline' &&
+        Array.from(el.parentElement?.childNodes ?? []).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 1)
+      if (inSentence) return []
       const after = getComputedStyle(el, '::after')
       const grown = after.content !== 'none' && after.position === 'absolute'
       const width = Math.max(box.width, grown ? parseFloat(after.width) || 0 : 0)

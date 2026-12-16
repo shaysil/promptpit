@@ -11,7 +11,6 @@ const KEY = [
   'composer prompt',
   'composer code with the listing switch on',
   'post market panel, reviews tab',
-  'post with image',
   'market',
   'market no results',
   'people',
@@ -236,6 +235,8 @@ test.describe('reduced motion', () => {
 interface Overlay {
   name: string
   only?: 'phone' | 'desktop'
+  /** Needs a post with images (the dev S3 bucket, PP_E2E_S3=1). */
+  needsBucket?: boolean
   /** Opens it; returns the trigger and the overlay. */
   open(page: Page, t: (typeof STRINGS)['en'], people: Ctx['people']): Promise<{ trigger: Locator; overlay: Locator; page?: Page; modal?: boolean }>
 }
@@ -262,6 +263,7 @@ const OVERLAYS: Overlay[] = [
   },
   {
     name: 'image viewer',
+    needsBucket: true,
     async open(page, t) {
       await page.goto('/p/p-41')
       const trigger = page.locator('[data-slot="image-grid"] button').first()
@@ -333,6 +335,7 @@ for (const lang of ['en', 'he'] as const) {
     for (const o of OVERLAYS) {
       test(o.name, async ({ page, people }, testInfo) => {
         test.skip(o.only !== undefined && o.only !== testInfo.project.name, `${o.only} only`)
+        test.skip(o.needsBucket === true && process.env.PP_E2E_S3 !== '1', 'needs the dev S3 bucket')
         test.slow()
         const { trigger, overlay, modal = true } = await o.open(page, STRINGS[lang], people)
         await expect(overlay).toBeVisible()

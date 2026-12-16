@@ -11,9 +11,17 @@ import { E2E_ENV, PASSWORD } from './env.ts'
 import { expect, type MakePeople, type Person } from './fixtures.ts'
 
 export type Strings = typeof en & typeof marketEn
+const merge = (a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> => {
+  const out = { ...a }
+  for (const [k, v] of Object.entries(b)) {
+    const w = out[k]
+    out[k] = v && typeof v === 'object' && w && typeof w === 'object' ? merge(w as Record<string, unknown>, v as Record<string, unknown>) : v
+  }
+  return out
+}
 export const STRINGS = {
-  en: { ...en, market: { ...en.market, ...marketEn.market }, composer: { ...en.composer, ...marketEn.composer } } as unknown as Strings,
-  he: { ...he, market: { ...he.market, ...marketHe.market }, composer: { ...he.composer, ...marketHe.composer } } as unknown as Strings,
+  en: merge(en, marketEn) as unknown as Strings,
+  he: merge(he, marketHe) as unknown as Strings,
 } as const
 
 export interface Ctx {
@@ -31,6 +39,8 @@ export interface Screen {
   who?: 'member' | 'admin' | 'none' | 'people'
   /** Only on this project (the dock needs 1120 px). */
   only?: 'phone' | 'desktop'
+  /** Needs a post with images: they upload to the dev S3 bucket (PP_E2E_S3=1), so the seed has none otherwise. */
+  needsBucket?: boolean
   open(c: Ctx): Promise<Page>
 }
 
@@ -115,7 +125,7 @@ export const MEMBER_SCREENS: Screen[] = [
       await page.goto('/')
       await feedReady(page)
       await page.getByRole('button', { name: prefix(t.feed.filterButton) }).click()
-      await expect(page.getByRole('menuitem').or(page.getByRole('option')).or(page.getByRole('radio')).first()).toBeVisible()
+      await expect(page.getByRole('menuitemradio').first()).toBeVisible()
       return page
     },
   },
@@ -123,7 +133,7 @@ export const MEMBER_SCREENS: Screen[] = [
   ...(['text', 'image', 'video', 'link', 'prompt', 'code'] as const).map((type) =>
     go(`composer ${type}`, `/compose?type=${type}`, async ({ page, t }) => {
       await expect(page.getByRole('heading', { name: t.composer.title }).first()).toBeVisible()
-      await expect(page.getByRole('radio', { name: t.composer.type[type === 'code' ? 'prompt' : type] }).or(page.getByRole('tab').first()).first()).toBeVisible()
+      await expect(page.getByRole('button', { name: t.composer.type[type], exact: true })).toHaveAttribute('aria-pressed', 'true')
     }),
   ),
   {
@@ -150,9 +160,10 @@ export const MEMBER_SCREENS: Screen[] = [
       return page
     },
   },
-  go('post with image', `/p/${IMAGE_POST}`, ({ page }) => expect(page.locator('[data-slot="image-grid"] img').first()).toBeVisible()),
+  go('post with image', `/p/${IMAGE_POST}`, ({ page }) => expect(page.locator('[data-slot="image-grid"] img').first()).toBeVisible(), { needsBucket: true }),
   {
     name: 'image viewer',
+    needsBucket: true,
     async open({ page, t }) {
       await page.goto(`/p/${IMAGE_POST}`)
       await page.locator('[data-slot="image-grid"] button').first().click()
@@ -213,7 +224,7 @@ export const MEMBER_SCREENS: Screen[] = [
       await c.page.goto('/market')
       await marketReady(c)
       await c.page.getByRole('button', { name: prefix(c.t.market.page.sortButton) }).click()
-      await expect(c.page.getByRole('menuitem').or(c.page.getByRole('menuitemradio')).or(c.page.getByRole('option')).first()).toBeVisible()
+      await expect(c.page.getByRole('menuitemradio').first()).toBeVisible()
       return c.page
     },
   },
