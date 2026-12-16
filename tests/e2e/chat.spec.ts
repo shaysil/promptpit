@@ -91,7 +91,14 @@ for (const [lang, t] of LANGS) {
       await ann.page.goto(`/messages/to/${bo.handle}`)
       await expect(composer(ann.page, t)).toBeVisible()
       // Bo is on the People page, not in the chat: nothing opens by itself, the badge counts one conversation.
+      // Before Ann sends, Bo's page must hold its first unread count and its socket, so the message is a change it hears:
+      // an event that lands while that first read is still in flight joins it (TanStack Query), and the read may predate the
+      // message. Without the socket, the news waits for the 30 s poll, outside the 5 s of the checks below.
+      const firstCount = bo.page.waitForResponse((r) => new URL(r.url()).pathname === '/api/data/conversations/unread')
       await bo.page.goto('/people')
+      await firstCount
+      // Ann's header shows Bo as online once the server holds Bo's socket.
+      await expect(ann.page.getByText(t.messages.online, { exact: true })).toBeVisible()
       const nav = bo.page.getByRole('navigation', { name: t.app.mainNavigation })
       // From 1120 px the item opens the dock's list (a button); below it is a link. Same accessible name.
       const item = (name: string) => nav.getByRole('link', { name, exact: true }).or(nav.getByRole('button', { name, exact: true }))
