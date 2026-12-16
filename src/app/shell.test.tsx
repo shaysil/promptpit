@@ -171,11 +171,11 @@ describe('breakpoints', () => {
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const bar = screen.getByRole('banner')
-    // The home side columns are landmarks of their own, only from 1120 px (the side column is empty here).
+    // The home side columns and the chat dock are landmarks of their own, only from 1120 px (the highlights card is the side column).
     // The profile summary loads on demand, so it is waited for.
     await waitFor(() =>
       expect(screen.queryAllByRole('complementary').map((a) => a.getAttribute('aria-label'))).toEqual(
-        width >= 1120 ? ['Your profile'] : [],
+        width >= 1120 ? ['Your profile', 'Cohort highlights', 'Chats'] : [],
       ),
     )
     expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
