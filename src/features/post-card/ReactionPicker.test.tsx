@@ -60,6 +60,15 @@ const closed = async () => {
 const pointAt = (element: Element) => {
   document.elementFromPoint = vi.fn(() => element)
 }
+/** React derives pointerenter/leave from over/out; the picker also listens natively on Like, so send both. */
+const enter = (el: Element) => {
+  fireEvent.pointerEnter(el, { pointerType: 'mouse' })
+  el.dispatchEvent(new Event('pointerenter'))
+}
+const leave = (el: Element) => {
+  fireEvent.pointerLeave(el, { pointerType: 'mouse' })
+  el.dispatchEvent(new Event('pointerleave'))
+}
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
 const touch = { pointerType: 'touch', button: 0, clientX: 40, clientY: 40 }
 
@@ -188,6 +197,70 @@ describe('tap, hold and the click that ends a hold', () => {
   })
 })
 
+describe('slide to choose', () => {
+  it('a mouse hold that lets go over a reaction chooses it; no toggle, and the next click on Like is not a tap', async () => {
+    open()
+    const mouse = { pointerType: 'mouse', button: 0, clientX: 40, clientY: 40 }
+    fireEvent.pointerDown(like(), mouse)
+    await wait(500)
+    const fire = await found('menuitemradio', { name: 'Fire' })
+    pointAt(fire)
+    // The mouse is not captured: the release lands on the reaction, not on Like.
+    fireEvent.pointerUp(fire, mouse)
+    expect(onReact).toHaveBeenCalledExactlyOnceWith('fire')
+    fireEvent.click(like())
+    expect(onToggleLike).not.toHaveBeenCalled()
+  })
+
+  it('only the release that ends the opening press slides: a later press on a reaction is one choice', async () => {
+    open()
+    await press(like(), 500)
+    await found('menu')
+    pointAt(like())
+    const wow = item('Wow')
+    pointAt(wow)
+    fireEvent.pointerUp(wow, touch)
+    fireEvent.click(wow, { detail: 1 })
+    expect(onReact).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops the page from scrolling under a held touch, and not before the hold', async () => {
+    open()
+    fireEvent.pointerDown(like(), touch)
+    const early = new Event('touchmove', { cancelable: true, bubbles: true })
+    like().dispatchEvent(early)
+    expect(early.defaultPrevented).toBe(false)
+    await wait(500)
+    const held = new Event('touchmove', { cancelable: true, bubbles: true })
+    like().dispatchEvent(held)
+    expect(held.defaultPrevented).toBe(true)
+  })
+
+  it('a context menu during a press opens the picker as that press, without taking the focus', async () => {
+    open()
+    like().focus()
+    fireEvent.pointerDown(like(), touch)
+    await wait(100)
+    fireEvent.contextMenu(like())
+    await found('menu')
+    expect(like()).toHaveFocus()
+    // The hold is done: lifting does not make a tap, and the timer does not open it again.
+    fireEvent.pointerUp(like(), touch)
+    fireEvent.click(like())
+    expect(onToggleLike).not.toHaveBeenCalled()
+  })
+
+  it('a right click opens the picker without taking the focus', async () => {
+    open()
+    like().focus()
+    fireEvent.pointerDown(like(), { pointerType: 'mouse', button: 2 })
+    fireEvent.pointerUp(like(), { pointerType: 'mouse', button: 2 })
+    fireEvent.contextMenu(like())
+    await found('menu')
+    expect(like()).toHaveFocus()
+  })
+})
+
 describe('hover', () => {
   it('opens after 500 ms of resting on a device that hovers, and closes 300 ms after leaving both', async () => {
     hovering(true)
@@ -197,13 +270,13 @@ describe('hover', () => {
     expect(menu()).toBeNull()
     await wait(1)
     const picker = await found('menu')
-    fireEvent.pointerLeave(like(), { pointerType: 'mouse' })
+    leave(like())
     await wait(200)
     // The pointer reaches the picker in time: it stays.
-    fireEvent.pointerEnter(picker, { pointerType: 'mouse' })
+    enter(picker)
     await wait(1000)
     expect(menu()).toBeInTheDocument()
-    fireEvent.pointerLeave(picker, { pointerType: 'mouse' })
+    leave(picker)
     await wait(299)
     expect(menu()).toBeInTheDocument()
     await wait(1)
@@ -228,7 +301,7 @@ describe('hover', () => {
     open()
     fireEvent.pointerEnter(like(), { pointerType: 'mouse' })
     await wait(300)
-    fireEvent.pointerLeave(like(), { pointerType: 'mouse' })
+    leave(like())
     await wait(600)
     expect(menu()).toBeNull()
     fireEvent.pointerEnter(like(), { pointerType: 'mouse' })
@@ -298,13 +371,44 @@ describe('keyboard', () => {
     expect(like()).toHaveFocus()
   })
 
-  it('Tab closes the picker and the focus continues from Like', async () => {
+  it('Tab closes the picker and puts the focus on Like; the key itself is not stopped, so it moves on from Like', async () => {
     open()
     fireEvent.keyDown(like(), { key: 'ArrowUp' })
     await found('menu')
-    fireEvent.keyDown(item('Like'), { key: 'Tab' })
-    await closed()
+    const proceeds = fireEvent.keyDown(item('Like'), { key: 'Tab' })
+    expect(proceeds).toBe(true)
     expect(like()).toHaveFocus()
+    await closed()
+  })
+
+  it('ArrowUp or the Menu key on Like while the picker is open moves the focus into it', async () => {
+    hovering(true)
+    open('fire')
+    fireEvent.pointerEnter(like('Fire'), { pointerType: 'mouse' })
+    await wait(500)
+    await found('menu')
+    expect(like('Fire')).not.toHaveFocus()
+    like('Fire').focus()
+    fireEvent.keyDown(like('Fire'), { key: 'ArrowUp' })
+    await flush()
+    expect(item('Fire')).toHaveFocus()
+    like('Fire').focus()
+    fireEvent.keyDown(like('Fire'), { key: 'ContextMenu' })
+    await flush()
+    expect(item('Fire')).toHaveFocus()
+  })
+
+  it('Escape with the focus outside the picker (a pointer opened it) leaves the focus where it is', async () => {
+    open()
+    await press(like(), 500)
+    await found('menu')
+    const other = document.createElement('button')
+    document.body.append(other)
+    other.focus()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await closed()
+    expect(other).toHaveFocus()
+    other.remove()
   })
 })
 
@@ -317,6 +421,19 @@ describe('choosing', () => {
     expect(onReact).toHaveBeenCalledExactlyOnceWith('fire')
     expect(onToggleLike).not.toHaveBeenCalled()
     await closed()
+  })
+
+  it('a pointer choice does not move the focus to Like; a keyboard choice does', async () => {
+    open()
+    await press(like(), 500)
+    await found('menu')
+    const other = document.createElement('button')
+    document.body.append(other)
+    other.focus()
+    fireEvent.click(item('Wow'), { detail: 1 })
+    expect(onReact).toHaveBeenCalledExactlyOnceWith('wow')
+    expect(like()).not.toHaveFocus()
+    other.remove()
   })
 
   it('choosing the current reaction does nothing and closes the picker', async () => {

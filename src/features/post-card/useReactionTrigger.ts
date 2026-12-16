@@ -1,163 +1,143 @@
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import { isReaction, REACTIONS_UI, type Reaction } from '@shared/rules/reactions.ts'
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+import { REACTIONS_UI } from '@shared/rules/reactions.ts'
 
 /** How the picker was asked for: a held press, a resting hover, or a key (or a screen reader), which moves the focus into it. */
 export type OpenHow = 'pointer' | 'hover' | 'keyboard'
 
 /** How long the click that ends a hold stays swallowed if it never comes (the pointer let go away from the button). */
 const SWALLOW_MS = 600
+/** A `contextmenu` this soon after a pointer event belongs to that pointer (Windows sends it after the button is up). */
+const POINTER_CONTEXT_MS = 400
 
 const hoverCapable = () => typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
 
 interface Options {
-  /** Whether the picker is open, and how it was opened. */
+  /** The Like button: a held touch must not scroll the page once the picker is open. */
+  button: RefObject<HTMLElement | null>
+  /** Whether the picker is open. */
   open: boolean
-  how: OpenHow | undefined
   onOpen(how: OpenHow): void
-  onClose(): void
   /** A plain tap or click: like or take the reaction away. */
   onTap(): void
-  /** The press that opened the picker let go over this reaction (slide to choose). */
-  onSlide(reaction: Reaction): void
 }
 
 /**
  * The paths that open the reaction picker on Like (UX-spec §8.3): a press held 500 ms (touch, pen or the mouse button), a
  * 500 ms hover where the device hovers, ArrowUp, the Menu key or Shift+F10, and a `contextmenu`. A lifted pointer, a
  * cancelled pointer or a move of more than 10 px before the hold ends makes it a tap or a scroll, so scrolling the feed never
- * opens it. The click that ends a hold is swallowed once. It is small: it stays in the first load; the picker does not.
- * `triggerProps` go on the Like button, `popupProps` on the picker, so a hover-opened picker stays while the pointer is over
- * either and closes 300 ms after it leaves both.
+ * opens it. The click that ends a hold is swallowed once. It is small and stays in the first load; what the picker does once
+ * it is open (slide to choose, the hover close) lives in the picker's own chunk.
+ * `swallowClick` makes the next click on Like (within 600 ms) a no-op, for a choice made by sliding.
  */
-export function useReactionTrigger({ open, how, onOpen, onClose, onTap, onSlide }: Options) {
-  const state = useRef({
-    holdTimer: undefined as number | undefined,
-    hoverTimer: undefined as number | undefined,
-    closeTimer: undefined as number | undefined,
-    swallowTimer: undefined as number | undefined,
-    pressed: false,
-    held: false,
-    swallow: false,
-    x: 0,
-    y: 0,
-  })
-  // The callbacks of the latest render, so a timer started earlier calls the current ones.
-  const latest = useRef({ open, how, onOpen, onClose, onTap, onSlide })
+export function useReactionTrigger({ button, open, onOpen, onTap }: Options) {
+  // One timer serves the hold and the hover: a press cancels a pending hover, leaving cancels only a hover.
+  const s = useRef({ timer: undefined as number | undefined, kind: 'hold' as 'hold' | 'hover', pressed: false, held: false, at: 0, swallowUntil: 0, x: 0, y: 0 })
+  const latest = useRef({ open, onOpen, onTap })
   useEffect(() => {
-    latest.current = { open, how, onOpen, onClose, onTap, onSlide }
+    latest.current = { open, onOpen, onTap }
   })
 
-  useEffect(
-    () => () => {
-      const s = state.current
-      window.clearTimeout(s.holdTimer)
-      window.clearTimeout(s.hoverTimer)
-      window.clearTimeout(s.closeTimer)
-      window.clearTimeout(s.swallowTimer)
-    },
-    [],
-  )
+  const clear = () => {
+    window.clearTimeout(s.current.timer)
+    s.current.timer = undefined
+  }
+  const openBy = (how: OpenHow) => {
+    clear()
+    latest.current.onOpen(how)
+  }
 
-  const cancelHold = () => {
-    window.clearTimeout(state.current.holdTimer)
-    state.current.holdTimer = undefined
-  }
-  const cancelHover = () => {
-    window.clearTimeout(state.current.hoverTimer)
-    state.current.hoverTimer = undefined
-  }
-  const cancelClose = () => {
-    window.clearTimeout(state.current.closeTimer)
-    state.current.closeTimer = undefined
-  }
-  const stopSwallowing = () => {
-    window.clearTimeout(state.current.swallowTimer)
-    state.current.swallow = false
-  }
-  const scheduleClose = () => {
-    if (!latest.current.open || latest.current.how !== 'hover') return
-    cancelClose()
-    state.current.closeTimer = window.setTimeout(() => latest.current.onClose(), REACTIONS_UI.hoverCloseMs)
-  }
-  const openBy = (next: OpenHow) => {
-    cancelHover()
-    cancelClose()
-    latest.current.onOpen(next)
-  }
+  useEffect(() => {
+    const el = button.current
+    const state = s.current
+    // React's own touchmove is passive, so it cannot stop the scroll: this one is native. Once the hold has opened the
+    // picker, the finger may slide over it without the page moving.
+    const stopScroll = (event: TouchEvent) => {
+      if (state.held && event.cancelable) event.preventDefault()
+    }
+    el?.addEventListener('touchmove', stopScroll, { passive: false })
+    return () => {
+      el?.removeEventListener('touchmove', stopScroll)
+      window.clearTimeout(state.timer)
+    }
+  }, [button])
 
   const triggerProps = {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      s.current.at = Date.now()
+      // A right button opens the picker through its `contextmenu`; only the primary button holds.
       if (event.pointerType === 'mouse' && event.button !== 0) return
-      const s = state.current
-      cancelHover()
-      cancelHold()
-      stopSwallowing()
-      s.pressed = true
-      s.held = false
-      s.x = event.clientX
-      s.y = event.clientY
-      s.holdTimer = window.setTimeout(() => {
-        s.holdTimer = undefined
-        s.held = true
+      const st = s.current
+      clear()
+      st.swallowUntil = 0
+      st.pressed = true
+      st.held = false
+      st.x = event.clientX
+      st.y = event.clientY
+      st.kind = 'hold'
+      st.timer = window.setTimeout(() => {
+        st.timer = undefined
+        st.held = true
         openBy('pointer')
       }, REACTIONS_UI.holdMs)
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
-      const s = state.current
-      if (s.holdTimer === undefined) return
-      if (Math.hypot(event.clientX - s.x, event.clientY - s.y) > REACTIONS_UI.moveCancelPx) cancelHold()
+      const st = s.current
+      if (st.timer === undefined || st.kind !== 'hold') return
+      if (Math.hypot(event.clientX - st.x, event.clientY - st.y) > REACTIONS_UI.moveCancelPx) clear()
     },
     onPointerUp: (event: PointerEvent<HTMLElement>) => {
-      const s = state.current
-      cancelHold()
-      s.pressed = false
-      if (!s.held) return
-      s.held = false
-      // Let go over a reaction: choose it (slide to choose). Let go over the button: the click that follows is not a tap.
-      // On touch the pointer stays captured by the button, so the element under it is found by position.
+      const st = s.current
+      st.at = Date.now()
+      if (st.kind === 'hold') clear()
+      st.pressed = false
+      if (!st.held) return
+      st.held = false
+      // Let go over the button: the click that follows is not a tap. Let go elsewhere (a reaction): no click comes. On touch the
+      // pointer stays captured by the button, so what is under it is found by position.
       const under = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(event.clientX, event.clientY) : null
-      const item = under?.closest<HTMLElement>('[data-reaction]')
-      const id = item?.dataset.reaction
-      if (id && isReaction(id)) {
-        latest.current.onSlide(id)
-        return
-      }
       if (under && !event.currentTarget.contains(under)) return
-      s.swallow = true
-      s.swallowTimer = window.setTimeout(() => (s.swallow = false), SWALLOW_MS)
+      st.swallowUntil = Date.now() + SWALLOW_MS
     },
     onPointerCancel: () => {
-      cancelHold()
-      state.current.pressed = false
-      state.current.held = false
+      const st = s.current
+      if (st.kind === 'hold') clear()
+      st.pressed = false
+      st.held = false
     },
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
-      cancelClose()
       if (event.pointerType !== 'mouse' || !hoverCapable() || latest.current.open) return
-      cancelHover()
-      state.current.hoverTimer = window.setTimeout(() => {
-        state.current.hoverTimer = undefined
+      const st = s.current
+      clear()
+      st.kind = 'hover'
+      st.timer = window.setTimeout(() => {
+        st.timer = undefined
         openBy('hover')
       }, REACTIONS_UI.hoverOpenMs)
     },
     onPointerLeave: () => {
-      cancelHover()
-      scheduleClose()
+      if (s.current.kind === 'hover') clear()
     },
     onClick: (event: MouseEvent<HTMLElement>) => {
-      if (state.current.swallow) {
-        stopSwallowing()
+      const st = s.current
+      if (Date.now() < st.swallowUntil) {
+        st.swallowUntil = 0
         event.preventDefault()
         return
       }
-      cancelHover()
+      if (st.kind === 'hover') clear()
       latest.current.onTap()
     },
-    // Touch long-press and right click: the browser's own menu never shows; a press in progress is the picker's pointer path,
-    // anything else (a screen reader's long press, a keyboard that sends this event) moves the focus into the picker.
+    // Touch long-press and right click: the browser's own menu never shows. A press in progress (or one that just ended) is the
+    // pointer path: the hold is done, the picker opens without taking the focus. Anything else (a screen reader's long press, a
+    // keyboard that sends this event) moves the focus into the picker.
     onContextMenu: (event: MouseEvent<HTMLElement>) => {
       event.preventDefault()
-      openBy(state.current.pressed ? 'pointer' : 'keyboard')
+      const st = s.current
+      if (st.pressed || Date.now() - st.at < POINTER_CONTEXT_MS) {
+        clear()
+        if (st.pressed) st.held = true
+        openBy('pointer')
+      } else openBy('keyboard')
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       const menuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)
@@ -169,10 +149,9 @@ export function useReactionTrigger({ open, how, onOpen, onClose, onTap, onSlide 
     },
   }
 
-  const popupProps = {
-    onPointerEnter: cancelClose,
-    onPointerLeave: scheduleClose,
+  const swallowClick = () => {
+    s.current.swallowUntil = Date.now() + SWALLOW_MS
   }
 
-  return { triggerProps, popupProps }
+  return { triggerProps, swallowClick }
 }

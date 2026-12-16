@@ -62,7 +62,7 @@ export function ActionBar({ reaction, onReact, onToggleLike, href, onComment, co
   const { t } = useTranslation()
   // The like "pop" (SPEC §6.7, §7.3): only after the viewer's own reaction, never for a post that arrives with one.
   const [popping, setPopping] = useState(false)
-  const [picking, setPicking] = useState<{ how: OpenHow } | null>(null)
+  const [picking, setPicking] = useState<{ how: OpenHow; nonce: number } | null>(null)
   const likeButton = useRef<HTMLButtonElement>(null)
   const hintId = useId()
   const picker = useDeferredModule(loadPicker, () => {
@@ -76,27 +76,27 @@ export function ActionBar({ reaction, onReact, onToggleLike, href, onComment, co
     setPicking(null)
     if (refocus) likeButton.current?.focus()
   }
-  function choose(next: Reaction, byKeyboard = false) {
-    close(byKeyboard)
+  function choose(next: Reaction, how: 'keyboard' | 'pointer' | 'slide') {
+    close(how === 'keyboard')
+    // A slide ends on Like for a touch pointer: its click must not toggle.
+    if (how === 'slide') swallowClick()
     // The person's own reaction again changes nothing.
     if (next === reaction) return
     setPopping(true)
     onReact(next)
   }
-  const { triggerProps, popupProps } = useReactionTrigger({
+  const { triggerProps, swallowClick } = useReactionTrigger({
+    button: likeButton,
     open: picking !== null,
-    how: picking?.how,
     onOpen: (how) => {
-      setPicking({ how })
+      setPicking((now) => ({ how, nonce: (now?.nonce ?? 0) + 1 }))
       picker.request()
     },
-    onClose: () => close(),
     onTap: () => {
       if (reaction === null) setPopping(true)
       setPicking(null)
       onToggleLike()
     },
-    onSlide: (next) => choose(next),
   })
   const label = t(reaction === null ? 'postCard.like' : `reactions.name.${reaction}`)
   const comment = (
@@ -141,10 +141,10 @@ export function ActionBar({ reaction, onReact, onToggleLike, href, onComment, co
           open={picking !== null}
           how={picking?.how}
           anchor={likeButton}
+          nonce={picking?.nonce ?? 0}
           current={reaction}
           onChoose={choose}
           onClose={close}
-          popupProps={popupProps}
         />
       ) : null}
       {onComment ? (
