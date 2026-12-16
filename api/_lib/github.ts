@@ -33,7 +33,7 @@ export const GitHubRepoJsonSchema = z.object({
   /** GitHub sends `""` when the field was cleared. */
   homepage: z.string().nullable(),
   has_pages: z.boolean(),
-  /** For the template market (later milestone). */
+  /** For the code market: whether the repo is a GitHub template (MK-spec §2). */
   is_template: z.boolean().default(false),
 })
 export type GitHubRepoJson = z.infer<typeof GitHubRepoJsonSchema>
