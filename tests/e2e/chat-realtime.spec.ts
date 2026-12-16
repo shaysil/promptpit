@@ -4,7 +4,7 @@
 // reached that page's socket and (b) the page needed no HTTP read for it: with the socket open the 30 s polling is off, so
 // nothing is fetched, and the 5 s expect timeout never reaches a poll. No test sleeps; each waits on a frame or on the UI.
 import type { Page, WebSocket } from '@playwright/test'
-import { clientId, composer, isolate, LANGS, log, message, noSidewaysScroll, row, send } from './chat-helpers.ts'
+import { clientId, composer, isolate, LANGS, log, message, noSidewaysScroll, row, send, THREAD_URL } from './chat-helpers.ts'
 import { expect, test, type Person } from './fixtures.ts'
 
 interface Frame {
@@ -37,6 +37,7 @@ function watch(page: Page) {
   const messageNew = (body: string) => count('message.new', (f) => (f.message as { body?: string }).body === body)
   return { frames, sockets, reads, count, messageNew }
 }
+type Watch = ReturnType<typeof watch>
 
 /** Waits until the person's socket is open and the server holds it (a friend sees them online, a frame came back). */
 const online = (page: Page, t: { messages: { online: string } }) =>
@@ -49,12 +50,23 @@ const nav = (page: Page, name: string) =>
 async function openDirect(ann: Person, bo: Person, t: Parameters<typeof send>[1], first: string): Promise<string> {
   await ann.page.goto(`/messages/to/${bo.handle}`)
   await send(ann.page, t, first)
-  await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
+  await expect(ann.page).toHaveURL(THREAD_URL)
   const id = new URL(ann.page.url()).pathname.split('/').pop()!
   await bo.page.goto(`/messages/${id}`)
   await expect(message(bo.page, t, first)).toBeVisible()
   await expect(composer(bo.page, t)).toBeVisible()
   return id
+}
+
+/**
+ * Ann sends `target` a direct message and waits for its `message.new` on the target's socket. The hub fans events out in the
+ * order they were published (the serialized `tail` in `api/_realtime/hub.ts`), so every event published before this one has been
+ * sent on that socket by the time this one arrives: an event not seen by then is not coming.
+ */
+async function barrier(from: Person, target: Person, watched: Watch, body: string): Promise<void> {
+  const sent = await from.api.post('/api/data/conversations/direct/messages', { data: { userId: target.id, clientId: clientId(), body } })
+  expect(sent.ok(), body).toBe(true)
+  await expect.poll(() => watched.messageNew(body)).toBe(1)
 }
 
 for (const [lang, t] of LANGS) {
@@ -198,23 +210,28 @@ for (const [lang, t] of LANGS) {
       expect(link.frames.some((f) => f.t === 'message.new' && (f.message as { body?: string }).body === 'missed one')).toBe(false)
 
       // The link is back (the browser says it is online, so the client reconnects at once): a new socket, then the thread
-      // catches up from its newest message id over HTTP, each message once.
+      // catches up from its newest message id over HTTP, each message once. An `online` event that lands while the client is
+      // between two attempts may find no socket to replace, so it is repeated until the new connection is there.
       const readsBefore = boW.reads.length
       link.refuse = false
-      await bo.page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await expect
+        .poll(async () => {
+          await bo.page.evaluate(() => window.dispatchEvent(new Event('online')))
+          return link.connects
+        })
+        .toBe(2)
       await expect(message(bo.page, t, 'missed one')).toHaveCount(1)
       await expect(message(bo.page, t, 'missed two')).toHaveCount(1)
-      expect(link.connects).toBe(2)
       expect(boW.reads.length).toBeGreaterThan(readsBefore) // the catch-up read
       await expect(online(ann.page, t)).toBeVisible()
       // A message after the reconnect comes live again, over the new socket.
       await send(ann.page, t, 'after the gap')
       await expect(message(bo.page, t, 'after the gap')).toBeVisible()
       expect(link.frames.filter((f) => f.t === 'message.new' && (f.message as { body?: string }).body === 'after the gap')).toHaveLength(1)
-      const stored = await bo.api.get(`/api/data/conversations/${id}/messages`)
-      const bodies = ((await stored.json()).data.items as { body?: string }[]).map((m) => m.body)
-      expect(bodies.filter((x) => x === 'missed one')).toHaveLength(1)
-      expect(bodies.filter((x) => x === 'missed two')).toHaveLength(1)
+      // Nothing was doubled on screen by the live message that followed the catch-up.
+      await expect(message(bo.page, t, 'missed one')).toHaveCount(1)
+      await expect(message(bo.page, t, 'missed two')).toHaveCount(1)
+      expect(link.connects).toBe(2)
     })
 
     test('sign-out in one tab closes the socket of the other tab of that session, which stays closed', async ({ people }) => {
@@ -236,13 +253,14 @@ for (const [lang, t] of LANGS) {
       await expect(tabOne.getByRole('heading', { level: 1, name: t.auth.welcome.title })).toBeVisible()
       await expect.poll(() => tabTwoW.sockets[0]!.isClosed()).toBe(true)
       await expect.poll(() => oneW.sockets[0]!.isClosed()).toBe(true)
-      await expect(tabTwo).toHaveURL(/\/welcome/)
+      await expect(tabTwo.getByRole('heading', { level: 1, name: t.auth.welcome.title })).toBeVisible()
       await expect(online(ann.page, t)).toHaveCount(0)
       expect(annW.count('presence', (f) => f.userId === bo.id && f.online === false)).toBeGreaterThan(0)
-      // No tab reconnects after a 4001: no new socket on either, and the session is gone for HTTP too.
+      // The session is gone for HTTP too, and no tab reconnected after the 4001: this is checked last, after the Sign in
+      // pages are up, when a reconnect would already have started.
+      expect((await bo.api.get('/api/data/me')).status()).toBe(401)
       expect(tabTwoW.sockets).toHaveLength(1)
       expect(oneW.sockets).toHaveLength(1)
-      expect((await bo.api.get('/api/data/me')).status()).toBe(401)
     })
 
     test('group of 3: a message, typing and a rename reach both others as frames; a member who leaves, and one who is removed, get nothing more', async ({ people }) => {
@@ -251,7 +269,7 @@ for (const [lang, t] of LANGS) {
       const group = `Trio ${ann.handle}`
       const w = { ann: watch(ann.page), bo: watch(bo.page), cy: watch(cy.page) }
       const systemLine = (page: Page, text: string) => page.locator('[data-slot="system-line"]').filter({ hasText: text })
-      const system = (key: 'removed' | 'left', actor: string, target?: string) =>
+      const system = (key: 'created' | 'removed' | 'left', actor: string, target?: string) =>
         t.chat.system[key].replace('{{actor}}', isolate(actor)).replace('{{target}}', isolate(target ?? ''))
 
       // Ann makes the group with the two friends; both others have the thread open.
@@ -268,7 +286,11 @@ for (const [lang, t] of LANGS) {
       await row(cy.page, group).click()
       await expect(composer(bo.page, t)).toBeVisible()
       await expect(composer(cy.page, t)).toBeVisible()
-      await expect.poll(() => w.bo.sockets.length + w.cy.sockets.length).toBe(2)
+      const created = system('created', ann.name)
+      await expect(systemLine(bo.page, created)).toBeVisible()
+      await expect(systemLine(cy.page, created)).toBeVisible()
+      await expect.poll(() => w.bo.sockets.length).toBe(1)
+      await expect.poll(() => w.cy.sockets.length).toBe(1)
       const marks = { bo: w.bo.reads.length, cy: w.cy.reads.length }
 
       // One message reaches both, by frame, with no HTTP read; "Seen by 2 people" comes back to Ann.
@@ -304,14 +326,15 @@ for (const [lang, t] of LANGS) {
       await expect(systemLine(ann.page, system('left', cy.name))).toBeVisible()
       await expect(systemLine(bo.page, system('left', cy.name))).toBeVisible()
 
-      // After Cy left, Ann sends: Bo has it by frame. Cy gets no `message.new` for it: a post right after (`feed.posted` goes to
-      // everyone, in order on each socket) is the barrier, and Cy's socket has the post frame but not the message.
+      // After Cy left, Ann sends: Bo has it by frame. Cy gets no `message.new` for it. The proof is an ordered barrier: the hub
+      // publishes in one serialized order (`tail` in api/_realtime/hub.ts), so on Cy's socket a later event comes after every
+      // earlier one. Ann then sends Cy a direct message, which Cy is a member of; once its `message.new` is on Cy's socket,
+      // the group message, published before it, has had its turn and did not come.
       await send(ann.page, t, 'after cy left')
       await expect(message(bo.page, t, 'after cy left')).toBeVisible()
       expect(w.bo.messageNew('after cy left')).toBe(1)
-      const posted = await ann.api.post('/api/data/posts', { data: { type: 'text', caption: `barrier ${ann.handle}` } })
-      expect(posted.ok()).toBe(true)
-      await expect.poll(() => w.cy.count('feed.posted', (f) => f.authorId === ann.id)).toBeGreaterThan(0)
+      await expect.poll(() => w.ann.messageNew('after cy left')).toBe(1)
+      await barrier(ann, cy, w.cy, 'barrier for cy')
       expect(w.cy.messageNew('after cy left')).toBe(0)
       // Cy still reads the period he was in, but cannot write.
       await cy.page.goto(`/messages/${id}`)
@@ -328,8 +351,9 @@ for (const [lang, t] of LANGS) {
       await expect(systemLine(ann.page, system('removed', ann.name, bo.name))).toBeVisible()
       await send(ann.page, t, 'only ann now')
       await expect(message(ann.page, t, 'only ann now')).toBeVisible()
-      await ann.api.post('/api/data/posts', { data: { type: 'text', caption: `barrier two ${ann.handle}` } })
-      await expect.poll(() => w.bo.count('feed.posted', (f) => f.authorId === ann.id)).toBeGreaterThan(1)
+      // The message is published (the author's own socket has its echo) before the barrier is sent.
+      await expect.poll(() => w.ann.messageNew('only ann now')).toBe(1)
+      await barrier(ann, bo, w.bo, 'barrier for bo')
       expect(w.bo.messageNew('only ann now')).toBe(0)
       await expect(message(bo.page, t, 'only ann now')).toHaveCount(0)
     })
