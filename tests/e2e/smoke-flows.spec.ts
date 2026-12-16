@@ -68,7 +68,7 @@ for (const [lang, t] of LANGS) {
 
       // Ann gets the alert for the save.
       await ann.page.goto('/alerts')
-      await expect(ann.page.getByRole('link', { name: t.alerts.listingSaved.replace('{{a}}', isolate(bo.name)) })).toBeVisible()
+      await expect(ann.page.getByRole('link', { name: t.alerts.listingSaved.single.replace('{{a}}', isolate(bo.name)) })).toBeVisible()
     })
 
     test('a reaction chosen from the keyboard shows on the card, and reaches the author live', async ({ people }) => {
@@ -96,8 +96,9 @@ for (const [lang, t] of LANGS) {
       await expect(card(ann.page).getByRole('button', { name: t.postCard.likes_one.replace('{{count}}', '1'), exact: true })).toBeVisible()
       // Ann is alerted that Bo reacted.
       await ann.page.goto('/alerts')
-      // (A reaction alerts with the like text for now; UX.8 will say "reacted" and this line follows it.)
-      await expect(ann.page.getByRole('list', { name: t.alerts.new }).getByRole('link').filter({ hasText: t.alerts.like.single.replace('{{a}}', isolate(bo.name)) })).toBeVisible()
+      // The link's name says the reaction by its name, not its glyph (UX-spec §8.7): "Bo reacted Fire to your post".
+      const reacted = t.alerts.reaction.single.replace('{{a}}', isolate(bo.name)).replace('{{glyph}}', isolate(t.reactions.name.fire))
+      await expect(ann.page.getByRole('list', { name: t.alerts.new }).getByRole('link', { name: reacted })).toBeVisible()
     })
 
     test('the chat bubble shows the unread count, opens the list, and a row opens the chat window', async ({ people }, testInfo) => {
