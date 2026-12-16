@@ -53,7 +53,8 @@ const clippedText = (page: Page, { onlyNew = false }: { onlyNew?: boolean } = {}
       const style = getComputedStyle(el)
       const clips = ['hidden', 'clip'].includes(style.overflowY)
       const text = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim())
-      const clamped = (style.getPropertyValue('-webkit-line-clamp') || 'none') !== 'none' || el.tagName === 'CODE'
+      // Cut on purpose, whole on the post or profile page: line-clamp previews, the code card, and one-line names with an ellipsis.
+      const clamped = (style.getPropertyValue('-webkit-line-clamp') || 'none') !== 'none' || el.tagName === 'CODE' || style.textOverflow === 'ellipsis'
       if (!clips || !text || clamped || el.clientHeight <= 1 || el.clientWidth <= 1) return []
       if (skipMarked && el.hasAttribute('data-pre-clipped')) return []
       return el.scrollHeight > el.clientHeight + 2 ? [`${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 60)} "${el.textContent?.trim().slice(0, 30)}"`] : []
@@ -346,7 +347,7 @@ test.describe('reduced motion', () => {
       await expect(like).toHaveAttribute('aria-pressed', 'true')
       await like.focus()
       await ann!.page.keyboard.press('ArrowUp')
-      await ann!.page.getByLabel(t.reactions.pickerLabel).first().getByRole('button').first().click()
+      await ann!.page.getByRole('menuitemradio', { name: t.reactions.name.fire }).click()
       await settle(ann!.page)
       expect(await motion(ann!.page), 'the picker and the pop').toEqual([])
     })
