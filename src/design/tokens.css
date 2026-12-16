@@ -155,6 +155,8 @@
   --font-sans: 'Rubik Variable', system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: 'DM Mono', 'Rubik Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* The five reaction glyphs (UX-spec §8.1): the system emoji font, never an image. */
+  --font-emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 
   /* Type scale (§7.2), the only sizes: named roles, then Tailwind's xs..3xl pinned onto them so shadcn parts land on it.
      `title`: wordmark, page titles, profile name, tile title. `heading`: shelf headings, a screen title in a bar.

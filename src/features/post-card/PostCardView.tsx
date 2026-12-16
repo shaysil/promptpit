@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import type { Post } from '@shared/domain/types.ts'
+import type { Reaction } from '@shared/rules/reactions.ts'
 import { cn } from '@/lib/utils'
 import { ActionBar } from './ActionBar'
 import { MarketChip } from '@/features/market/MarketChip'
@@ -16,9 +17,11 @@ const postHref = (id: string) => `/p/${encodeURIComponent(id)}`
 interface PostCardViewProps {
   post: Post
   author: PostAuthor
-  liked: boolean
+  /** The viewer's reaction to the post, `null` for none. */
+  reaction: Reaction | null
   /** The newest liker's name, for the likers line; without it the line shows the like count. */
   likerName?: string
+  onReact: (reaction: Reaction) => void
   onToggleLike: () => void
   onOpenLikers?: () => void
   /** The post page: nothing is clamped. */
@@ -66,8 +69,9 @@ function withCopied(copy: ReturnType<typeof copyOf>, onCopied?: () => void) {
 export function PostCardView({
   post,
   author,
-  liked,
+  reaction,
   likerName,
+  onReact,
   onToggleLike,
   onOpenLikers,
   full = false,
@@ -133,7 +137,8 @@ export function PostCardView({
         </div>
       ) : null}
       <ActionBar
-        liked={liked}
+        reaction={reaction}
+        onReact={onReact}
         onToggleLike={onToggleLike}
         href={href}
         onComment={onComment}

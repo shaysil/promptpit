@@ -329,12 +329,12 @@ describe('PostBody of a Code post', () => {
 describe('PostCardView of a Code post', () => {
   const CODE = '\nif (a) {\r\n\treturn 1 \u200f\r\n}\r\n\r\n'
   const view = (post: Post, props: Partial<React.ComponentProps<typeof PostCardView>> = {}) =>
-    render(<PostCardView post={post} author={AUTHOR} liked={false} onToggleLike={() => {}} now={NOW} {...props} />, { wrapper })
+    render(<PostCardView post={post} author={AUTHOR} reaction={null} onReact={() => {}} onToggleLike={() => {}} now={NOW} {...props} />, { wrapper })
 
   it('has Like, Comment and Copy code, and the header says "Shared code"', () => {
     view(codePost({ code: CODE }))
     const bar = screen.getByRole('button', { name: 'Like' }).parentElement!
-    expect([...bar.children].map((el) => el.textContent)).toEqual(['Like', 'Comment', 'Copy code'])
+    expect([...bar.children].filter((el) => !el.classList.contains('sr-only')).map((el) => el.textContent)).toEqual(['Like', 'Comment', 'Copy code'])
     expect(bar).toHaveClass('grid-cols-3')
     expect(screen.getByText(/Shared code/)).toBeInTheDocument()
   })
@@ -360,7 +360,7 @@ describe('PostCardView of a Code post', () => {
     // The action bar takes the callback from the card's `copy` target: use the bar itself.
     const { ActionBar } = await import('./ActionBar')
     render(
-      <ActionBar liked={false} onToggleLike={() => {}} href="/p/p1" copy={{ text: CODE, kind: 'code', onCopied }} />,
+      <ActionBar reaction={null} onReact={() => {}} onToggleLike={() => {}} href="/p/p1" copy={{ text: CODE, kind: 'code', onCopied }} />,
       { wrapper },
     )
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }))
@@ -381,7 +381,7 @@ describe('PostCardView of a Code post', () => {
     const { ActionBar } = await import('./ActionBar')
     const { toast } = await import('@/lib/toast')
     const error = vi.spyOn(toast, 'error').mockImplementation(() => '')
-    render(<ActionBar liked={false} onToggleLike={() => {}} href="/p/p1" copy={{ text: 'x', kind: 'code', onCopied }} />, {
+    render(<ActionBar reaction={null} onReact={() => {}} onToggleLike={() => {}} href="/p/p1" copy={{ text: 'x', kind: 'code', onCopied }} />, {
       wrapper,
     })
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }))

@@ -194,8 +194,8 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
       const start = page.getByRole('region', { name: t.feed.start.title })
       await expect(start).toBeVisible()
       await expect(start.getByText(t.feed.start.body)).toBeVisible()
-      // Pit is decorative, and the only one here.
-      await expect(page.locator('svg[data-expression]')).toHaveCount(1)
+      // Pit is decorative, and the only one in the card (the chat bubble's Pit, from 1120 px, is outside it).
+      await expect(start.locator('svg[data-expression]')).toHaveCount(1)
       expect(await noSidewaysScroll(page)).toBe(true)
 
       await start.getByRole('button', { name: t.feed.start.action }).click()
