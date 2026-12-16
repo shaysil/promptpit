@@ -24,8 +24,8 @@ import './mascot-walk.css'
  * `extras` does not apply.
  */
 
-/** The six still expressions, `wave-card` (the default) first, and `walk`, the animated one. */
-export const PIT_EXPRESSIONS = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost', 'walk'] as const
+/** The seven still expressions, `wave-card` (the default) first, and `walk`, the animated one. `thinking` is for the chat bubble (UX-spec §7). */
+export const PIT_EXPRESSIONS = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost', 'thinking', 'walk'] as const
 export type PitExpression = (typeof PIT_EXPRESSIONS)[number]
 
 export const VIEWBOX = { width: 360, height: 370 } as const
@@ -43,8 +43,12 @@ export function Arm({ d, hand }: { d: string; hand: readonly [number, number] })
   )
 }
 
-/** The rendered height of a Pit `size` px wide. */
-export const pitHeight = (size: number) => Math.round(((size * VIEWBOX.height) / VIEWBOX.width) * 100) / 100
+/** The `viewBox` of a Pit: the whole drawing, or the square head crop (UX-spec §7: the head ring, the antenna, the hand on the chin and the thought cloud). */
+export const pitViewBox = (crop?: 'head') => (crop ? '108 0 248 248' : `0 0 ${VIEWBOX.width} ${VIEWBOX.height}`)
+
+/** The rendered height of a Pit `size` px wide; with the head crop the box is a square. */
+export const pitHeight = (size: number, crop?: 'head') =>
+  crop ? size : Math.round(((size * VIEWBOX.height) / VIEWBOX.width) * 100) / 100
 
 /** Dashes of the ground: 24 by 4, every 48 units from -48 to 432, so one step pair (48 units) loops without a seam. */
 const GROUND_DASHES = Array.from({ length: 11 }, (_, i) => -48 + 48 * i)
@@ -110,6 +114,8 @@ interface MascotProps {
   size: number
   /** The heart and play badges of `wave-card`. Ignored under 200 px wide and for every other expression. */
   extras?: boolean
+  /** `head`: a square crop of the head, the hand and the thought cloud (the chat bubble, UX-spec §7). Still expressions only; `walk` ignores it. */
+  crop?: 'head'
   className?: string
 }
 
@@ -122,12 +128,12 @@ export type { MascotProps }
 const loadStill = once(() => import('./MascotStill'))
 
 /** The empty box that holds the place of a Pit (aria-hidden: Pit is decoration). */
-function PitBox({ expression, size, className }: Pick<MascotProps, 'expression' | 'size' | 'className'>) {
+function PitBox({ expression, size, crop, className }: Pick<MascotProps, 'expression' | 'size' | 'crop' | 'className'>) {
   return (
     <svg
-      viewBox={`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`}
+      viewBox={pitViewBox(crop)}
       width={size}
-      height={pitHeight(size)}
+      height={pitHeight(size, crop)}
       aria-hidden="true"
       focusable="false"
       data-expression={expression}
@@ -138,13 +144,12 @@ function PitBox({ expression, size, className }: Pick<MascotProps, 'expression' 
 
 const MascotStill = lazy(() => loadStill().catch(() => ({ default: PitBox })))
 
-export function Mascot({ expression = 'wave-card', size, extras = false, className }: MascotProps) {
+export function Mascot({ expression = 'wave-card', size, extras = false, crop, className }: MascotProps) {
   useEffect(() => whenIdle(() => prefetch(loadStill)), [])
-  const height = pitHeight(size)
-  if (expression === 'walk') return <WalkingPit size={size} height={height} className={className} />
+  if (expression === 'walk') return <WalkingPit size={size} height={pitHeight(size)} className={className} />
   return (
-    <Suspense fallback={<PitBox expression={expression} size={size} className={className} />}>
-      <MascotStill expression={expression} size={size} extras={extras} className={className} />
+    <Suspense fallback={<PitBox expression={expression} size={size} crop={crop} className={className} />}>
+      <MascotStill expression={expression} size={size} extras={extras} crop={crop} className={className} />
     </Suspense>
   )
 }

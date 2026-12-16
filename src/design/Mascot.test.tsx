@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { Mascot as LazyMascot, PIT_EXPRESSIONS, type PitExpression } from './Mascot'
+import { Mascot as LazyMascot, PIT_EXPRESSIONS, pitHeight, type PitExpression } from './Mascot'
 import MascotStill from './MascotStill'
 import { PIT_FIXED_COLORS } from './mascotColors'
 import sourceWaveCard from '../../docs/design/mascot/pit-themed.svg?raw'
@@ -10,6 +10,7 @@ import sourceRest from '../../docs/design/mascot/pit-rest-themed.svg?raw'
 import sourceOffline from '../../docs/design/mascot/pit-offline-themed.svg?raw'
 import sourceError from '../../docs/design/mascot/pit-error-themed.svg?raw'
 import sourceLost from '../../docs/design/mascot/pit-lost-themed.svg?raw'
+import sourceThinking from '../../docs/design/mascot/pit-thinking-themed.svg?raw'
 import sourceWalk from '../../docs/design/mascot/pit-walk-themed.svg?raw'
 import walkCss from './mascot-walk.css?raw'
 
@@ -18,6 +19,7 @@ const TOKEN_COLORS = [
   'var(--ink)',
   'var(--brand-text)',
   'var(--brand-line)',
+  'var(--brand-soft)',
   'var(--brand)',
   'var(--tint-mint)',
   'var(--tint-blush)',
@@ -26,9 +28,9 @@ const TOKEN_COLORS = [
 const FIXED_COLORS = ['#FFFFFF', '#212121', '#FADFD8', '#D9DEE3']
 const [WHITE, FEATURE, CHEEK, CARD_LINE] = FIXED_COLORS as [string, string, string, string]
 
-/** The six still expressions; `walk` is the one animated Pit and has its own describe at the end. */
+/** The seven still expressions; `walk` is the one animated Pit and has its own describe at the end. */
 type Still = Exclude<PitExpression, 'walk'>
-const EXPRESSIONS: Still[] = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost']
+const EXPRESSIONS: Still[] = ['wave-card', 'wave', 'rest', 'offline', 'error', 'lost', 'thinking']
 
 const SOURCES: Record<Still, string> = {
   'wave-card': sourceWaveCard,
@@ -37,6 +39,7 @@ const SOURCES: Record<Still, string> = {
   offline: sourceOffline,
   error: sourceError,
   lost: sourceLost,
+  thinking: sourceThinking,
 }
 
 /** Pit as the app draws it, with the still expressions drawn at once: `Mascot` loads them on first use (see the last describe). */
@@ -141,6 +144,24 @@ const LAYOUT: Record<Still, Layout> = {
     armsFront: [ARM, HAND],
     extras: ['path fill=none stroke=var(--brand-text)', 'circle fill=var(--brand-text)'],
   },
+  thinking: {
+    // Glancing eyes with highlights, two brows in one path, cheeks and the slanted mouth.
+    face: [
+      ...times(2, `ellipse fill=${FEATURE}`),
+      ...times(2, `circle fill=${WHITE}`),
+      `path fill=none stroke=${FEATURE}`,
+      ...times(2, `ellipse fill=${CHEEK}`),
+      `path fill=none stroke=${FEATURE}`,
+    ],
+    armsBehind: [ARM, HAND],
+    armsFront: [ARM, HAND],
+    // Two trail dots, the cloud, its three dots.
+    extras: [
+      ...times(2, 'circle fill=var(--brand-line)'),
+      'rect fill=var(--brand-soft) stroke=var(--brand-line)',
+      ...times(3, 'circle fill=var(--brand-text)'),
+    ],
+  },
 }
 
 describe('Mascot (Pit)', () => {
@@ -159,7 +180,7 @@ describe('Mascot (Pit)', () => {
     expect(Number(svg.getAttribute('height'))).toBeCloseTo((150 * 370) / 360, 2)
   })
 
-  it('has the six still expressions, wave-card first, then walk', () => {
+  it('has the seven still expressions, wave-card first, then walk', () => {
     expect([...PIT_EXPRESSIONS]).toEqual([...EXPRESSIONS, 'walk'])
   })
 
@@ -384,7 +405,7 @@ describe('Mascot (Pit)', () => {
   })
 
   describe('the extras of the other expressions are part of the expression', () => {
-    it.each(['rest', 'offline', 'lost'] as const)('%s shows its extra at any size, with or without the extras prop', (expression) => {
+    it.each(['rest', 'offline', 'lost', 'thinking'] as const)('%s shows its extra at any size, with or without the extras prop', (expression) => {
       for (const size of [88, 120, 170, 260]) {
         for (const extras of [undefined, false, true]) {
           const svg = renderPit(expression, { size, extras })
@@ -412,6 +433,116 @@ describe('Mascot (Pit)', () => {
       const extras = group(svg, 'extras')!
       expect(extras.querySelector('path')).toHaveAttribute('stroke', 'var(--brand-text)')
       expect(extras.querySelector('circle')).toHaveAttribute('fill', 'var(--brand-text)')
+    })
+  })
+
+  describe('thinking (the chat bubble, UX-spec §7)', () => {
+    const at = (el: Element | null, attrs: string[]) => attrs.map((a) => el?.getAttribute(a))
+
+    it('is listed after lost and before walk', () => {
+      const list = [...PIT_EXPRESSIONS]
+      expect(list.indexOf('thinking')).toBe(list.indexOf('lost') + 1)
+      expect(list.indexOf('walk')).toBe(list.indexOf('thinking') + 1)
+    })
+
+    it('renders data-expression="thinking" with the shared groups and an extras group', () => {
+      const svg = renderPit('thinking', { size: 52 })
+      expect(svg).toHaveAttribute('data-expression', 'thinking')
+      for (const name of ['shadow', 'feet', 'body', 'antenna', 'head', 'face', 'arms-behind', 'arms-front', 'extras']) {
+        expect(group(svg, name), name).not.toBeNull()
+      }
+    })
+
+    it('the eyes glance up and to the right of the smiling eyes, the right brow is raised, the hand rests on the chin', () => {
+      const svg = renderPit('thinking')
+      const [leftEye, rightEye] = [...group(svg, 'face')!.querySelectorAll('ellipse')].filter((e) => e.getAttribute('fill') === FEATURE)
+      expect(at(leftEye!, ['cx', 'cy', 'rx', 'ry'])).toEqual(['194', '129', '9', '12'])
+      expect(at(rightEye!, ['cx', 'cy', 'rx', 'ry'])).toEqual(['244', '129', '9', '12'])
+      const brows = group(svg, 'face')!.querySelector('path')!
+      expect(brows.getAttribute('d')).toBe('M176 114 L 198 112 M232 102 Q 244 94 258 102')
+      expect(brows).toHaveAttribute('stroke-width', '5.5')
+      const hand = group(svg, 'arms-front')!.querySelector('circle')!
+      expect(at(hand, ['cx', 'cy', 'r'])).toEqual(['201', '221', '12'])
+    })
+
+    it('the cloud is a --brand-soft pill with a --brand-line outline, three --brand-text dots and two --brand-line trail dots', () => {
+      const svg = renderPit('thinking')
+      const extras = group(svg, 'extras')!
+      const cloud = extras.querySelector('rect')!
+      expect(at(cloud, ['x', 'y', 'width', 'height', 'rx', 'fill', 'stroke', 'stroke-width'])).toEqual([
+        '286', '10', '64', '40', '20', 'var(--brand-soft)', 'var(--brand-line)', '3',
+      ])
+      const dots = [...extras.querySelectorAll('circle')]
+      expect(dots.map((d) => at(d, ['cx', 'cy', 'r', 'fill']))).toEqual([
+        ['286', '78', '4', 'var(--brand-line)'],
+        ['292', '66', '6', 'var(--brand-line)'],
+        ['304', '30', '4', 'var(--brand-text)'],
+        ['318', '30', '4', 'var(--brand-text)'],
+        ['332', '30', '4', 'var(--brand-text)'],
+      ])
+    })
+
+    it('the cloud fits inside the head crop, so it is not cut off', () => {
+      const svg = renderPit('thinking', { size: 52 })
+      expect(Number(svg.querySelector('rect[rx="20"]')!.getAttribute('x')) + 64).toBeLessThanOrEqual(108 + 248)
+    })
+  })
+
+  describe('crop="head" (the chat bubble, UX-spec §7)', () => {
+    it('gives the 108 0 248 248 viewBox and a square box', () => {
+      const { container } = render(<Mascot expression="thinking" size={52} crop="head" />)
+      const svg = container.querySelector('svg')!
+      expect(svg).toHaveAttribute('viewBox', '108 0 248 248')
+      expect(svg).toHaveAttribute('width', '52')
+      expect(svg).toHaveAttribute('height', '52')
+      expect(svg).toHaveAttribute('data-expression', 'thinking')
+    })
+
+    it('stays aria-hidden, direction ltr and never mirrored, in right-to-left too', () => {
+      const { container } = render(
+        <div dir="rtl" lang="he">
+          <Mascot expression="thinking" size={52} crop="head" />
+        </div>,
+      )
+      const svg = container.querySelector('svg')!
+      expect(svg).toHaveAttribute('aria-hidden', 'true')
+      expect(svg).toHaveAttribute('direction', 'ltr')
+      expect(svg).not.toHaveAttribute('transform')
+      expect(svg.getAttribute('class') ?? '').not.toMatch(/rtl:|scale-x/)
+    })
+
+    it('applies to any still expression and keeps all its groups', () => {
+      const svg = render(<Mascot expression="wave" size={80} crop="head" />).container.querySelector('svg')!
+      expect(svg).toHaveAttribute('viewBox', '108 0 248 248')
+      expect(svg).toHaveAttribute('height', '80')
+      expect(group(svg, 'head')).not.toBeNull()
+    })
+
+    it('without crop the viewBox and the ratio are those of the whole drawing', () => {
+      const svg = renderPit('thinking', { size: 360 })
+      expect(svg).toHaveAttribute('viewBox', '0 0 360 370')
+      expect(svg).toHaveAttribute('height', '370')
+    })
+
+    it('is ignored by walk', () => {
+      const { container } = render(<LazyMascot expression="walk" size={260} crop="head" />)
+      const svg = container.querySelector('svg')!
+      expect(svg).toHaveAttribute('viewBox', '0 0 360 370')
+      expect(Number(svg.getAttribute('height'))).toBeCloseTo((260 * 370) / 360, 2)
+    })
+
+    it('the place holder of the lazy Mascot has the same crop and size', async () => {
+      const { container } = render(<LazyMascot expression="thinking" size={52} crop="head" className="probe" />)
+      const box = container.querySelector('svg.probe')!
+      expect(box).toHaveAttribute('viewBox', '108 0 248 248')
+      expect(box).toHaveAttribute('height', '52')
+      await waitFor(() => expect(container.querySelector('svg.probe [data-pit="body"]')).not.toBeNull())
+      expect(container.querySelector('svg.probe')).toHaveAttribute('viewBox', '108 0 248 248')
+    })
+
+    it('pitHeight: the square for the crop, the ratio otherwise', () => {
+      expect(pitHeight(52, 'head')).toBe(52)
+      expect(pitHeight(360)).toBe(370)
     })
   })
 

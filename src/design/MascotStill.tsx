@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { WifiOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PIT_FIXED_COLORS as FIXED } from './mascotColors'
-import { Arm, PIT_EXTRAS_MIN_SIZE, VIEWBOX, pitHeight, type MascotProps, type PitExpression } from './Mascot'
+import { Arm, PIT_EXTRAS_MIN_SIZE, pitHeight, pitViewBox, type MascotProps, type PitExpression } from './Mascot'
 
-// The six still expressions of Pit (Mascot.tsx loads this file when one is first drawn, SPEC §10.2). Every expression shares
+// The seven still expressions of Pit (Mascot.tsx loads this file when one is first drawn, SPEC §10.2). Every expression shares
 // the floor shadow, body, feet, antenna and head, and differs only in its face, its arms and its extra. A new expression is
 // one more entry in `EXPRESSIONS` (and in `PIT_EXPRESSIONS`, Mascot.tsx).
 
@@ -91,9 +91,12 @@ const wave: Expression = {
   extras: null,
 }
 
+/** The arm that hangs down behind the body (rest, thinking). */
+const armHangBehind = <Arm d="M104 238 C 90 256, 84 276, 84 298" hand={[84, 304]} />
+
 /** Eyes closed and arms down, with a "z z" (no alerts: all caught up). */
 const rest: Expression = {
-  armsBehind: <Arm d="M104 238 C 90 256, 84 276, 84 298" hand={[84, 304]} />,
+  armsBehind: armHangBehind,
   face: (
     <>
       <path d="M180 134 Q 190 143 200 134 M230 134 Q 240 143 250 134" fill="none" stroke={FIXED.feature} strokeWidth="6" strokeLinecap="round" />
@@ -150,14 +153,45 @@ const lost: Expression = {
   ),
 }
 
-const EXPRESSIONS: Record<Exclude<PitExpression, 'walk'>, Expression> = { 'wave-card': waveCard, wave, rest, offline, error, lost }
+/**
+ * Looking up toward a thought cloud, one brow raised, a hand on the chin (the chat bubble, UX-spec §7). The cloud and its two
+ * trail dots are part of the expression; nothing moves.
+ */
+const thinking: Expression = {
+  armsBehind: armHangBehind,
+  face: (
+    <>
+      <ellipse cx="194" cy="129" rx="9" ry="12" fill={FIXED.feature} />
+      <ellipse cx="244" cy="129" rx="9" ry="12" fill={FIXED.feature} />
+      <circle cx="197" cy="124" r="3.2" fill={FIXED.white} />
+      <circle cx="247" cy="124" r="3.2" fill={FIXED.white} />
+      <path d="M176 114 L 198 112 M232 102 Q 244 94 258 102" fill="none" stroke={FIXED.feature} strokeWidth="5.5" strokeLinecap="round" />
+      <ellipse cx="170" cy="160" rx="12" ry="7" fill={FIXED.cheek} />
+      <ellipse cx="260" cy="160" rx="12" ry="7" fill={FIXED.cheek} />
+      <path d="M203 169 Q 214 166 227 160" fill="none" stroke={FIXED.feature} strokeWidth="6" strokeLinecap="round" />
+    </>
+  ),
+  armsFront: <Arm d="M168 250 C 186 252, 196 240, 200 226" hand={[201, 221]} />,
+  extras: (
+    <>
+      <circle cx="286" cy="78" r="4" fill="var(--brand-line)" />
+      <circle cx="292" cy="66" r="6" fill="var(--brand-line)" />
+      <rect x="286" y="10" width="64" height="40" rx="20" fill="var(--brand-soft)" stroke="var(--brand-line)" strokeWidth="3" />
+      <circle cx="304" cy="30" r="4" fill="var(--brand-text)" />
+      <circle cx="318" cy="30" r="4" fill="var(--brand-text)" />
+      <circle cx="332" cy="30" r="4" fill="var(--brand-text)" />
+    </>
+  ),
+}
 
-export default function MascotStill({ expression = 'wave-card', size, extras = false, className }: MascotProps & { expression?: Exclude<PitExpression, 'walk'> }) {
-  const height = pitHeight(size)
+const EXPRESSIONS: Record<Exclude<PitExpression, 'walk'>, Expression> = { 'wave-card': waveCard, wave, rest, offline, error, lost, thinking }
+
+export default function MascotStill({ expression = 'wave-card', size, extras = false, crop, className }: MascotProps & { expression?: Exclude<PitExpression, 'walk'> }) {
+  const height = pitHeight(size, crop)
   const parts = EXPRESSIONS[expression]
   return (
     <svg
-      viewBox={`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`}
+      viewBox={pitViewBox(crop)}
       width={size}
       height={height}
       direction="ltr"
