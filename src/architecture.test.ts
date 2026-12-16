@@ -131,6 +131,14 @@ const RULES: Rule[] = [
     applies: (file) => file !== THIS_FILE,
     pattern: /\b(?:toJSONSchema|jsonSchema)\b/,
   },
+  {
+    // UX-spec D10, D20: the five reaction glyphs are the only emoji of the UI and they are \u{...} escapes in
+    // shared/rules/reactions.ts, so no source file of src/ or shared/ (that one included) holds an emoji character.
+    // Tests may use emoji as data (code-point counting, mentions); src/lib/cn-tables.ts is generated binary-like text.
+    name: 'no emoji literal in src/ or shared/ source (the reaction glyphs are escapes in shared/rules/reactions.ts)',
+    applies: (file) => !/\.test\.tsx?$/.test(file) && file !== 'src/lib/cn-tables.ts',
+    pattern: /\p{Extended_Pictographic}/u,
+  },
 ]
 
 function findViolations(rule: Rule, files: Record<string, string>): string[] {
@@ -440,6 +448,21 @@ describe('architecture', () => {
           'src/c.ts': `// a JSON Schema document`,
         }),
       ).toEqual(['shared/b.ts', 'src/a.ts'])
+    })
+    it('emoji rule flags an emoji character in src/ and shared/, not an escape or plain symbols', () => {
+      const rule = RULES.find((r) => r.name.startsWith('no emoji literal'))!
+      const fire = String.fromCodePoint(0x1f525)
+      const heart = String.fromCodePoint(0x2764, 0xfe0f)
+      expect(
+        findViolations(rule, {
+          'src/a.tsx': `<span>${fire}</span>`,
+          'shared/b.ts': `const x = '${heart}'`,
+          'shared/rules/reactions.ts': `laugh: '${String.fromCodePoint(0x1f602)}'`,
+          'src/a.test.ts': `const x = '${fire}'`,
+          'src/c.ts': "const g = '\\u{1F525}'",
+          'src/d.ts': "// a heart, an arrow \u2192 and a check \u2713 are not emoji",
+        }),
+      ).toEqual(['shared/b.ts', 'shared/rules/reactions.ts', 'src/a.tsx'])
     })
     it('router rule flags react-router-dom, not react-router', () => {
       expect(

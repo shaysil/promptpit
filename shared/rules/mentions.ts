@@ -90,7 +90,7 @@ export function displayLength(stored: string, handleOf: HandleOf): number {
  * The mention being typed at `caret`: the nearest `@` before it, when it sits at the start of the text or after
  * whitespace, punctuation or an emoji (never after a letter or digit, so `name@mail.com` and `שלום@x` stay plain) and
  * only handle-like characters follow it. Combining marks after the character before the `@` are skipped: niqqud
- * belongs to its letter (still a word), a variation selector (`❤️`) to its emoji (not a word). `start` is the offset
+ * belongs to its letter (still a word), a variation selector (U+FE0F) to its emoji (not a word). `start` is the offset
  * of the `@`, `query` the text after it up to the caret. With `ranges` (the editor's mentions), an `@` that starts
  * one of them is an existing mention, not a new trigger, so it returns `null`.
  */

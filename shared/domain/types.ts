@@ -5,9 +5,10 @@
 import type { ChatSystem } from '../rules/chat.ts'
 import type { MediaKind, MediaMime } from '../rules/media.ts'
 import type { ListingCategory } from '../rules/market.ts'
+import type { Reaction } from '../rules/reactions.ts'
 import type { Lang } from './lang.ts'
 
-export type { Lang, ListingCategory, MediaKind, MediaMime }
+export type { Lang, ListingCategory, MediaKind, MediaMime, Reaction }
 
 export type ID = string // ULID
 
@@ -112,6 +113,8 @@ export type Post = PostBody & {
   commentCount: number // maintained by the server
   /** Present on a post that is, or was, a market listing (MK-spec §2); `listed` is false while it is unlisted. */
   listing?: ListingSummary
+  /** The (at most 3) most used reactions, most people first (UX-spec §9.1). Absent when the post has only `like` reactions or none. */
+  topReactions?: Reaction[]
 }
 
 // The code market (MK-spec "Data model"). The wire shapes are in shared/market-api.ts.
@@ -188,6 +191,7 @@ export interface Comment {
 export interface Like {
   postId: ID
   userId: ID
+  reaction: Reaction // a row from before reactions reads `like`
   createdAt: string
 } // unique per (postId, userId)
 

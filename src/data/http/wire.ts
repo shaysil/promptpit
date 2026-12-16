@@ -2,6 +2,7 @@
 // missing or mistyped field fails the response.
 import { z } from 'zod'
 import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, ResetResult, SessionInfo, SimulateResult, UnreadCount } from '@shared/data-api.ts'
+import { reactionSchema } from '@shared/domain/schemas.ts'
 import { SOCIAL_PROVIDERS } from '@shared/domain/social.ts'
 import { LISTING_CATEGORIES } from '@shared/rules/market.ts'
 import type { ListingWire, MarketCardWire, MarketPageWire, RatingResult, RatingsPageWire, SaveResult, TagSuggestion } from '@shared/market-api.ts'
@@ -97,8 +98,10 @@ export const comments = z.array(comment)
 export const postCounts: z.ZodType<PostCounts> = z.looseObject({ prompts: z.number(), projects: z.number(), posts: z.number() })
 
 const latestLiker = z.record(str, user)
+// UX.1: an older server sends no `reactionOf` (UX.4 reads it); an absent one means every like is a plain `like`.
+const reactionOf = z.record(str, reactionSchema).default({})
 
-export const postWire: z.ZodType<PostWire> = z.intersection(post, z.looseObject({ latestLiker }))
+export const postWire: z.ZodType<PostWire> = z.intersection(post, z.looseObject({ latestLiker, reactionOf }))
 
 export const feedPage: z.ZodType<FeedPageWire> = z.looseObject({
   items: z.array(post),
@@ -107,6 +110,7 @@ export const feedPage: z.ZodType<FeedPageWire> = z.looseObject({
   likedIds: z.array(str),
   latestComments: z.record(str, comments),
   latestLiker,
+  reactionOf,
   authors: z.record(str, user),
 })
 

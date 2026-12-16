@@ -10,6 +10,7 @@ import {
   newPostInputSchema,
   postImagesSchema,
   postPatchSchema,
+  reactionSchema,
   profilePatchSchema,
 } from './schemas.ts'
 import type { Lang } from './lang.ts'
@@ -946,5 +947,12 @@ describe('postPatchSchema: code fields', () => {
 
   it('lets an empty language or source address clear the field', () => {
     expect(postPatchSchema.parse({ language: '', sourceUrl: '' })).toEqual({ language: '', sourceUrl: '' })
+  })
+})
+
+describe('reactionSchema (UX-spec §9.1)', () => {
+  it('accepts the six ids and nothing else', () => {
+    for (const r of ['like', 'laugh', 'wow', 'fire', 'celebrate', 'insight']) expect(reactionSchema.safeParse(r).success).toBe(true)
+    for (const bad of ['love', '', 'Like', 1, null]) expect(reactionSchema.safeParse(bad).success).toBe(false)
   })
 })

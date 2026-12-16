@@ -28,6 +28,7 @@ import { CHAT_LIMITS } from '../rules/chat.ts'
 import { MEDIA_LIMITS } from '../rules/media.ts'
 import { LISTING_CATEGORIES, MARKET, normalizeTags } from '../rules/market.ts'
 import { MENTION_TOKEN_RE, floorLength } from '../rules/mentions.ts'
+import { REACTIONS } from '../rules/reactions.ts'
 import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
 import type { FeedQuery, ListingInput, NewPostInput, PostImage, PostPatch, ProfilePatch, RepoRef, Stars } from './types.ts'
 
@@ -454,3 +455,6 @@ export const feedQuerySchema: z.ZodType<FeedQuery> = z.strictObject({
   limit: z.number().int().min(1).max(LIMITS.feedPageMax).default(10),
   before: z.string().min(1).max(LIMITS.cursorMax).optional(),
 })
+
+/** One of the six reaction ids (UX-spec §9.1); the database and the wire store ids, never emoji. */
+export const reactionSchema = z.enum(REACTIONS)
