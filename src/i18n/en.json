@@ -65,6 +65,13 @@
       "solo": "{{name}} likes this",
       "others_one": "{{name}} and {{count}} other like this",
       "others_other": "{{name}} and {{count}} others like this"
+    },
+    "reactions_one": "{{count}} reaction",
+    "reactions_other": "{{count}} reactions",
+    "reactors": {
+      "solo": "{{name}} reacted to this",
+      "others_one": "{{name}} and {{count}} other reacted to this",
+      "others_other": "{{name}} and {{count}} others reacted to this"
     }
   },
   "reactions": {
@@ -129,7 +136,7 @@
     "title": "Settings",
     "alerts": {
       "hint": "Choose which alerts you get. Push notifications arrive in a later update.",
-      "like": "Likes on your posts",
+      "like": "Likes and reactions on your posts",
       "comment": "Comments on your posts",
       "mention": "Mentions in posts and comments",
       "friend_request": "Friend requests",
@@ -210,6 +217,18 @@
       "pair": "{{a}} and {{b}} liked your post",
       "many_one": "{{a}} and {{count}} other liked your post",
       "many_other": "{{a}} and {{count}} others liked your post"
+    },
+    "reaction": {
+      "single": "{{a}} reacted {{glyph}} to your post",
+      "pair": "{{a}} and {{b}} reacted {{glyph}} to your post",
+      "many_one": "{{a}} and {{count}} other reacted {{glyph}} to your post",
+      "many_other": "{{a}} and {{count}} others reacted {{glyph}} to your post"
+    },
+    "reactionMixed": {
+      "single": "{{a}} reacted to your post",
+      "pair": "{{a}} and {{b}} reacted to your post",
+      "many_one": "{{a}} and {{count}} other reacted to your post",
+      "many_other": "{{a}} and {{count}} others reacted to your post"
     },
     "comment": {
       "single": "{{a}} commented on your post",
@@ -872,10 +891,15 @@
     }
   },
   "likers": {
-    "title": "Likes",
-    "description": "People who like this post, newest first",
-    "loading": "Loading the likes",
-    "empty": "No likes yet"
+    "title": "Reactions",
+    "description": "People who reacted to this post, newest first",
+    "loading": "Loading the reactions",
+    "empty": "No reactions yet",
+    "tabs": "Filter by reaction",
+    "all": "All",
+    "tab_one": "{{name}}, {{count}} person",
+    "tab_other": "{{name}}, {{count}} people",
+    "reactedWith": "Reacted: {{name}}"
   },
   "comments": {
     "title": "Comments",

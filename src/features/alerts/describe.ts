@@ -1,3 +1,4 @@
+import { REACTION_GLYPH, type Reaction } from '@shared/rules/reactions.ts'
 import type { FriendRequest, Notification, User } from '@/data/types'
 import { isolate } from '@/lib/bidi'
 
@@ -22,7 +23,7 @@ function mentionKey(n: Notification, conversationName: string | undefined): stri
  * `n.actorIds`, newest first; the number of others comes from the alert itself.
  */
 export function describeNotification(
-  n: Notification,
+  n: Notification & { reaction?: Reaction | 'mixed' },
   actors: Pick<User, 'displayName'>[],
   ctx: { requestStatus?: FriendRequest['status']; conversationName?: string },
 ): { key: string; values: Record<string, string | number> } {
@@ -35,6 +36,15 @@ export function describeNotification(
   if (n.type === 'like' || n.type === 'comment' || n.type === 'listing_saved') {
     // A save of a listing is grouped like a like (MK-spec §4).
     const base = n.type === 'listing_saved' ? 'alerts.listingSaved' : `alerts.${n.type}`
+    // A like alert whose people did not all just like says what they did (UX-spec §8.7); the glyph is isolated, so it stays
+    // in place in Hebrew.
+    if (n.type === 'like' && n.reaction && n.reaction !== 'like') {
+      const reactionBase = n.reaction === 'mixed' ? 'alerts.reactionMixed' : 'alerts.reaction'
+      const glyph: Record<string, string> = n.reaction === 'mixed' ? {} : { glyph: isolate(REACTION_GLYPH[n.reaction]) }
+      if (n.actorIds.length > 2) return { key: `${reactionBase}.many`, values: { a, count: n.actorIds.length - 1, ...glyph } }
+      if (n.actorIds.length === 2) return { key: `${reactionBase}.pair`, values: { a, b, ...glyph } }
+      return { key: `${reactionBase}.single`, values: { a, ...glyph } }
+    }
     if (n.actorIds.length > 2) return { key: `${base}.many`, values: { a, count: n.actorIds.length - 1 } }
     if (n.actorIds.length === 2) return { key: `${base}.pair`, values: { a, b } }
     return { key: `${base}.single`, values: { a } }

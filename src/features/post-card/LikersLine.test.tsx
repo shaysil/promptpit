@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { Reaction } from '@shared/rules/reactions.ts'
 import { initI18n } from '@/i18n'
 import { LikersLine } from './LikersLine'
 
@@ -64,5 +65,57 @@ describe('LikersLine', () => {
     expect(button.className).not.toMatch(/truncate|whitespace-nowrap|line-clamp/)
     fireEvent.click(button)
     expect(onOpen).toHaveBeenCalledOnce()
+  })
+
+  describe('with reactions (UX-spec §8.5)', () => {
+    const visibleText = () => screen.getByRole('button').lastElementChild!.textContent?.replace(/[\u2068\u2069]/g, '')
+    const react = (count: number, reactions: Reaction[], props: { name?: string } = { name: 'Sofia Alvarez' }) =>
+      render(<LikersLine {...props} count={count} reactions={reactions} onOpen={() => {}} />)
+
+    it('draws up to three circles in the given order, with the heart as the violet one, all hidden from screen readers', () => {
+      const { container } = react(5, ['like', 'fire', 'laugh'])
+      const stack = container.querySelector('[data-slot="reaction-stack"]')!
+      expect(stack).toHaveAttribute('aria-hidden', 'true')
+      const circles = [...stack.children]
+      expect(circles.map((c) => c.getAttribute('data-reaction'))).toEqual(['like', 'fire', 'laugh'])
+      expect(circles[0]).toHaveClass('size-5', 'rounded-pill', 'bg-brand', 'ring-2')
+      expect(circles[0]!.querySelector('svg')).not.toBeNull()
+      expect(circles[1]).toHaveClass('size-5', 'rounded-pill', 'bg-bg', 'ring-2', '-ms-1.5')
+      expect(circles[1]!.textContent).toBe('\u{1F525}')
+      expect(circles[2]!.textContent).toBe('\u{1F602}')
+      expect(container.querySelector('[data-slot="likers-heart"]')).toBeNull()
+    })
+
+    it('says "reacted to this" and keeps the visible text', () => {
+      react(1, ['fire'])
+      expect(name()).toBe('Sofia Alvarez reacted to this')
+      expect(visibleText()).toBe('Sofia Alvarez')
+      cleanup()
+      react(3, ['fire', 'like'])
+      expect(name()).toBe('Sofia Alvarez and 2 others reacted to this')
+      expect(visibleText()).toBe('Sofia Alvarez and 2 others')
+    })
+
+    it('counts "N reactions" while the person is unknown', () => {
+      react(3, ['fire'], {})
+      expect(screen.getByRole('button', { name: '3 reactions' })).toBeInTheDocument()
+    })
+
+    it('has the Hebrew forms, and the name contains the visible text', async () => {
+      await initI18n('he')
+      react(3, ['fire'])
+      expect(name()).toBe("תגובות אימוג'י מאת Sofia Alvarez ועוד שניים")
+      expect(name()).toContain(visibleText()!)
+      cleanup()
+      react(2, ['fire'], {})
+      expect(screen.getByRole('button', { name: "שתי תגובות אימוג'י" })).toBeInTheDocument()
+    })
+
+    it('without reactions the line is today\'s single heart circle with "likes"', () => {
+      const { container } = render(<LikersLine name="Sofia Alvarez" count={2} reactions={[]} onOpen={() => {}} />)
+      expect(container.querySelector('[data-slot="likers-heart"]')).not.toBeNull()
+      expect(container.querySelector('[data-slot="reaction-stack"]')).toBeNull()
+      expect(name()).toBe('Sofia Alvarez and 1 other like this')
+    })
   })
 })
