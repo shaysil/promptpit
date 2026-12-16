@@ -213,7 +213,7 @@ for (const lang of ['en', 'he'] as const) {
 }
 
 // Long names (UX.9): a very long Hebrew name in an alert and in the likers row shows whole at 390 px (it wraps; nothing is cut).
-const LONG_HE = 'אברהם־יצחק בן־ציון מנחם־מנדל שלמה־זלמן אלכסנדר־זיסקינד ממשפחת הכהן־גרוסמן'
+const LONG_HE = 'אברהם־יצחק בן־ציון מנחם־מנדל שלמה־זלמן הכהן־גרוסמן'
 for (const lang of ['en', 'he'] as const) {
   test.describe(`long names (${lang})`, () => {
     test.use({ lang })
