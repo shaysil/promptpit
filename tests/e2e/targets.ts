@@ -22,7 +22,8 @@ export const smallTargets = async (page: Page) => {
         el.tagName === 'A' &&
         getComputedStyle(el).display === 'inline' &&
         Array.from(el.parentElement?.childNodes ?? []).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 1)
-      if (inSentence) return []
+      // The README of a repository is the repository's own page, shown as it is: its links (badges, list links) are content, not controls.
+      if (inSentence || el.closest('[data-slot="readme"]')) return []
       const after = getComputedStyle(el, '::after')
       const grown = after.content !== 'none' && after.position === 'absolute'
       const width = Math.max(box.width, grown ? parseFloat(after.width) || 0 : 0)
