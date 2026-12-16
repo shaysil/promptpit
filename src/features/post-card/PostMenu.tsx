@@ -66,9 +66,9 @@ function PostMenuButton({
     if (Popup) prefetch(loadConfirm)
   }, [Popup])
 
-  // The share picker is an overlay in the URL, opened from a menu item that is gone by then: when it closes, focus goes back to
-  // this card's More button, where the person was.
-  const sharing = overlay?.view === 'share' && overlay.postId === post.id
+  // The share picker, the edit dialog and the listing dialog are overlays in the URL, opened from a menu item that is gone by
+  // then: when one closes, focus goes back to this card's More button, where the person was (SPEC §10.1).
+  const sharing = (overlay?.view === 'share' || overlay?.view === 'listing' || overlay?.view === 'edit') && overlay.postId === post.id
   const wasSharing = useRef(false)
   useEffect(() => {
     if (wasSharing.current && !sharing) trigger.current?.focus()

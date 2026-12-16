@@ -179,6 +179,15 @@ describe('the listing dialog', () => {
     router.navigate(-1)
   })
 
+  it('Escape closes the dialog and the focus goes back to the card\'s More options button (SPEC §10.1)', async () => {
+    open()
+    await choose(en.post.listInMarket)
+    await screen.findByRole('dialog', { name: mk.market.listing.titleNew })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getAllByRole('button', { name: en.post.more })[0]).toHaveFocus())
+  })
+
   it('Back closes the dialog and leaves the page', async () => {
     const router = open()
     await choose(en.post.listInMarket)
