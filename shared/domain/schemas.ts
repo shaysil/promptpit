@@ -56,7 +56,7 @@ const maxDisplayChars =
 // C0, DEL and C1 control characters. The WHATWG URL parser silently strips tab and newline, so
 // 'https://you\ttube.com' would parse; reject them before parsing.
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/
+export const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/
 
 // Zero-width and bidi-control characters (Arabic letter mark, ZWSP..RLM, embeddings and overrides, word joiner and
 // invisible operators, isolates, BOM). They survive in the stored string, so a displayed URL could
