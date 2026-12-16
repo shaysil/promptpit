@@ -1,6 +1,6 @@
-import { BellIcon, CirclePlusIcon, HouseIcon, MessageCircleIcon, UserIcon, UsersIcon, type LucideIcon } from 'lucide-react'
+import { BellIcon, CirclePlusIcon, HouseIcon, MessageCircleIcon, StoreIcon, UserIcon, UsersIcon, type LucideIcon } from 'lucide-react'
 
-export type NavId = 'feed' | 'people' | 'messages' | 'post' | 'alerts' | 'profile'
+export type NavId = 'feed' | 'people' | 'messages' | 'market' | 'post' | 'alerts' | 'profile'
 
 export interface NavConfigItem {
   id: NavId
@@ -20,8 +20,8 @@ export interface NavConfigItem {
 const MY_PROFILE_PATH = '/u/me'
 
 /**
- * The six items of the top bar (from 640 px) and of the phone tab bar (SPEC §6.1, NETWORK §2, RC-spec §1): Feed, People,
- * Messages, Post, Alerts, Profile. On phones Post links to the full-screen composer (`/compose`); in the top bar it is a button that
+ * The seven items of the top bar (from 640 px) and of the phone tab bar (SPEC §6.1, NETWORK §2, RC-spec §1, MK-spec §6): Feed,
+ * People, Messages, Market, Post, Alerts, Profile. On phones Post links to the full-screen composer (`/compose`); in the top bar it is a button that
  * opens the composer dialog. Profile is not a link: `ProfileMenu` shows the avatar and opens a menu, and takes its
  * `to` (My profile) and `icon` (the menu item's) from this entry, so it has no `fillWhenActive`.
  */
@@ -29,6 +29,7 @@ export const NAV_ITEMS: readonly NavConfigItem[] = [
   { id: 'feed', to: '/', icon: HouseIcon, end: true, fillWhenActive: true },
   { id: 'people', to: '/people', icon: UsersIcon, fillWhenActive: false },
   { id: 'messages', to: '/messages', icon: MessageCircleIcon, fillWhenActive: true, badgeKey: 'nav.messagesBadge' },
+  { id: 'market', to: '/market', icon: StoreIcon, fillWhenActive: false },
   { id: 'post', to: '/compose', icon: CirclePlusIcon, fillWhenActive: false },
   { id: 'alerts', to: '/alerts', icon: BellIcon, fillWhenActive: true, openLastPath: true, badgeKey: 'nav.alertsUnread' },
   { id: 'profile', to: MY_PROFILE_PATH, icon: UserIcon },

@@ -9,6 +9,7 @@
     "feed": "פיד",
     "people": "אנשים",
     "messages": "הודעות",
+    "market": "שוק",
     "post": "פרסום",
     "alerts": "התראות",
     "profile": "פרופיל",
@@ -272,6 +273,9 @@
       "requestSent": "הבקשה נשלחה",
       "seeEveryone": "להצגת כולם"
     }
+  },
+  "market": {
+    "title": "שוק"
   },
   "people": {
     "title": "אנשים",

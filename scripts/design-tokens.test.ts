@@ -236,11 +236,11 @@ describe('contrast of every pair SPEC §7.1 lists (WCAG 2.2 AA)', () => {
 })
 
 describe('type scale and radii (SPEC §7.2, §7.3)', () => {
-  /** [role, size, line height, weight or null (inherits 400)]. */
+  /** [role, size, line height, weight or null (inherits 400)]. `tab`: the phone tab bar's seven labels (MK-spec §6 fallback). */
   const roles: Array<[string, string, string, string | null]> = [
     ['title', '24px', '1.15', '800'], ['heading', '18px', '1.2', '600'], ['body', '16px', '1.5', null],
     ['name', '16px', '1.3', '600'], ['label', '14px', '1.2', '600'], ['meta', '14px', '1.45', null],
-    ['small', '12px', '1.35', '500'], ['code', '13px', '1.6', null],
+    ['small', '12px', '1.35', '500'], ['tab', '11px', '1.35', '500'], ['code', '13px', '1.6', null],
   ] // prettier-ignore
   const declared = (prefix: string) =>
     [...tokensCss.matchAll(new RegExp(`--${prefix}-([a-z0-9-]+?):\\s*([^;]+);`, 'g'))].map((m) => [m[1] as string, m[2] as string] as const)

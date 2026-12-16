@@ -39,7 +39,7 @@ describe('PostButton (the top bar Post item)', () => {
     renderAt('/people?tab=x')
     const button = screen.getByRole('button', { name: 'Post' })
     expect(button).toHaveAttribute('aria-haspopup', 'dialog')
-    expect(button).toHaveClass('min-w-[64px]', 'md:min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
+    expect(button).toHaveClass('min-w-[60px]', 'md:min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
     expect(button).not.toHaveClass('bg-brand')
     expect(button.querySelector('svg')).toHaveClass('size-[22px]')
     expect(button).toHaveTextContent('Post')

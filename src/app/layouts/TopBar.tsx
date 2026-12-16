@@ -12,7 +12,7 @@ import { Wordmark } from './Wordmark'
 
 /**
  * The one top bar from 640 px (SPEC §6.1, NETWORK §2): the mark and wordmark at the inline-start; at the inline-end
- * the same six items as the phone tab bar (Feed, People, Messages, Post, Alerts, Profile). Its row is as wide as the page
+ * the same seven items as the phone tab bar (Feed, People, Messages, Market, Post, Alerts, Profile). Its row is as wide as the page
  * (max 1176 px, 24 px padding).
  */
 export function TopBar() {

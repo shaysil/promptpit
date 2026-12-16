@@ -102,9 +102,10 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
     return screen.getByRole('button')
   }
 
-  it('the top bar and the phone tab bar share the six items: Feed, People, Messages, Post, Alerts, Profile; Post links to /compose on phones', () => {
-    expect(NAV_ITEMS.map((i) => i.id)).toEqual(['feed', 'people', 'messages', 'post', 'alerts', 'profile'])
+  it('the top bar and the phone tab bar share the seven items: Feed, People, Messages, Market, Post, Alerts, Profile; Post links to /compose on phones', () => {
+    expect(NAV_ITEMS.map((i) => i.id)).toEqual(['feed', 'people', 'messages', 'market', 'post', 'alerts', 'profile'])
     expect(NAV_ITEMS.find((i) => i.id === 'post')!.to).toBe('/compose')
+    expect(NAV_ITEMS.find((i) => i.id === 'market')).toMatchObject({ to: '/market', fillWhenActive: false })
   })
 
   it('the Profile tab is a 28 px avatar with the label as its name', () => {
@@ -115,14 +116,15 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
     expect(item.querySelector('svg')).toBeNull()
   })
 
-  it('tab bar: 11.5 label, weight 500, muted; active is violet (--nav-on), 600 and a filled icon', () => {
+  it('tab bar: 11 px label, weight 500, muted; active is violet (--nav-on), 600 and a filled icon', () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/people']}>
         <NavItem item={feed} variant="bottom" />
       </MemoryRouter>,
     )
     const idle = screen.getByRole('link')
-    expect(idle).toHaveClass('text-small', 'text-muted-foreground')
+    expect(idle).toHaveClass('text-tab', 'text-muted-foreground')
+    expect(idle).not.toHaveClass('text-small')
     expect(idle).not.toHaveAttribute('aria-current')
     expect(idle.querySelector('svg')).not.toHaveClass('fill-current')
     unmount()
@@ -148,9 +150,9 @@ describe('NavItem variants (SPEC §6.1, §7.4)', () => {
     expect(active.querySelector('svg')).not.toHaveClass('[&>path:last-child]:fill-none')
   })
 
-  it('top bar item: a 22 px icon over a 12 px label, at least 64 by 60 px (76 by 60 from 768 px), muted and unfilled when idle, no active bar', () => {
+  it('top bar item: a 22 px icon over a 12 px label, at least 60 by 60 px (76 by 60 from 768 px), muted and unfilled when idle, no active bar', () => {
     const idle = renderItem(people, 'top', '/')
-    expect(idle).toHaveClass('min-w-[64px]', 'md:min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
+    expect(idle).toHaveClass('min-w-[60px]', 'md:min-w-[76px]', 'h-[60px]', 'flex-col', 'text-small', 'text-muted-foreground')
     expect(idle).not.toHaveClass('font-semibold')
     expect(idle.querySelector('svg')).toHaveClass('size-[22px]')
     expect(idle.querySelector('svg')).not.toHaveClass('fill-current', 'stroke-[2.75]')

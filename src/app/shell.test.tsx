@@ -61,6 +61,7 @@ beforeAll(async () => {
     import('@/features/people/PeoplePage'),
     import('@/features/profile/ProfilePage'),
     import('@/features/alerts/AlertsPage'),
+    import('@/features/market/MarketPage'),
     import('@/features/messages/MessagesLayout'),
     import('@/features/messages/NewGroupPage'),
     import('@/features/messages/ConversationInfo'),
@@ -138,16 +139,16 @@ async function renderAt(path: string) {
   return (await renderUnmountable(path)).router
 }
 
-const PHONE_ORDER = ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'] // the phone's six tabs
+const PHONE_ORDER = ['Feed', 'People', 'Messages', 'Market', 'Post', 'Alerts', 'Profile'] // the phone's seven tabs
 
 /**
- * The one control of each of the six items, in order: Profile (last) is a menu button, the rest are links (in the top
+ * The one control of each of the seven items, in order: Profile (last) is a menu button, the rest are links (in the top
  * bar Post is a button too). The Profile avatar's initials are hidden from assistive tech, so not part of the name.
  */
-function navControls(nav: HTMLElement, buttons: number[] = [5]) {
+function navControls(nav: HTMLElement, buttons: number[] = [6]) {
   const items = within(nav).getAllByRole('listitem')
-  expect(items).toHaveLength(6)
-  expect(within(nav).getAllByRole('link')).toHaveLength(6 - buttons.length)
+  expect(items).toHaveLength(7)
+  expect(within(nav).getAllByRole('link')).toHaveLength(7 - buttons.length)
   return items.map((li, i) => within(li).getByRole(buttons.includes(i) ? 'button' : 'link'))
 }
 
@@ -178,7 +179,7 @@ describe('breakpoints', () => {
       ),
     )
     expect(within(bar).getByRole('link', { name: 'PromptPit' })).toHaveClass('text-title')
-    // Phones: the tab bar below, and the top bar has the logo only. From 640 px the six items are in the top bar.
+    // Phones: the tab bar below, and the top bar has the logo only. From 640 px the seven items are in the top bar.
     expect(bar.contains(nav)).toBe(kind === 'wide')
     expect(Boolean(within(bar).queryByRole('button', { name: 'Post' }))).toBe(kind === 'wide')
     expect(Boolean(within(bar).queryByRole('button', { name: 'Profile' }))).toBe(kind === 'wide')
@@ -189,7 +190,7 @@ describe('breakpoints', () => {
 })
 
 describe('phone layout (< 640 px)', () => {
-  it('shows a logo-only top bar and a tab bar with the six items in order: Feed, People, Messages, Post, Alerts, Profile', async () => {
+  it('shows a logo-only top bar and a tab bar with the seven items in order: Feed, People, Messages, Market, Post, Alerts, Profile', async () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
@@ -201,23 +202,25 @@ describe('phone layout (< 640 px)', () => {
     expect(screen.getAllByRole('navigation')).toHaveLength(1)
   })
 
-  it('the Post tab in the middle links to the full-screen /compose; there is no floating New post button', async () => {
+  it('the Post tab (fifth of seven) links to the full-screen /compose; there is no floating New post button', async () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const links = within(nav).getAllByRole('link')
-    expect(links[3]).toHaveAccessibleName('Post')
-    expect(links[3]).toHaveAttribute('href', '/compose')
+    expect(links[4]).toHaveAccessibleName('Post')
+    expect(links[4]).toHaveAttribute('href', '/compose')
+    expect(links[3]).toHaveAccessibleName('Market')
+    expect(links[3]).toHaveAttribute('href', '/market')
     expect(screen.queryByRole('link', { name: 'New post' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'New post' })).toBeNull()
   })
 
-  it('has the six tabs on every main screen, and none on the full-screen composer', async () => {
+  it('has the seven tabs on every main screen, and none on the full-screen composer', async () => {
     setWidth(390)
-    for (const path of ['/', '/people', '/alerts', '/messages', '/u/maya', '/settings', '/p/abc']) {
+    for (const path of ['/', '/people', '/alerts', '/messages', '/market', '/u/maya', '/settings', '/p/abc']) {
       const { unmount } = await renderUnmountable(path)
       const nav = screen.getByRole('navigation', { name: 'Main' })
-      expect(navControls(nav), path).toHaveLength(6)
+      expect(navControls(nav), path).toHaveLength(7)
       unmount()
     }
     const { unmount } = await renderUnmountable('/compose')
@@ -255,7 +258,17 @@ describe('phone layout (< 640 px)', () => {
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav).toHaveClass('border-t', 'border-line', 'bg-panel', 'shadow-tabbar')
-    expect(within(nav).getByRole('list')).toHaveClass('h-[calc(var(--tabbar-h)-1px)]', 'grid-cols-6')
+    expect(within(nav).getByRole('list')).toHaveClass('h-[calc(var(--tabbar-h)-1px)]', 'grid-cols-7')
+  })
+
+  it('/market is the Market tab: current, with its Store icon', async () => {
+    setWidth(390)
+    await renderAt('/market')
+    const market = screen.getByRole('link', { name: 'Market' })
+    expect(market).toHaveAttribute('aria-current', 'page')
+    expect(market).toHaveClass('text-nav-on', 'font-semibold')
+    expect(market.querySelector('svg')).toHaveClass('lucide-store')
+    expect(screen.getByRole('link', { name: 'Messages' })).not.toHaveAttribute('aria-current')
   })
 
   it('the active tab is violet (--nav-on), the others muted', async () => {
@@ -368,7 +381,7 @@ describe.each([640, 800, 1119, 1280])('top bar layout at %i px', (width) => {
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'Main' })
     // From 1120 px, off the chat pages, Messages is the button that opens the dock's list of chats (RC-spec §3).
-    expectNames(navControls(nav, width >= 1120 ? [2, 3, 5] : [3, 5]), ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'])
+    expectNames(navControls(nav, width >= 1120 ? [2, 4, 6] : [4, 6]), ['Feed', 'People', 'Messages', 'Market', 'Post', 'Alerts', 'Profile'])
     // The logo is the first thing in the row, then the nav; the row spreads them to the two ends.
     expect(bar.firstElementChild).toHaveClass('justify-between')
     expect(bar.firstElementChild!.firstElementChild).toBe(within(bar).getByRole('link', { name: 'PromptPit' }))
@@ -418,13 +431,13 @@ describe('top bar layout in Hebrew', () => {
     await initI18n('en')
   })
 
-  it('names the six items in the same order (the bar mirrors through CSS), with logical spacing only', async () => {
+  it('names the seven items in the same order (the bar mirrors through CSS), with logical spacing only', async () => {
     await initI18n('he')
     setWidth(1280)
     await renderAt('/')
     const bar = screen.getByRole('banner')
     const nav = within(bar).getByRole('navigation', { name: 'ראשי' })
-    expectNames(navControls(nav, [2, 3, 5]), ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'])
+    expectNames(navControls(nav, [2, 4, 6]), ['פיד', 'אנשים', 'הודעות', 'שוק', 'פרסום', 'התראות', 'פרופיל'])
     expect(bar.outerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-/)
     expect(bar.outerHTML).not.toMatch(/text-left|text-right/)
   })
@@ -512,11 +525,11 @@ describe('the Messages item', () => {
     expect(router.state.location.hash).toBe('#m-01J0000000000000000000000A')
   })
 
-  it('is one of six equal columns whose controls fill the bar height (the e2e measures the real 44 px targets)', async () => {
+  it('is one of seven equal columns whose controls fill the bar height (the e2e measures the real 44 px targets)', async () => {
     setWidth(390)
     await renderAt('/')
     const nav = screen.getByRole('navigation', { name: 'Main' })
-    expect(within(nav).getByRole('list')).toHaveClass('grid-cols-6')
+    expect(within(nav).getByRole('list')).toHaveClass('grid-cols-7')
     for (const control of navControls(nav)) expect(control).toHaveClass('h-full')
   })
 })
@@ -654,6 +667,7 @@ describe('routes', () => {
     ['/messages/to/omar', 'Messages'],
     ['/messages/c1', 'Messages'],
     ['/messages/c1/info', 'Group info'],
+    ['/market', 'Market'],
     ['/settings', 'Settings'],
     ['/nope/nothing', 'Page not found'],
   ]
