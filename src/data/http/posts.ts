@@ -1,5 +1,6 @@
 import { DATA_ROUTES, type FeedPageWire } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
+import { DEFAULT_REACTION } from '@shared/rules/reactions.ts'
 import type { PostsRepo } from '../repos'
 import { lastSignedInId } from '../session-hint'
 import type { FeedPage, Post } from '../types'
@@ -29,7 +30,8 @@ export function createPosts(ctx: HttpContext, fetchImpl?: typeof fetch): PostsRe
       const likedIds = new Set(body.likedIds)
       for (const { id } of body.items) {
         if (!ctx.touchedSince(`like:${id}`, mark)) {
-          queryClient.setQueryData(keys.hasLiked(id), likedIds.has(id))
+          // `reactionOf` lists only the reactions other than `like`, so a liked id without one is a plain like.
+          queryClient.setQueryData(keys.hasLiked(id), likedIds.has(id) ? (body.reactionOf[id] ?? DEFAULT_REACTION) : null)
           queryClient.setQueryData(keys.latestLiker(id), body.latestLiker[id] ?? null)
         }
         if (!ctx.touchedSince(`comment:${id}`, mark)) {
@@ -72,9 +74,12 @@ export function createPosts(ctx: HttpContext, fetchImpl?: typeof fetch): PostsRe
       const epoch = ctx.session.epoch()
       const body = await orUndefined(ctx.call('GET', DATA_ROUTES.post(id), wire.postWire))
       if (!body) return undefined
-      const { latestLiker, ...post } = body
+      const { latestLiker, reactionOf, ...post } = body
       if (epoch === ctx.session.epoch() && !ctx.touchedSince(`like:${id}`, mark)) {
         queryClient.setQueryData(keys.latestLiker(id), latestLiker[id] ?? null)
+        // Only a reaction other than `like` is told here, so a post read can only raise the cached reaction to a non-like one;
+        // `useMyReaction`'s own read (GET like) corrects a stale value, and a person with no entry here is left as cached.
+        if (reactionOf[id]) queryClient.setQueryData(keys.hasLiked(id), reactionOf[id])
       }
       if (epoch === ctx.session.epoch()) gifThumbs.watch([post], epoch)
       return post

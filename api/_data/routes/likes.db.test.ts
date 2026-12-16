@@ -57,6 +57,22 @@ describe('PUT and DELETE /posts/:id/like', () => {
     expect(await countOf()).toBe(1)
   })
 
+  it('DELETE answers the top reactions that remain, and leaves them out when only like remains', async () => {
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    await as(c)('PUT', DATA_ROUTES.postLike(postId))
+    await as(d)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'wow' })
+    // c leaves: fire and wow remain (tie by set order: wow before fire).
+    expect((await as(c)<LikeResult>('DELETE', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false, likeCount: 2, topReactions: ['wow', 'fire'] })
+    // The one who reacted with fire leaves: wow remains.
+    expect((await as(b)<LikeResult>('DELETE', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false, likeCount: 1, topReactions: ['wow'] })
+    // A second DELETE (nothing to remove) answers the same state.
+    expect((await as(b)<LikeResult>('DELETE', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false, likeCount: 1, topReactions: ['wow'] })
+    // Only like remains: no key.
+    await as(c)('PUT', DATA_ROUTES.postLike(postId))
+    const last = await as(d)<LikeResult>('DELETE', DATA_ROUTES.postLike(postId))
+    expect(last.data).toEqual({ liked: false, likeCount: 1 })
+  })
+
   it('deletes the unread group when the last actor unlikes', async () => {
     await as(b)('PUT', DATA_ROUTES.postLike(postId))
     await as(b)('DELETE', DATA_ROUTES.postLike(postId))

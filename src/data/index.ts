@@ -32,7 +32,7 @@ export type {
   SaveResult,
   TagSuggestion,
 } from '@shared/market-api.ts'
-export type { AccountSummary, IncomingRequest, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
+export type { AccountSummary, IncomingRequest, LikeResult, LikerWire, LikersWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 export { PASSWORD_MAX } from '@shared/data-api.ts'
 export type { SocialProvider } from '@shared/domain/social.ts'
 export * from './schemas'

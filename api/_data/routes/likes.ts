@@ -36,7 +36,7 @@ export function likesRoutes(deps: RouteDeps): Route[] {
       path: '/posts/:id/like',
       async handler({ request, params }) {
         const me = await member(request)
-        const result: LikeResult = { liked: false, likeCount: await likes().unlike(me, params.id!) }
+        const result: LikeResult = { liked: false, ...(await likes().unlike(me, params.id!)) }
         return json(result)
       },
     },

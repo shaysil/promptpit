@@ -621,7 +621,7 @@ describe('session', () => {
   it('signOut clears every cached query and tells subscribers', async () => {
     server.use(http.post('*/api/auth/sign-out', () => HttpResponse.json({ success: true })))
     await layer.session.current()
-    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    queryClient.setQueryData(keys.hasLiked('p1'), 'like')
     const listener = vi.fn()
     layer.session.subscribe(listener)
     await layer.session.signOut()
@@ -678,7 +678,7 @@ describe('the person changes', () => {
   ])('a re-read that finds %s empties the cache and tells subscribers', async (_name, handlers, expected) => {
     vi.useFakeTimers({ toFake: ['Date'] })
     await layer.session.current()
-    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    queryClient.setQueryData(keys.hasLiked('p1'), 'like')
     const listener = vi.fn()
     layer.session.subscribe(listener)
     server.use(...handlers())
@@ -692,12 +692,12 @@ describe('the person changes', () => {
   it('a re-read that finds the same person keeps the cache', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     await layer.session.current()
-    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    queryClient.setQueryData(keys.hasLiked('p1'), 'like')
     const listener = vi.fn()
     layer.session.subscribe(listener)
     vi.setSystemTime(Date.now() + 31_000)
     await layer.session.current()
-    expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBe(true)
+    expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBe('like')
     expect(listener).not.toHaveBeenCalled()
   })
 
@@ -731,7 +731,7 @@ describe('the person changes', () => {
       http.post('*/api/auth/sign-in/email', () => HttpResponse.json({ user: { id: 'u2' } })),
       http.get('*/api/data/me', me.resolver),
     )
-    queryClient.setQueryData(keys.hasLiked('p1'), true)
+    queryClient.setQueryData(keys.hasLiked('p1'), 'like')
     const signIn = layer.session.signIn('o@x.test', 'password1').catch((error: unknown) => error)
     await vi.waitFor(() => expect(seen.map((s) => s.path)).toContain('/api/data/me'))
     expect(queryClient.getQueryData(keys.hasLiked('p1'))).toBeUndefined()

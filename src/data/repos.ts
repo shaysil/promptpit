@@ -8,7 +8,7 @@ import type {
   MessageWire,
   PrivacyPrefs,
 } from '@shared/chat-api.ts'
-import type { ListingInput, ListingUseVia, Stars, MessageImageView } from '@shared/domain/types.ts'
+import type { ListingInput, ListingUseVia, Reaction, Stars, MessageImageView } from '@shared/domain/types.ts'
 import type {
   ListingWire,
   MarketCardWire,
@@ -20,7 +20,7 @@ import type {
   TagSuggestion,
 } from '@shared/market-api.ts'
 import type { DataError } from '@shared/domain/errors.ts'
-import type { AccountSummary, MediaCohortWire, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
+import type { AccountSummary, LikeResult, LikersWire, MediaCohortWire, MediaUsageWire, MediaWire, NotificationWire, PostCounts, SessionInfo } from '@shared/data-api.ts'
 import type { CropBox, ProcessedImage } from '@/lib/image/types'
 import type { MediaKind, MediaMime } from '@shared/rules/media.ts'
 import type { SocialProvider } from '@shared/domain/social.ts'
@@ -109,10 +109,16 @@ export interface CommentsRepo {
   remove(actorId: string, id: string): Promise<void>
 }
 
+/** Reactions are likes with a kind (UX-spec §9.4): one per person and post, `like` being the plain one. */
 export interface LikesRepo {
-  toggle(actorId: string, postId: string): Promise<{ liked: boolean; likeCount: number }>
+  /** A tap: no reaction becomes `like`, any reaction is taken away. */
+  toggle(actorId: string, postId: string): Promise<LikeResult>
+  /** Sets or replaces the reaction. Choosing the one the person already has sends nothing. */
+  react(actorId: string, postId: string, reaction: Reaction): Promise<LikeResult>
+  /** True for any reaction. */
   hasLiked(userId: string, postId: string): Promise<boolean>
-  likers(postId: string): Promise<User[]>
+  myReaction(userId: string, postId: string): Promise<Reaction | null>
+  likers(postId: string): Promise<LikersWire>
 }
 
 export interface FriendsRepo {

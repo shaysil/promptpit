@@ -19,6 +19,9 @@ export interface ReactResult {
   topReactions?: Reaction[]
 }
 
+/** What `unlike` answers: the new count and the post's top reactions (absent when only `like` remains). */
+export type UnlikeResult = Pick<ReactResult, 'likeCount' | 'topReactions'>
+
 export function createLikesServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
   const now = () => opts.now?.() ?? new Date()
 
@@ -60,24 +63,28 @@ export function createLikesServer(db: Db, opts: { now?: () => Date; hub?: RouteD
       return result
     },
 
-    /** Removes the like (none to remove is fine), takes the person out of the unread like alert and returns the new count. */
-    async unlike(me: SessionUser, postId: string): Promise<number> {
+    /**
+     * Removes the like or reaction (none to remove is fine), takes the person out of the unread like alert and returns the new count
+     * and the post's top reactions (absent when only `like` reactions remain).
+     */
+    async unlike(me: SessionUser, postId: string): Promise<UnlikeResult> {
       const outbox = new Outbox()
-      const count = await db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const post = await lockPost(tx, postId)
         const removed = await tx
           .delete(likes)
           .where(and(eq(likes.postId, postId), eq(likes.userId, me.userId)))
           .returning({ userId: likes.userId })
-        const count = await recountLikes(tx, postId)
+        const likeCount = await recountLikes(tx, postId)
+        const counts = await postCounts(tx, postId)
         if (removed.length > 0) {
           await retract(tx, { recipientId: post.authorId, type: 'like', postId, actorId: me.userId }, outbox)
-          outbox.add({ t: 'post.counts', postId, ...(await postCounts(tx, postId)), actorId: me.userId })
+          outbox.add({ t: 'post.counts', postId, ...counts, actorId: me.userId })
         }
-        return count
+        return { likeCount, ...(counts.reactions ? { topReactions: counts.reactions } : {}) }
       })
       await flushOutbox(db, opts, outbox)
-      return count
+      return result
     },
 
     /** Whether the caller reacted to the post, and with what. */

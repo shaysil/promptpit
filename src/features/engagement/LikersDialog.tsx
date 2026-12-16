@@ -62,10 +62,12 @@ function Likers({ postId }: { postId: string }) {
   const { data: likers, status, error, refetch } = useLikers(postId)
 
   if (likers) {
-    if (likers.length === 0) return <EmptyState title={t('likers.empty')} />
+    // The reactions and tabs are UX.8's; until then the list shows the people.
+    const people = likers.items.map((item) => item.user)
+    if (people.length === 0) return <EmptyState title={t('likers.empty')} />
     return (
       <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
-        {likers.map((person) => (
+        {people.map((person) => (
           <LikerRow key={person.id} person={person} own={person.id === me?.id} />
         ))}
       </ul>
