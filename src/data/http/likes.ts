@@ -115,6 +115,6 @@ export function createLikes(ctx: HttpContext): LikesRepo {
       await ctx.me(userId)
       return fetchLiked(postId)
     },
-    likers: (postId) => ctx.call('GET', DATA_ROUTES.postLikers(postId), wire.users),
+    likers: async (postId) => (await ctx.call('GET', DATA_ROUTES.postLikers(postId), wire.likers)).items.map((item) => item.user),
   }
 }

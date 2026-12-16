@@ -27,6 +27,8 @@ export const user: z.ZodType<User> = z.looseObject({
   createdAt: str,
 })
 export const users = z.array(user)
+/** `GET /posts/:id/likers` (UX.3): the people with their reactions and the counts. Until UX.4 the client reads only the people. */
+export const likers = z.looseObject({ items: z.array(z.looseObject({ user, reaction: reactionSchema })), counts: z.record(str, z.number()) })
 
 export const sessionInfo: z.ZodType<SessionInfo> = z.looseObject({ user, email: str, onboarded: z.boolean(), devTools: z.boolean().optional() })
 

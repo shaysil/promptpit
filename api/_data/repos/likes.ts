@@ -1,8 +1,7 @@
 // Likes on the server (PLAN M2.8, SPEC §6.7, §6.10). Liking and unliking are idempotent. Server-only; takes an injected Db.
 import { and, desc, eq, ne } from 'drizzle-orm'
-import { LIST_MAX, type LikeState } from '../../../shared/data-api.ts'
+import { LIST_MAX, type LikersWire, type LikeState } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
-import type { User } from '../../../shared/domain/types.ts'
 import { DEFAULT_REACTION, isReaction, type Reaction } from '../../../shared/rules/reactions.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
@@ -11,7 +10,7 @@ import { likes, posts, profiles, user } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { flushOutbox, notify, retract } from './events.ts'
-import { lockPost, postCounts, recountLikes } from './locks.ts'
+import { lockPost, postCounts, reactionCounts, recountLikes } from './locks.ts'
 
 /** What `like` answers: the new count, the caller's reaction and the post's top reactions (absent when only `like` exists). */
 export interface ReactResult {
@@ -90,19 +89,25 @@ export function createLikesServer(db: Db, opts: { now?: () => Date; hub?: RouteD
       return { liked: true, reaction: isReaction(row.reaction) ? row.reaction : DEFAULT_REACTION }
     },
 
-    /** Who likes the post, newest like first, at most `LIST_MAX`. */
-    async likers(postId: string): Promise<User[]> {
+    /**
+     * Who reacted to the post and how, newest first, at most `LIST_MAX` rows, and the number of people per reaction over every row
+     * (the counts come from a grouped query, so they are right when the list is cut).
+     */
+    async likers(postId: string): Promise<LikersWire> {
       const [post] = await db.select({ id: posts.id }).from(posts).where(eq(posts.id, postId))
       if (!post) throw new DataError('not_found', 'Post not found')
       const rows = await db
-        .select({ u: user, p: profiles })
+        .select({ u: user, p: profiles, reaction: likes.reaction })
         .from(likes)
         .innerJoin(user, eq(user.id, likes.userId))
         .innerJoin(profiles, eq(profiles.userId, likes.userId))
         .where(eq(likes.postId, postId))
         .orderBy(desc(likes.createdAt), desc(likes.userId))
         .limit(LIST_MAX)
-      return rows.map((r) => toUser(r.u, r.p))
+      return {
+        items: rows.map((r) => ({ user: toUser(r.u, r.p), reaction: isReaction(r.reaction) ? r.reaction : DEFAULT_REACTION })),
+        counts: await reactionCounts(db, postId),
+      }
     },
   }
 }

@@ -289,6 +289,56 @@ describe('GET /feed', () => {
     expect((await as(b)<PostWire>('GET', DATA_ROUTES.post(quiet.id))).data.latestLiker).toEqual({})
   })
 
+  it('topReactions holds the top 3 only when a non-like reaction exists; reactionOf holds the caller non-like reactions (UX-spec §9.3)', async () => {
+    const mixed = await insertPost(a.id, 6)
+    const plain = await insertPost(a.id, 5)
+    const quiet = await insertPost(a.id, 4)
+    await db()
+      .insert(likes)
+      .values([
+        { postId: mixed.id, userId: b.id, reaction: 'like' },
+        { postId: mixed.id, userId: c.id, reaction: 'like' },
+        { postId: mixed.id, userId: d.id, reaction: 'fire' },
+        { postId: plain.id, userId: b.id, reaction: 'like' },
+        { postId: plain.id, userId: d.id, reaction: 'like' },
+      ])
+    const first = await feed(b)
+    const byId = (id: string) => first.data.items.find((p) => p.id === id)!
+    expect(byId(mixed.id).topReactions).toEqual(['like', 'fire'])
+    expect('topReactions' in byId(plain.id)).toBe(false)
+    expect('topReactions' in byId(quiet.id)).toBe(false)
+    expect(first.data.reactionOf).toEqual({}) // b only has a plain like; likedIds still lists both
+    expect(first.data.likedIds.sort()).toEqual([mixed.id, plain.id].sort())
+    const fire = await feed(d)
+    expect(fire.data.reactionOf).toEqual({ [mixed.id]: 'fire' })
+    expect(fire.data.likedIds.sort()).toEqual([mixed.id, plain.id].sort())
+    // the user post list and the single post answer the same
+    const list = await as(d)<FeedPageWire>('GET', DATA_ROUTES.userPosts(a.id))
+    expect(list.data.items.find((p) => p.id === mixed.id)!.topReactions).toEqual(['like', 'fire'])
+    expect(list.data.reactionOf).toEqual({ [mixed.id]: 'fire' })
+    const one = await as(d)<PostWire>('GET', DATA_ROUTES.post(mixed.id))
+    expect(one.data.topReactions).toEqual(['like', 'fire'])
+    expect(one.data.reactionOf).toEqual({ [mixed.id]: 'fire' })
+    const other = await as(b)<PostWire>('GET', DATA_ROUTES.post(mixed.id))
+    expect(other.data.reactionOf).toEqual({})
+    expect('topReactions' in (await as(b)<PostWire>('GET', DATA_ROUTES.post(plain.id))).data).toBe(false)
+  })
+
+  it('orders the top 3 by people then by the set order, and a replace shows in the next page', async () => {
+    const post = await insertPost(a.id, 5)
+    await db()
+      .insert(likes)
+      .values([
+        { postId: post.id, userId: b.id, reaction: 'wow' },
+        { postId: post.id, userId: c.id, reaction: 'wow' },
+        { postId: post.id, userId: d.id, reaction: 'insight' },
+        { postId: post.id, userId: admin.id, reaction: 'laugh' },
+      ])
+    expect((await feed(a)).data.items[0]!.topReactions).toEqual(['wow', 'laugh', 'insight'])
+    await as(b)('PUT', DATA_ROUTES.postLike(post.id), { reaction: 'insight' })
+    expect((await feed(a)).data.items[0]!.topReactions).toEqual(['insight', 'laugh', 'wow'])
+  })
+
   it('authors holds each author on the page once, as a user without email, on both feeds', async () => {
     await insertPost(a.id, 5)
     await insertPost(a.id, 4)
@@ -307,7 +357,7 @@ describe('GET /feed', () => {
       for (let i = 0; i < n; i++) {
         const post = await insertPost([a, b, d, admin][i % 4]!.id, 20 - i)
         await db().insert(comments).values({ id: `c-${n}-${i}`, postId: post.id, authorId: b.id, body: 'x' })
-        await db().insert(likes).values({ postId: post.id, userId: c.id })
+        await db().insert(likes).values({ postId: post.id, userId: c.id, reaction: i % 2 === 0 ? 'fire' : 'like' })
       }
       const pool = db().$client as unknown as { query: (...args: unknown[]) => unknown }
       const original = pool.query.bind(pool)
@@ -324,6 +374,8 @@ describe('GET /feed', () => {
       }
       expect(Object.keys(page.data.latestLiker)).toHaveLength(n)
       expect(Object.keys(page.data.authors)).toHaveLength(Math.min(n, 4))
+      expect(page.data.items.filter((p) => p.topReactions).length).toBe(Math.ceil(n / 2)) // the reactions came with the page, not one query per post
+      expect(Object.keys(page.data.reactionOf)).toHaveLength(Math.ceil(n / 2))
       return count
     }
     const few = await statements(2)

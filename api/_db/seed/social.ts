@@ -4,6 +4,7 @@ import { groupKeyFor } from '../../../shared/rules/notifications.ts'
 import { pairOf } from '../../../shared/rules/friends.ts'
 import type { comments, friendRequests, friendships, likes, notifications } from '../schema.ts'
 import { DANA_ALERT_POST, IMAGE_POST_IDS, mention, SEED_POSTS } from './posts.ts'
+import { seedReactionAt } from './reactions.ts'
 import { DEMO_USER_ID, U } from './users.ts'
 
 type Insert<T extends { $inferInsert: unknown }> = T['$inferInsert']
@@ -195,11 +196,15 @@ export function buildSocial(postTimes: ReadonlyMap<string, Date>, now: Date): So
 
   const likeRows: Insert<typeof likes>[] = []
   const likeTimes = new Map<string, Date[]>()
+  // The reaction follows the like's place in the whole list (image posts included), so it is the same with or without a blob store.
+  let place = 0
   for (const [postId, userIds] of Object.entries(SEED_LIKES)) {
+    const first = place
+    place += userIds.length
     if (!postTimes.has(postId) && IMAGE_POST_IDS.has(postId)) continue // its post has no images to show without a blob store
     const times = userIds.map((_, k) => after(postId, 25 + k * 70))
     likeTimes.set(postId, times)
-    userIds.forEach((userId, k) => likeRows.push({ postId, userId, createdAt: times[k], isSeed: true }))
+    userIds.forEach((userId, k) => likeRows.push({ postId, userId, reaction: seedReactionAt(first + k), createdAt: times[k], isSeed: true }))
   }
 
   const commentRows: Insert<typeof comments>[] = []

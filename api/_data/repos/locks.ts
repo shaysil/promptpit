@@ -4,7 +4,7 @@
 // after taking a lock on the post row. The lock serializes every writer of one post (a like, an unlike, a comment, a
 // comment delete), so a recount never misses a concurrent change and the counters can't drift or lose an update.
 // Lock order, to rule out deadlocks: the person (`lockPerson`) before the post (`lockPost`), never the reverse.
-import { eq, sql } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
 import { DEFAULT_REACTION, isReaction, REACTIONS, REACTIONS_UI, type Reaction, topReactions } from '../../../shared/rules/reactions.ts'
 import type { DbOrTx, Tx } from '../../_db/client.ts'
@@ -83,6 +83,32 @@ export async function reactionCounts(tx: DbOrTx, postId: string): Promise<Partia
 export function topReactionsOf(counts: Partial<Record<Reaction, number>>): Reaction[] | undefined {
   const other = REACTIONS.some((r) => r !== DEFAULT_REACTION && (counts[r] ?? 0) > 0)
   return other ? topReactions(counts, REACTIONS_UI.topMax) : undefined
+}
+
+/**
+ * The top reactions of each of `postIds`, from one grouped query whatever the number of posts. A post with no reaction other than
+ * `like` (or none at all) is absent, so its card looks as before.
+ */
+export async function topReactionsByPost(tx: DbOrTx, postIds: string[]): Promise<Record<string, Reaction[]>> {
+  if (postIds.length === 0) return {}
+  const rows = await tx
+    .select({ postId: likes.postId, reaction: likes.reaction, n: sql<number>`count(*)::int` })
+    .from(likes)
+    .where(inArray(likes.postId, postIds))
+    .groupBy(likes.postId, likes.reaction)
+  const byPost = new Map<string, Partial<Record<Reaction, number>>>()
+  for (const r of rows) {
+    if (!isReaction(r.reaction)) continue
+    const counts = byPost.get(r.postId) ?? {}
+    counts[r.reaction] = r.n
+    byPost.set(r.postId, counts)
+  }
+  const top: Record<string, Reaction[]> = {}
+  for (const [postId, counts] of byPost) {
+    const reactions = topReactionsOf(counts)
+    if (reactions) top[postId] = reactions
+  }
+  return top
 }
 
 /**

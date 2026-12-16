@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { charCount, LIMITS } from '../../../shared/domain/limits.ts'
+import { isReaction } from '../../../shared/rules/reactions.ts'
 import { avatarSources } from '../../../shared/rules/avatar.ts'
 import { MEDIA_LIMITS, sniffImage } from '../../../shared/rules/media.ts'
 import { displayLength, MENTION_TOKEN_RE, mentionIds } from '../../../shared/rules/mentions.ts'
@@ -143,6 +144,20 @@ describe('the seed social graph', () => {
       expect(post.likeCount).toBe(rows.likes.filter((l) => l.postId === post.id).length)
       expect(post.commentCount).toBe(rows.comments.filter((c) => c.postId === post.id).length)
     }
+  })
+
+  it('gives about a quarter of the likes a reaction other than like, fixed by index, with at least 3 kinds (UX-spec §9.3)', () => {
+    const other = rows.likes.filter((l) => l.reaction !== undefined && l.reaction !== 'like')
+    expect(other.length).toBeGreaterThanOrEqual(rows.likes.length * 0.18)
+    expect(other.length).toBeLessThanOrEqual(rows.likes.length * 0.32)
+    expect(new Set(other.map((l) => l.reaction)).size).toBeGreaterThanOrEqual(3)
+    for (const l of other) expect(isReaction(l.reaction)).toBe(true)
+    // deterministic: the same rows on another run, and the same reaction for a like with or without the image posts
+    const again = buildSeedRows(new Date(NOW.getTime() + 3_600_000))
+    const at = (r: typeof rows) => new Map(r.likes.map((l) => [`${l.postId}|${l.userId}`, l.reaction ?? 'like']))
+    expect(at(again)).toEqual(at(rows))
+    const full = at(rows)
+    for (const [k, reaction] of at(buildSeedRows(NOW, false))) expect(full.get(k)).toBe(reaction)
   })
 
   it('never has a like or comment before its post, or in the future', () => {
