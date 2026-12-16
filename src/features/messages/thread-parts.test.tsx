@@ -195,6 +195,13 @@ describe('SharedPostCard (RC-spec §4)', () => {
     expect(screen.getByText('Summarise this repo')).toHaveAttribute('dir', 'ltr')
   })
 
+  it('reads a code post left to right, with its own kind label', async () => {
+    mountPage(<SharedPostCard post={{ ...available, kind: 'code', firstLine: 'const שלום = 1', image: undefined }} />)
+    const link = await screen.findByRole('link')
+    expect(link).toHaveTextContent(en.post.kind.code)
+    expect(screen.getByText('const שלום = 1')).toHaveAttribute('dir', 'ltr')
+  })
+
   it('says "This post is no longer available" for a deleted post, with no link', async () => {
     mountPage(<SharedPostCard post={{ id: 'p7', available: false }} />)
     expect(await screen.findByText(en.chat.thread.sharedUnavailable)).toBeInTheDocument()

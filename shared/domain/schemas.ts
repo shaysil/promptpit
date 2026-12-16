@@ -13,6 +13,7 @@
 //   'invalid_handle'    a handle that is not lowercase letters, digits and single hyphens
 //   'reserved_handle'   a handle in RESERVED_HANDLES
 //   'code_required'     a code post (or a code patch) whose code is empty or only whitespace
+//   'invalid_code'      code with a U+0000 character (PostgreSQL cannot store it in the post's jsonb body)
 //   'invalid_language'  a code language with a control or invisible character
 //   'invalid_tag'       a listing tag that is not a tag (shared/rules/market.ts `normalizeTag`)
 //   'no_mentions'       a listing note or a review with a `<@USER_ID>` mention token
@@ -31,7 +32,7 @@ import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
 import type { FeedQuery, ListingInput, NewPostInput, PostImage, PostPatch, ProfilePatch, RepoRef, Stars } from './types.ts'
 
 /** A max-length check in code points (see charCount), reporting zod's own `too_big` issue. */
-const maxChars =
+export const maxChars =
   (max: number) =>
   (value: string, ctx: z.core.$RefinementCtx<string>): void => {
     if (charCount(value) > max) {
@@ -215,6 +216,7 @@ const codeText = z
   .string()
   .superRefine(maxChars(LIMITS.code))
   .refine((c) => c.trim().length > 0, { message: 'code_required' })
+  .refine((c) => !c.includes('\u0000'), { message: 'invalid_code' })
 const languageText = z
   .string()
   .trim()

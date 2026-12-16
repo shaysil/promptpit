@@ -296,6 +296,9 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
     async create(me: SessionUser, input: NewPostInput, preview?: LinkPreview): Promise<Post> {
       const parsed = newPostInputSchema.safeParse(input)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid post')
+      // MK.4 adds the code type to the table check and MK.5 writes the listing in this transaction; until then both are refused.
+      if (parsed.data.type === 'code') throw new DataError('invalid', 'Code posts are not available yet')
+      if (parsed.data.listing !== undefined) throw new DataError('invalid', 'Listing a post is not available yet')
       const at = now()
       const stored = withServerPreview(bareRepo(parsed.data), preview)
       const images = 'images' in stored ? (stored.images ?? []) : []
@@ -353,7 +356,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
           prompt: ['caption', 'prompt', 'model', 'output', 'images'],
         }
         for (const [key, value] of Object.entries(fields)) {
-          if (value !== undefined && !allowed[row.type]!.includes(key)) throw new DataError('invalid', `A ${row.type} post has no ${key}`)
+          if (value !== undefined && !allowed[row.type]?.includes(key)) throw new DataError('invalid', `A ${row.type} post has no ${key}`)
         }
         if (fields.images !== undefined && fields.images.length < (MIN_IMAGES[row.type] ?? 0)) {
           throw new DataError('invalid', 'An image post needs at least one image')

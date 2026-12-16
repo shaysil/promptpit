@@ -64,7 +64,7 @@ export function SharedPostCard({ post, pending = false }: { post?: SharedPostWir
         </span>
         <span className="text-small text-muted">{kindLabel(post.kind, t)}</span>
         {firstLine ? (
-          <span dir={post.kind === 'prompt' ? 'ltr' : textDirection(firstLine, uiDir)} className="line-clamp-2 text-meta break-words">
+          <span dir={post.kind === 'prompt' || post.kind === 'code' ? 'ltr' : textDirection(firstLine, uiDir)} className="line-clamp-2 text-meta break-words">
             {firstLine}
           </span>
         ) : null}

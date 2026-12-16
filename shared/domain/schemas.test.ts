@@ -857,6 +857,13 @@ describe('code posts (MK-spec §1)', () => {
     expect(ok(code({ code: emoji(20001) }))).toBe(false)
   })
 
+  it('refuses a U+0000 in the code (jsonb cannot hold it)', () => {
+    const r = newPostInputSchema.safeParse(code({ code: 'a\u0000b' }))
+    expect(r.success).toBe(false)
+    expect(r.error?.issues[0].message).toBe('invalid_code')
+    expect(postPatchSchema.safeParse({ code: 'a\u0000b' }).success).toBe(false)
+  })
+
   it('trims the language, refuses 31 characters, and drops an empty one', () => {
     expect(LIMITS.language).toBe(30)
     expect(ok(code({ language: x(30) }))).toBe(true)

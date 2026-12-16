@@ -131,6 +131,22 @@ describe('postRow and toPost', () => {
     expect(row).toMatchObject({ likeCount: 0, commentCount: 0, isSeed: false, caption: null, createdAt: T0 })
   })
 
+  it('never stores the listing of a new post in body, and a code post keeps its fields byte for byte', () => {
+    const code = '\tif (a) {  \r\n}\n'
+    const input = newPostInputSchema.parse({
+      type: 'code',
+      code,
+      language: 'TypeScript',
+      listing: { title: 'T', category: 'code_snippets', tags: ['x'] },
+    })
+    const insert = postRow('a', input, T0, 'p')
+    expect(insert.body).toEqual({ code, language: 'TypeScript' })
+    expect(insert.body).not.toHaveProperty('listing')
+    const prompt = postRow('a', newPostInputSchema.parse({ type: 'prompt', prompt: 'p', listing: { title: 'T', category: 'prompts' } }), T0)
+    expect(prompt.body).toEqual({ prompt: 'p' })
+    expect(toPost({ editedAt: null, caption: null, ...prompt } as PostRow)).not.toHaveProperty('listing')
+  })
+
   it('maps editedAt when present', () => {
     const row = { ...postRow('a', inputs.text, T0, 'p'), editedAt: T1 } as PostRow
     expect(toPost(row).editedAt).toBe(T1.toISOString())

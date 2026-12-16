@@ -167,7 +167,12 @@ describe('marketQuerySchema', () => {
   it('normalises the tag and refuses one that is not a tag', () => {
     expect(parse({ tag: 'React' }).data?.tag).toBe('react')
     expect(parse({ tag: 'C#' }).success).toBe(false)
-    expect(parse({ tag: '  ' }).success).toBe(false)
+    expect(parse({ tag: 'node.js' }).success).toBe(false)
+  })
+
+  it('reads an empty category or tag as absent', () => {
+    expect(parse({ category: '', tag: '', q: '' }).data).toEqual({ tab: 'all' })
+    expect(parse({ category: '  ', tag: '  ' }).data).toEqual({ tab: 'all' })
   })
 
   it('bounds the cursor', () => {

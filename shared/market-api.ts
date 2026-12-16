@@ -2,7 +2,7 @@
 // (which calls it). The pure rules (tags, rating display, search text) are in shared/rules/market.ts.
 import { z } from 'zod'
 import { LIMITS } from './domain/limits.ts'
-import { listingInputSchema, ratingInputSchema } from './domain/schemas.ts'
+import { listingInputSchema, maxChars, ratingInputSchema } from './domain/schemas.ts'
 import type { Listing, ListingCategory, ListingUseVia, RepoRef, Stars, User } from './domain/types.ts'
 import { LISTING_CATEGORIES, MARKET, normalizeTag } from './rules/market.ts'
 
@@ -16,6 +16,10 @@ export const MARKET_SORTS = ['newest', 'saved', 'used', 'rated'] as const
 export const MARKET_TABS = ['all', 'saved', 'mine'] as const
 export type MarketSort = (typeof MARKET_SORTS)[number]
 export type MarketTab = (typeof MARKET_TABS)[number]
+
+/** An empty (or blank) query value is the same as an absent one: `?category=&tag=` is no filter. */
+const absentWhenBlank = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), schema.optional())
 
 export interface MarketQuery {
   q?: string
@@ -33,20 +37,15 @@ export interface MarketQuery {
  */
 export const marketQuerySchema = z
   .strictObject({
-    q: z
-      .string()
-      .trim()
-      .refine((v) => Array.from(v).length <= MARKET.qMax, { message: 'too_big' })
-      .optional(),
-    category: z.enum(LISTING_CATEGORIES).optional(),
-    tag: z
-      .string()
-      .transform((v, ctx) => {
+    q: z.string().trim().superRefine(maxChars(MARKET.qMax)).optional(),
+    category: absentWhenBlank(z.enum(LISTING_CATEGORIES)),
+    tag: absentWhenBlank(
+      z.string().transform((v, ctx) => {
         const tag = normalizeTag(v)
         if (tag === null) ctx.issues.push({ code: 'custom', message: 'invalid_tag', input: v })
         return tag ?? ''
-      })
-      .optional(),
+      }),
+    ),
     sort: z.enum(MARKET_SORTS).optional(),
     tab: z.enum(MARKET_TABS).default('all'),
     cursor: z.string().min(1).max(LIMITS.cursorMax).optional(),

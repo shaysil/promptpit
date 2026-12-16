@@ -5,7 +5,7 @@ import type { Post, PostPatch, PostType } from '@/data/types'
 import { fieldErrors, readyImages, type ComposerImage, type ComposerState, type FieldErrors, type FieldName } from '@/features/composer/validate'
 
 // The text fields only: the image list of an edit (IM-spec §1) is its own control (`ImagesField`) and its own patch value.
-// The code fields (`code`, `language`, `sourceUrl`) join them with the Code post's edit form (MK.10).
+// The code fields (`code`, `language`, `sourceUrl`) join them with the Code post's edit form (MK.11).
 type PatchField = Exclude<keyof PostPatch, 'images' | 'code' | 'language' | 'sourceUrl'>
 
 /** What the author may change, by post type (the server's list). The type, the video and an attached repo stay. */
