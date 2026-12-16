@@ -1,7 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
-const NAV_EN = ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'] // the phone's six tabs
+const NAV_EN = ['Feed', 'People', 'Messages', 'Market', 'Post', 'Alerts', 'Profile'] // the phone's seven tabs
 
 const BRAND = 'rgb(124, 58, 237)'
 
@@ -21,8 +21,8 @@ async function expectLinkNames(links: Locator, names: string[]) {
 const noSidewaysScroll = (page: Page) => page.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)
 
 /**
- * The top bar and page columns from 640 px (SPEC §6.1, NETWORK §2): the logo and the six items (Feed, People, Messages,
- * Post, Alerts, Profile) in one 60 px row; from 1120 px three columns (232 / feed / 288) in at most 1176 px, below that one
+ * The top bar and page columns from 640 px (SPEC §6.1, NETWORK §2): the logo and the seven items (Feed, People, Messages,
+ * Market, Post, Alerts, Profile) in one 60 px row; from 1120 px three columns (232 / feed / 288) in at most 1176 px, below that one
  * centred column of at most 560 px; no sideways scroll.
  */
 async function expectTopBar(page: Page, names: { nav: string; items: string[]; profile: string; columns: string[] }) {
@@ -43,9 +43,12 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
   for (const item of await items.all()) {
     await expect(item).toBeVisible()
     const box = (await item.boundingBox())!
-    // 76 px from 768 px (NETWORK §2); below it the six items share a 640 px bar at 64 px.
-    expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width >= 768 ? 76 : 64)
+    // 76 px from 768 px (NETWORK §2); below it the seven items share a 640 px bar at 60 px.
+    expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width >= 768 ? 76 : 60)
     expect(Math.round(box.height)).toBe(60)
+    // Inside the viewport (a right-to-left page hides what spills past its left edge, so scrollWidth alone proves nothing).
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
     // One row: every control is centred on the same line.
     expect(Math.abs(box.y + box.height / 2 - 30)).toBeLessThanOrEqual(1)
     // A 22 px icon (or the 28 px avatar) over a 12 px label.
@@ -97,19 +100,19 @@ async function expectTopBar(page: Page, names: { nav: string; items: string[]; p
 
 const TOP_EN = {
   nav: 'Main',
-  items: ['Feed', 'People', 'Messages', 'Post', 'Alerts', 'Profile'],
+  items: ['Feed', 'People', 'Messages', 'Market', 'Post', 'Alerts', 'Profile'],
   profile: 'Profile',
   columns: ['Your profile', 'Cohort highlights'],
 }
 const TOP_HE = {
   nav: 'ראשי',
-  items: ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'],
+  items: ['פיד', 'אנשים', 'הודעות', 'שוק', 'פרסום', 'התראות', 'פרופיל'],
   profile: 'פרופיל',
   columns: ['הפרופיל האישי', 'מה חדש במחזור'],
 }
 
 test.describe('app shell (English)', () => {
-  test('phone shows a logo-only top bar and six tabs (Messages after People, Post fourth); desktop shows one top bar', async ({ page }, testInfo) => {
+  test('phone shows a logo-only top bar and seven tabs (Messages after People, Market fourth, Post fifth); desktop shows one top bar', async ({ page }, testInfo) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
     const nav = page.getByRole('navigation', { name: 'Main' })
@@ -128,6 +131,14 @@ test.describe('app shell (English)', () => {
         const box = (await item.boundingBox())!
         expect(box.width).toBeGreaterThanOrEqual(44)
         expect(box.height).toBeGreaterThanOrEqual(44)
+        // Seven labels share 390 px (MK-spec Constraints): none wraps or is cut off.
+        const label = item.locator('[data-slot="nav-label"]')
+        const labelBox = (await label.boundingBox())!
+        expect(labelBox.height).toBeLessThan(20)
+        expect(labelBox.x).toBeGreaterThanOrEqual(box.x - 0.5)
+        expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+        expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await expect(label).toHaveCSS('font-size', '11px')
       }
       const bar = (await nav.boundingBox())!
       expect(Math.round(bar.height)).toBe(64)
@@ -151,6 +162,24 @@ test.describe('app shell (English)', () => {
       await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(247, 248, 250)')
       expect(Math.round((await page.locator('[data-slot="columns"]').boundingBox())!.width)).toBe(1176)
     }
+  })
+
+  test('phone tab bar: the active Messages label (600, the widest) stays inside its tab and uncut', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout (390 px)')
+    await page.goto('/messages')
+    await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
+    const item = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Messages/ })
+    await expect(item).toHaveAttribute('aria-current', 'page')
+    const label = item.locator('[data-slot="nav-label"]')
+    await expect(label).toHaveCSS('font-weight', '600')
+    await expect(label).toHaveCSS('font-size', '11px')
+    const box = (await item.boundingBox())!
+    const labelBox = (await label.boundingBox())!
+    expect(labelBox.height).toBeLessThan(20)
+    expect(labelBox.x).toBeGreaterThanOrEqual(box.x - 0.5)
+    expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await noSidewaysScroll(page)).toBe(true)
   })
 
   test('tapping Feed on the home screen scrolls to the top and keeps the URL', async ({ page }) => {
@@ -187,10 +216,10 @@ test.describe('app shell (English)', () => {
         () => [...document.querySelectorAll('body *')].filter((el) => getComputedStyle(el).position === 'fixed').map((el) => el.tagName + ':' + (el.getAttribute('aria-label') ?? '')),
       )
       expect(fixed.every((f) => f.startsWith('NAV:'))).toBe(true)
-      // Every main screen has the six tabs.
-      for (const path of ['/people', '/alerts', '/messages', '/u/me', '/settings']) {
+      // Every main screen has the seven tabs.
+      for (const path of ['/people', '/alerts', '/messages', '/market', '/u/me', '/settings']) {
         await page.goto(path)
-        await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(6)
+        await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(7)
       }
     }
   })
@@ -248,6 +277,11 @@ test.describe('app shell (English)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
     expect(page.url()).toMatch(/\/messages\/x#m-y$/)
     await expect(nav.getByRole('link', { name: /^Messages/ })).toHaveAttribute('aria-current', 'page')
+    await nav.getByRole('link', { name: 'Market' }).click()
+    await expect(page).toHaveURL(/\/market$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Market' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Market' })).toHaveAttribute('aria-current', 'page')
+    await expect(nav.locator('a[aria-current="page"]')).toHaveCount(1)
     await nav.getByRole('link', { name: 'Alerts' }).click()
     await expect(page).toHaveURL(/\/alerts$/)
     // Profile is the last item of the tab bar and of the top bar: a menu whose My profile goes there.
@@ -304,7 +338,7 @@ test.describe('app shell (English)', () => {
     test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout')
     await page.goto('/people?view=no-such-view')
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(6)
+    await expect(page.getByRole('navigation', { name: 'Main' }).locator('a, button')).toHaveCount(7)
   })
 
   test('an unknown route shows the not-found page with a link to the feed', async ({ page }) => {
@@ -376,13 +410,13 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
   if (testInfo.project.name === 'phone') {
     const feed = (await nav.getByRole('link', { name: 'פיד' }).boundingBox())!
     const profile = (await nav.getByRole('button', { name: 'פרופיל' }).boundingBox())!
-    // Tab bar: Feed is the right-most of the six items, flush with the right edge; Post is the fourth of six equal columns.
+    // Tab bar: Feed is the right-most of the seven items, flush with the right edge; Post is the fifth of seven equal columns.
     expect(feed.x).toBeGreaterThan(profile.x)
     expect(Math.round(feed.x + feed.width)).toBe(viewport.width)
     const post = (await nav.getByRole('link', { name: 'פרסום' }).boundingBox())!
-    expect(Math.abs(post.x + post.width / 2 - (viewport.width * 2.5) / 6)).toBeLessThanOrEqual(1)
+    expect(Math.abs(post.x + post.width / 2 - (viewport.width * 2.5) / 7)).toBeLessThanOrEqual(1)
   } else {
-    // Top bar mirrored: the logo at the right (inline-start), the six items at the left, Feed the right-most of them.
+    // Top bar mirrored: the logo at the right (inline-start), the seven items at the left, Feed the right-most of them.
     const bar = page.getByRole('banner')
     const logo = (await bar.getByRole('link', { name: 'PromptPit' }).boundingBox())!
     const x = async (name: string | RegExp, role: 'link' | 'button') => (await bar.getByRole(role, { name, exact: true }).boundingBox())!.x
@@ -390,6 +424,7 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
     const people = await x('אנשים', 'link')
     // From 1120 px (the desktop project) Messages is the dock's list button; on the chat pages it is the link again.
     const messages = await x(/^הודעות/, 'button')
+    const market = await x('שוק', 'link')
     const post = await x('פרסום', 'button')
     // Alerts also names its unread badge when there is one.
     const alerts = await x(/^התראות/, 'link')
@@ -397,7 +432,8 @@ async function expectFeedAtStartEdge(page: Page, testInfo: TestInfo) {
     expect(logo.x).toBeGreaterThan(feed)
     expect(feed).toBeGreaterThan(people)
     expect(people).toBeGreaterThan(messages)
-    expect(messages).toBeGreaterThan(post)
+    expect(messages).toBeGreaterThan(market)
+    expect(market).toBeGreaterThan(post)
     expect(post).toBeGreaterThan(alerts)
     expect(alerts).toBeGreaterThan(me)
     expect(feed).toBeLessThan(viewport.width / 2)
@@ -416,7 +452,7 @@ for (const width of [640, 820, 1119, 1120]) {
         await page.goto('/')
         await expect(page.getByRole('navigation', { name: names.nav })).toBeVisible()
         await expectTopBar(page, names)
-        await page.getByRole('banner').getByRole('button', { name: names.items[3], exact: true }).click()
+        await page.getByRole('banner').getByRole('button', { name: names.items[4], exact: true }).click()
         await expect(page.getByRole('dialog', { name: lang === 'en' ? 'New post' : 'פוסט חדש' })).toBeVisible()
         await page.goBack()
         await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -454,19 +490,19 @@ test.describe('language switch at runtime', () => {
 test.describe('app shell (Hebrew, RTL)', () => {
   test.use({ lang: 'he' })
 
-  test('phone tab bar: six items, every target at least 44 by 44, and no label wraps or clips', async ({ page }, testInfo) => {
+  test('phone tab bar: seven items, every target at least 44 by 44, and no label wraps or clips', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout (390 px)')
     await page.goto('/')
     const nav = page.getByRole('navigation', { name: 'ראשי' })
     const items = nav.locator('a, button')
-    await expectLinkNames(items, ['פיד', 'אנשים', 'הודעות', 'פרסום', 'התראות', 'פרופיל'])
+    await expectLinkNames(items, ['פיד', 'אנשים', 'הודעות', 'שוק', 'פרסום', 'התראות', 'פרופיל'])
     for (const item of await items.all()) {
       const box = (await item.boundingBox())!
       expect(box.width).toBeGreaterThanOrEqual(44)
       expect(box.height).toBeGreaterThanOrEqual(44)
       const label = item.locator('[data-slot="nav-label"]')
       const labelBox = (await label.boundingBox())!
-      // One line (12 px text, 1.35 line height), inside its item, and its text is not cut off.
+      // One line (11 px text, 1.35 line height), inside its item, and its text is not cut off.
       expect(labelBox.height).toBeLessThan(20)
       expect(labelBox.x).toBeGreaterThanOrEqual(box.x - 0.5)
       expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
@@ -480,7 +516,7 @@ test.describe('app shell (Hebrew, RTL)', () => {
     await page.setViewportSize({ width: 640, height: 900 })
     await page.goto('/')
     const items = page.getByRole('banner').getByRole('navigation', { name: 'ראשי' }).locator('a, button')
-    await expect(items).toHaveCount(6)
+    await expect(items).toHaveCount(7)
     for (const item of await items.all()) {
       const label = item.locator('[data-slot="nav-label"]')
       expect((await label.boundingBox())!.height).toBeLessThan(20)

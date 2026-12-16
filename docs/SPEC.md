@@ -102,8 +102,8 @@ Copy in this spec is illustrative English. Every UI string must come from the i1
 
 | Width | Layout |
 |---|---|
-| < 640 px (phone) | Top bar with the Ring P mark and wordmark only + bottom tab bar: Feed, People, **Messages**, **Post**, Alerts, Profile (six equal columns, 44 px targets; the Profile tab shows the user's avatar at 28 px). Post opens the composer. The Alerts tab shows the unread badge on `--brand`, and the Messages tab its own: the number of conversations with unread messages, muted ones not counted (§6.14). |
-| 640 to 1119 px | **Top bar:** mark and wordmark at the inline-start; at the inline-end the same six items as the phone tab bar (Feed, People, Messages, Post, Alerts, Profile), each a 22 px icon over a 12 px label, 76 × 60 px from 768 px (at least 64 px wide below that, where six items would not fit at 640 otherwise); active item `--brand-text` with a 2 px `--brand-mark` bar. Alerts and Messages carry their unread badges; Profile shows the avatar (28). Post opens the composer dialog; there is no separate New post button. One centred column, max 560 px; the profile summary and side column are hidden. |
+| < 640 px (phone) | Top bar with the Ring P mark and wordmark only + bottom tab bar: Feed, People, **Messages**, **Market**, **Post**, Alerts, Profile (seven equal columns, 44 px targets, 11 px labels; the Profile tab shows the user's avatar at 28 px). Post opens the composer. The Alerts tab shows the unread badge on `--brand`, and the Messages tab its own: the number of conversations with unread messages, muted ones not counted (§6.14). |
+| 640 to 1119 px | **Top bar:** mark and wordmark at the inline-start; at the inline-end the same seven items as the phone tab bar (Feed, People, Messages, Market, Post, Alerts, Profile), each a 22 px icon over a 12 px label, 76 × 60 px from 768 px (at least 60 px wide below that, where seven items would not fit at 640 otherwise); active item `--brand-text` with a 2 px `--brand-mark` bar. Alerts and Messages carry their unread badges; Profile shows the avatar (28). Post opens the composer dialog; there is no separate New post button. One centred column, max 560 px; the profile summary and side column are hidden. |
 | ≥ 1120 px | The same top bar and **three columns** centred in max 1176 px (24 px padding and gaps): profile summary (232 px), feed (up to 560 px), side column (288 px). Off the chat pages the Messages item opens a popover with the list of chats, and a **chat dock** sits along the bottom (§6.14). |
 
 Layout details: `docs/design/NETWORK.md` §2 (owner decision 2026-12-09).
@@ -471,7 +471,7 @@ Design and reasons: the RC-spec. Limits: `CHAT_LIMITS` in `shared/rules/chat.ts`
 - **Rubik** (variable weight 300–900) for all UI text in English and Hebrew: one family covers both scripts, so there is no separate Hebrew companion font and no width axis.
 - **DM Mono** (400, 500) for prompts, code, repo names, handles, file paths and URLs. It has no Hebrew glyphs; the mono stack falls back to Rubik for Hebrew.
 - **Self-host all fonts** (Fontsource packages) so the PWA works offline and makes no third-party requests. Subsets: Latin plus Hebrew only.
-- **Scale** (no other sizes, except the display title of the two sign-in pages, §7.6):
+- **Scale** (no other sizes, except the display title of the two sign-in pages, §7.6, and the phone tab-bar labels, last row):
 
   | Role | Size / weight |
   |---|---|
@@ -481,7 +481,8 @@ Design and reasons: the RC-spec. Limits: `CHAT_LIMITS` in `shared/rules/chat.ts`
   | Names in a post header | 16 / 600 |
   | Buttons, tabs, chips, names in rows and card footers | 14 / 600 (inactive 500) |
   | Meta: time, repo meta, likers line, row captions | 14 / 400 |
-  | Small: block labels, type chips, tab-bar labels, badges | 12 / 500 or 600 |
+  | Small: block labels, type chips, top-bar labels, badges | 12 / 500 or 600 |
+  | Phone tab-bar labels (seven tabs, MK-spec §6) | 11 / 500 (active 600) |
   | Prompt and code | DM Mono 13 / 400, line-height 1.6 |
 - **Copy:** sentence case everywhere. No ALL-CAPS labels. Keep line length under about 75 characters.
 
@@ -507,7 +508,7 @@ Use shadcn/ui components (current CLI default primitives), restyled with §7.1 t
 | Project card and repo attachment | §6.5.3: project card with a tinted preview band, View code (secondary), Open live app (primary); the one-line attachment with Open app or View code. |
 | Action bar | §6.4.3: Like, Comment, Copy prompt; 44 px buttons under a 1 px `--line`. |
 | Live rows | §6.3: 56 px rows with a tinted square and Play icon in the side column; a one-line row on phones. |
-| Tab bar (phone) | `--panel`, 64 px, 1 px top `--line` plus the upward card shadow, five items with labels: Feed, People, Post, Alerts, Profile. Active item: `--brand-text`, weight 600, filled icon. Post opens the composer. Alerts carries the unread badge on `--brand`. |
+| Tab bar (phone) | `--panel`, 64 px, 1 px top `--line` plus the upward card shadow, seven items with labels (11 px): Feed, People, Messages, Market, Post, Alerts, Profile. Active item: `--brand-text`, weight 600, filled icon. Post opens the composer. Alerts carries the unread badge on `--brand`. |
 | Desktop shell | §6.1: top bar from 640 px with the five items; three columns from 1120 px, max 1176 px. |
 | Alerts rows | Unread rows on `--unread` (`--brand-soft`) with a `--brand` dot at the inline-end. Grouped likes show two overlapping avatars. A friend request has Accept (primary) and Decline (secondary) in the row. A comment alert quotes the comment in a small `--bg` box with `dir` from the text-direction rule (§9). Section labels "New" and "Earlier". |
 | Composer | Type switcher as pills. Caption beside the user's avatar. The prompt field is a block-shaped textarea in the prompt block's look (`--brand-soft` fill, 1 px `--brand-line`, label "Prompt", DM Mono, left to right) with a character count. The output field is the output block's look (`--surface`, no border, label "Output"). The home screen has a composer card (§6.3) that opens it; the Post item also opens it (full screen on phones, a dialog from 640 px). Model and repo are 48 px inputs with 12 px radius. A detected repo shows a small tile with "Live site found" in `--success`. "Draft saved on this device" at the foot. |
@@ -1001,6 +1002,7 @@ The shared database, email + password accounts, the invite code and server-side 
   8. **Chat UI rulings:** unread conversations show a dot, the nav badge counts unread unmuted conversations; chat code blocks are plain monospace LTR (no Shiki); conversation info is a child route of the thread (the thread stays mounted); the dock opens from the Messages nav item as a popover, is hidden on `/messages*`, keeps per-account state in `pp.ui` and never opens on an incoming message; a message counts as read only when visible in a focused thread (in a dock window, focus inside it); `ConversationRowWire.readOnly` marks the chats the caller cannot write to; pending and failed sends render inside the bubble; the `beforeunload` warning is app-wide while a send is pending; Enter sends from 640 px; images and the `msg`/`conv` overlay params let the viewer open a message's pictures from the dock; a chat mention alert opens `/messages/:id#m-<id>` and is created even in a muted chat.
   9. **Seed chats** (three 1-to-1 chats and a group of five) ship with the seed; the seed ids are `00SEED…` so they sort before real ULIDs.
   10. **`ws` is the one new runtime dependency**, exact-pinned and reviewed, without `bufferutil` or `utf-8-validate`; only `server/realtime.ts` (and tests) import it and only `src/data/realtime.ts` uses the browser `WebSocket` (`src/architecture.test.ts`).
+- **2026-12-16: Market in the navigation, 11 px tab-bar labels** (MK.9; design `docs/superpowers/specs/2026-12-11-code-market-design.md`, the "MK-spec" §6; reviewer-accepted). Market (lucide `Store`) is the seventh item, after Messages, in the phone tab bar and the top bar; route `/market`. Seven tabs share 390 px (55.7 px each), and the English "Messages" is 57 px wide at 12 px, so the phone tab-bar labels are 11 px (new type role `text-tab`, 11 / 500, active 600); the top-bar labels stay 12 px, and top-bar items are at least 60 px wide below 768 px (were 64) so seven fit a 640 px bar. §6.1, §7.2 and §7.4 amended.
 
 ### 13.2 Decided by the spec author (owner may override)
 - Email sign-in will be a **magic link** (no passwords). *(Superseded 2026-12-04: email + password, §13.1.)*

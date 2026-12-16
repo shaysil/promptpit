@@ -159,7 +159,7 @@
   /* Type scale (§7.2), the only sizes: named roles, then Tailwind's xs..3xl pinned onto them so shadcn parts land on it.
      `title`: wordmark, page titles, profile name, tile title. `heading`: shelf headings, a screen title in a bar.
      `name`: names in a post header. `label`: buttons, tabs, chips, names in rows (inactive: font-medium).
-     `meta`: time, repo meta, likers line, row captions. `small`: block labels, type chips, tab-bar labels, badges.
+     `meta`: time, repo meta, likers line, row captions. `small`: block labels, type chips, top-bar labels, badges.
      `code`: prompts and code, with font-mono. */
   --text-title: 24px;
   --text-title--line-height: 1.15;
@@ -181,6 +181,10 @@
   --text-small: 12px;
   --text-small--line-height: 1.35;
   --text-small--font-weight: 500;
+  /* `tab`: the phone tab bar's labels (seven tabs in 390 px, MK-spec §6). */
+  --text-tab: 11px;
+  --text-tab--line-height: 1.35;
+  --text-tab--font-weight: 500;
   --text-code: 13px;
   --text-code--line-height: 1.6;
   --text-xs: var(--text-small);

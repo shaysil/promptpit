@@ -9,6 +9,7 @@
     "feed": "Feed",
     "people": "People",
     "messages": "Messages",
+    "market": "Market",
     "post": "Post",
     "alerts": "Alerts",
     "profile": "Profile",
@@ -260,6 +261,9 @@
       "requestSent": "Request sent",
       "seeEveryone": "See everyone"
     }
+  },
+  "market": {
+    "title": "Market"
   },
   "people": {
     "title": "People",

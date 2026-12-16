@@ -8,11 +8,11 @@ import { scrollTopIfHome } from './scrollHome'
 export type NavVariant = 'bottom' | 'top'
 
 /**
- * The top bar item (NETWORK §2): a 22 px icon over a 12 px label, at least 64 by 60 px below 768 px (six items fit a 640 px bar) and 76 by 60 px from 768 px, muted. The active one is
+ * The top bar item (NETWORK §2): a 22 px icon over a 12 px label, at least 60 by 60 px below 768 px (seven items fit a 640 px bar: MK-spec §6) and 76 by 60 px from 768 px, muted. The active one is
  * `--brand-text` at 600 with a 2 px `--brand-mark` bar at the bottom. Shared with the Post button.
  */
 export const TOP_ITEM_CLASS =
-  'relative flex h-[60px] min-w-[64px] flex-col items-center justify-center gap-1 px-1.5 md:min-w-[76px] md:px-2 text-small text-muted-foreground transition-colors hover:text-ink'
+  'relative flex h-[60px] min-w-[60px] flex-col items-center justify-center gap-1 px-1 md:min-w-[76px] md:px-2 text-small text-muted-foreground transition-colors hover:text-ink'
 export const TOP_ITEM_ACTIVE_CLASS = 'font-semibold text-brand-text hover:text-brand-text'
 export const TOP_ICON_CLASS = 'size-[22px]'
 
@@ -21,9 +21,9 @@ export function ActiveBar() {
   return <span data-slot="nav-active-bar" aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-mark" />
 }
 
-// SPEC §7.4. Tab bar: 12 px labels, 500 (active 600), muted to violet. Shared with the Profile menu.
+// SPEC §7.4, MK-spec §6. Tab bar: 11 px labels (`text-tab`; seven tabs share 390 px, and "Messages" at 12 px is wider than its 55.7 px column), 500 (active 600), muted to violet. Shared with the Profile menu.
 export const BOTTOM_ITEM_CLASS =
-  'relative flex h-full flex-col items-center justify-center gap-[3px] text-small text-muted-foreground transition-colors'
+  'relative flex h-full flex-col items-center justify-center gap-[3px] text-tab text-muted-foreground transition-colors'
 export const BOTTOM_ITEM_ACTIVE_CLASS = 'font-semibold text-nav-on'
 
 interface NavItemProps {
@@ -67,7 +67,7 @@ export function NavItem({ item, variant, badge = 0 }: NavItemProps) {
     >
       {({ isActive }) => (
         <>
-          {/* One 28 px box for icons (and the Profile menu's avatar), so the six labels share a baseline. */}
+          {/* One 28 px box for icons (and the Profile menu's avatar), so the seven labels share a baseline. */}
           <span className={cn('relative inline-flex items-center', bottom ? 'h-7' : 'h-7 justify-center')}>
             <Icon
               className={cn(
