@@ -103,12 +103,15 @@ async function chats(ann: Person, bo: Person, cy: Person, t: Strings) {
   return { direct, group: new URL(ann.page.url()).pathname }
 }
 
+/** A short tag that differs for every screen name: made people must not share a handle. */
+const tagOf = (name: string) => Array.from(name).reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1_679_616, 7).toString(36)
+
 const withChats = (name: string, open: (c: Ctx, p: { ann: Person; bo: Person; cy: Person; direct: string; group: string }) => Promise<Page>, extra: Partial<Screen> = {}): Screen => ({
   name,
   who: 'people',
   ...extra,
   async open(c) {
-    const [ann, bo, cy] = await c.people(`a11y-${name.replace(/\W+/g, '').slice(0, 8)}`, 3)
+    const [ann, bo, cy] = await c.people(`a11y-${tagOf(name)}`, 3)
     const { direct, group } = await chats(ann!, bo!, cy!, c.t)
     return open(c, { ann: ann!, bo: bo!, cy: cy!, direct, group })
   },
