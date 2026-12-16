@@ -29,6 +29,7 @@ const POPUP_SLOTS = [
   'sheet-content',
   'drawer-content',
   'drawer-popup',
+  'reaction-picker',
 ]
 const POPUP = POPUP_SLOTS.map((slot) => `[data-slot="${slot}"]`).join(', ')
 
@@ -61,7 +62,11 @@ export async function axeViolations(page: Page, options: { include?: string } = 
   if (options.include) builder.include(options.include)
   const { violations } = await builder.analyze()
   const popups = await page.evaluate(
-    ({ selector, targets }) => targets.map((t) => (document.querySelector(t)?.closest(selector) ?? null) !== null),
+    ({ selector, targets }) => targets.map((t) => {
+        // The flagged node is the popup or the positioner that wraps it.
+        const el = document.querySelector(t)
+        return !!el && (el.closest(selector) !== null || el.querySelector(selector) !== null)
+      }),
     {
       selector: POPUP,
       targets: violations.filter((v) => v.id === 'region').flatMap((v) => v.nodes.map((n) => String(n.target[n.target.length - 1]))),
