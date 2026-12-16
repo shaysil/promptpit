@@ -232,7 +232,7 @@ export function buildMarket(posts: readonly SeedPost[], postTimes: ReadonlyMap<s
     for (const [userId, h, via] of uses) rows.listingUses.push({ postId: spec.postId, userId, firstAt: after(h), via, isSeed: true })
   }
 
-  // Dana's alerts about her listing p-14, already read: who saved it (one grouped alert) and who reviewed it (one each).
+  // Dana's alerts about her listing p-14, already read: who saved it (one grouped alert) and who rated it (one each).
   const saved = rows.listingSaves.filter((s) => s.postId === 'p-14')
   const reviewed = rows.listingRatings.filter((r) => r.postId === 'p-14')
   if (saved.length > 0) {

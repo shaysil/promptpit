@@ -47,6 +47,11 @@ export interface UnseedResult {
  */
 export async function unseedRows(db: Db): Promise<{ deleted: number; mediaIds: string[] }> {
   return db.transaction(async (tx) => {
+    // Lock the seed posts first, in id order: a live save or rating locks the post and then updates the listing, so deleting a seed
+    // listing before its post would take the two locks in the other order and could deadlock with it.
+    await tx.select({ id: posts.id }).from(posts).where(eq(posts.isSeed, true)).orderBy(asc(posts.id)).for('update')
+    // The seed people's `user` rows too, so a person is not deleted under a write that is inserting a row for them.
+    await tx.select({ id: user.id }).from(user).where(inArray(user.id, tx.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true)))).orderBy(asc(user.id)).for('update')
     // The posts that may stay but lose likes or comments: those of seed people, or rows flagged as seed.
     const seedPeople = tx.select({ id: profiles.userId }).from(profiles).where(eq(profiles.isSeed, true))
     const liked = await tx.select({ id: likes.postId }).from(likes).where(or(eq(likes.isSeed, true), inArray(likes.userId, seedPeople)))

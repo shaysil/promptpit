@@ -807,6 +807,25 @@ describe('the seed market (MK.16)', () => {
     expect(rows.some((r) => r.rating_count === 0)).toBe(true)
   })
 
+  it('does not bring back a review, a save or an alert the server removed: a second run adds rows only for new listings', async () => {
+    await seed(handle.db, NOW)
+    const [rating] = await handle.db.select().from(listingRatings).where(sql`${listingRatings.review} is not null`)
+    const admin = { userId: (await makeUser(handle.db)).id, email: 'a@x.invalid', role: 'admin' as const }
+    await createListingEngagementServer(handle.db).removeRating(admin, rating.postId, rating.userId)
+    const [save] = await handle.db.select().from(listingSaves).where(eq(listingSaves.postId, 'p-14'))
+    await handle.db.delete(listingSaves).where(sql`${listingSaves.postId} = ${save.postId} and ${listingSaves.userId} = ${save.userId}`)
+    await handle.db.delete(notifications).where(eq(notifications.id, 'n-dana-ms1'))
+    expect(await seed(handle.db, new Date(NOW.getTime() + 3_600_000))).toEqual({ inserted: 0, images: false })
+    expect(await handle.db.select().from(listingRatings).where(sql`${listingRatings.postId} = ${rating.postId} and ${listingRatings.userId} = ${rating.userId}`)).toEqual([])
+    expect(await handle.db.select().from(listingSaves).where(sql`${listingSaves.postId} = ${save.postId} and ${listingSaves.userId} = ${save.userId}`)).toEqual([])
+    expect(await handle.db.select().from(notifications).where(eq(notifications.id, 'n-dana-ms1'))).toEqual([])
+    const { rows } = await handle.db.$client.query(
+      `SELECT l.post_id FROM listings l WHERE l.rating_count <> (SELECT count(*) FROM listing_ratings r WHERE r.post_id = l.post_id)
+         OR l.rating_sum <> (SELECT coalesce(sum(r.stars), 0) FROM listing_ratings r WHERE r.post_id = l.post_id)`,
+    )
+    expect(rows).toEqual([])
+  })
+
   it('gives Dana read alerts about her own listing, and no unread one', async () => {
     await seed(handle.db, NOW)
     const mine = (await handle.db.select().from(notifications).where(eq(notifications.recipientId, DEMO_USER_ID))).map(toNotification)

@@ -112,6 +112,9 @@ function mentionRows(seedPosts: typeof SEED_POSTS, seedComments: SocialRows['com
   return rows
 }
 
+/** The alerts about a listing (saved, reviewed): written with the listing, like its saves and ratings. */
+const isListingAlert = (n: { type: string }) => n.type === 'listing_saved' || n.type === 'listing_reviewed'
+
 /** Rows per INSERT: well below the 65,535-parameter limit even for the widest table. */
 const CHUNK = 500
 
@@ -164,10 +167,18 @@ export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promis
     inserted += await chunks(rows.comments, async (v) => (await tx.insert(comments).values(v).onConflictDoNothing({ target: comments.id }).returning({ id: comments.id })).length)
     inserted += await chunks(rows.likes, async (v) => (await tx.insert(likes).values(v).onConflictDoNothing({ target: [likes.postId, likes.userId] }).returning({ id: likes.postId })).length)
     // The market (MK.16): each listing is its post, so after the posts; its saves, ratings and uses after the people and the listing.
-    inserted += await chunks(rows.listings, async (v) => (await tx.insert(listings).values(v).onConflictDoNothing({ target: listings.postId }).returning({ id: listings.postId })).length)
-    inserted += await chunks(rows.listingSaves, async (v) => (await tx.insert(listingSaves).values(v).onConflictDoNothing({ target: [listingSaves.postId, listingSaves.userId] }).returning({ id: listingSaves.postId })).length)
-    inserted += await chunks(rows.listingRatings, async (v) => (await tx.insert(listingRatings).values(v).onConflictDoNothing({ target: [listingRatings.postId, listingRatings.userId] }).returning({ id: listingRatings.postId })).length)
-    inserted += await chunks(rows.listingUses, async (v) => (await tx.insert(listingUses).values(v).onConflictDoNothing({ target: [listingUses.postId, listingUses.userId] }).returning({ id: listingUses.postId })).length)
+    // Their saves, ratings, uses and alerts are written only for a listing this run inserted: a later run must not bring back a review
+    // or a save the server removed (and the counters, set by the rows, stay equal to them).
+    const newListings = new Set<string>()
+    inserted += await chunks(rows.listings, async (v) => {
+      const done = await tx.insert(listings).values(v).onConflictDoNothing({ target: listings.postId }).returning({ id: listings.postId })
+      for (const { id } of done) newListings.add(id)
+      return done.length
+    })
+    const ofNew = <T extends { postId: string }>(table: T[]) => table.filter((r) => newListings.has(r.postId))
+    inserted += await chunks(ofNew(rows.listingSaves), async (v) => (await tx.insert(listingSaves).values(v).onConflictDoNothing({ target: [listingSaves.postId, listingSaves.userId] }).returning({ id: listingSaves.postId })).length)
+    inserted += await chunks(ofNew(rows.listingRatings), async (v) => (await tx.insert(listingRatings).values(v).onConflictDoNothing({ target: [listingRatings.postId, listingRatings.userId] }).returning({ id: listingRatings.postId })).length)
+    inserted += await chunks(ofNew(rows.listingUses), async (v) => (await tx.insert(listingUses).values(v).onConflictDoNothing({ target: [listingUses.postId, listingUses.userId] }).returning({ id: listingUses.postId })).length)
     inserted += await chunks(rows.friendRequests, async (v) => (await tx.insert(friendRequests).values(v).onConflictDoNothing({ target: friendRequests.id }).returning({ id: friendRequests.id })).length)
     inserted += await chunks(rows.friendships, async (v) => (await tx.insert(friendships).values(v).onConflictDoNothing({ target: [friendships.userA, friendships.userB] }).returning({ id: friendships.userA })).length)
     inserted += await chunks(rows.conversations, async (v) => (await tx.insert(conversations).values(v).onConflictDoNothing({ target: conversations.id }).returning({ id: conversations.id })).length)
@@ -180,7 +191,7 @@ export async function seed(db: Db, now: Date, options: SeedOptions = {}): Promis
       for (const { id } of done) newMessages.add(id)
       return done.length
     })
-    const alertsNow = rows.notifications.filter((n) => n.messageId == null || newMessages.has(n.messageId))
+    const alertsNow = rows.notifications.filter((n) => (n.messageId == null || newMessages.has(n.messageId)) && (!isListingAlert(n) || newListings.has(n.postId as string)))
     const mentionsNow = rows.mentions.filter((m) => m.sourceType !== 'message' || newMessages.has(m.sourceId))
     inserted += await chunks(alertsNow, async (v) => (await tx.insert(notifications).values(v).onConflictDoNothing({ target: notifications.id }).returning({ id: notifications.id })).length)
     inserted += await chunks(mentionsNow, async (v) => (await tx.insert(mentions).values(v).onConflictDoNothing({ target: [mentions.sourceType, mentions.sourceId, mentions.userId] }).returning({ id: mentions.userId })).length)
