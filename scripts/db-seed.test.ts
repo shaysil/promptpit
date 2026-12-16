@@ -89,7 +89,7 @@ describe('runSeed', () => {
     const result = await runSeed({ db: handle.db, blobs: undefined, label: 'test database', now: NOW, log: (l: string) => lines.push(l) })
     expect(result.images).toBe(false)
     expect(await count('media')).toBe(0)
-    expect(await count('posts')).toBe(36)
+    expect(await count('posts')).toBe(40)
     expect(lines.join('\n')).toMatch(/No image storage is configured/)
   })
 

@@ -1,16 +1,20 @@
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { newPostInputSchema } from '../../shared/domain/schemas.ts'
+import { listingInputSchema, newPostInputSchema } from '../../shared/domain/schemas.ts'
+import { isListable, normalizeTags, primaryActionFor } from '../../shared/rules/market.ts'
+import { searchKey } from '../../shared/rules/mentions.ts'
 import { mediaKey, thumbKey } from '../../shared/rules/media.ts'
 import { mentionIds } from '../../shared/rules/mentions.ts'
 import { createChatServer } from '../_data/repos/chat.ts'
 import { createNotificationsServer } from '../_data/repos/notifications.ts'
+import { createListingEngagementServer } from '../_data/repos/listing-engagement.ts'
+import { searchTextOf } from '../_data/repos/listings.ts'
 import { createMediaServer } from '../_data/repos/media.ts'
 import { MemoryBlobStore } from '../_test/memory-blob-store.ts'
 import { createTestDb, resetTestDb } from '../_test/db.ts'
-import { befriend, makePost, makeUser } from '../_test/factories.ts'
+import { befriend, makeListing, makePost, makeUser } from '../_test/factories.ts'
 import { toNotification, toPost } from './mappers.ts'
-import { account, appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, media, mentions, messageImages, messages, notifications, posts, profiles, user } from './schema.ts'
+import { account, appMeta, comments, conversationMembers, conversations, friendRequests, friendships, likes, listingRatings, listings, listingSaves, listingUses, media, mentions, messageImages, messages, notifications, posts, profiles, user } from './schema.ts'
 import { DEMO_USER_ID, hasImages, SEED_AVATARS, SEED_MEDIA_FILES, SEED_POSTS, SEED_VERSION, SEED_USERS, seed, U, unseed } from './seed/index.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -67,7 +71,7 @@ describe('seed', () => {
     await seed(handle.db, NOW)
     const [row] = await handle.db.select().from(appMeta).where(eq(appMeta.key, 'seed_version'))
     expect(row.value).toBe(String(SEED_VERSION))
-    expect(SEED_VERSION).toBe(4)
+    expect(SEED_VERSION).toBe(5)
   })
 
   it('coexists with real people: a second run leaves them alone', async () => {
@@ -425,7 +429,7 @@ describe('seed images, avatars and mentions (IM.21)', () => {
       const real = await makeUser(handle.db)
       const own = await makePost(handle.db, real.id)
       const flagged = async () => {
-        const tables = ['notifications', 'likes', 'comments', 'friendships', 'friend_requests', 'posts', 'media', 'profiles', 'conversations', 'conversation_members', 'messages']
+        const tables = ['notifications', 'likes', 'comments', 'friendships', 'friend_requests', 'posts', 'media', 'profiles', 'conversations', 'conversation_members', 'messages', 'listings', 'listing_saves', 'listing_ratings', 'listing_uses']
         return (await Promise.all(tables.map(async (t) => Number((await handle.db.$client.query(`SELECT count(*) AS n FROM ${t} WHERE is_seed`)).rows[0].n)))).reduce((a, b) => a + b, 0)
       }
       const expected = await flagged() // the image rows count in `deleted`, next to the posts, comments and the seed people
@@ -725,5 +729,206 @@ describe('seed chats (RC.21)', () => {
     await seed(handle.db, NOW, { blobs: new MemoryBlobStore() })
     expect(await chatCounts()).toEqual(without)
     expect(await count('message_images')).toBe(0)
+  })
+})
+
+const MARKET_TABLES = ['listings', 'listing_saves', 'listing_ratings', 'listing_uses'] as const
+const marketCounts = async () => Object.fromEntries(await Promise.all(MARKET_TABLES.map(async (t) => [t, await count(t)])))
+
+describe('the seed market (MK.16)', () => {
+  it('lists eleven posts with saves, ratings, reviews and uses; a second run inserts nothing', async () => {
+    await seed(handle.db, NOW)
+    const first = await marketCounts()
+    expect(first.listings).toBe(11)
+    expect(first.listing_saves).toBeGreaterThan(25)
+    expect(first.listing_ratings).toBeGreaterThan(15)
+    expect(first.listing_uses).toBeGreaterThan(25)
+    expect((await seed(handle.db, new Date(NOW.getTime() + 3_600_000)))).toEqual({ inserted: 0, images: false })
+    expect(await marketCounts()).toEqual(first)
+  })
+
+  it('has the three Code posts and the template listing, all by seed people and all is_seed', async () => {
+    await seed(handle.db, NOW)
+    const rows = await handle.db.select({ l: listings, p: posts }).from(listings).innerJoin(posts, eq(posts.id, listings.postId))
+    expect(rows.filter((r) => r.p.type === 'code')).toHaveLength(3)
+    expect(rows.filter((r) => r.l.category === 'templates').map((r) => [r.l.postId, r.l.isTemplate])).toEqual([['p-46', true]])
+    expect(rows.filter((r) => r.l.isTemplate)).toHaveLength(1)
+    expect(rows.every((r) => r.l.isSeed && r.p.isSeed && r.l.unlistedAt === null)).toBe(true)
+    expect(rows.some((r) => /[\u0590-\u05ff]/.test(r.l.title))).toBe(true)
+    expect(rows.some((r) => !/[\u0590-\u05ff]/.test(r.l.title))).toBe(true)
+    for (const table of ['listing_saves', 'listing_ratings', 'listing_uses']) {
+      const { rows: bad } = await handle.db.$client.query(`SELECT count(*) AS n FROM ${table} WHERE NOT is_seed`)
+      expect(Number(bad[0].n), table).toBe(0)
+    }
+  })
+
+  it('writes every field as the server does: schema-valid input, normalised tags, title_key, search_text, a listable post', async () => {
+    await seed(handle.db, NOW)
+    const rows = await handle.db.select({ l: listings, p: posts }).from(listings).innerJoin(posts, eq(posts.id, listings.postId))
+    for (const { l, p } of rows) {
+      const input = { title: l.title, category: l.category, tags: l.tags, ...(l.notes ? { notes: l.notes } : {}) }
+      expect(listingInputSchema.parse(input), l.postId).toEqual(input)
+      expect(normalizeTags(l.tags).tags, l.postId).toEqual(l.tags)
+      expect(l.titleKey, l.postId).toBe(searchKey(l.title))
+      expect(l.searchText, l.postId).toBe(searchTextOf(input, p))
+      const post = toPost(p)
+      if (!isListable(post)) throw new Error(`${l.postId} is not a listable post`)
+      if (l.category === 'templates') expect(l.isTemplate).toBe(true)
+      const expected = l.isTemplate ? 'use_template' : { prompt: 'copy_prompt', code: 'copy_code', link: 'open_github' }[post.type]
+      expect(primaryActionFor(post, l.isTemplate), l.postId).toBe(expected)
+      expect(l.listedAt.getTime()).toBeGreaterThanOrEqual(p.createdAt.getTime())
+      expect(l.listedAt.getTime()).toBeLessThanOrEqual(NOW.getTime())
+    }
+  })
+
+  it('keeps the four counters and the bayes score equal to the rows, and nobody engages with their own listing', async () => {
+    await seed(handle.db, NOW)
+    const { rows } = await handle.db.$client.query<{ post_id: string; save_count: number; used_count: number; rating_count: number; rating_sum: number; saves: string; uses: string; ratings: string; stars: string }>(
+      `SELECT l.post_id, l.save_count, l.used_count, l.rating_count, l.rating_sum,
+              (SELECT count(*) FROM listing_saves s WHERE s.post_id = l.post_id) AS saves,
+              (SELECT count(*) FROM listing_uses u WHERE u.post_id = l.post_id) AS uses,
+              (SELECT count(*) FROM listing_ratings r WHERE r.post_id = l.post_id) AS ratings,
+              (SELECT coalesce(sum(r.stars), 0) FROM listing_ratings r WHERE r.post_id = l.post_id) AS stars
+       FROM listings l`,
+    )
+    expect(rows).toHaveLength(11)
+    for (const r of rows) {
+      expect(r.save_count, r.post_id).toBe(Number(r.saves))
+      expect(r.used_count, r.post_id).toBe(Number(r.uses))
+      expect(r.rating_count, r.post_id).toBe(Number(r.ratings))
+      expect(r.rating_sum, r.post_id).toBe(Number(r.stars))
+    }
+    for (const table of ['listing_saves', 'listing_ratings', 'listing_uses']) {
+      const own = await handle.db.$client.query(`SELECT count(*) AS n FROM ${table} t JOIN posts p ON p.id = t.post_id WHERE p.author_id = t.user_id`)
+      expect(Number(own.rows[0].n), table).toBe(0)
+    }
+    expect(rows.find((r) => r.rating_count === 2), 'one listing with 2 ratings ("New")').toBeDefined()
+    expect(rows.some((r) => r.rating_count >= 5)).toBe(true)
+    expect(rows.some((r) => r.rating_count === 0)).toBe(true)
+  })
+
+  it('does not bring back a review, a save or an alert the server removed: a second run adds rows only for new listings', async () => {
+    await seed(handle.db, NOW)
+    const [rating] = await handle.db.select().from(listingRatings).where(sql`${listingRatings.review} is not null`)
+    const admin = { userId: (await makeUser(handle.db)).id, email: 'a@x.invalid', role: 'admin' as const }
+    await createListingEngagementServer(handle.db).removeRating(admin, rating.postId, rating.userId)
+    const [save] = await handle.db.select().from(listingSaves).where(eq(listingSaves.postId, 'p-14'))
+    await handle.db.delete(listingSaves).where(sql`${listingSaves.postId} = ${save.postId} and ${listingSaves.userId} = ${save.userId}`)
+    await handle.db.delete(notifications).where(eq(notifications.id, 'n-dana-ms1'))
+    expect(await seed(handle.db, new Date(NOW.getTime() + 3_600_000))).toEqual({ inserted: 0, images: false })
+    expect(await handle.db.select().from(listingRatings).where(sql`${listingRatings.postId} = ${rating.postId} and ${listingRatings.userId} = ${rating.userId}`)).toEqual([])
+    expect(await handle.db.select().from(listingSaves).where(sql`${listingSaves.postId} = ${save.postId} and ${listingSaves.userId} = ${save.userId}`)).toEqual([])
+    expect(await handle.db.select().from(notifications).where(eq(notifications.id, 'n-dana-ms1'))).toEqual([])
+    const { rows } = await handle.db.$client.query(
+      `SELECT l.post_id FROM listings l WHERE l.rating_count <> (SELECT count(*) FROM listing_ratings r WHERE r.post_id = l.post_id)
+         OR l.rating_sum <> (SELECT coalesce(sum(r.stars), 0) FROM listing_ratings r WHERE r.post_id = l.post_id)`,
+    )
+    expect(rows).toEqual([])
+  })
+
+  it('gives Dana read alerts about her own listing, and no unread one', async () => {
+    await seed(handle.db, NOW)
+    const mine = (await handle.db.select().from(notifications).where(eq(notifications.recipientId, DEMO_USER_ID))).map(toNotification)
+    const market = mine.filter((n) => n.type === 'listing_saved' || n.type === 'listing_reviewed')
+    expect(market.length).toBeGreaterThanOrEqual(2)
+    expect(market.every((n) => n.readAt !== undefined && n.postId === 'p-14')).toBe(true)
+    expect(mine.filter((n) => n.readAt === undefined)).toHaveLength(5)
+  })
+
+  it('leaves out the listings of image posts when there is no blob store (none is listed today, so all eleven stay)', async () => {
+    const withImages = new Set(SEED_POSTS.filter(hasImages).map((p) => p.id))
+    await seed(handle.db, NOW)
+    expect((await handle.db.select({ id: listings.postId }).from(listings)).some((r) => withImages.has(r.id))).toBe(false)
+  })
+})
+
+describe('unseed and the market (MK.16)', () => {
+  /** What every counter of every listing says, next to what its rows say. */
+  const drift = async () => {
+    const { rows } = await handle.db.$client.query<{ post_id: string }>(
+      `SELECT l.post_id FROM listings l WHERE
+         l.save_count <> (SELECT count(*) FROM listing_saves s WHERE s.post_id = l.post_id)
+         OR l.used_count <> (SELECT count(*) FROM listing_uses u WHERE u.post_id = l.post_id)
+         OR l.rating_count <> (SELECT count(*) FROM listing_ratings r WHERE r.post_id = l.post_id)
+         OR l.rating_sum <> (SELECT coalesce(sum(r.stars), 0) FROM listing_ratings r WHERE r.post_id = l.post_id)`,
+    )
+    return rows.map((r) => r.post_id)
+  }
+
+  it('removes every market row, counts them in deleted, and a second seed restores the same counts', async () => {
+    await seed(handle.db, NOW)
+    const seeded = await marketCounts()
+    const total = (Object.values(seeded) as number[]).reduce((a, b) => a + b, 0)
+    const before = await unseed(handle.db)
+    expect(await marketCounts()).toEqual({ listings: 0, listing_saves: 0, listing_ratings: 0, listing_uses: 0 })
+    // The market rows are named by `is_seed`, so `deleted` counts them (they are not just taken along by a cascade).
+    const plain = await createTestDb()
+    try {
+      await seed(plain.db, NOW)
+      await plain.db.delete(listingSaves)
+      await plain.db.delete(listingRatings)
+      await plain.db.delete(listingUses)
+      await plain.db.delete(listings)
+      const without = await unseed(plain.db)
+      expect(before.deleted - without.deleted).toBe(total)
+    } finally {
+      await plain.drop()
+    }
+    await seed(handle.db, NOW)
+    expect(await marketCounts()).toEqual(seeded)
+  })
+
+  it('recounts a real listing that a seed person saved, rated and used (and keeps the real person\'s own rows)', async () => {
+    await seed(handle.db, NOW)
+    const author = await makeUser(handle.db)
+    const real = await makeUser(handle.db)
+    const post = await makePost(handle.db, author.id, { type: 'prompt', prompt: 'A real prompt' })
+    await makeListing(handle.db, post.id)
+    const engage = createListingEngagementServer(handle.db, { now: () => new Date() })
+    const me = (userId: string) => ({ userId, email: `${userId}@x.invalid`, role: 'member' as const })
+    // A real person and two seed people (acting as them) save, rate and use the real listing.
+    for (const id of [real.id, U.maya, U.omar]) {
+      await engage.save(me(id), post.id)
+      await engage.rate(me(id), post.id, { stars: id === real.id ? 5 : 2, review: 'a review' })
+      await engage.use(me(id), post.id, 'copy')
+    }
+    const [mid] = await handle.db.select().from(listings).where(eq(listings.postId, post.id))
+    expect([mid.saveCount, mid.usedCount, mid.ratingCount, mid.ratingSum]).toEqual([3, 3, 3, 9])
+
+    await unseed(handle.db)
+
+    const [after] = await handle.db.select().from(listings).where(eq(listings.postId, post.id))
+    expect([after.saveCount, after.usedCount, after.ratingCount, after.ratingSum]).toEqual([1, 1, 1, 5])
+    expect(await drift()).toEqual([])
+    expect(await handle.db.select({ id: listingSaves.userId }).from(listingSaves)).toEqual([{ id: real.id }])
+    expect(await count('posts')).toBe(1)
+  })
+
+  it('recounts a real listing touched only by flagged rows (is_seed on a real person\'s row)', async () => {
+    const author = await makeUser(handle.db)
+    const other = await makeUser(handle.db)
+    const post = await makePost(handle.db, author.id, { type: 'prompt', prompt: 'A real prompt' })
+    await makeListing(handle.db, post.id, { saveCount: 1, ratingCount: 1, ratingSum: 4, usedCount: 1 })
+    await handle.db.insert(listingSaves).values({ postId: post.id, userId: other.id, isSeed: true })
+    await handle.db.insert(listingRatings).values({ postId: post.id, userId: other.id, stars: 4, isSeed: true })
+    await handle.db.insert(listingUses).values({ postId: post.id, userId: other.id, via: 'copy', isSeed: true })
+    const result = await unseed(handle.db)
+    expect(result.deleted).toBe(3)
+    const [row] = await handle.db.select().from(listings).where(eq(listings.postId, post.id))
+    expect([row.saveCount, row.usedCount, row.ratingCount, row.ratingSum]).toEqual([0, 0, 0, 0])
+  })
+
+  it('leaves the counters of a real listing nobody seed touched alone', async () => {
+    const author = await makeUser(handle.db)
+    const real = await makeUser(handle.db)
+    const post = await makePost(handle.db, author.id, { type: 'prompt', prompt: 'A real prompt' })
+    await makeListing(handle.db, post.id)
+    const engage = createListingEngagementServer(handle.db, { now: () => new Date() })
+    await engage.save({ userId: real.id, email: 'r@x.invalid', role: 'member' }, post.id)
+    await seed(handle.db, NOW)
+    await unseed(handle.db)
+    const [row] = await handle.db.select().from(listings).where(eq(listings.postId, post.id))
+    expect(row.saveCount).toBe(1)
+    expect(await drift()).toEqual([])
   })
 })

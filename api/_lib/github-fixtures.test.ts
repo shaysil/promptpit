@@ -24,6 +24,13 @@ describe('createFixtureGitHubClient', () => {
     expect(await client.getRepo('octocat', 'Hello-World')).toMatchObject({ homepage: '', has_pages: false })
   })
 
+  it('answers the seed template repository (MK.16) with is_template true, and the seed repos with false', async () => {
+    expect(await client.getRepo('actions', 'typescript-action')).toMatchObject({ full_name: 'actions/typescript-action', is_template: true, has_pages: false })
+    expect((await client.getTree('actions', 'typescript-action', 'main')).tree.length).toBeGreaterThan(0)
+    expect(await client.getReadmeHtml('actions', 'typescript-action')).toMatchObject({ path: 'README.md' })
+    expect(await client.getRepo('mdn', 'dom-examples')).toMatchObject({ is_template: false })
+  })
+
   it('fixture/rate-limited is rate_limited; fixture/missing and any other repo are not_found', async () => {
     expect(await codeOf(client.getRepo('fixture', 'rate-limited'))).toBe('rate_limited')
     expect(await codeOf(client.getTree('fixture', 'rate-limited', 'main'))).toBe('rate_limited')
