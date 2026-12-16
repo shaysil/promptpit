@@ -1,6 +1,6 @@
 // Syntax highlighting for the code viewer (SPEC §6.5.4): the language from the path, and Shiki's HTML on the --panel background.
 import { describe, expect, it } from 'vitest'
-import { HIGHLIGHT_MAX_CHARS, highlight, highlightCode, languageFor } from './highlight'
+import { CONTRAST_FIXES, HIGHLIGHT_MAX_CHARS, highlight, highlightCode, languageFor } from './highlight'
 
 describe('languageFor', () => {
   it('knows the viewer languages from the file extension', () => {
@@ -89,5 +89,38 @@ describe('highlightCode', () => {
 
   it('agrees with highlight() for a path', async () => {
     expect(await highlight('x = 1\n', 'a.py', 'light')).toBe(await highlightCode('x = 1\n', 'py', 'light'))
+  })
+})
+
+describe('token colours on the panel (§10.1)', () => {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi! + 0.05) / (lo! + 0.05)
+  }
+
+  for (const [theme, panel, load] of [
+    ['light', '#ffffff', () => import('shiki/themes/github-light.mjs')],
+    ['dark', '#1c1c22', () => import('shiki/themes/github-dark.mjs')],
+  ] as const) {
+    it(`every token colour of the ${theme} theme passes 4.5:1 after the fixes`, async () => {
+      const colors = new Set<string>()
+      const { default: themeData } = await load()
+      const rules = (themeData as { tokenColors?: Array<{ settings?: { foreground?: string; background?: string } }> }).tokenColors ?? []
+      // A rule with its own background (an error line, a deleted line) draws on that, not on the panel.
+      for (const rule of rules) if (!rule.settings?.background && rule.settings?.foreground && /^#[0-9a-f]{6}$/i.test(rule.settings.foreground)) colors.add(rule.settings.foreground.toLowerCase())
+      expect(colors.size).toBeGreaterThan(8)
+      const failing = [...colors].map((c) => CONTRAST_FIXES[theme][c] ?? c).filter((c) => contrast(c, panel) < 4.5)
+      expect(failing).toEqual([])
+    })
+  }
+
+  it('writes the fixed colour into the HTML', async () => {
+    const html = await highlightCode('# a comment\nx = 1\n', 'py', 'dark')
+    expect(html.toLowerCase()).toContain('color:#8b949e')
+    expect(html.toLowerCase()).not.toContain('color:#6a737d')
   })
 })

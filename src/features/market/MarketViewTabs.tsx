@@ -20,7 +20,7 @@ export function MarketViewTabs({ tab, onTab, aside, children }: { tab: MarketTab
             </TabsTrigger>
           ))}
         </TabsList>
-        <div className="flex items-center">{aside}</div>
+        <div className="flex items-stretch">{aside}</div>
       </div>
       <TabsContent value={tab} className="flex flex-col gap-3 max-sm:gap-2">
         {children}
