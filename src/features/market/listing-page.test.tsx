@@ -305,7 +305,7 @@ describe('Comments and Reviews', () => {
     open('#reviews')
     const form = await screen.findByRole('form', { name: mk.market.reviews.yourRating })
     await waitFor(() => expect(within(form).getByRole('textbox', { name: mk.market.reviews.reviewLabel })).toHaveValue('Solid.'))
-    await userEvent.click(within(form).getByRole('button', { name: '5 stars' }))
+    await userEvent.click(within(form).getByRole('radio', { name: '5 stars' }))
     await waitFor(() => expect(body).toEqual({ stars: 5, review: 'Solid.' }))
   })
 
