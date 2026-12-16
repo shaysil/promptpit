@@ -23,9 +23,9 @@ function LoadProblem() {
     </Link>
   )
   return online ? (
-    <ErrorState mascot="error" onRetry={reload} extra={back} />
+    <ErrorState mascot="error" onRetry={reload} extra={back} heading />
   ) : (
-    <OfflineState mascot="offline" onRetry={reload} extra={back} />
+    <OfflineState mascot="offline" onRetry={reload} extra={back} heading />
   )
 }
 

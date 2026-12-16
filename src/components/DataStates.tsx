@@ -17,7 +17,7 @@ interface PitStateProps {
   /** The next step (primary) or Retry (secondary); at most one is the intent, see MASCOT.md §3. */
   actions?: ReactNode
   inCard?: boolean
-  role?: 'status'
+  role?: 'status' | 'alert'
   /** The title is the screen's one h1 (a page of its own, such as not found). */
   heading?: boolean
 }
@@ -30,7 +30,8 @@ function PitState({ mascot, title, titleProps, hint, actions, inCard = false, ro
   const Title = heading ? 'h1' : 'p'
   return (
     <div
-      role={role}
+      // An h1 keeps its heading role: the alert moves to the wrapper then.
+      role={heading ? (titleProps?.role ?? role) : role}
       className={cn('flex flex-col items-center text-center', inCard ? 'gap-4 p-8' : 'gap-5 px-8 pt-6 pb-10')}
     >
       <Mascot
@@ -39,7 +40,7 @@ function PitState({ mascot, title, titleProps, hint, actions, inCard = false, ro
         className={inCard ? undefined : 'h-auto w-[170px] sm:w-[200px]'}
       />
       <div className="flex max-w-[300px] flex-col gap-1.5">
-        <Title className="m-0 text-heading" {...titleProps}>
+        <Title className="m-0 text-heading" {...(heading ? undefined : titleProps)}>
           {title}
         </Title>
         {hint ? <p className="m-0 text-body text-muted">{hint}</p> : null}
@@ -97,12 +98,15 @@ export function OfflineState({
   onRetry,
   inCard,
   extra,
+  heading,
 }: {
   mascot?: PitExpression
   onRetry?: () => void
   inCard?: boolean
   /** A secondary way out under Retry (the route error page's Back to feed); only with `mascot`. */
   extra?: ReactNode
+  /** The title is the screen's one h1: a route that failed to load has no page title of its own (WCAG 2.4.6). */
+  heading?: boolean
 }) {
   const { t } = useTranslation()
   if (mascot) {
@@ -121,6 +125,7 @@ export function OfflineState({
           ) : null
         }
         inCard={inCard}
+        heading={heading}
       />
     )
   }
@@ -138,12 +143,15 @@ export function ErrorState({
   mascot,
   inCard,
   extra,
+  heading,
 }: {
   onRetry: () => void
   mascot?: PitExpression
   inCard?: boolean
   /** A secondary way out under Retry (the route error page's Back to feed); only with `mascot`. */
   extra?: ReactNode
+  /** The title is the screen's one h1: a route that failed to load has no page title of its own (WCAG 2.4.6). */
+  heading?: boolean
 }) {
   const { t } = useTranslation()
   if (mascot) {
@@ -159,6 +167,7 @@ export function ErrorState({
           </>
         }
         inCard={inCard}
+        heading={heading}
       />
     )
   }
