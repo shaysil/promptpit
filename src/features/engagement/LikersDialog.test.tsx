@@ -31,7 +31,7 @@ beforeEach(() => {
   likers = [SOFIA, ME, OTHER]
   server.use(
     ...sessionHandlers(),
-    http.get(`*${LIKERS}`, () => data(likers as never)),
+    http.get(`*${LIKERS}`, () => data({ items: likers.map((user) => ({ user, reaction: 'like' })), counts: {} } as never)),
     http.get(`*${PATHS.friendState}`, ({ params }) =>
       data((params.otherId === 'me' ? { state: 'self' } : params.otherId === 'u3' ? { state: 'friends' } : { state: 'none' }) as never),
     ),
@@ -126,7 +126,7 @@ describe('LikersDialog (SPEC §6.7)', () => {
     open()
     const retry = await within(await dialog()).findByRole('button', { name: en.states.retry }, { timeout: 5000 })
     expect(document.querySelector('svg[data-expression]')).toBeNull()
-    server.use(http.get(`*${LIKERS}`, () => data(likers as never)))
+    server.use(http.get(`*${LIKERS}`, () => data({ items: likers.map((user) => ({ user, reaction: 'like' })), counts: {} } as never)))
     await userEvent.click(retry)
     await waitFor(() => expect(rows()).toHaveLength(3))
   })

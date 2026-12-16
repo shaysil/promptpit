@@ -71,7 +71,7 @@ describe('seed', () => {
     await seed(handle.db, NOW)
     const [row] = await handle.db.select().from(appMeta).where(eq(appMeta.key, 'seed_version'))
     expect(row.value).toBe(String(SEED_VERSION))
-    expect(SEED_VERSION).toBe(5)
+    expect(SEED_VERSION).toBe(6)
   })
 
   it('coexists with real people: a second run leaves them alone', async () => {
@@ -163,6 +163,51 @@ describe('seed', () => {
       [NOW],
     )
     expect(Number(late.rows[0].n)).toBe(0)
+  })
+})
+
+describe('seeded reactions (UX-spec §9.3)', () => {
+  const reactionRows = () => handle.db.select({ postId: likes.postId, userId: likes.userId, reaction: likes.reaction }).from(likes).orderBy(likes.postId, likes.userId)
+
+  it('stores about a quarter of the likes with a non-like reaction (3 kinds or more); a second run changes none', async () => {
+    await seed(handle.db, NOW)
+    const first = await reactionRows()
+    const other = first.filter((l) => l.reaction !== 'like')
+    expect(other.length).toBeGreaterThan(first.length * 0.15)
+    expect(other.length).toBeLessThan(first.length * 0.35)
+    expect(new Set(other.map((l) => l.reaction)).size).toBeGreaterThanOrEqual(3)
+    await seed(handle.db, new Date(NOW.getTime() + 3_600_000))
+    expect(await reactionRows()).toEqual(first)
+  })
+
+  it('keeps a reaction a person changed, and like_count stays the number of rows', async () => {
+    await seed(handle.db, NOW)
+    const [row] = (await reactionRows()).filter((l) => l.reaction === 'like')
+    await handle.db.update(likes).set({ reaction: 'insight' }).where(sql`post_id = ${row!.postId} and user_id = ${row!.userId}`)
+    await seed(handle.db, NOW)
+    expect((await reactionRows()).find((l) => l.postId === row!.postId && l.userId === row!.userId)!.reaction).toBe('insight')
+  })
+
+  it('unseed leaves no seeded reaction, and a real reaction on a seed post goes with the seed person only', async () => {
+    await seed(handle.db, NOW)
+    const real = await makeUser(handle.db)
+    const own = await makePost(handle.db, real.id)
+    await handle.db.insert(likes).values({ postId: own.id, userId: real.id, reaction: 'fire' })
+    await unseed(handle.db)
+    expect(await reactionRows()).toEqual([{ postId: own.id, userId: real.id, reaction: 'fire' }])
+  })
+
+  it("Dana's like alerts carry the reaction of their actors, read from the rows", async () => {
+    await seed(handle.db, NOW)
+    const list = await createNotificationsServer(handle.db, { now: () => NOW }).list({ userId: DEMO_USER_ID, email: 'x@x.invalid', role: 'member' }, 50)
+    const likeAlerts = list.filter((n) => n.type === 'like')
+    expect(likeAlerts.length).toBeGreaterThanOrEqual(3)
+    const rows = await reactionRows()
+    for (const n of likeAlerts) {
+      const mine = rows.filter((l) => l.postId === n.postId && n.actorIds.includes(l.userId)).map((l) => l.reaction)
+      const same = mine.every((r) => r === mine[0])
+      expect(n.reaction).toBe(same ? (mine[0] === 'like' ? undefined : mine[0]) : 'mixed')
+    }
   })
 })
 

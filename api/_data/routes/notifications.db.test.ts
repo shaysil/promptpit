@@ -244,3 +244,60 @@ describe('mention alerts (IM-spec §5)', () => {
     expect(alert!.quote).not.toMatch(/<@?[0-9A-Z]*$/)
   })
 })
+
+describe('the reaction of a like alert (UX-spec §8.7, §9.3)', () => {
+  const react = (p: Person, reaction?: string) => as(p)('PUT', DATA_ROUTES.postLike(postId), reaction ? { reaction } : undefined)
+  const likeAlert = async () => (await list(a)).data.find((n) => n.type === 'like')!
+
+  it('is absent when everyone used like, and for every other alert type', async () => {
+    await react(b)
+    await react(c)
+    await as(b)('POST', DATA_ROUTES.friendRequests(), { toId: a.id })
+    const all = (await list(a)).data
+    expect(all.find((n) => n.type === 'like')).not.toHaveProperty('reaction')
+    for (const n of all.filter((x) => x.type !== 'like')) expect(n).not.toHaveProperty('reaction')
+  })
+
+  it('is the one reaction when every actor used it, and mixed when they differ', async () => {
+    await react(b, 'fire')
+    expect(await likeAlert()).toMatchObject({ reaction: 'fire', actorIds: [b.id] })
+    await react(c, 'fire')
+    expect(await likeAlert()).toMatchObject({ reaction: 'fire', actorIds: [c.id, b.id] })
+    await react(c, 'wow')
+    expect((await likeAlert()).reaction).toBe('mixed')
+  })
+
+  it('is mixed when one actor used like and another used a reaction', async () => {
+    await react(b)
+    await react(c, 'laugh')
+    expect((await likeAlert()).reaction).toBe('mixed')
+  })
+
+  it('shows a replaced reaction in the next list with no new alert and the group where it was', async () => {
+    await react(b)
+    const before = await likeAlert()
+    await as(a)('POST', DATA_ROUTES.notificationRead(before.id))
+    await react(b, 'celebrate')
+    const rows = (await list(a)).data.filter((n) => n.type === 'like')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ id: before.id, reaction: 'celebrate', updatedAt: before.updatedAt })
+    expect(rows[0]!.readAt).not.toBeNull()
+    expect(await unread(a)).toBe(0)
+  })
+
+  it('takes the value of the remaining actors when one of them un-reacted', async () => {
+    await react(b, 'fire')
+    await react(c, 'wow')
+    expect((await likeAlert()).reaction).toBe('mixed')
+    await as(c)('DELETE', DATA_ROUTES.postLike(postId))
+    expect(await likeAlert()).toMatchObject({ reaction: 'fire', actorIds: [b.id] })
+  })
+
+  it('reads only the actors of its own post', async () => {
+    const other = (await as(a)<Post>('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'second' })).data.id
+    await react(b, 'fire')
+    await as(b)('PUT', DATA_ROUTES.postLike(other), { reaction: 'wow' })
+    const rows = (await list(a)).data.filter((n) => n.type === 'like')
+    expect(rows.map((n) => [n.postId, n.reaction]).sort()).toEqual([[other, 'wow'], [postId, 'fire']].sort())
+  })
+})

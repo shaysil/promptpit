@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { DATA_ROUTES, type LikeResult } from '../../../shared/data-api.ts'
-import type { Post, User } from '../../../shared/domain/types.ts'
+import { DATA_ROUTES, type LikeResult, type LikersWire } from '../../../shared/data-api.ts'
+import type { Post } from '../../../shared/domain/types.ts'
 import { alertPrefs, likes, notifications, posts, profiles, user } from '../../_db/schema.ts'
 import { clearContent, client, signInAgain, signUpCast, type Person } from '../../_test/cast.ts'
 import { createTestDb } from '../../_test/db.ts'
@@ -293,33 +293,51 @@ describe('GET /posts/:id/like and /likers', () => {
     expect((await as(c)('GET', DATA_ROUTES.postLike(postId))).data).toEqual({ liked: false })
   })
 
-  it('returns at most 500 likers, the newest ones', async () => {
+  it('returns at most 500 likers, the newest ones, and counts over every row', async () => {
     const start = Date.now() - 3_600_000
     const ids = Array.from({ length: 502 }, (_, i) => `u-cap-${i}`)
     await db().insert(user).values(ids.map((id) => ({ id, name: id, email: `${id}@test.invalid` })))
     try {
       await db().insert(profiles).values(ids.map((userId) => ({ userId, handle: userId })))
-      await db().insert(likes).values(ids.map((userId, i) => ({ postId, userId, createdAt: new Date(start + i * 1000) })))
-      const res = await as(a)<User[]>('GET', DATA_ROUTES.postLikers(postId))
-      expect(res.data).toHaveLength(500)
-      expect(res.data[0]!.id).toBe('u-cap-501')
-      expect(res.data[499]!.id).toBe('u-cap-2')
+      // The 2 oldest have `fire`; the newest 500 are `like` except the newest, which is `wow`.
+      await db()
+        .insert(likes)
+        .values(ids.map((userId, i) => ({ postId, userId, createdAt: new Date(start + i * 1000), reaction: i < 2 ? 'fire' : i === 501 ? 'wow' : 'like' })))
+      const res = await as(a)<LikersWire>('GET', DATA_ROUTES.postLikers(postId))
+      expect(res.data.items).toHaveLength(500)
+      expect(res.data.items[0]!.user.id).toBe('u-cap-501')
+      expect(res.data.items[0]!.reaction).toBe('wow')
+      expect(res.data.items[499]!.user.id).toBe('u-cap-2')
+      // The two `fire` rows are past the cap, but the counts still hold them.
+      expect(res.data.counts).toEqual({ like: 499, fire: 2, wow: 1 })
     } finally {
       await db().delete(user).where(inArray(user.id, ids))
     }
   })
 
-  it('lists likers newest first as users, with no email', async () => {
+  it('lists likers newest first with their reaction and the count per reaction, with no email', async () => {
+    await as(b)('PUT', DATA_ROUTES.postLike(postId))
+    await new Promise((r) => setTimeout(r, 5))
+    await as(c)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    await new Promise((r) => setTimeout(r, 5))
+    await as(d)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'fire' })
+    const res = await as(a)<LikersWire>('GET', DATA_ROUTES.postLikers(postId))
+    expect(res.status).toBe(200)
+    expect(res.data.items.map((l) => [l.user.id, l.reaction])).toEqual([[d.id, 'fire'], [c.id, 'fire'], [b.id, 'like']])
+    expect(res.data.counts).toEqual({ like: 1, fire: 2 })
+    expect(res.data.items[0]!.user).toMatchObject({ displayName: 'Dee Reader', role: 'member' })
+    expect(res.text).not.toMatch(/email|@x\.io/i)
+    expect((await as(a)('GET', DATA_ROUTES.postLikers('nope'))).status).toBe(404)
+  })
+
+  it('shows a replaced reaction in the likers list, keeping the place of the like, and an empty post has no items', async () => {
+    expect((await as(a)<LikersWire>('GET', DATA_ROUTES.postLikers(postId))).data).toEqual({ items: [], counts: {} })
     await as(b)('PUT', DATA_ROUTES.postLike(postId))
     await new Promise((r) => setTimeout(r, 5))
     await as(c)('PUT', DATA_ROUTES.postLike(postId))
-    await new Promise((r) => setTimeout(r, 5))
-    await as(d)('PUT', DATA_ROUTES.postLike(postId))
-    const res = await as(a)<User[]>('GET', DATA_ROUTES.postLikers(postId))
-    expect(res.status).toBe(200)
-    expect(res.data.map((u) => u.id)).toEqual([d.id, c.id, b.id])
-    expect(res.data[0]).toMatchObject({ displayName: 'Dee Reader', role: 'member' })
-    expect(res.text).not.toMatch(/email|@x\.io/i)
-    expect((await as(a)('GET', DATA_ROUTES.postLikers('nope'))).status).toBe(404)
+    await as(b)('PUT', DATA_ROUTES.postLike(postId), { reaction: 'insight' })
+    const res = await as(a)<LikersWire>('GET', DATA_ROUTES.postLikers(postId))
+    expect(res.data.items.map((l) => [l.user.id, l.reaction])).toEqual([[c.id, 'like'], [b.id, 'insight']])
+    expect(res.data.counts).toEqual({ like: 1, insight: 1 })
   })
 })

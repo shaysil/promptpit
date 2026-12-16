@@ -14,6 +14,7 @@ import {
 import type { Comment, FeedQuery, LinkPreview, NewPostInput, Post, PostImage, PostImageView, PostPatch, RepoRef, User } from '../../../shared/domain/types.ts'
 import { LIMITS } from '../../../shared/domain/limits.ts'
 import { isListable, templateRepoOf } from '../../../shared/rules/market.ts'
+import { DEFAULT_REACTION, isReaction, type Reaction } from '../../../shared/rules/reactions.ts'
 import { canDeletePost, canEditPost } from '../../../shared/rules/permissions.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
 import { repoRefFromUrl } from '../../../shared/rules/github.ts'
@@ -26,7 +27,7 @@ import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { flushOutbox, notifyFriendsOfPost, RATE } from './events.ts'
 import { checkTemplate, insertListing, listingSummaries, requireListingSlot, requireTemplateCategory, sameRepoRef, searchTextOf, takeListingSlot, withListing, type TemplateSource } from './listings.ts'
-import { lockPerson } from './locks.ts'
+import { lockPerson, topReactionsByPost } from './locks.ts'
 import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
 import { applyMentions, deletePostMentions, resolveMentions, syncMentions } from './mentions.ts'
 import { selectPeople } from './people.ts'
@@ -95,6 +96,13 @@ function readCursor(before: string | undefined): { createdAt: string; id: string
   const cursor = decodeCursor(before)
   if (!cursor) throw new DataError('invalid', 'Invalid cursor')
   return cursor
+}
+
+/** The viewer's reactions other than `like`, by post id (a liked post missing here is a plain like, UX-spec §9.1). */
+function reactionOfRows(rows: { postId: string; reaction: string }[]): Record<string, Reaction> {
+  const out: Record<string, Reaction> = {}
+  for (const r of rows) if (isReaction(r.reaction) && r.reaction !== DEFAULT_REACTION) out[r.postId] = r.reaction
+  return out
 }
 
 /** The images of each post in `ids`, in position order, with the size and type the grid needs (one query). Posts with none are absent. */
@@ -176,7 +184,7 @@ export function createPostsServer(
     return Object.fromEntries(rows.map((r) => [r.u.id, toUser(r.u, r.p)]))
   }
 
-  /** One page of `where`, newest first, with its authors, the viewer's likes, the 2 latest comments and the newest liker per post (6 queries, any page size). */
+  /** One page of `where`, newest first, with its authors, the viewer's likes and reactions, the top reactions, the 2 latest comments and the newest liker per post (7 queries, any page size). */
   async function page(me: SessionUser, where: SQL | undefined, q: { limit: number; before?: string }): Promise<FeedPageWire> {
     if (!Number.isInteger(q.limit) || q.limit < 1 || q.limit > LIMITS.feedPageMax) throw new DataError('invalid', 'Invalid page size')
     const cursor = readCursor(q.before)
@@ -206,9 +214,10 @@ export function createPostsServer(
     const imageViews = await imagesOf(db, ids)
     const withoutListing = shown.map((r) => toPost(r.post, imageViews[r.post.id]))
     const summaries = await listingSummaries(db, withoutListing, me.userId)
-    const items = withoutListing.map((p) => withListing(p, summaries))
+    const top = await topReactionsByPost(db, ids)
+    const items = withoutListing.map((p) => ({ ...withListing(p, summaries), ...(top[p.id] ? { topReactions: top[p.id] } : {}) }))
     const liked = await db
-      .select({ postId: likes.postId })
+      .select({ postId: likes.postId, reaction: likes.reaction })
       .from(likes)
       .where(and(eq(likes.userId, me.userId), inArray(likes.postId, ids)))
     const ranked = db
@@ -232,7 +241,7 @@ export function createPostsServer(
       hasMore,
       nextCursor,
       likedIds: liked.map((r) => r.postId),
-      reactionOf: {}, // UX.3 fills it
+      reactionOf: reactionOfRows(liked),
       latestComments,
       latestLiker: await latestLikers(ids),
       authors: await peopleById([...new Set(items.map((p) => p.authorId))]),
@@ -296,7 +305,14 @@ export function createPostsServer(
       const [row] = await db.select().from(posts).where(eq(posts.id, id))
       if (!row) return undefined
       const post = toPost(row, (await imagesOf(db, [id]))[id])
-      return { ...withListing(post, await listingSummaries(db, [post], viewerId)), latestLiker: await latestLikers([id]), reactionOf: {} } // UX.3 fills reactionOf
+      const top = (await topReactionsByPost(db, [id]))[id]
+      const mine = viewerId ? await db.select({ postId: likes.postId, reaction: likes.reaction }).from(likes).where(and(eq(likes.postId, id), eq(likes.userId, viewerId))) : []
+      return {
+        ...withListing(post, await listingSummaries(db, [post], viewerId)),
+        ...(top ? { topReactions: top } : {}),
+        latestLiker: await latestLikers([id]),
+        reactionOf: reactionOfRows(mine),
+      }
     },
 
     /**

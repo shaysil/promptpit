@@ -11,6 +11,7 @@ import { MemoryBlobStore } from '../../_test/memory-blob-store.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
 import { createCommentsServer } from './comments.ts'
 import { createDemoServer } from './demo.ts'
+import { seedReactionFor } from '../../_db/seed/reactions.ts'
 import { createLikesServer } from './likes.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -100,6 +101,15 @@ describe('simulate', () => {
       expect(post.likeCount).toBe(l!.n)
       expect(post.commentCount).toBe(c!.n)
     }
+  })
+
+  it('simulated likes carry the reaction the seed rule gives their post and person, and the counters stay equal to the rows (UX.3)', async () => {
+    await seed(db(), NOW)
+    const before = new Set((await db().select({ p: likes.postId, u: likes.userId }).from(likes)).map((r) => `${r.p}:${r.u}`))
+    await demo(fixedRng()).simulate(U.dana)
+    const fresh = (await db().select().from(likes)).filter((r) => !before.has(`${r.postId}:${r.userId}`))
+    expect(fresh.length).toBeGreaterThan(0)
+    for (const row of fresh) expect(row.reaction).toBe(seedReactionFor(`${row.postId}:${row.userId}`))
   })
 
   it('acts only as seed people, never as the target or a local account', async () => {

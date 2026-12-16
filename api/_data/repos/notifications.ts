@@ -5,10 +5,11 @@ import type { NotificationWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { FriendRequest, Stars } from '../../../shared/domain/types.ts'
 import { cutQuote } from '../../../shared/rules/mentions.ts'
+import { isReaction, type Reaction } from '../../../shared/rules/reactions.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
-import { comments, conversations, friendRequests, listingRatings, notifications } from '../../_db/schema.ts'
+import { comments, conversations, friendRequests, likes, listingRatings, notifications } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { flushOutbox, unreadAlerts } from './events.ts'
@@ -42,6 +43,23 @@ const stars = sql<number | null>`case when ${notifications.type} = 'listing_revi
   where ${listingRatings.postId} = ${notifications.postId} and ${listingRatings.userId} = ${notifications.actorIds}[1]
 ) end`
 
+/**
+ * A `like` alert's reaction: the one reaction every actor who still has a like row used, `'mixed'` when they differ (read when the
+ * list is built, so a changed reaction shows without a new alert; an actor who un-reacted is no longer counted). Null for the other
+ * types and when no actor has a row. A value of `like` is a plain like, which `alertReaction` leaves out.
+ */
+const reaction = sql<string | null>`case when ${notifications.type} = 'like' then (
+  select case when count(distinct ${likes.reaction}) = 0 then null when count(distinct ${likes.reaction}) = 1 then min(${likes.reaction}) else 'mixed' end
+  from ${likes}
+  where ${likes.postId} = ${notifications.postId} and ${likes.userId} = any(${notifications.actorIds})
+) end`
+
+/** The wire field for a like alert: absent for a plain like (every actor used `like`), no data, or another alert type. */
+function alertReaction(value: string | null): { reaction?: Reaction | 'mixed' } {
+  if (value === 'mixed') return { reaction: 'mixed' }
+  return isReaction(value) && value !== 'like' ? { reaction: value } : {}
+}
+
 export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
   const now = () => opts.now?.() ?? new Date()
   const mine = (me: SessionUser) => eq(notifications.recipientId, me.userId)
@@ -61,7 +79,7 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?
      */
     async list(me: SessionUser, limit: number): Promise<NotificationWire[]> {
       const rows = await db
-        .select({ n: notifications, requestStatus: friendRequests.status, quote, stars, conversationName: conversations.name })
+        .select({ n: notifications, requestStatus: friendRequests.status, quote, stars, reaction, conversationName: conversations.name })
         .from(notifications)
         .leftJoin(friendRequests, eq(friendRequests.id, notifications.requestId))
         .leftJoin(conversations, eq(conversations.id, notifications.conversationId))
@@ -75,6 +93,7 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?
           ...(row.requestStatus ? { requestStatus: row.requestStatus as FriendRequest['status'] } : {}),
           ...(text ? { quote: text } : {}),
           ...(row.stars ? { stars: row.stars as Stars } : {}),
+          ...alertReaction(row.reaction),
           ...(row.conversationName ? { conversationName: row.conversationName } : {}),
         }
       })

@@ -14,6 +14,7 @@ import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { conversationMembers, friendships, likes, posts, profiles, user } from '../../_db/schema.ts'
 import { applyWelcomePackage, SEED_MEDIA_FILES, seed } from '../../_db/seed/index.ts'
+import { seedReactionFor } from '../../_db/seed/reactions.ts'
 import { deleteMediaObjects, ORPHANS_COMMAND, unseedRows } from '../../_db/unseed.ts'
 import { WS_CLOSE } from '../../../shared/rules/realtime.ts'
 import { publisherOf } from '../../_realtime/publisher.ts'
@@ -107,7 +108,7 @@ export function createDemoServer(
 
     /**
      * Seeded people like two of the target's recent posts, comment on one and send a friend request (when one of them
-     * has no tie to the target yet), through the same server repositories as the app, so every rule and alert applies.
+     * has no tie to the target yet), through the same server repositories as the app (about a quarter of the likes are reactions, by the seed's rule), so every rule and alert applies.
      * Returns how many actions went through.
      */
     async simulate(targetUserId: string): Promise<number> {
@@ -138,7 +139,7 @@ export function createDemoServer(
             .from(likes)
             .where(and(eq(likes.postId, post.id), eq(likes.userId, actor.userId)))
           if (has) continue
-          if (await attempt(() => likesServer.like(actor, post.id))) liked += 1
+          if (await attempt(() => likesServer.like(actor, post.id, seedReactionFor(`${post.id}:${actor.userId}`)))) liked += 1
         }
         actions += liked
         if (await attempt(() => commentsServer.add(pick(actors, rng), pick(recent, rng).id, pick(COMMENTS, rng)))) actions += 1

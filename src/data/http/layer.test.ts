@@ -90,7 +90,7 @@ const ROWS: Row[] = [
   ['comments.edit', (l) => l.comments.edit('me', 'c1', 'Better'), ['PATCH', '/api/data/comments/c1', { body: 'Better' }], () => data({ ...COMMENT })],
   ['comments.remove', (l) => l.comments.remove('me', 'c1'), ['DELETE', '/api/data/comments/c1'], empty],
   ['likes.hasLiked', (l) => l.likes.hasLiked('me', 'p1'), ['GET', '/api/data/posts/p1/like'], () => data({ liked: true })],
-  ['likes.likers', (l) => l.likes.likers('p1'), ['GET', '/api/data/posts/p1/likers'], () => data([])],
+  ['likes.likers', (l) => l.likes.likers('p1'), ['GET', '/api/data/posts/p1/likers'], () => data({ items: [], counts: {} })],
   ['friends.state', (l) => l.friends.state('me', 'u2'), ['GET', '/api/data/friends/state/u2'], () => data({ state: 'none' })],
   ['friends.send', (l) => l.friends.send('me', 'u2'), ['POST', '/api/data/friends/requests', { toId: 'u2' }], () => data({ ...REQUEST })],
   ['friends.cancel', (l) => l.friends.cancel('me', 'u2'), ['DELETE', '/api/data/friends/requests/to/u2'], empty],
