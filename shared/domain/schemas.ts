@@ -12,6 +12,10 @@
 //   'invalid_github_username'  a githubUsername that is not a valid GitHub login
 //   'invalid_handle'    a handle that is not lowercase letters, digits and single hyphens
 //   'reserved_handle'   a handle in RESERVED_HANDLES
+//   'code_required'     a code post (or a code patch) whose code is empty or only whitespace
+//   'invalid_language'  a code language with a control or invisible character
+//   'invalid_tag'       a listing tag that is not a tag (shared/rules/market.ts `normalizeTag`)
+//   'no_mentions'       a listing note or a review with a `<@USER_ID>` mention token
 //
 // Max-length limits count code points via charCount (limits.ts), and report zod's 'too_big' code.
 // Objects are strict, nested ones included (repo, repo.snapshot, link preview): an unknown key (for example the
@@ -21,9 +25,10 @@
 import { z } from 'zod'
 import { CHAT_LIMITS } from '../rules/chat.ts'
 import { MEDIA_LIMITS } from '../rules/media.ts'
-import { floorLength } from '../rules/mentions.ts'
+import { LISTING_CATEGORIES, MARKET, normalizeTags } from '../rules/market.ts'
+import { MENTION_TOKEN_RE, floorLength } from '../rules/mentions.ts'
 import { GITHUB_LOGIN, LIMITS, RESERVED_HANDLES, charCount } from './limits.ts'
-import type { FeedQuery, NewPostInput, PostImage, PostPatch, ProfilePatch, RepoRef } from './types.ts'
+import type { FeedQuery, ListingInput, NewPostInput, PostImage, PostPatch, ProfilePatch, RepoRef, Stars } from './types.ts'
 
 /** A max-length check in code points (see charCount), reporting zod's own `too_big` issue. */
 const maxChars =
@@ -205,6 +210,76 @@ const promptText = z
   .refine((p) => p.trim().length > 0, { message: 'prompt_required' })
 const modelText = z.string().superRefine(maxChars(LIMITS.model))
 const outputText = z.string().superRefine(maxChars(LIMITS.output))
+// Code is stored byte for byte (MK-spec §1): never trimmed, only an all-blank text is refused.
+const codeText = z
+  .string()
+  .superRefine(maxChars(LIMITS.code))
+  .refine((c) => c.trim().length > 0, { message: 'code_required' })
+const languageText = z
+  .string()
+  .trim()
+  .superRefine(maxChars(LIMITS.language))
+  .refine((v) => !CONTROL_CHARS.test(v) && !INVISIBLE_CHARS.test(v), { message: 'invalid_language' })
+
+const CODE_SOURCE_HOSTS: readonly string[] = ['github.com', 'www.github.com', 'gist.github.com']
+/** A code post's source: https on github.com or gist.github.com, no port, no credentials, a path after the host. */
+const isCodeSourceUrl = (value: string): boolean => {
+  if (!isHttpUrl(value)) return false
+  try {
+    const u = new URL(value)
+    return u.protocol === 'https:' && CODE_SOURCE_HOSTS.includes(u.hostname) && u.port === '' && u.pathname.length > 1
+  } catch {
+    return false
+  }
+}
+/** Trimmed; an empty one is allowed here (a patch uses it to remove the field), the post drops it. */
+const sourceUrlText = z
+  .string()
+  .trim()
+  .superRefine(maxChars(LIMITS.linkUrl))
+  .refine((v) => v === '' || isCodeSourceUrl(v), { message: 'invalid_url' })
+
+// Listings (MK-spec §2) and ratings (§4).
+const noMentionTokens = (value: string, ctx: z.core.$RefinementCtx<string>): void => {
+  if (value.search(MENTION_TOKEN_RE) !== -1) ctx.addIssue({ code: 'custom', message: 'no_mentions' })
+}
+/** A plain note: trimmed, at most `max` code points, no mention token. An empty one is dropped by the object that holds it. */
+const plainNote = (max: number) => z.string().trim().superRefine(maxChars(max)).superRefine(noMentionTokens)
+
+/**
+ * The tags of a listing, counted after normalising and removing duplicates, so `React` and `react` are one tag. The raw list
+ * is bounded first (ten times the limit). An entry that is not a tag is `invalid_tag`; a 6th distinct tag is `too_big`.
+ */
+const listingTags = z
+  .array(z.string())
+  .max(MARKET.tagsMax * 10)
+  .default([])
+  .superRefine((raw, ctx) => {
+    const { tags, invalid } = normalizeTags(raw)
+    if (invalid.length > 0) ctx.addIssue({ code: 'custom', message: 'invalid_tag' })
+    else if (tags.length > MARKET.tagsMax) {
+      ctx.addIssue({ code: 'too_big', origin: 'array', maximum: MARKET.tagsMax, inclusive: true, input: raw })
+    }
+  })
+  .transform((raw) => normalizeTags(raw).tags)
+
+/** The listing fields (`PUT posts/:id/listing`, and `listing` of a new post). The category `templates` is checked by the server (`template_only`). */
+export const listingInputSchema: z.ZodType<ListingInput> = z
+  .strictObject({
+    title: z.string().trim().min(1).superRefine(maxChars(MARKET.titleMax)),
+    category: z.enum(LISTING_CATEGORIES),
+    tags: listingTags,
+    notes: plainNote(MARKET.notesMax).optional(),
+  })
+  .transform(({ notes, ...rest }): ListingInput => (notes ? { ...rest, notes } : rest))
+
+/** `PUT listings/:id/rating`: 1 to 5 whole stars and an optional plain review. */
+export const ratingInputSchema: z.ZodType<{ stars: Stars; review?: string }> = z
+  .strictObject({
+    stars: z.literal([1, 2, 3, 4, 5]),
+    review: plainNote(MARKET.reviewMax).optional(),
+  })
+  .transform(({ review, ...rest }) => (review ? { ...rest, review } : rest))
 
 /** An id of a stored image: a ULID, or a fixed string for seed rows. */
 export const mediaIdSchema = z.string().min(1).max(128)
@@ -255,6 +330,7 @@ const linkPost = z
     preview: z.unknown().optional(),
     repo: repoRef.optional(),
     images: optionalImages.optional(),
+    listing: listingInputSchema.optional(),
   })
   .transform(({ preview: _sent, ...rest }) => rest)
 
@@ -266,7 +342,25 @@ const promptPost = z.strictObject({
   output: outputText.optional(),
   repo: repoRef.optional(),
   images: optionalImages.optional(),
+  listing: listingInputSchema.optional(),
 })
+
+const codePost = z
+  .strictObject({
+    type: z.literal('code'),
+    caption,
+    code: codeText,
+    language: languageText.optional(),
+    sourceUrl: sourceUrlText.optional(),
+    images: optionalImages.optional(),
+    listing: listingInputSchema.optional(),
+  })
+  // An empty language or address means "none": it is not stored.
+  .transform(({ language, sourceUrl, ...rest }) => ({
+    ...rest,
+    ...(language ? { language } : {}),
+    ...(sourceUrl ? { sourceUrl } : {}),
+  }))
 
 const imagePost = z.strictObject({ type: z.literal('image'), caption, images: postImagesSchema })
 
@@ -275,6 +369,7 @@ export const newPostInputSchema: z.ZodType<NewPostInput> = z.discriminatedUnion(
   videoPost,
   linkPost,
   promptPost,
+  codePost,
   imagePost,
 ])
 
@@ -285,6 +380,9 @@ export const postPatchSchema: z.ZodType<PostPatch> = z.strictObject({
   model: modelText.optional(),
   output: outputText.optional(),
   url: boundedUrl.optional(),
+  code: codeText.optional(),
+  language: languageText.optional(),
+  sourceUrl: sourceUrlText.optional(),
   images: optionalImages.optional(),
 })
 

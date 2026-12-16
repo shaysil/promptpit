@@ -63,7 +63,7 @@ beforeEach(async () => {
     http.get(`*${PATHS.connectedProviders}`, () => HttpResponse.json([{ providerId: 'credential' }])),
     http.get(`*${PATHS.unread}`, () => data({ count: 0 })),
     http.get(`*${PATHS.alertPrefs}`, () =>
-      data({ userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true }),
+      data({ userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true, listing_saved: true, listing_reviewed: true }),
     ),
     http.get(`*${PATHS.mediaUsage}`, () => data({ usedBytes: used, quota: 40 * MB })),
     http.patch(`*${PATHS.user}`, async ({ request }) => {

@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { Post, RepoRef } from '../domain/types.ts'
 import { searchKey } from './mentions.ts'
 import {
   LISTING_CATEGORIES,
+  type ListablePost,
   MARKET,
   RATE_MARKET,
   bayesScore,
@@ -314,5 +315,30 @@ describe('previewOf', () => {
 
   it('leaves a short text whole', () => {
     expect(previewOf('one line')).toBe('one line')
+  })
+})
+
+describe('ListablePost is the real Post type (MK.3)', () => {
+  const base = { id: 'p1', authorId: 'u1', createdAt: '2026-12-16T00:00:00.000Z', likeCount: 0, commentCount: 0 }
+
+  it('narrows a code post to its fields and feeds primaryActionFor (checked by tsc)', () => {
+    const post: Post = { ...base, type: 'code', code: 'const a = 1', language: 'TypeScript' }
+    expect(isListable(post)).toBe(true)
+    if (!isListable(post)) throw new Error('expected a listable post')
+    if (post.type === 'code') expect(post.code).toBe('const a = 1')
+    expect(primaryActionFor(post, false)).toBe('copy_code')
+  })
+
+  it('narrows a prompt post to its prompt text', () => {
+    const post: Post = { ...base, type: 'prompt', prompt: 'Write a haiku' }
+    if (!isListable(post)) throw new Error('expected a listable post')
+    if (post.type === 'prompt') expect(post.prompt).toBe('Write a haiku')
+  })
+
+  it('a text post is not listable and has no listable type', () => {
+    const post: Post = { ...base, type: 'text' }
+    expect(isListable(post)).toBe(false)
+    expectTypeOf<ListablePost['type']>().toEqualTypeOf<'prompt' | 'code' | 'link'>()
+    expectTypeOf<ListablePost>().toMatchTypeOf<Post>()
   })
 })

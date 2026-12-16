@@ -29,7 +29,7 @@ const PREF_COLUMN = {
   friend_accept: alertPrefs.friendAccept,
   friend_post: alertPrefs.friendPost,
   mention: alertPrefs.mention,
-} as const satisfies Record<NotificationType, unknown>
+} as const satisfies Partial<Record<NotificationType, unknown>>
 
 export interface NotifyEvent {
   recipientId: string
@@ -75,6 +75,8 @@ export function flushOutbox(db: Db, opts: { hub?: () => Publisher }, outbox: Out
 
 /** A missing preferences row reads as all on. */
 async function wantsAlert(tx: Tx, recipientId: string, type: NotificationType): Promise<boolean> {
+  // The market alert columns come with MK.4; until then both are on.
+  if (type === 'listing_saved' || type === 'listing_reviewed') return true
   const [row] = await tx.select({ on: PREF_COLUMN[type] }).from(alertPrefs).where(eq(alertPrefs.userId, recipientId))
   return row ? row.on : true
 }

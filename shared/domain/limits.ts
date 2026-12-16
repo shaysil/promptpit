@@ -5,6 +5,9 @@ export const LIMITS = {
   caption: 5000,
   prompt: 20000,
   output: 20000,
+  /** A code post's code (MK-spec §1); the same number as `MARKET.codeMax`. */
+  code: 20000,
+  language: 30,
   model: 60,
   comment: 2000,
   bio: 160,

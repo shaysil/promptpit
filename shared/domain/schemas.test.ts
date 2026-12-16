@@ -594,6 +594,8 @@ describe('LIMITS', () => {
       caption: 5000,
       prompt: 20000,
       output: 20000,
+      code: 20000,
+      language: 30,
       model: 60,
       comment: 2000,
       bio: 160,
@@ -814,5 +816,128 @@ describe('mention tokens in captions and comments (IM-spec §4)', () => {
   })
   it('still counts a hand-typed token that is not a token as plain text', () => {
     expect(ok({ type: 'text', caption: x(4980) + '<@bogus>' + x(13) })).toBe(false)
+  })
+})
+
+describe('code posts (MK-spec §1)', () => {
+  const code = (over: Record<string, unknown> = {}) => ({ type: 'code', code: 'const a = 1', ...over })
+
+  it('accepts the minimum and the full post', () => {
+    expect(ok(code())).toBe(true)
+    expect(
+      ok(
+        code({
+          caption: 'A tiny helper',
+          language: 'TypeScript',
+          sourceUrl: 'https://github.com/o/r/blob/main/a.ts',
+          images: [{ mediaId: 'm1', alt: 'screenshot' }],
+        }),
+      ),
+    ).toBe(true)
+  })
+
+  it('keeps the code byte for byte: tabs, trailing spaces, CRLF, blank lines, a trailing newline and an RLM', () => {
+    const text = '\n\tif (a) {  \r\n\t\treturn 1\u200F // שלום\r\n\t}\n'
+    const parsed = newPostInputSchema.parse(code({ code: text }))
+    expect(parsed.type === 'code' && parsed.code).toBe(text)
+  })
+
+  it('refuses code that is empty or only whitespace with code_required', () => {
+    for (const c of ['', '   ', '\n\t\r\n']) {
+      const r = newPostInputSchema.safeParse(code({ code: c }))
+      expect(r.success).toBe(false)
+      expect(r.error?.issues[0].message).toBe('code_required')
+    }
+    expect(ok({ type: 'code' })).toBe(false)
+  })
+
+  it('counts code points: 20,000 with emoji pass, 20,001 are refused', () => {
+    expect(LIMITS.code).toBe(20000)
+    expect(ok(code({ code: emoji(20000) }))).toBe(true)
+    expect(ok(code({ code: emoji(20001) }))).toBe(false)
+  })
+
+  it('trims the language, refuses 31 characters, and drops an empty one', () => {
+    expect(LIMITS.language).toBe(30)
+    expect(ok(code({ language: x(30) }))).toBe(true)
+    expect(ok(code({ language: x(31) }))).toBe(false)
+    const parsed = newPostInputSchema.parse(code({ language: '  Rust  ' }))
+    expect(parsed.type === 'code' && parsed.language).toBe('Rust')
+    const empty = newPostInputSchema.parse(code({ language: '  ', sourceUrl: '' }))
+    expect(empty).toEqual({ type: 'code', code: 'const a = 1' })
+    expect(ok(code({ language: 'a\nb' }))).toBe(false)
+  })
+
+  it('takes a github.com or gist.github.com source address only', () => {
+    expect(ok(code({ sourceUrl: 'https://github.com/o/r' }))).toBe(true)
+    expect(ok(code({ sourceUrl: 'https://www.github.com/o/r/blob/main/a.ts#L3' }))).toBe(true)
+    expect(ok(code({ sourceUrl: 'https://gist.github.com/maya/abc123' }))).toBe(true)
+    expect(ok(code({ sourceUrl: 'https://gitlab.com/o/r' }))).toBe(false)
+    expect(ok(code({ sourceUrl: 'http://github.com/o/r' }))).toBe(false)
+    expect(ok(code({ sourceUrl: 'https://github.com.evil.example/o/r' }))).toBe(false)
+    expect(ok(code({ sourceUrl: 'https://user@github.com/o/r' }))).toBe(false)
+    expect(ok(code({ sourceUrl: 'https://github.com:8443/o/r' }))).toBe(false)
+    expect(ok(code({ sourceUrl: 'https://github.com/' }))).toBe(false)
+    expect(ok(code({ sourceUrl: 'not a url' }))).toBe(false)
+    expect(ok(code({ sourceUrl: 'https://gist.github.com/\u200Bmaya' }))).toBe(false)
+  })
+
+  it('takes 0 to 4 images and refuses a duplicate or a fifth', () => {
+    expect(ok(code({ images: [] }))).toBe(true)
+    expect(ok(code({ images: [1, 2, 3, 4].map((n) => ({ mediaId: `m${n}` })) }))).toBe(true)
+    expect(ok(code({ images: [1, 2, 3, 4, 5].map((n) => ({ mediaId: `m${n}` })) }))).toBe(false)
+    expect(ok(code({ images: [{ mediaId: 'm' }, { mediaId: 'm' }] }))).toBe(false)
+  })
+
+  it('refuses keys of other types', () => {
+    expect(ok(code({ prompt: 'p' }))).toBe(false)
+    expect(ok(code({ repo: { owner: 'o', name: 'r', url: 'https://github.com/o/r' } }))).toBe(false)
+  })
+})
+
+describe('listing in a new post (MK-spec §2)', () => {
+  const listing = { title: 'Debounce', category: 'code_snippets', tags: ['React', 'react'] }
+
+  it('is accepted on prompt, code and link posts, with the tags normalised', () => {
+    for (const body of [
+      { type: 'prompt', prompt: 'p' },
+      { type: 'code', code: 'a' },
+      { type: 'link', url: 'https://github.com/o/r', repo: { owner: 'o', name: 'r', url: 'https://github.com/o/r' } },
+    ]) {
+      const parsed = newPostInputSchema.parse({ ...body, listing })
+      expect(parsed.listing).toEqual({ title: 'Debounce', category: 'code_snippets', tags: ['react'] })
+    }
+  })
+
+  it('is refused on text, video and image posts', () => {
+    expect(ok({ type: 'text', caption: 'a', listing })).toBe(false)
+    expect(ok({ ...yt('dQw4w9WgXcQ'), listing })).toBe(false)
+    expect(ok({ type: 'image', images: [{ mediaId: 'm' }], listing })).toBe(false)
+  })
+
+  it('is validated: an invalid listing refuses the post', () => {
+    expect(ok({ type: 'code', code: 'a', listing: { ...listing, title: '' } })).toBe(false)
+    expect(ok({ type: 'code', code: 'a', listing: { ...listing, tags: ['a', 'b', 'c', 'd', 'e', 'f'] } })).toBe(false)
+  })
+})
+
+describe('postPatchSchema: code fields', () => {
+  it('takes code, language and sourceUrl', () => {
+    expect(postPatchSchema.safeParse({ code: 'a', language: 'Go', sourceUrl: 'https://gist.github.com/m/1' }).success).toBe(true)
+  })
+
+  it('keeps the whitespace of code and refuses empty code', () => {
+    expect(postPatchSchema.parse({ code: '\tx  \r\n' }).code).toBe('\tx  \r\n')
+    expect(postPatchSchema.safeParse({ code: '  ' }).success).toBe(false)
+  })
+
+  it('refuses a 20,001 code points text, a 31 characters language and a gitlab address', () => {
+    expect(postPatchSchema.safeParse({ code: emoji(20001) }).success).toBe(false)
+    expect(postPatchSchema.safeParse({ language: x(31) }).success).toBe(false)
+    expect(postPatchSchema.safeParse({ sourceUrl: 'https://gitlab.com/o/r' }).success).toBe(false)
+  })
+
+  it('lets an empty language or source address clear the field', () => {
+    expect(postPatchSchema.parse({ language: '', sourceUrl: '' })).toEqual({ language: '', sourceUrl: '' })
   })
 })

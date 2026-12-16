@@ -167,7 +167,7 @@ describe('request status on alerts', () => {
 })
 
 describe('alert preferences', () => {
-  const allOn = () => ({ userId: a.id, like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true })
+  const allOn = () => ({ userId: a.id, like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true, listing_saved: true, listing_reviewed: true })
 
   it('reads all on, also without a row', async () => {
     expect((await as(a)<AlertPrefs>('GET', DATA_ROUTES.alertPrefs())).data).toEqual(allOn())

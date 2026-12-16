@@ -10,7 +10,7 @@ import { useUiDir } from '@/lib/useUiDir'
 import type { PostAuthor } from './types'
 
 /** What the post is, for "Shared a ...": a link post with a GitHub repo is a project. An image post has its own verb (below). */
-function kindOf(post: Exclude<Post, { type: 'image' }>): 'text' | 'prompt' | 'project' | 'video' | 'link' {
+function kindOf(post: Exclude<Post, { type: 'image' }>): 'text' | 'prompt' | 'project' | 'video' | 'link' | 'code' {
   return post.type === 'link' && post.repo ? 'project' : post.type
 }
 

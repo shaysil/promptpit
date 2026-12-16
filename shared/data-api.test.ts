@@ -12,6 +12,7 @@ import {
   pageQueryParamsSchema,
   PASSWORD_MAX,
   uploadRequestSchema,
+  type NotificationWire,
 } from './data-api.ts'
 
 describe('data-api', () => {
@@ -127,5 +128,27 @@ describe('media wire (IM.9)', () => {
     ]) {
       expect(uploadRequestSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
     }
+  })
+})
+
+describe('MK.3 additions', () => {
+  it('lets the alert prefs patch the two market alerts', () => {
+    expect(alertPrefsPatchSchema.parse({ listing_saved: false, listing_reviewed: true })).toEqual({ listing_saved: false, listing_reviewed: true })
+    expect(alertPrefsPatchSchema.safeParse({ listing_saved: 'no' }).success).toBe(false)
+  })
+
+  it('NotificationWire may carry the stars of a rating alert', () => {
+    const wire: NotificationWire = {
+      id: 'n',
+      recipientId: 'u',
+      type: 'listing_reviewed',
+      actorIds: ['a'],
+      postId: 'p',
+      stars: 4,
+      quote: 'Great',
+      createdAt: 't',
+      updatedAt: 't',
+    }
+    expect(wire.stars).toBe(4)
   })
 })

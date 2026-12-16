@@ -196,6 +196,8 @@
     "nowFriends": "You and {{a}} are now friends",
     "friendAccept": "{{a}} accepted your friend request",
     "friendPost": "{{a}} shared a new post",
+    "listingSaved": "{{a}} saved your listing",
+    "listingReviewed": "{{a}} rated your listing",
     "mention": {
       "post": "{{a}} mentioned you in a post",
       "comment": "{{a}} mentioned you in a comment",
@@ -773,7 +775,8 @@
       "prompt": "Shared a prompt",
       "project": "Shared a project",
       "video": "Shared a video",
-      "link": "Shared a link"
+      "link": "Shared a link",
+      "code": "Shared code"
     },
     "meta": "{{kind}}, <time>{{when}}</time>",
     "edited": "edited",
