@@ -190,7 +190,7 @@ describe('alert preferences', () => {
     expect((await as(b)<AlertPrefs>('GET', DATA_ROUTES.alertPrefs())).data.like).toBe(true)
   })
 
-  it('PATCH reads and writes both market alert columns, and a listing_saved that is off creates no alert (MK.4)', async () => {
+  it('PATCH reads and writes both market alert columns (MK.4; the off-pref suppression is in events.db.test.ts)', async () => {
     const res = await as(a)<AlertPrefs>('PATCH', DATA_ROUTES.alertPrefs(), { listing_saved: false })
     expect(res.data).toEqual({ ...allOn(), listing_saved: false })
     expect((await as(a)<AlertPrefs>('GET', DATA_ROUTES.alertPrefs())).data).toEqual({ ...allOn(), listing_saved: false })
