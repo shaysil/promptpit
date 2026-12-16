@@ -143,14 +143,31 @@ async function notifyRow(tx: Tx, e: NotifyEvent, now: Date): Promise<boolean> {
 }
 
 /**
- * Takes `actorId` out of the recipient's unread like or comment group for the post (an unlike, a deleted comment) and
- * deletes the group when nobody is left. A group the recipient already read is left alone.
+ * Takes `actorId` out of the recipient's unread like, comment or listing-save group for the post (an unlike, a deleted comment,
+ * an unsave) and deletes the group when nobody is left. A group the recipient already read is left alone. A `listing_reviewed`
+ * alert is not grouped: its unread rows for that person and post are deleted (a rating removed, or new review text that replaces them).
  */
 export async function retract(
   tx: Tx,
-  e: { recipientId: string; type: 'like' | 'comment'; postId: string; actorId: string },
+  e: { recipientId: string; type: 'like' | 'comment' | 'listing_saved' | 'listing_reviewed'; postId: string; actorId: string },
   outbox?: Outbox,
 ): Promise<void> {
+  if (e.type === 'listing_reviewed') {
+    const gone = await tx
+      .delete(notifications)
+      .where(
+        and(
+          eq(notifications.recipientId, e.recipientId),
+          eq(notifications.type, 'listing_reviewed'),
+          eq(notifications.postId, e.postId),
+          isNull(notifications.readAt),
+          sql`${e.actorId} = any(${notifications.actorIds})`,
+        ),
+      )
+      .returning({ id: notifications.id })
+    if (gone.length > 0) outbox?.alertChanged(e.recipientId)
+    return
+  }
   const groupKey = groupKeyFor(e.type, e.postId)
   if (!groupKey) return
   const [row] = await tx.select().from(notifications).where(unreadGroup(e.recipientId, groupKey)).for('update')

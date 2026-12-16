@@ -26,7 +26,7 @@ export function postsRoutes(deps: RouteDeps): Route[] {
     return () => cached
   })()
   const posts = () => createPostsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}), blobs, github })
-  const listings = () => createListingsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), github })
+  const listings = () => createListingsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}), github })
   // The GitHub lookup of `GET /github/repo` (same cache), for the repo refresh.
   const repoInfo = repoInfoLookup(deps)
   // The preview of a link's page (same cache as `GET /link-preview`): the server's own, never the client's (SPEC §6.6).

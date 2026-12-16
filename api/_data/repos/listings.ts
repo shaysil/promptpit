@@ -15,6 +15,9 @@ import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { toListing, toListingSummary, toPost } from '../../_db/mappers.ts'
 import { listings, marketActions, posts, type ListingRow, type PostRow } from '../../_db/schema.ts'
 import type { GitHubClient } from '../../_lib/github.ts'
+import { Outbox } from '../../_realtime/publisher.ts'
+import type { RouteDeps } from '../routes/deps.ts'
+import { flushOutbox } from './events.ts'
 import { lockPerson } from './locks.ts'
 
 /** The GitHub client the template check reads, as a thunk (built on first use, like the blob store). Absent: no check is possible. */
@@ -23,6 +26,8 @@ export type TemplateSource = () => Pick<GitHubClient, 'getRepo'> | undefined
 export interface ListingsOpts {
   now?: () => Date
   github?: TemplateSource
+  /** The live hub: a put and a removal publish `listing.changed` after the commit (MK.6). */
+  hub?: RouteDeps['hub']
 }
 
 const DAY_MS = 86_400_000
@@ -185,7 +190,8 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
       const isTemplate = await checkTemplate(opts.github, repo, prev?.isTemplate)
       requireTemplateCategory(fields, isTemplate)
 
-      return db.transaction(async (tx) => {
+      const outbox = new Outbox()
+      const wire = await db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
         const row = await authoredPost(tx, me, postId, true)
         const locked = toPost(row)
@@ -194,6 +200,7 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
         if (!sameRepoRef(templateRepoOf(locked), repo)) throw new DataError('conflict', 'The post changed. Try again.', 'post_changed')
         await takeListingSlot(tx, me.userId, at)
         const [existing] = await tx.select().from(listings).where(eq(listings.postId, postId))
+        outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
         if (!existing) return toAuthorListingWire(await insertListing(tx, row, fields, isTemplate, at))
         const [updated] = await tx
           .update(listings)
@@ -212,6 +219,8 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
           .returning()
         return toAuthorListingWire(updated!)
       })
+      await flushOutbox(db, opts, outbox)
+      return wire
     },
 
     /**
@@ -220,15 +229,19 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
      */
     async unlist(me: SessionUser, postId: string): Promise<boolean> {
       const at = now()
-      return db.transaction(async (tx) => {
+      const outbox = new Outbox()
+      const removed = await db.transaction(async (tx) => {
         await authoredPost(tx, me, postId, true)
         const changed = await tx
           .update(listings)
           .set({ unlistedAt: at, updatedAt: at })
           .where(and(eq(listings.postId, postId), isNull(listings.unlistedAt)))
           .returning({ id: listings.postId })
+        if (changed.length > 0) outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
         return changed.length > 0
       })
+      await flushOutbox(db, opts, outbox)
+      return removed
     },
   }
 }

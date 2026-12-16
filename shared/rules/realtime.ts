@@ -82,13 +82,14 @@ export type RoutedEvent =
   | { t: 'feed.posted'; authorId: ID }
   | { t: 'post.counts' }
   | { t: 'comment.changed' }
+  | { t: 'listing.changed' }
   | { t: 'pong' }
 
 /**
  * The audience of a server event, or null when it is not broadcast (`pong` is answered on the one socket).
  * `alert.changed` has no person in its payload (`{ unread }`), so the publisher passes the recipient as
  * `recipientId`; without one the event has no audience. Message events include the author (their other tabs
- * dedupe by `clientId`/`id`); `post.counts` and `comment.changed` go to everyone and the client ignores its own
+ * dedupe by `clientId`/`id`); `post.counts`, `comment.changed` and `listing.changed` go to everyone and the client ignores its own
  * `actorId`.
  */
 export function audienceFor(e: RoutedEvent, recipientId?: ID): Audience | null {
@@ -117,6 +118,7 @@ export function audienceFor(e: RoutedEvent, recipientId?: ID): Audience | null {
       return { kind: 'everyone', except: e.authorId }
     case 'post.counts':
     case 'comment.changed':
+    case 'listing.changed':
       return { kind: 'everyone' }
     default:
       return null
