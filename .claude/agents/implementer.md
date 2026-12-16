@@ -18,11 +18,14 @@ sections (§) to read, and the files in play.
    abstractions. Add a dependency only when the task needs it, and say why in your report.
 4. Follow the house rules in CLAUDE.md. They exist because Phase 2 and the bilingual UI depend
    on them:
-   - Only src/data/ touches Dexie/IndexedDB; the UI uses the repository interfaces.
+   - Data-layer boundary: only src/data/ calls `fetch` for /api/data/* or /api/auth/*, touches
+     localStorage for drafts or session state, or uses the TanStack Query client for app data; the UI
+     uses `useData()` and the hooks in src/data/. Nothing imports dexie or touches indexedDB.
    - Every UI string goes through i18n, with keys in both en.json and he.json.
    - Colors and radii come from design tokens, not raw hex values in components.
-   - Use logical CSS (ms/me, ps/pe, start/end). User text gets dir="auto"; prompts and code
-     get dir="ltr".
+   - Use logical CSS (ms/me, ps/pe, start/end). Rendered user text (captions, comments, bios,
+     outputs) sets `dir` from `textDirection()` in shared/rules/direction.ts, never dir="auto"; only
+     inputs keep dir="auto" while typing. Prompts, code, paths, repo names and URLs get dir="ltr".
    - Server handlers in api/ are Web-standard Request -> Response with zod-validated input.
 5. Run `npm run check`, plus the e2e specs for your area if UI flows changed, and fix until
    green. If a test seems wrong, report it rather than weakening it.

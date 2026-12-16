@@ -1,5 +1,7 @@
 # PromptPit Phase 1: build prompt for Claude Code
 
+> Superseded: historical build orchestration of 2026-12-04; see CLAUDE.md and docs/PLAN.md.
+
 ## How to use this (for the owner)
 1. Check that you have Node 22.22 or newer (`node -v`) and Git, with your name and email set (`git config --global user.name` and `user.email`).
 2. Open a terminal in `C:\10X-course\tenxbook` and start `claude`. Optionally run `/effort high`.

@@ -1,27 +1,29 @@
 # PromptPit Phase 1 Implementation Plan
 
-> **For agentic workers:** this plan is executed with superpowers:subagent-driven-development as configured in `PROMPT.md`. Implementers run one task each; the orchestrator ticks a task's box after review and checks pass. Task IDs (`M3.2`) appear in commit messages.
+> **For agentic workers:** this plan is executed with superpowers:subagent-driven-development (the original orchestration prompt is historical: `docs/archive/PROMPT.md`). Implementers run one task each; the orchestrator ticks a task's box after review and checks pass. Task IDs (`M3.2`) appear in commit messages.
 
 **Goal:** Build PromptPit Phase 1, a bilingual (English/Hebrew), installable cohort social network with real accounts (email + password, invite code) and one shared Postgres database, seeded with a lively demo world (§1, §13.1 2026-12-04).
 
 **Architecture:**
-- Vite + React SPA. Screens use only the async repository interfaces in `src/data/` (§8.3). Their implementation calls our own `api/` routes over HTTP, cached by TanStack Query with polling for live updates. The browser keeps only UI prefs and composer drafts (`localStorage`).
-- Web-standard `Request → Response` Vercel functions in `api/`:
-  - `api/data/index.ts`: one function (vercel.json rewrites `/api/data/:path*` to it, M2.6) with a small router for all data routes (server repositories in `api/_data/`, domain rules from `shared/rules/` applied in transactions);
-  - `api/auth/[...all].ts`: Better Auth (email + password, invite-code hook, admin plugin);
-  - the proxy routes for GitHub previews, link previews and embed checks.
+- Vite + React SPA. Screens use only the async repository interfaces in `src/data/` (§8.3). Their implementation calls our own `api/` routes over HTTP, cached by TanStack Query, with polling and a WebSocket push for live updates. The browser keeps only UI prefs and composer drafts (`localStorage`).
+- One production Node server on Render (`server/index.ts`, `node:http`, no framework; `render.yaml`). It serves `dist/` and the two `api/` entries from one origin, adds the security headers (`server/headers.ts`) and the `/api/ws` upgrade (`server/realtime.ts`, the one `ws` file). The entries are web-standard `Request → Response`:
+  - `api/data/index.ts`: one entry with a small router (`api/_data/router.ts`) for all data routes (route modules in `api/_data/routes/`, server repositories in `api/_data/repos/`, domain rules from `shared/rules/` applied in transactions): posts, comments, reactions, friends, notifications, chat, media, the code market and the dev-only demo tools;
+  - `api/auth/index.ts`: Better Auth (email + password, GitHub and Google, invite-code hook, admin plugin);
+  - the proxy helpers for GitHub previews, link previews and embed checks (`api/_proxy/`), served as data routes.
   All of them require a signed-in session except the auth routes. zod schemas, domain types and pure rules are shared via `shared/`.
-- Neon Postgres in production; one local Postgres container (Docker, database only) for development, tests and e2e. Drizzle ORM over `pg`, versioned migrations in `drizzle/`, an idempotent seed marked `is_seed`.
-- The Pit Board design tokens are applied over restyled shadcn/ui components.
+- The realtime hub (`api/_realtime/`) is an in-memory `globalThis` singleton for the one process; the socket only pushes, writes stay HTTP.
+- Neon Postgres in production; one local Postgres container (Docker, database only) for development, tests and e2e. Drizzle ORM over `pg`, versioned migrations in `drizzle/`, an idempotent seed marked `is_seed` (`docs/DB-ARCHITECTURE.md`).
+- Images and avatars live in a private AWS S3 bucket (free tier only) behind `BlobStore` (`api/_lib/blob-store.ts`; later the Neon `media_blobs` table); the thumbnail Lambda (`lambda/thumbnails/`, `sharp`) is the only code that decodes an image.
+- The design is the network layout (`docs/design/NETWORK.md`; tokens in `src/design/tokens.css`) over restyled shadcn/ui components.
 
 **Tech stack:** Vite 8, React 19, TypeScript 7, Tailwind 4, shadcn CLI 4, React Router 8, TanStack Query 5, zod 4, i18next + react-i18next, lucide-react 1 + simple-icons 16, react-markdown 10, Shiki 4, vite-plugin-pwa 2, open-graph-scraper 6, Neon Postgres (local: Docker `postgres`, same major), Drizzle ORM 0.45 + drizzle-kit 0.31, `pg`, Better Auth 1.7, Vitest 5, Testing Library, Playwright, MSW 3.
 
-**Spec:** `docs/SPEC.md` (cite §). Design for the 2026-12-04 change: `docs/superpowers/specs/2026-12-04-shared-database-design.md`. Visual reference: `docs/design/visual-directions.html`, column A. Orchestration: `PROMPT.md`.
+**Spec:** `docs/SPEC.md` (cite §). Database: `docs/DB-ARCHITECTURE.md` (the 2026-12-04 design is history in `docs/archive/2026-12-04-shared-database-design.md`). Visual reference: `docs/design/NETWORK.md` and `network.html`, on top of `CLEAN-PASS.md` and `COMMUNITY-LOOK.md`. Orchestration prompt (historical): `docs/archive/PROMPT.md`.
 
-**Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **MW (sign-in pages and Pit)**, **MP (Pit in the app)**, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
+**Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **MW (sign-in pages and Pit)**, **MP (Pit in the app)**, **SEC (pre-publish fixes)**, **RD (Render deploy; the first deploy RD.5 is the owner's)**, **AWS (S3 setup script)**, M4, M5, M6, M7, M8, M9, **IM (images and @mentions)**, **RC (real-time and chat)**, **MK (code market)**, **UX (chat bubble and reactions)**, **M10.3 (final redeploy and device test)** (§11). The order the work actually ran in is under "Order of work after RD".
 
 ## Global constraints
-- Node ≥ 22.22 (this machine: 24.14). Package majors as in §8.1. Never install `react-router-dom`; import from `react-router` / `react-router/dom`. No `baseUrl` in tsconfig.
+- Node 24.x (`engines` in `package.json`; Render takes it from there; this machine: 24.14). Package majors as in §8.1. Never install `react-router-dom`; import from `react-router` / `react-router/dom`. No `baseUrl` in tsconfig.
 - **Data-layer boundary (§8.3):** only `src/data/` may call `fetch` for `/api/data/*` or `/api/auth/*`, touch `localStorage` for drafts or session state, or import the TanStack Query client for app data. The UI uses `useData()` and the hooks in `src/data/hooks.ts` (the ones the first-paint chunk needs) and in the lazy-only `chat-hooks.ts`, `screen-hooks.ts`, `github-hooks.ts` and `market-hooks.ts`, imported directly by lazy chunks, never through `@/data`. Dexie is gone after M2.10; nothing may import `dexie`, `dexie-react-hooks` or touch `indexedDB`.
 - **Domain rules run on the server** (§8.3): notifications and grouping, the friend-request state machine, counters, cascades and permissions live in `shared/rules/` (pure) and `api/_data/` (applied in transactions). The browser never decides whether a write is allowed.
 - **The acting user comes only from the session cookie.** Server code never reads an actor id from the URL, query or body. Every route except `/api/auth/*` requires a session (401 `unauthenticated`). Every changing request (POST, PUT, PATCH, DELETE) also needs an `Origin` equal to the app's origin (403 `bad_origin`).
@@ -76,57 +78,65 @@ Parallelism: one implementer at a time (shared working tree). The spec-reviewer 
 ## File map
 ```
 docker-compose.yml           local Postgres only (service `db`)
+render.yaml                  Render Blueprint (one free web service; every variable `sync: false`)
 drizzle.config.ts            drizzle-kit config (schema api/_db/schema.ts, out drizzle/)
 drizzle/                     versioned SQL migrations (+ meta/ journal)
-api/                         Vercel functions, Web Request → Response
-  auth/[...all].ts           Better Auth handler (GET, POST)
-  data/index.ts              all data routes through api/_data/router.ts (GET, POST, PUT, PATCH, DELETE); vercel.json rewrites /api/data/:path* to it
-  github/ repo.ts tree.ts file.ts readme.ts
-  embed-check.ts  link-preview.ts
-  _lib/ env.ts http.ts cache.ts safe-fetch.ts frame-policy.ts github.ts live-url.ts readme-html.ts og.ts
-  _db/  client.ts schema.ts migrate.ts seed/ (users, posts, social, repos, welcome, index) unseed.ts
-  _auth/ auth.ts session.ts invite.ts admin-emails.ts
-  _data/ router.ts routes/ (me, admin, posts, comments, likes, users, friends, notifications, prefs, dev)
-         repos/ (posts, comments, likes, users, friends, notifications, prefs, demo)
-  test/ setup.ts db.ts global-db.ts factories.ts request.ts fixtures/
+server/                      production Node server: index.ts (entry), app.ts, adapter.ts, static.ts, headers.ts (security headers, CSP),
+                             client-ip.ts, shutdown.ts, realtime.ts (the `/api/ws` upgrade; the only file that imports `ws`)
+api/                         web-standard Request → Response; the only entries are data/index.ts and auth/index.ts (api/_lib/entries.test.ts)
+  auth/index.ts              Better Auth handler (GET, POST)
+  data/index.ts              all data routes through api/_data/router.ts (GET, POST, PUT, PATCH, DELETE)
+  _proxy/                    github-repo, github-code, link-preview, embed-check (GitHub previews, link previews, embed checks; mounted as data routes)
+  _lib/ env.ts http.ts cache.ts safe-fetch.ts frame-policy.ts github.ts github-fixtures.ts live-url.ts readme-html.ts og.ts repo-cache.ts
+        memory-rate.ts blob-store.ts s3.ts db-blob-store.ts blob-signing.ts
+  _db/  client.ts schema.ts migrate.ts mappers.ts befriend.ts unseed.ts seed/ (users, posts, social, repos, welcome, media, reactions, chat, market, version, index)
+  _auth/ auth.ts handler.ts session.ts invite.ts admin-emails.ts lockout.ts social.ts
+  _data/ router.ts routes/ (me, admin, posts, comments, likes, users, friends, notifications, prefs, chat, media, media-blob, blobs, listings, market, live, health, dev)
+         repos/ (posts, comments, likes, users, people, profile, friends, notifications, prefs, chat, chat-groups, chat-visible, media, mentions, listings, listing-engagement, market, events, locks, demo)
+  _realtime/ hub.ts publisher.ts loaders.ts   (in-memory hub, the outbox publisher, the database loaders behind the hub's caches)
+  _test/ setup.ts db.ts global-db.ts factories.ts request.ts memory-blob-store.ts s3-setup.ts guard.ts fixtures/   (test harness; deploys nothing)
+lambda/thumbnails/           S3-triggered thumbnail Lambda (sharp, own package.json and lockfile; build.mjs zips it); the only code that decodes images
+infra/s3/                    the Lambda role policy (iam-lambda-policy.json) and the owner's deploy steps (README.md)
 shared/
   http.ts                    ApiErrorCode, error envelope schema
-  api.ts                     proxy-route schemas (M6.1)
+  api.ts chat-api.ts market-api.ts   proxy-route, chat and market wire schemas
   data-api.ts                data-route paths, wire schemas (FeedPageWire, SessionInfo, …)
-  domain/ types.ts schemas.ts limits.ts ids.ts errors.ts lang.ts
-  rules/ notifications.ts friends.ts permissions.ts feed.ts handles.ts avatar.ts
-vite/api-dev-plugin.ts       serves api/**/*.ts (all methods; a path with no file of its own runs the nearest ancestor index.ts) during `npm run dev`
+  domain/ types.ts schemas.ts limits.ts ids.ts errors.ts lang.ts social.ts
+  rules/ notifications.ts friends.ts permissions.ts feed.ts handles.ts avatar.ts direction.ts mentions.ts media.ts reactions.ts chat.ts market.ts realtime.ts github.ts video.ts
+  realtime/ events.ts        the socket event shapes
+vite/api-dev-plugin.ts       serves api/ in `npm run dev` through the same entries as production
 src/
-  app/        router, providers, layouts/ (AppLayout, BottomNav, IconRail, SideNav, RightRail, AuthLayout),
+  app/        router, providers, layouts/ (AppLayout, TopBar, BottomNav, NavItem, nav-config, ProfileMenu, PostButton, Wordmark, AuthLayout, SignInLayout),
               overlay.ts, overlay-registry.ts, OverlayHost.tsx, NotFoundPage.tsx, dev/UiGallery.tsx
   design/     tokens.css, fonts.ts, theme.tsx
   i18n/       index.ts, en.json, he.json
   data/       types.ts schemas.ts limits.ts ids.ts errors.ts (re-exports of shared/domain), ui-prefs.ts,
-              repos.ts provider.tsx hooks.ts online.ts index.ts
+              repos.ts provider.tsx hooks.ts online.ts api-client.ts realtime.ts (the one browser socket) index.ts
               chat-hooks.ts screen-hooks.ts github-hooks.ts market-hooks.ts proxy.ts (lazy-only hooks, imported
               directly, never via index.ts)
               http/ (client, keys, layer, session, users, posts, comments, likes, friends, notifications,
-                     prefs, admin, demo, device, drafts)
-  components/ ui/ (shadcn, restyled), Avatar.tsx, ConfirmDialog.tsx
+                     prefs, admin, demo, device, drafts, chat, chat-queue, presence, media, market)
+  components/ ui/ (shadcn, restyled), mentions/, Avatar.tsx, ConfirmDialog.tsx, LogoMark.tsx, PresenceDot.tsx
   features/   auth-ui/ feed/ post-card/ composer/ engagement/ post-detail/ people/ profile/ github/
-              link-preview/ alerts/ settings/ pwa/
-  lib/        urls.ts format.ts api-client.ts
+              link-preview/ alerts/ settings/ pwa/ messages/ chat-dock/ market/ code/ media/
+  lib/        urls.ts time.ts bidi.ts tints.ts image/ (URL parsers, formatting, image processing)
   config/     models.ts
-  mocks/      handlers.ts browser.ts fixtures/   (proxy routes only)
+  mocks/      handlers.ts fixtures/   (proxy routes only)
   test/       setup.ts
-tests/e2e/    Playwright specs + fixtures.ts + global-setup.ts     tests/e2e-pwa/  specs against the production preview
-scripts/      lint-changed.mjs check-deps.mjs deps-hook.mjs db-check.mjs db-migrate.mjs db-seed.mjs db-unseed.mjs
-              db-reset.mjs check-bundle.mjs check-secrets.mjs
+tests/e2e/    Playwright specs + fixtures.ts + global-setup.ts     tests/e2e-pwa/  specs against the production server (`npm run preview:e2e`)
+scripts/      lint-changed.mjs check-deps.mjs deps-hook.mjs check-bundle.mjs check-secrets.mjs cn-build.mjs
+              db-check.mjs db-migrate.mjs db-seed.mjs db-unseed.mjs db-reset.mjs db-befriend.mjs
+              media-orphans.mjs media-export.mjs aws-setup.mjs test-s3.mjs
 ```
 Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 
 ---
 
-## M0: Repo, tooling, scaffolding (orchestrator, PROMPT.md Step 3)
+## M0: Repo, tooling, scaffolding (orchestrator, docs/archive/PROMPT.md Step 3)
 **Done when:** git initialized; Vite + React + TS + Tailwind + shadcn run; lint, typecheck, Vitest and Playwright wired; cross-platform scripts; `.env.example` exists.
 
 - [x] **M0.1 Repository and scaffold** (§8.1, §8.2)
-  1. git init, `.gitignore` (per PROMPT.md, plus `!.env.e2e`), initial commit, branch `phase-1`.
+  1. git init, `.gitignore` (per docs/archive/PROMPT.md, plus `!.env.e2e`), initial commit, branch `phase-1`.
   2. docs-researcher confirms current setup steps for: Vite 8 react-ts, `@tailwindcss/vite`, shadcn CLI 4 for Vite (TS 7 without `baseUrl`, `@/*` alias, RTL option), React Router 8, Vitest 5, Playwright, MSW 3, Fontsource variable packages (Archivo with the `wdth` axis, Heebo, Red Hat Mono), i18next + react-i18next, ulidx, fake-indexeddb.
   3. Scaffold in `../promptpit-scaffold`, copy into the root, delete the temp folder.
   4. Install runtime deps: react, react-dom, react-router, @tanstack/react-query, dexie, dexie-react-hooks, zod, i18next, react-i18next, lucide-react, simple-icons, ulidx, sonner.
@@ -145,8 +155,8 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
   - `.env.e2e`: `VITE_MOCK_API=1` (committed; no secrets).
   - npm scripts: `dev`, `dev:e2e`, `typecheck`, `lint`, `test`, `check` (typecheck + lint + test, no `--fix`, no snapshot updates), `e2e`, `build`, `verify` (check + e2e + build; extended in M9).
   - Smoke tests: `src/app/smoke.test.tsx` renders the app; `tests/e2e/smoke.spec.ts` opens `/` and sees "PromptPit".
-- [x] **M0.3 Claude Code setup and the green gate** (PROMPT.md Step 3.5–3.9)
-  1. `CLAUDE.md`, `.claude/agents/*.md` (from PROMPT.md appendix), `scripts/lint-changed.mjs`, `.env.example` (`GITHUB_TOKEN=`).
+- [x] **M0.3 Claude Code setup and the green gate** (docs/archive/PROMPT.md Step 3.5–3.9)
+  1. `CLAUDE.md`, `.claude/agents/*.md` (from docs/archive/PROMPT.md appendix), `scripts/lint-changed.mjs`, `.env.example` (`GITHUB_TOKEN=`).
   2. Owner approvals: settings.json, Playwright MCP, restart.
   3. `npm run verify` green; commit.
 
@@ -250,7 +260,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 
 ## MR: Show and Tell redesign (owner decision 2026-12-07)
 
-Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SHOW-AND-TELL.md`; mockups `docs/design/show-and-tell.html`). **Runs next, before M2.6**, and must be done before M2.11 and M3, which build screens on it. Behaviour, routes, data and i18n keys are unchanged except where noted. Items SPEC marks *proposed* use the owner's answers to SHOW-AND-TELL.md §9 (recorded in Notes before MR.1 starts). The M2 database and server work is not affected.
+Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/archive/SHOW-AND-TELL.md`; mockups `docs/archive/show-and-tell.html`). **Runs next, before M2.6**, and must be done before M2.11 and M3, which build screens on it. Behaviour, routes, data and i18n keys are unchanged except where noted. Items SPEC marks *proposed* use the owner's answers to SHOW-AND-TELL.md §9 (recorded in Notes before MR.1 starts). The M2 database and server work is not affected.
 
 - [x] **MR.1 Tokens and fonts** (§7.1, §7.2, §6.13 theme colour)
   - **First:** add the font packages through the dependency-check skill: `@fontsource-variable/rubik` and `@fontsource/dm-mono` (5.3.1, researched 2026-12-07: OFL-1.1, Fontsource repo, registry signatures and provenance). Add both to `scripts/deps-policy.json` with the vetting notes. Remove `@fontsource-variable/{archivo,heebo,red-hat-mono}` from `package.json` and the policy once nothing imports them. `npm run deps:check` green.
@@ -283,7 +293,7 @@ Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SH
 - [x] **MR.4 Dev gallery, test sweep and visual verification** (§7, §9, §10.1)
   - **Files:** `src/app/dev/UiGallery.tsx` (+ test), `tests/e2e/gallery-a11y.spec.ts`, any remaining test that asserts Pit Board specifics, `CLAUDE.md` only if a rule needs a correction found here.
   - **Produces:** the gallery shows every token (with contrast labels), both fonts, all Button variants, pill tabs and chips, inputs, the round Avatar at each size and tint, and static mockups of the prompt bubble (with Copy prompt and Show full prompt), the output bubble and the repo card in light and dark, LTR and RTL. These static pieces are the reference the M3 post card implements.
-  - **Gate:** `npm run verify` green, then a ui-verifier pass of `/dev/ui` and the shell routes against `docs/design/show-and-tell.html` at phone (390 × 844) and desktop (1280 × 800), light and dark, English and Hebrew. Fix what it finds, then tick MR.1–MR.4.
+  - **Gate:** `npm run verify` green, then a ui-verifier pass of `/dev/ui` and the shell routes against `docs/archive/show-and-tell.html` at phone (390 × 844) and desktop (1280 × 800), light and dark, English and Hebrew. Fix what it finds, then tick MR.1–MR.4.
 
 ## MC: Community look (owner decision 2026-12-07)
 
@@ -306,7 +316,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 
 > **Superseded 2026-12-09:** the Shelves home, large tiles, prompt cards, compact rows, filter chips, the top-bar New post button and the copy button inside the prompt block give way to the network layout (MN below). Tokens, type scale, radii, the direction rule and the prompt and output block looks from CP.1 to CP.3 stay.
 
-`docs/design/CLEAN-PASS.md` (SPEC §6, §7, §9 as amended) with mockups `docs/design/clean-pass-shelves.html` and the approved preview `.verify/feed-preview.html` (screenshots `.verify/clean-pass/`). CP.1 to CP.3 need no data and run now; the home screen and post page themselves are M3 (they need M2.9 to M2.11). Routes, query params, data and fonts do not change.
+`docs/design/CLEAN-PASS.md` (SPEC §6, §7, §9 as amended) with mockups `docs/archive/clean-pass-shelves.html` and the approved preview `.verify/feed-preview.html` (screenshots `.verify/clean-pass/`). CP.1 to CP.3 need no data and run now; the home screen and post page themselves are M3 (they need M2.9 to M2.11). Routes, query params, data and fonts do not change.
 
 - [x] **CP.1 Tokens, type scale, radii, colour roles, text direction** (§7.1–§7.3, §9)
   - `--brand-line`; dark tints and dark `--on-tint`; the §7.2 type roles only; radii pill / 16 (`card`) / 12 (`panel`), removing `bubble`, `tile`, `input`, `cover`, `tail`; secondary Button neutral; Avatar: current user on their own tint (drop the `brand` and `onTint` variants if unused), no initials below 28 px; chips (current = `--ink` fill); update `utils.ts` lists, contrast tests (all new pairs in both themes) and component tests.
@@ -875,7 +885,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 - [ ] **MK.15 Accessibility and polish** — keyboard path search → chips → sort → cards → Save; focus returns after the listing dialog; rating stars a radio group (arrows, Hebrew mirror rule); reduced motion; ui-verifier phone/desktop × light/dark × en/he. Commit `feat(MK.15): market keyboard and screen-reader pass (MK-spec Constraints)`.
 - [x] **MK.16 Seed the market** — `api/_db/seed/market.ts`, seed index, unseed, `seed.db.test.ts`, the M6.5 fixture with `is_template: true`. ~10 listed seed posts (3 new Code posts, 1 template repo under `templates`, rest prompts/projects with he/en tags); saves, ratings, reviews; one listing with 2 ratings ("New") and one with ≥ 5; `is_seed`; idempotent; `search_text` via `marketSearchText`. Tests: seed twice same counts; unseed leaves no market rows; counters equal row counts. Commit `feat(MK.16): seed market listings, saves and reviews (MK-spec Data model)`.
 - [ ] **MK.17 E2E** — `tests/e2e/{market,code-post}.spec.ts`. Phone + desktop, en + he: Code post listed from the composer; found by Hebrew tag and by search with niqqud; Act as another: save, rate 4 with review; Act back: alert; Copy code adds 1 used, second copy doesn't; Use this template opens `…/generate`; Remove hides from All, keeps in My listings; 7-item nav fits at 390 px Hebrew, no horizontal scroll. Check `verify`, ui-verifier. Commit `test(MK.17): e2e for the code market (MK-spec Testing)`.
-- [ ] **MK.18 Docs and SPEC amendments** — `docs/SPEC.md` (§3.2, §6.1, §6.3, §6.4, §6.10, §6.11, §8.3–§8.5, §13.1, pinned conflicts, MK.1 fuzzy decision), `CLAUDE.md` (market routes, `pg_trgm`), `README.md`, MK-spec (`GET listings/:id`, plain `search_text`, no "·"). Check `verify`. Commit `docs(MK.18): code market in SPEC, CLAUDE.md and README`.
+- [ ] **MK.18 Docs and SPEC amendments** — `docs/SPEC.md` (§3.2, §6.1, §6.3, §6.4, §6.10, §6.11, §8.3–§8.5, §13.1, pinned conflicts, MK.1 fuzzy decision), `CLAUDE.md` (market routes, `pg_trgm`), `README.md`, MK-spec (`GET listings/:id`, plain `search_text`, no "·"). **Also (docs audit 2026-12-16):** `docs/DB-ARCHITECTURE.md` (migrations 0007/0008, the market tables, the trigram GIN index, `likes.reaction` if UX.11 does not, seed v5/v6, `db:befriend`, the `is_seed` exception for `market_actions`); `docs/design/NETWORK.md` and `.claude/skills/promptpit-design/SKILL.md` (the Popular card, `/market`, the five composer shortcuts, the six composer types, Copy code, the market panel); SPEC header row "Visual reference" (if still stale), §7 title, concept and the §7.1 "Use" column, §11 milestones and "four post types", §8.2 "proposal", and the status line of the code-market spec. Check `verify`. Commit `docs(MK.18): code market in SPEC, CLAUDE.md and README`.
 
 ## UX: Chat bubble and reactions (owner request 2026-12-16)
 **Design:** `docs/superpowers/specs/2026-12-16-chat-bubble-and-reactions-design.md` (cite "UX-spec §n"; SPEC § as amended by UX.11). Its §1 lists every decision as an **orchestrator decision (recommended); the owner may change it**. **Runs after the MK UI tasks** (see Order). Uses RC's dock (`src/features/chat-dock/`, `DockListPopup`, `dockStore`, `--dock-clearance`), `useChatUnread()`, the Base UI `popover`, `Mascot`/`MascotStill`, the likes stack (`api/_data/repos/likes.ts`, `src/data/http/likes.ts`, `ActionBar`, `LikersLine`, `LikersDialog`, `describeNotification`) and the `post.counts` event.
@@ -907,7 +917,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 - [x] **UX.8 Counts row, likers tabs, alerts** (after UX.7; MK.14 landed) — `src/features/post-card/{ReactionStack,LikersLine,PostCardView}.tsx`, `src/features/engagement/LikersDialog.tsx` (+test), `src/features/alerts/{describe,AlertItem}.ts(x)` (+tests), `src/features/settings/` (label only), i18n (`postCard.reactions_*`, `postCard.reactors.*`, `likers.*`, `alerts.reaction.*`, `alerts.reactionMixed.*`, `settings.alerts.like`). `ReactionStack({ reactions })`: up to 3 circles of 20 px overlapping 6 px toward the inline-end with a 2 px card-colour ring, `like` as the violet circle with the white heart, an emoji as a `--bg` circle with a 12 px glyph, `aria-hidden`; `LikersLine` uses the stack when `post.topReactions` exists, else today's single heart circle; the accessible name uses `postCard.reactors.*` and the fallback `postCard.reactions_*` only when `topReactions` exists; `LikersDialog`: title "Reactions", tab row (All and one per reaction with people, glyph and count, `role="tablist"`, arrows, scrolls sideways on phones, hidden when only `like` exists), each row has a 20 px reaction badge and "Reacted: {{name}}" in its description, counts from the server; `describeNotification` picks `alerts.reaction.*` (glyph passed as a bidi-isolated `{{glyph}}`), `alerts.reactionMixed.*` or the old `alerts.like.*` from `reaction`. Tests (Review focus 4, 5): a post with likes only renders exactly as before (snapshot of the counts row); `topReactions ['like','fire','laugh']` renders three circles in order; likers name "… reacted to this"; tabs: "All 5", "Fire 2", filter shows only those people, arrow keys move, the badge per row; a single-reaction list hides the tabs; alert text for `fire` single/pair/many (he `_two`), `mixed`, absent; the glyph stays in place in he; the Settings label; offline and error states of the dialog unchanged. Commit `feat(UX.8): reaction stack, likers tabs and reaction alerts (UX-spec §8.5 to §8.7)`.
 - [ ] **UX.9 Accessibility and polish** — keyboard path: Tab to Like, ArrowUp, arrows, Enter, focus back; Tab to the bubble, Enter, rows, Escape; screen-reader names checked by tests (`getByRole`) in en and he; reduced motion for the picker, the pop and the bubble panel; 44 px targets (picker items, tabs, bubble); contrast of the badge, the ring and the thought-cloud dots in both themes (existing token pairs only); long Hebrew names in the alert and the likers row do not clip at 390 px; `touch-action` and text selection on the Like button under a hold; ui-verifier phone/desktop × light/dark × en/he on the feed card, the post page, the likers dialog, Alerts and the dock with the bubble. Fixes only; no new feature. Commit `feat(UX.9): keyboard, screen-reader and motion pass for the bubble and reactions (UX-spec §6.5, §8.4)`.
 - [ ] **UX.10 E2E** — `tests/e2e/{chat-bubble,reactions}.spec.ts`. `chat-bubble` (desktop 1280 × 800 and 1120 × 700, en + he): the bubble shows with Pit; unread badge appears when the other context sends a message and matches the nav; click opens the panel, a row opens a window; four chats give 3 windows + 1 head and no bounding boxes overlap with the bubble; Escape returns the focus; hidden on `/messages`; at 1119 px it is gone; he: the bubble is at the left corner. `reactions` (phone + desktop, en + he): tap likes (count 1); hold Like 600 ms (mouse down/up on desktop, CDP `Input.dispatchTouchEvent` on the phone project) opens the picker and does not like; choosing `fire` shows the Fire label and the top-3 stack; a second context sees the stack and count live; replacing `fire` with `wow` keeps the count; ArrowUp path by keyboard; the likers dialog shows tabs and each person's reaction; the author's Alerts shows "reacted" with the glyph (en and he) and a replace adds no second alert; the picker does not leave the 390 px screen in he; no horizontal scroll. Check `verify`. Commit `test(UX.10): e2e for the chat bubble and reactions (UX-spec Testing)`.
-- [ ] **UX.11 Docs and amendments** (after MK.18) — `docs/SPEC.md` (§3.2, §6.7 reactions and the picker, §6.4.3 counts row and action bar, §6.10 alert text and grouping, §6.11 the preference label, §6.14 the bubble beside the dock, §7.3 "no emoji" owner exception for the five reaction glyphs and the bubble's card shadow, §7.4 and §7.6 the `thinking` expression and the `crop` prop, §8.3 `LikesRepo`, §8.4 `Like.reaction` and `Post.topReactions`, §8.5 the like routes and `post.counts`, §13.1 the owner request and every decision D1 to D23 with the date), `CLAUDE.md` (Tokens-only rule: the emoji exception; `src/architecture.test.ts` emoji rule; Pit also in the chat bubble; the migration number), `docs/design/MASCOT.md` (§1 owner exception for the bubble, §2 the `thinking` row and the `crop` note, §6 or a new line for the bubble, §7 skill text), `.claude/skills/promptpit-design/SKILL.md` (the Pit section), `docs/design/NETWORK.md` ("Messages and the dock": the bubble; "counts row": the stack), `README.md`, the RC-spec §3 (one line pointing to UX-spec §6). Check `verify`. Commit `docs(UX.11): chat bubble and reactions in SPEC, CLAUDE.md and the design notes`.
+- [ ] **UX.11 Docs and amendments** (after MK.18) — `docs/SPEC.md` (§3.2, §6.7 reactions and the picker, §6.4.3 counts row and action bar, §6.10 alert text and grouping, §6.11 the preference label, §6.14 the bubble beside the dock, §7.3 "no emoji" owner exception for the five reaction glyphs and the bubble's card shadow, §7.4 and §7.6 the `thinking` expression and the `crop` prop, §8.3 `LikesRepo`, §8.4 `Like.reaction` and `Post.topReactions`, §8.5 the like routes and `post.counts`, §13.1 the owner request and every decision D1 to D23 with the date), `CLAUDE.md` (Tokens-only rule: the emoji exception; `src/architecture.test.ts` emoji rule; Pit also in the chat bubble; the migration number), `docs/design/MASCOT.md` (§1 owner exception for the bubble, §2 the `thinking` row and the `crop` note, §6 or a new line for the bubble, §7 skill text), `.claude/skills/promptpit-design/SKILL.md` (the Pit section), `docs/design/NETWORK.md` ("Messages and the dock": the bubble; "counts row": the stack), `README.md`, the RC-spec §3 (one line pointing to UX-spec §6). **Also (docs audit 2026-12-16):** SPEC §12 "reactions" wording; the skill's action bar (reactions); `docs/design/MASCOT.md` thinking expression and crop (if the list above misses any). Check `verify`. Commit `docs(UX.11): chat bubble and reactions in SPEC, CLAUDE.md and the design notes`.
 - [ ] **UX.12 Gate and owner checkpoint** — `npm run verify` green (check, test:s3, deps:check, e2e, e2e:pwa, build, size, check:secrets) and a ui-verifier pass over phone/desktop × light/dark × en/he for: the feed card with the picker open, a post with a three-reaction stack, the likers dialog with tabs, an alert for `fire`, the dock with the bubble, one window, three heads and the panel open; the size check (`check-bundle`) shows the bubble and the picker stay out of the first-paint chunk (the dock is lazy; the picker loads on its first hold or hover, like `PostMenu`). **Owner step (do not run it as an agent):** before deploying, run `npm run db:migrate -- --remote` (the `likes.reaction` column; the old code ignores it, the new code needs it); then deploy on Render and check on a phone that holding Like opens the picker. Record the results in Notes. Commit `docs(UX.12): record the chat bubble and reactions gate`.
 
 ## M2: Shared database, sign-in, data layer, seed, demo tools
@@ -2152,7 +2162,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   1. Run `db:migrate -- --remote` if the schema changed, then `vercel deploy --prod` after the owner says go.
   2. ui-verifier on the production URL: feed, compose, code viewer, live viewer, Hebrew, and the CSP headers present.
   3. The owner installs on Android and iPhone and reports back.
-  4. Record the results in the Notes and send the final report (PROMPT.md "Phase 1 is done when").
+  4. Record the results in the Notes and send the final report (docs/archive/PROMPT.md "Phase 1 is done when").
 
 ---
 
@@ -2161,7 +2171,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 - **2026-12-09 Network layout** (owner decision, `docs/design/NETWORK.md`): SPEC amended (§6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7.4, §13.1), CLAUDE.md and ui-verifier point to NETWORK.md and network.html, the design skill was replaced, and plan milestone MN was added after CP. The Shelves tasks (CP.2 top bar items, CP.3 prompt card and post row, M3.5) are superseded; M5.3 returns as the side columns (MN.3). Colour tokens, the Ring P logo and the icons are untouched.
 _(The orchestrator appends dated entries here: deviations from the spec, skipped review nits, Lighthouse numbers, owner decisions.)_
 
-- **2026-11-29 Plan approval.** The owner said "start the build from PROMPT.md"; taken as approval of this plan.
+- **2026-11-29 Plan approval.** The owner said "start the build from docs/archive/PROMPT.md"; taken as approval of this plan.
 - **2026-11-29 M0 versions** (npm, verified by research): vite 8.4.0, @vitejs/plugin-react 6.3.0, typescript 7.0.2, tailwindcss 4.3.5, shadcn 4.23.1, react 19.3.1, react-router 8.5.3, vitest 5.1.2, @playwright/test 1.65.1, msw 3.0.8, i18next 27.2.10, react-i18next 18.0.3, @tanstack/react-query 5.108.4, dexie 4.4.7, zod 4.6.7, lucide-react 1.84.0, simple-icons 16.39.0. jsdom resolved to 29.1.1 (peer range), not 31.
 - **2026-11-29 M0 tooling facts for later tasks:**
   - Lint is oxlint (template default). typescript-eslint does not support TS 7 (no compiler API until 7.1), so there is no typed ESLint. The §8.3 Dexie boundary is enforced by the M2.2 architecture test.
@@ -2170,9 +2180,9 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - MSW 3: handlers import from `msw/http`; `listen({ onUnhandledFrame: 'error' })` (renamed from onUnhandledRequest).
   - `tsconfig.node.json` (api, shared, vite, tests, root configs) uses `module: nodenext`, so relative imports there need `.ts` extensions. `shared/` is included in both tsconfigs.
   - The smoke unit test is `src/app/smoke.test.tsx` and imports `@/App` (a placeholder until M1.4).
-- **2026-11-29 M0.3:** Playwright MCP was already configured at user scope and connected, so the project-scope `claude mcp add` (PROMPT.md Step 3.8b) was skipped. The custom agents loaded without a restart.
+- **2026-11-29 M0.3:** Playwright MCP was already configured at user scope and connected, so the project-scope `claude mcp add` (docs/archive/PROMPT.md Step 3.8b) was skipped. The custom agents loaded without a restart.
 - **2026-11-29 Owner request: dependency supply-chain check.** All 404 installed packages come from registry.npmjs.org with sha512 hashes and valid registry signatures (149 also have provenance attestations), and `npm audit` found 0 vulnerabilities. The 37 direct dependencies were vetted against their official repos. This is now enforced by `npm run deps:check` (part of `verify`), the `dependency-check` skill, and a proposed PostToolUse(Bash) hook (`scripts/deps-hook.mjs`). **Every task that adds a dependency must pass `deps:check` and record the vetted package in `scripts/deps-policy.json`.**
-- **2026-11-29 Owner approvals (M0.3):** `.claude/settings.json` approved as in PROMPT.md Step 3.8a, plus a second PostToolUse hook (`Bash` → `scripts/deps-hook.mjs`). Both hooks were confirmed live in-session without a restart. The owner also asked for `.npmrc` with `ignore-scripts=true`: no package runs install scripts, and `deps:check` fails if the setting is lost. A clean `npm ci` + `npm run verify` passed with it. **If a future dependency needs its install script, ask the owner; don't disable the setting.**
+- **2026-11-29 Owner approvals (M0.3):** `.claude/settings.json` approved as in docs/archive/PROMPT.md Step 3.8a, plus a second PostToolUse hook (`Bash` → `scripts/deps-hook.mjs`). Both hooks were confirmed live in-session without a restart. The owner also asked for `.npmrc` with `ignore-scripts=true`: no package runs install scripts, and `deps:check` fails if the setting is lost. A clean `npm ci` + `npm run verify` passed with it. **If a future dependency needs its install script, ask the owner; don't disable the setting.**
 - **2026-11-29 M1 review decisions:**
   - **Hebrew copy style:** impersonal/infinitive phrasing ("אפשר לחזור לפיד") so the UI never picks a grammatical gender for the reader; noun-form buttons (שמירה, ביטול, מחיקה). Nav "Post" is "פוסט חדש"; the composer submit stays "פרסום" → "פורסם". Theme setting is "ערכת נושא".
   - **Language detection (§9):** the browser's *top* supported language wins (`['en-US','he']` → en). The Interfaces comment "first entry starting 'he'" is read as "first supported entry".
@@ -2214,7 +2224,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - Skipped nits: the adapted bootstrap real-component test could also assert a translated `t()` string; a comment in input-group.tsx has a broken line.
 - **2026-12-03 M1 gate:** `npm run verify` exit 0: typecheck, lint (warnings only: shadcn only-export-components, theme-boot unused catch params), unit 158/158, deps:check 9/9, e2e green, build OK. Initial JS 488.7 kB raw / **156.0 kB gzip** (budget ≈200); ComposeOverlay lazy 17.5 kB gzip.
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
-- **2026-12-04 Plan revised for the shared database** (owner-approved design `docs/superpowers/specs/2026-12-04-shared-database-design.md`; SPEC amended in §1–§4, §6, §8, §10–§13).
+- **2026-12-04 Plan revised for the shared database** (owner-approved design `docs/archive/2026-12-04-shared-database-design.md`; SPEC amended in §1–§4, §6, §8, §10–§13).
   - **M2 rewritten** as M2.3–M2.12 (Docker Postgres and test harness; shared domain and rules; schema, seed, unseed; route plumbing and dev bridge; auth server; posts/comments/likes routes; users/friends/notifications/prefs routes; HTTP client layer; auth screens and e2e harness; dev-only demo tools). M2.1 and M2.2 stay unticked pending review; their superseded parts are noted under each task.
   - **Moved:** the dev bridge and `api/_lib/http.ts` from M6.1 to M2.6 (data and auth routes need them first); the §6.2 screens from M9.1 to M2.11; the first deploy (M10.1–M10.2) to right after M3, with M10.3 as the final redeploy and device test.
   - **M1.4 fixture note superseded:** the e2e fixture no longer presets `pp.session`; M2.11 adds the `account` option and storage states from real sign-ups.
@@ -2255,7 +2265,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
 - **2026-12-07 MR.3 and MR.4 passed review; milestone MR done.** MR.3 (62b0b21, fix round 3f28fe2) and MR.4 (40aae8a, fix round 5869afa) were built in parallel, MR.4 in a git worktree, and merged in 5da3e69. Gate: `npm run verify` exit 0 (unit 807/807 in 52 files, deps:check green, e2e 50 passed / 20 skipped, build OK); ui-verifier PASS on `/dev/ui`, `/`, `/people`, `/alerts`, `/settings` at 390 and 1280 px, light/dark, en/he, plus 1024 px, compose on phone and desktop, and focus (screenshots in `.verify/MR/`). **For M3.3/M4.1 (actions row):** the 20 px stacked liker avatars read cramped (initials overlap, tiny text); in the real row prefer 22-24 px with a 2 px `--bg` ring and at most three, as the mockup does.
 - **2026-12-07 MR.2 passed review** (13273c8, fix round fff4570; `npm run check` 735/735, build OK, e2e gallery-a11y + shell green). Should-fix fixed: `cn` is configured with the type roles, radii and shadow (import it only from `@/lib/utils`), so `text-<role>` and `text-<colour>` no longer cancel each other.
 - **2026-12-07 MR.1 passed review** (f5e0209, fix round 2ac40da; `npm run check` 678/678, `npm run build` and `deps:check` green). Should-fix items fixed: the removed-token pattern now really matches (shared in `shared/design/removed-tokens.ts`, with catch tests), and the `web` project reads `.css?raw` so the architecture CSS scan is no longer empty (guarded). Owner chose light `--unread` #FEF4F0.
-- **2026-12-07 Visual direction changed to Show and Tell** (owner decision; `docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`). SPEC §7 replaced; §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10, §6.13 and §13.1 amended; CLAUDE.md, PROMPT.md and the ui-verifier updated. New milestone **MR** (MR.1–MR.4) runs next, before M2.6, and before M2.11 and M3. M1 tasks stay ticked: MR re-skins what they built. Later UI tasks (M2.11, M3–M9) follow §7 as amended: the post card has no container, the prompt is a vermilion bubble, avatars are round, the phone has four tabs plus the floating New post button, and the feed has no composer row. **Owner answers to SHOW-AND-TELL.md §9 (2026-12-07):** all recommendations accepted (SPEC §13.1 lists them). Both live rows are kept: the feed's Live this week (M3.5) and the profile's Live apps (M5.2) share one tile component; the MR.4 gallery shows a static tile row.
+- **2026-12-07 Visual direction changed to Show and Tell** (owner decision; `docs/archive/SHOW-AND-TELL.md`, mockups `docs/archive/show-and-tell.html`). SPEC §7 replaced; §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10, §6.13 and §13.1 amended; CLAUDE.md, docs/archive/PROMPT.md and the ui-verifier updated. New milestone **MR** (MR.1–MR.4) runs next, before M2.6, and before M2.11 and M3. M1 tasks stay ticked: MR re-skins what they built. Later UI tasks (M2.11, M3–M9) follow §7 as amended: the post card has no container, the prompt is a vermilion bubble, avatars are round, the phone has four tabs plus the floating New post button, and the feed has no composer row. **Owner answers to SHOW-AND-TELL.md §9 (2026-12-07):** all recommendations accepted (SPEC §13.1 lists them). Both live rows are kept: the feed's Live this week (M3.5) and the profile's Live apps (M5.2) share one tile component; the MR.4 gallery shows a static tile row.
 - **2026-12-07 M2.5 passed review** (3eee7ed, fix round bbfd03c; `npm run check` 609/609). Should-fix items fixed: seed inserts target their primary keys (a clashing handle or email now fails the seed instead of leaving an orphan user), and `notifications.updated_at` no longer moves when an alert is marked read. `SEED_VERSION` stays 2: nothing is deployed yet, so no seeded database needs to be treated as outdated.
 - **2026-12-04 M2.3 and M2.4 passed review** (fix round b9fb382, 6e0c786; `npm run check` 517/517 after recreating the container, which now reports `fsync`, `synchronous_commit` and `full_page_writes` off). M2.4 passed with nits only, all fixed. M2.3's should-fix items (fsync never applied, unguarded `server` project, a racy marker test, `getDb()` falling back to the dev database) are fixed. Skipped: the hex rule still flags `href={'#x'}` and `to="/x#y"`; widen it if that ever bites.
 - **2026-12-04 M2.3 and M2.4 review fix round:**

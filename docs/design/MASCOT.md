@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Owner decision 2026-12-10. To be folded into `docs/SPEC.md` §6 and §7. |
+| Status | Owner decision 2026-12-10. Folded into `docs/SPEC.md` §6 and §7. |
 | Builds on | `SIGN-IN.md` §5: what Pit is, its geometry and its colour tokens. Everything there applies here. |
 | Mockups | `docs/design/pit-in-app.html` (home for a new member, no alerts, no friends, offline light and dark, not found in Hebrew, the expressions, and the loading screen in light, dark and Hebrew with its walk cycle) |
 | Files | `docs/design/mascot/`: `pit-<expression>-themed.svg` (token colours, the component source), `pit-<expression>.svg` (light colours), `pit-<expression>-512.png` (transparent, for slides), `pit-walk-themed.svg` (the walk, with its CSS animation inside) and `pit-walk.gif` (a preview) |

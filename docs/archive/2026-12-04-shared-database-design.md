@@ -1,5 +1,7 @@
 # Shared database and basic sign-in (Phase 1 change)
 
+> Superseded by `docs/SPEC.md` §8 and `docs/DB-ARCHITECTURE.md`; kept as the history of the 2026-12-04 decision.
+
 | | |
 |---|---|
 | Status | Draft for owner approval, 2026-12-04 |

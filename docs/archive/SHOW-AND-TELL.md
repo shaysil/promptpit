@@ -1,10 +1,12 @@
 # Show and Tell: PromptPit visual direction
 
+> Superseded by `docs/design/COMMUNITY-LOOK.md`, `CLEAN-PASS.md` and `NETWORK.md` (and SPEC §7); kept as history.
+
 | | |
 |---|---|
 | Status | Chosen by the owner on 2026-12-07. **Not yet folded into `docs/SPEC.md`.** Until it is, the spec still describes Pit Board. |
-| Replaces | Pit Board (direction A in `docs/design/visual-directions.html`, SPEC §7) |
-| Mockups | `docs/design/show-and-tell.html` (open in a browser): feed, new post, profile, alerts, dark feed, Hebrew feed, desktop feed |
+| Replaces | Pit Board (direction A in `docs/archive/visual-directions.html`, SPEC §7) |
+| Mockups | `docs/archive/show-and-tell.html` (open in a browser): feed, new post, profile, alerts, dark feed, Hebrew feed, desktop feed |
 | Why | The owner found the Pit Board build read as "a simple web app". Show and Tell is a consumer-social look: white pages, round avatars, colour from people and projects, and one floating action. |
 
 This file is the written half of the mockups. Where the two disagree, the mockup shows the intent and this file gives the exact values.
