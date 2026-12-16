@@ -35,7 +35,7 @@ function LikerRow({ person, reaction, own }: { person: User; reaction: Reaction;
       {/* The reaction badge sits on the avatar's inline-end bottom corner (UX-spec §8.6). */}
       <span className="relative shrink-0">
         <Avatar name={person.displayName} handle={person.handle} {...avatarSources(person)} size={44} decorative />
-        <ReactionCircle reaction={reaction} className="absolute -end-1 -bottom-1" />
+        <ReactionCircle reaction={reaction} className="absolute -end-1 -bottom-1 ring-panel dark:ring-surface" />
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_140px] flex-col items-start">
@@ -47,7 +47,7 @@ function LikerRow({ person, reaction, own }: { person: User; reaction: Reaction;
           >
             {person.displayName}
           </Link>
-          <span id={said} className="sr-only">
+          <span id={said} hidden>
             {t('likers.reactedWith', { name: t(`reactions.name.${reaction}`) })}
           </span>
           <span dir="ltr" className="max-w-full truncate font-mono text-code text-muted">
@@ -101,21 +101,20 @@ function LikerList({ likers, meId }: { likers: LikersWire; meId: string | undefi
   const total = present.reduce((sum, reaction) => sum + (counts[reaction] ?? 0), 0)
   return (
     <Tabs value={tab} onValueChange={(value) => setChosen(value as 'all' | Reaction)} className="gap-2">
-      <div className="sticky top-0 z-20 -mx-5 bg-bg px-5">
-        <TabsList aria-label={t('likers.tabs')} className="w-full gap-4 overflow-x-auto">
+      <div className="sticky top-0 z-20 -mx-5 bg-panel px-5 dark:bg-surface">
+        <TabsList aria-label={t('likers.tabs')} className="w-full gap-4 overflow-x-auto overflow-y-hidden">
           <TabsTrigger value="all" className="gap-1.5 px-1">
-            {t('likers.all')}
-            <span className="tabular-nums">{total}</span>
+            {t('likers.all')} <span className="tabular-nums">{total}</span>
           </TabsTrigger>
           {present.map((reaction) => (
             <TabsTrigger
               key={reaction}
               value={reaction}
-              aria-label={t('likers.tab', { name: t(`reactions.name.${reaction}`), count: counts[reaction] })}
               className="gap-1.5 px-1"
             >
+              {/* The glyph is for the eyes; the name is what is read: "Fire 4". */}
               <ReactionGlyph reaction={reaction} size={16} />
-              <span className="tabular-nums">{counts[reaction]}</span>
+              <span className="sr-only">{t(`reactions.name.${reaction}`)}</span> <span className="tabular-nums">{counts[reaction]}</span>
             </TabsTrigger>
           ))}
         </TabsList>

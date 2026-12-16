@@ -897,8 +897,6 @@
     "empty": "No reactions yet",
     "tabs": "Filter by reaction",
     "all": "All",
-    "tab_one": "{{name}}, {{count}} person",
-    "tab_other": "{{name}}, {{count}} people",
     "reactedWith": "Reacted: {{name}}"
   },
   "comments": {

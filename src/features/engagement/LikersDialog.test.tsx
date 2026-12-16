@@ -1,3 +1,4 @@
+import { DirectionProvider } from '@base-ui/react/direction-provider'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -43,7 +44,7 @@ afterEach(async () => {
   await initI18n('en')
 })
 
-function open(postId: string | null = 'p1') {
+function open(postId: string | null = 'p1', direction: 'ltr' | 'rtl' = 'ltr') {
   const onClose = vi.fn()
   const router = createMemoryRouter([
     { path: '/', element: <LikersDialog overlay={postId === null ? { view: 'likers' } : { view: 'likers', postId }} onClose={onClose} /> },
@@ -52,7 +53,9 @@ function open(postId: string | null = 'p1') {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <DataProvider layer={createHttpDataLayer({ queryClient: new QueryClient() })}>
-        <RouterProvider router={router} />
+        <DirectionProvider direction={direction}>
+          <RouterProvider router={router} />
+        </DirectionProvider>
       </DataProvider>
     </QueryClientProvider>,
   )
@@ -202,12 +205,11 @@ describe('LikersDialog (SPEC §6.7)', () => {
       const tabs = await within(box).findByRole('tablist', { name: en.likers.tabs })
       const all = within(tabs).getAllByRole('tab')
       expect(all).toHaveLength(3)
-      expect(all[0]).toHaveTextContent('All')
-      expect(all[0]).toHaveTextContent('5')
+      expect(all[0]).toHaveAccessibleName('All 5')
       expect(all[0]).toHaveAttribute('aria-selected', 'true')
       // Set order: like before fire; the name carries the count, the text the glyph and the count.
-      expect(all[1]).toHaveAccessibleName('Like, 1 person')
-      expect(all[2]).toHaveAccessibleName('Fire, 4 people')
+      expect(all[1]).toHaveAccessibleName('Like 1')
+      expect(all[2]).toHaveAccessibleName('Fire 4')
       expect(all[2]).toHaveTextContent('\u{1F525}')
       expect(all[2]).toHaveTextContent('4')
       expect(all[2]!.className).toMatch(/hit-area/)
@@ -241,6 +243,8 @@ describe('LikersDialog (SPEC §6.7)', () => {
       expect(badge).toHaveClass('size-5')
       expect(maya!.querySelector('[data-reaction]')).toHaveAttribute('data-reaction', 'like')
       expect(within(sofia!).getByRole('link')).toHaveAccessibleDescription('Reacted: Fire')
+      // The description is read through aria-describedby only: it is not part of the page.
+      expect(sofia!.querySelector('[hidden]')).toHaveTextContent('Reacted: Fire')
       expect(within(maya!).getByRole('link')).toHaveAccessibleDescription('Reacted: Like')
     })
 
@@ -259,7 +263,43 @@ describe('LikersDialog (SPEC §6.7)', () => {
       const box = await screen.findByRole('dialog', { name: he.likers.title })
       const tabs = await within(box).findAllByRole('tab')
       expect(tabs[0]).toHaveTextContent(he.likers.all)
-      expect(tabs[2]).toHaveAccessibleName(he.likers.tab_other.replace('{{name}}', he.reactions.name.fire).replace('{{count}}', '4'))
+      expect(tabs[0]).toHaveAccessibleName(`${he.likers.all} 5`)
+      expect(tabs[2]).toHaveAccessibleName(`${he.reactions.name.fire} 4`)
+      expect(within(box).getByRole('tablist')).toHaveAccessibleName(he.likers.tabs)
+    })
+
+    it('in Hebrew the arrow keys follow the visual direction: ArrowLeft goes to the next tab', async () => {
+      await initI18n('he')
+      mixed()
+      open('p1', 'rtl')
+      const box = await screen.findByRole('dialog', { name: he.likers.title })
+      const tabs = await within(box).findAllByRole('tab')
+      tabs[0]!.focus()
+      await userEvent.keyboard('{ArrowLeft}')
+      expect(within(box).getAllByRole('tab')[1]).toHaveFocus()
+      await userEvent.keyboard('{ArrowRight}')
+      expect(within(box).getAllByRole('tab')[0]).toHaveFocus()
+    })
+
+    it('tallies the tabs from the rows when the reply has no counts', async () => {
+      server.use(
+        http.get(`*${LIKERS}`, () =>
+          data({
+            items: [
+              { user: SOFIA, reaction: 'fire' },
+              { user: MAYA, reaction: 'like' },
+              { user: OTHER, reaction: 'fire' },
+            ],
+            counts: {},
+          } as never),
+        ),
+      )
+      open()
+      const tabs = await within(await dialog()).findAllByRole('tab')
+      expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+      expect(tabs[0]).toHaveAccessibleName('All 3')
+      expect(tabs[1]).toHaveAccessibleName('Like 1')
+      expect(tabs[2]).toHaveAccessibleName('Fire 2')
     })
   })
 })

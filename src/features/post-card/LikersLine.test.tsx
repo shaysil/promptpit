@@ -111,6 +111,16 @@ describe('LikersLine', () => {
       expect(screen.getByRole('button', { name: "שתי תגובות אימוג'י" })).toBeInTheDocument()
     })
 
+    it('without reactions the whole line is today\'s markup: one heart circle, the name, nothing else', () => {
+      const { container } = render(<LikersLine name="Sofia Alvarez" count={2} onOpen={() => {}} />)
+      const button = container.querySelector('button')!
+      expect([...button.children].map((child) => child.tagName + ':' + child.getAttribute('data-slot'))).toEqual(['SPAN:likers-heart', 'SPAN:null'])
+      expect(button.firstElementChild!.outerHTML).toMatch(
+        /^<span aria-hidden="true" data-slot="likers-heart" class="grid size-5 shrink-0 place-items-center rounded-pill bg-brand text-brand-foreground"><svg [^>]*class="lucide lucide-heart size-3 fill-current text-brand-foreground"[^>]*><path [^>]*><\/path><\/svg><\/span>$/,
+      )
+      expect(container.querySelector('[data-reaction], [data-slot="reaction-stack"]')).toBeNull()
+    })
+
     it('without reactions the line is today\'s single heart circle with "likes"', () => {
       const { container } = render(<LikersLine name="Sofia Alvarez" count={2} reactions={[]} onOpen={() => {}} />)
       expect(container.querySelector('[data-slot="likers-heart"]')).not.toBeNull()

@@ -3,6 +3,7 @@ import { StarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { NotificationWire } from '@shared/data-api.ts'
+import { REACTION_GLYPH, type Reaction } from '@shared/rules/reactions.ts'
 import { avatarSources } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
@@ -14,6 +15,7 @@ import type { User } from '@/data/types'
 import { commentAnchor } from '@/features/engagement/commentAnchor'
 import { FriendButton } from '@/features/people/FriendButton'
 import { BLEED } from '@/features/profile/styles'
+import { isolate } from '@/lib/bidi'
 import { shortAgoPhrase } from '@/lib/time'
 import { useFocusHandover } from '@/lib/useFocusHandover'
 import { useUiDir } from '@/lib/useUiDir'
@@ -95,12 +97,34 @@ function Stars({ value }: { value: number }) {
   )
 }
 
+/** Stands for the glyph while the sentence is built, so the glyph can be drawn apart from the words. */
+const GLYPH_MARK = '\uE000'
+
+/**
+ * The sentence of a reaction alert (UX-spec §8.7): the glyph is decoration for the eyes (`font-emoji`, `aria-hidden`) and the
+ * reaction's name, "Haha", is what a screen reader reads in its place, so the link's name is "Omar reacted Haha to your post".
+ */
+function ReactionSentence({ text, reaction }: { text: string; reaction: Exclude<Reaction, 'like'> }) {
+  const { t } = useTranslation()
+  const [before = '', after = ''] = text.split(GLYPH_MARK)
+  return (
+    <>
+      {before}
+      <span aria-hidden className="font-emoji">
+        {REACTION_GLYPH[reaction]}
+      </span>
+      <span className="sr-only">{t(`reactions.name.${reaction}`)}</span>
+      {after}
+    </>
+  )
+}
+
 /** One row of Alerts (SPEC §7.4). The whole card opens what the alert is about, through its sentence. */
 export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const link = useRef<HTMLAnchorElement>(null)
-  const { key, values } = describeNotification(alert, actors, { requestStatus: alert.requestStatus, conversationName: alert.conversationName })
+  const { key, values, reaction } = describeNotification(alert, actors, { requestStatus: alert.requestStatus, conversationName: alert.conversationName })
   const unread = !alert.readAt
   const answerable = alert.type === 'friend_request' && alert.requestStatus === 'pending'
   const actor = actors[0]
@@ -128,7 +152,7 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
               onClick={onOpen}
               className="max-w-full text-body break-words after:absolute after:inset-0 after:rounded-card"
             >
-              {t(key as never, values)}
+              {reaction ? <ReactionSentence text={t(key as never, { ...values, glyph: isolate(GLYPH_MARK) })} reaction={reaction} /> : t(key as never, values)}
             </Link>
             <time dateTime={alert.updatedAt} className="text-meta text-muted">
               {shortAgoPhrase(alert.updatedAt, t, i18n.language)}

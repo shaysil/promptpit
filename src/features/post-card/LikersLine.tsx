@@ -19,8 +19,9 @@ interface LikersLineProps {
 
 /**
  * The counts row's likers (NETWORK §4): a 20 px `--brand` circle with a filled white heart, then "Sofia Alvarez" or
- * "Maya Rosen and 1 other"; the accessible name says that they "like this". It wraps and never cuts a name; absent
- * with no likes.
+ * "Maya Rosen and 1 other"; the accessible name says that they "like this". When the post has a non-`like` reaction
+ * (`reactions`, UX-spec §8.5) the circle becomes the stack of up to three reactions and the name says "reacted to this" (and
+ * "N reactions" while the person is unknown). It wraps and never cuts a name; absent with no likes.
  */
 export function LikersLine({ name, count, reactions, onOpen, className }: LikersLineProps) {
   const { t } = useTranslation()
