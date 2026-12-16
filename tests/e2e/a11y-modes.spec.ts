@@ -108,7 +108,9 @@ for (const lang of ['en', 'he'] as const) {
             const style = getComputedStyle(el)
             const clips = ['hidden', 'clip'].includes(style.overflowY)
             const text = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim())
-            if (!clips || !text || el.clientHeight <= 1 || el.clientWidth <= 1) return [] // not drawn: the screen-reader-only text
+            // A preview cut by design (line-clamp, the code card's clamp) has its full text on the post page.
+            const clamped = (style.getPropertyValue('-webkit-line-clamp') || 'none') !== 'none' || el.tagName === 'CODE'
+            if (!clips || !text || clamped || el.clientHeight <= 1 || el.clientWidth <= 1) return [] // not drawn: the screen-reader-only text
             return el.scrollHeight > el.clientHeight + 2 ? [`${index}|${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 60)} "${el.textContent?.trim().slice(0, 30)}"`] : []
           })
           return found.filter((f) => !before.includes(f.split('|')[0]!)).map((f) => f.split('|')[1]!)
@@ -140,11 +142,22 @@ for (const lang of ['en', 'he'] as const) {
             // The ring may sit on the control or on the wrapper that shows it (a label, a card, a switch track).
             const ring = ringOf(el) || (el.parentElement ? ringOf(el.parentElement) : false)
             const rect = el.getBoundingClientRect()
-            const x = Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1)
-            const y = Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1)
-            const top = document.elementFromPoint(x, y)
+            // WCAG 2.4.11: the control must not be entirely hidden. Five points of its box (clipped to the screen); all covered = hidden.
             const root = el.closest('label, [data-slot="switch"], [role="switch"]') ?? el
-            const covered = !!top && !root.contains(top) && !top.contains(root)
+            const left = Math.max(rect.left, 0)
+            const right = Math.min(rect.right, innerWidth - 1)
+            const topEdge = Math.max(rect.top, 0)
+            const bottom = Math.min(rect.bottom, innerHeight - 1)
+            const points = [
+              [(left + right) / 2, (topEdge + bottom) / 2],
+              [left + 2, topEdge + 2],
+              [right - 2, topEdge + 2],
+              [left + 2, bottom - 2],
+              [right - 2, bottom - 2],
+            ] as const
+            const tops = points.map(([x, y]) => document.elementFromPoint(x, y))
+            const top = tops[0]
+            const covered = tops.every((t) => !!t && !root.contains(t) && !t.contains(root))
             const name = `${el.tagName.toLowerCase()}[${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''}]`
             return { key: `${name}@${Math.round(rect.top)}`, name, ring, covered, hiddenBox: rect.width === 0 || rect.height === 0, cover: top?.tagName.toLowerCase() + '.' + String(top?.className).slice(0, 40) }
           })
@@ -181,8 +194,17 @@ test.describe('reduced motion', () => {
           const a = e as AnimationEvent
           const target = e.target as Element
           const anim = target.getAnimations().find((x) => (x as CSSAnimation).animationName === a.animationName)
-          const props = new Set((anim?.effect as KeyframeEffect | undefined)?.getKeyframes().flatMap((k) => Object.keys(k)) ?? [])
-          const moves = ['transform', 'translate', 'scale', 'rotate'].some((p) => props.has(p))
+          // The enter keyframes always name transform; under reduced motion their values are the identity, which is no move.
+          const identity = (value: unknown) => {
+            if (value === undefined || value === 'none' || value === 'normal' || value === '') return true
+            try {
+              return new DOMMatrix(String(value)).isIdentity
+            } catch {
+              return false
+            }
+          }
+          const frames = (anim?.effect as KeyframeEffect | undefined)?.getKeyframes() ?? []
+          const moves = frames.some((k) => ['transform', 'translate', 'scale', 'rotate'].some((p) => !identity((k as Record<string, unknown>)[p])))
           const endless = anim?.effect?.getComputedTiming().iterations === Infinity
           if (moves || endless) seen.push(`animation ${a.animationName} (${moves ? 'moves' : 'endless'}) on ${target.tagName}.${String(target.className).slice(0, 50)}`)
         },

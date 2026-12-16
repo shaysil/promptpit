@@ -132,6 +132,13 @@ describe('Community look component classes (SPEC §7.4)', () => {
   })
 })
 
+describe('reduced motion (SPEC §10.1)', () => {
+  it('the Switch thumb does not slide under prefers-reduced-motion', () => {
+    const { container } = render(<Switch />)
+    expect(container.querySelector('[data-slot=switch-thumb]')!.className).toContain('motion-reduce:transition-none')
+  })
+})
+
 describe('command radii (SPEC §7.3)', () => {
   it('the command root follows the 12px popover (rounded-panel), not the 16px dialog', () => {
     const { container } = render(<Command />)
