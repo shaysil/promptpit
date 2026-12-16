@@ -28,7 +28,7 @@ for (const lang of ['en', 'he'] as const) {
             test.skip(screen.only !== undefined && screen.only !== project, `${screen.only} only`)
             test.skip(screen.needsBucket === true && process.env.PP_E2E_S3 !== '1', 'posts with images need the dev S3 bucket (PP_E2E_S3=1)')
             test.slow()
-            const shown = await screen.open({ page, t: STRINGS[lang], lang, project, testInfo, people })
+            const shown = await screen.open({ page, t: STRINGS[lang], lang, theme, spec: 's', project, testInfo, people })
             if (shown !== page) await shown.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme })
             await expectLangTheme(shown, lang, theme)
             const label = `${screen.name} (${lang}, ${theme}, ${project})`

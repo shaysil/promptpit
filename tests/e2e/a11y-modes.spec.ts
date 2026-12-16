@@ -28,6 +28,8 @@ const ctxOf = (page: Page, lang: 'en' | 'he', testInfo: Ctx['testInfo'], people:
   page,
   t: STRINGS[lang],
   lang,
+  theme: 'light',
+  spec: 'm',
   project: testInfo.project.name as 'phone' | 'desktop',
   testInfo,
   people,
@@ -44,7 +46,7 @@ for (const lang of ['en', 'he'] as const) {
       test.slow()
       await page.setViewportSize({ width: 320, height: 640 })
       const bad: string[] = []
-      for (const screen of [...keyScreens, ...chatScreens].filter((s) => s.who !== 'people')) {
+      for (const screen of keyScreens) {
         const shown = await screen.open(ctxOf(page, lang, testInfo, people))
         await settle(shown)
         const over = await sideways(shown)
@@ -133,14 +135,19 @@ for (const lang of ['en', 'he'] as const) {
           const info = await shown.evaluate(() => {
             const el = document.activeElement as HTMLElement | null
             if (!el || el === document.body) return null
-            const ringOf = (e: Element) => {
-              const s = getComputedStyle(e)
-              const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && s.outlineColor !== 'rgba(0, 0, 0, 0)'
-              const shadow = s.boxShadow !== 'none' && s.boxShadow !== ''
-              return outline || shadow
-            }
-            // The ring may sit on the control or on the wrapper that shows it (a label, a card, a switch track).
-            const ring = ringOf(el) || (el.parentElement ? ringOf(el.parentElement) : false)
+            // The ring is what changes when the control loses the focus: its outline or shadow (or its named wrapper's: a label, a switch track).
+            const wrapper = el.closest('label, [data-slot="switch"], [role="switch"]')
+            const sig = () =>
+              [el, wrapper].map((e) => {
+                if (!e) return ''
+                const s = getComputedStyle(e)
+                return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow].join('|')
+              })
+            const focused = sig()
+            el.blur()
+            const plain = sig()
+            el.focus({ preventScroll: true })
+            const ring = focused.some((f, i) => f !== plain[i] && f !== '' && !/^none\|0px\|[^|]*\|none$/.test(f))
             const rect = el.getBoundingClientRect()
             // WCAG 2.4.11: the control must not be entirely hidden. Five points of its box (clipped to the screen); all covered = hidden.
             const root = el.closest('label, [data-slot="switch"], [role="switch"]') ?? el

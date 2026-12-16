@@ -29,14 +29,15 @@ export interface Ctx {
   t: Strings
   lang: 'en' | 'he'
   project: 'phone' | 'desktop'
+  theme: 'light' | 'dark'
+  /** Which spec runs it: made handles carry it (and the theme), so two specs never share a person. */
+  spec: 's' | 'm'
   testInfo: TestInfo
   people: MakePeople
 }
 
 export interface Screen {
   name: string
-  /** Who is signed in: the shared member (default), the admin, nobody, or people made for the run (`people`). */
-  who?: 'member' | 'admin' | 'none' | 'people'
   /** Only on this project (the dock needs 1120 px). */
   only?: 'phone' | 'desktop'
   /** Needs a post with images: they upload to the dev S3 bucket (PP_E2E_S3=1), so the seed has none otherwise. */
@@ -104,14 +105,15 @@ async function chats(ann: Person, bo: Person, cy: Person, t: Strings) {
 }
 
 /** A short tag that differs for every screen name: made people must not share a handle. */
+/** `a11y-<spec>-<theme>-<key>`: at most 30 characters with what the `people` fixture adds. */
+const tag = (c: Pick<Ctx, 'spec' | 'theme'>, key: string) => `a11y-${c.spec}-${c.theme[0]}-${key}`
 const tagOf = (name: string) => Array.from(name).reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1_679_616, 7).toString(36)
 
 const withChats = (name: string, open: (c: Ctx, p: { ann: Person; bo: Person; cy: Person; direct: string; group: string }) => Promise<Page>, extra: Partial<Screen> = {}): Screen => ({
   name,
-  who: 'people',
   ...extra,
   async open(c) {
-    const [ann, bo, cy] = await c.people(`a11y-${tagOf(name)}`, 3)
+    const [ann, bo, cy] = await c.people(tag(c, tagOf(name)), 3)
     const { direct, group } = await chats(ann!, bo!, cy!, c.t)
     return open(c, { ann: ann!, bo: bo!, cy: cy!, direct, group })
   },
@@ -253,14 +255,13 @@ export const MEMBER_SCREENS: Screen[] = [
 ]
 
 export const ADMIN_SCREENS: Screen[] = [
-  go('settings as admin (all sections)', '/settings', ({ page, t }) => expect(heading(page, t.settings.title)).toBeVisible(), { who: 'admin' }),
+  go('settings as admin (all sections)', '/settings', ({ page, t }) => expect(heading(page, t.settings.title)).toBeVisible()),
 ]
 
 export const SIGNED_OUT_SCREENS: Screen[] = [
-  go('welcome', '/welcome', ({ page, t }) => expect(heading(page, t.auth.welcome.title)).toBeVisible(), { who: 'none' }),
+  go('welcome', '/welcome', ({ page, t }) => expect(heading(page, t.auth.welcome.title)).toBeVisible()),
   {
     name: 'welcome with errors',
-    who: 'none',
     async open({ page, t }) {
       await page.goto('/welcome')
       await page.getByRole('button', { name: t.auth.signIn, exact: true }).click()
@@ -268,10 +269,9 @@ export const SIGNED_OUT_SCREENS: Screen[] = [
       return page
     },
   },
-  go('create account', '/welcome/create', ({ page, t }) => expect(page.getByLabel(t.auth.create.inviteCode)).toBeVisible(), { who: 'none' }),
+  go('create account', '/welcome/create', ({ page, t }) => expect(page.getByLabel(t.auth.create.inviteCode)).toBeVisible()),
   {
     name: 'create account with errors',
-    who: 'none',
     async open({ page, t }) {
       await page.goto('/welcome/create')
       await page.getByRole('button', { name: t.auth.create.submit, exact: true }).click()
@@ -281,7 +281,6 @@ export const SIGNED_OUT_SCREENS: Screen[] = [
   },
   {
     name: 'onboarding',
-    who: 'none',
     async open({ page, lang, testInfo, t }) {
       // A new account that has not chosen a handle yet; the cookie lands in this browser.
       const who = `a11y-${lang}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}-${Date.now() % 100000}`
@@ -358,9 +357,9 @@ export const PEOPLE_SCREENS: Screen[] = [
   ),
   {
     name: 'likers dialog with reaction tabs',
-    who: 'people',
-    async open({ people, t }) {
-      const [ann, bo, cy] = await people('a11y-lk', 3)
+      async open(c) {
+      const { people, t } = c
+      const [ann, bo, cy] = await people(tag(c, 'lk'), 3)
       const id = await reactedPost(ann!, bo!, cy!)
       await ann!.page.goto(`/p/${id}?view=likers&post=${id}`)
       const dialog = ann!.page.getByRole('dialog', { name: t.likers.title })
@@ -371,9 +370,9 @@ export const PEOPLE_SCREENS: Screen[] = [
   },
   {
     name: 'listing dialog (own post)',
-    who: 'people',
-    async open({ people, t }) {
-      const [ann] = await people('a11y-ls', 1)
+      async open(c) {
+      const { people, t } = c
+      const [ann] = await people(tag(c, 'ls'), 1)
       const created = await ann!.api.post('/api/data/posts', {
         data: { type: 'prompt', caption: `My prompt ${ann!.handle}`, prompt: 'Explain this stack trace line by line.' },
       })
@@ -386,9 +385,9 @@ export const PEOPLE_SCREENS: Screen[] = [
   },
   {
     name: 'feed with the new-posts pill',
-    who: 'people',
-    async open({ people, t }) {
-      const [ann, bo] = await people('a11y-np', 2)
+      async open(c) {
+      const { people, t } = c
+      const [ann, bo] = await people(tag(c, 'np'), 2)
       await ann!.page.goto('/')
       await feedReady(ann!.page)
       const created = await bo!.api.post('/api/data/posts', { data: { type: 'text', caption: `Fresh ${bo!.handle}` } })
