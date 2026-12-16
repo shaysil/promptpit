@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { Mascot as LazyMascot, PIT_EXPRESSIONS, pitHeight, type PitExpression } from './Mascot'
+import { Mascot as LazyMascot, PIT_EXPRESSIONS, pitHeight, pitViewBox, type PitExpression } from './Mascot'
 import MascotStill from './MascotStill'
 import { PIT_FIXED_COLORS } from './mascotColors'
 import sourceWaveCard from '../../docs/design/mascot/pit-themed.svg?raw'
@@ -459,7 +459,7 @@ describe('Mascot (Pit)', () => {
       expect(at(leftEye!, ['cx', 'cy', 'rx', 'ry'])).toEqual(['194', '129', '9', '12'])
       expect(at(rightEye!, ['cx', 'cy', 'rx', 'ry'])).toEqual(['244', '129', '9', '12'])
       const brows = group(svg, 'face')!.querySelector('path')!
-      expect(brows.getAttribute('d')).toBe('M176 114 L 198 112 M232 102 Q 244 94 258 102')
+      expect(brows.getAttribute('d')).toBe('M176 110 L 198 108 M232 102 Q 244 94 258 102')
       expect(brows).toHaveAttribute('stroke-width', '5.5')
       const hand = group(svg, 'arms-front')!.querySelector('circle')!
       expect(at(hand, ['cx', 'cy', 'r'])).toEqual(['201', '221', '12'])
@@ -482,17 +482,21 @@ describe('Mascot (Pit)', () => {
       ])
     })
 
-    it('the cloud fits inside the head crop, so it is not cut off', () => {
-      const svg = renderPit('thinking', { size: 52 })
-      expect(Number(svg.querySelector('rect[rx="20"]')!.getAttribute('x')) + 64).toBeLessThanOrEqual(108 + 248)
+    it('the cloud and the head fit inside the circle of the head crop, so the round bubble does not cut them off', () => {
+      const [x, y, size] = pitViewBox('head').split(' ').map(Number) as [number, number, number]
+      const cx = x + size / 2
+      const cy = y + size / 2
+      // The cloud's far dot (330, 30) with the pill's reach beyond it (21.5), and the head ring (centre 214, 140, outer radius 85).
+      expect(Math.hypot(330 - cx, 30 - cy) + 21.5).toBeLessThanOrEqual(size / 2)
+      expect(Math.hypot(214 - cx, 140 - cy) + 85).toBeLessThanOrEqual(size / 2)
     })
   })
 
   describe('crop="head" (the chat bubble, UX-spec §7)', () => {
-    it('gives the 108 0 248 248 viewBox and a square box', () => {
+    it('gives the 112 -28 272 272 viewBox and a square box', () => {
       const { container } = render(<Mascot expression="thinking" size={52} crop="head" />)
       const svg = container.querySelector('svg')!
-      expect(svg).toHaveAttribute('viewBox', '108 0 248 248')
+      expect(svg).toHaveAttribute('viewBox', '112 -28 272 272')
       expect(svg).toHaveAttribute('width', '52')
       expect(svg).toHaveAttribute('height', '52')
       expect(svg).toHaveAttribute('data-expression', 'thinking')
@@ -513,7 +517,7 @@ describe('Mascot (Pit)', () => {
 
     it('applies to any still expression and keeps all its groups', () => {
       const svg = render(<Mascot expression="wave" size={80} crop="head" />).container.querySelector('svg')!
-      expect(svg).toHaveAttribute('viewBox', '108 0 248 248')
+      expect(svg).toHaveAttribute('viewBox', '112 -28 272 272')
       expect(svg).toHaveAttribute('height', '80')
       expect(group(svg, 'head')).not.toBeNull()
     })
@@ -534,10 +538,10 @@ describe('Mascot (Pit)', () => {
     it('the place holder of the lazy Mascot has the same crop and size', async () => {
       const { container } = render(<LazyMascot expression="thinking" size={52} crop="head" className="probe" />)
       const box = container.querySelector('svg.probe')!
-      expect(box).toHaveAttribute('viewBox', '108 0 248 248')
+      expect(box).toHaveAttribute('viewBox', '112 -28 272 272')
       expect(box).toHaveAttribute('height', '52')
       await waitFor(() => expect(container.querySelector('svg.probe [data-pit="body"]')).not.toBeNull())
-      expect(container.querySelector('svg.probe')).toHaveAttribute('viewBox', '108 0 248 248')
+      expect(container.querySelector('svg.probe')).toHaveAttribute('viewBox', '112 -28 272 272')
     })
 
     it('pitHeight: the square for the crop, the ratio otherwise', () => {

@@ -44,7 +44,7 @@ export function Arm({ d, hand }: { d: string; hand: readonly [number, number] })
 }
 
 /** The `viewBox` of a Pit: the whole drawing, or the square head crop (UX-spec §7: the head ring, the antenna, the hand on the chin and the thought cloud). */
-export const pitViewBox = (crop?: 'head') => (crop ? '108 0 248 248' : `0 0 ${VIEWBOX.width} ${VIEWBOX.height}`)
+export const pitViewBox = (crop?: 'head') => (crop ? '112 -28 272 272' : `0 0 ${VIEWBOX.width} ${VIEWBOX.height}`)
 
 /** The rendered height of a Pit `size` px wide; with the head crop the box is a square. */
 export const pitHeight = (size: number, crop?: 'head') =>

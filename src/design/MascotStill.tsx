@@ -165,7 +165,7 @@ const thinking: Expression = {
       <ellipse cx="244" cy="129" rx="9" ry="12" fill={FIXED.feature} />
       <circle cx="197" cy="124" r="3.2" fill={FIXED.white} />
       <circle cx="247" cy="124" r="3.2" fill={FIXED.white} />
-      <path d="M176 114 L 198 112 M232 102 Q 244 94 258 102" fill="none" stroke={FIXED.feature} strokeWidth="5.5" strokeLinecap="round" />
+      <path d="M176 110 L 198 108 M232 102 Q 244 94 258 102" fill="none" stroke={FIXED.feature} strokeWidth="5.5" strokeLinecap="round" />
       <ellipse cx="170" cy="160" rx="12" ry="7" fill={FIXED.cheek} />
       <ellipse cx="260" cy="160" rx="12" ry="7" fill={FIXED.cheek} />
       <path d="M203 169 Q 214 166 227 160" fill="none" stroke={FIXED.feature} strokeWidth="6" strokeLinecap="round" />

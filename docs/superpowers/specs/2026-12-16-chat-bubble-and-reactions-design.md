@@ -113,7 +113,7 @@ It uses the shared parts unchanged (floor shadow, feet, body, antenna with its v
 
 **Face** (the head's white disc is centred at (214, 140), inner radius 63):
 - **Eyes** glance up toward the thought cloud: two ellipses `rx=9 ry=12` at **(194, 129)** and **(244, 129)** (the smiling eyes are at (190, 134) and (240, 134), so they move 4 right and 5 up). Highlights: circles `r=3.2` at **(197, 124)** and **(247, 124)**.
-- **Brows:** the left one level, `M176 114 L 198 112`; the right one raised in an arc, `M232 102 Q 244 94 258 102`. Stroke `FIXED.feature`, width 5.5, round caps, no fill.
+- **Brows:** the left one level, `M176 110 L 198 108`; the right one raised in an arc, `M232 102 Q 244 94 258 102`. Stroke `FIXED.feature`, width 5.5, round caps, no fill.
 - **Cheeks:** the same as `smilingFace`: ellipses `rx=12 ry=7` at (170, 160) and (260, 160).
 - **Mouth:** a small slanted "hmm" line rising toward the cloud, `M203 169 Q 214 166 227 160`, stroke `FIXED.feature`, width 6, round caps.
 
@@ -127,7 +127,7 @@ It uses the shared parts unchanged (floor shadow, feet, body, antenna with its v
 - Three dots inside it: circles `r=4` at **(304, 30), (318, 30), (332, 30)**, fill `var(--brand-text)`.
 - Nothing in the extra moves.
 
-**`Mascot` changes:** `expression="thinking"`; a new prop `crop?: 'head'` that changes the viewBox to **`108 0 248 248`** (a square: the head ring, the antenna, the hand on the chin and the cloud; the body shows only as a stem at the bottom-left) and makes the height equal the width (`pitHeight(size, crop)`). `crop` applies to still expressions only. `data-expression="thinking"` stays on the `<svg>`. The expression is documented for the bubble only (MASCOT.md §2), but any screen may use it with the rules of MASCOT.md.
+**`Mascot` changes:** `expression="thinking"`; a new prop `crop?: 'head'` that changes the viewBox to **`112 -28 272 272`** (a square: the head ring, the antenna, the hand on the chin and the cloud; the body shows only as a stem at the bottom-left) and makes the height equal the width (`pitHeight(size, crop)`). `crop` applies to still expressions only. `data-expression="thinking"` stays on the `<svg>`. The expression is documented for the bubble only (MASCOT.md §2), but any screen may use it with the rules of MASCOT.md.
 
 ## 8. Feature B: reactions
 
