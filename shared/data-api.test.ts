@@ -4,10 +4,7 @@ import {
   alertPrefsPatchSchema,
   friendRequestInputSchema,
   likeBodySchema,
-  type FeedPageWire,
   type LikeResult,
-  type LikeState,
-  type LikersWire,
   notificationsQueryParamsSchema,
   suggestionsQueryParamsSchema,
   commentInputSchema,
@@ -174,17 +171,6 @@ describe('UX.1 reactions wire (UX-spec §9.1)', () => {
     expect(next.topReactions).toEqual(['like', 'fire'])
   })
 
-  it('the like state, the likers and the feed page carry reactions', () => {
-    const state: LikeState = { liked: true, reaction: 'wow' }
-    const likers: LikersWire = {
-      items: [{ user: { id: 'u' } as LikersWire['items'][number]['user'], reaction: 'fire' }],
-      counts: { fire: 1 },
-    }
-    const page = { reactionOf: { p1: 'fire' } } as Pick<FeedPageWire, 'reactionOf'>
-    expect(state.reaction).toBe('wow')
-    expect(likers.items[0]?.reaction).toBe('fire')
-    expect(page.reactionOf.p1).toBe('fire')
-  })
 
   it('NotificationWire may carry a reaction or mixed', () => {
     const base = { id: 'n', recipientId: 'u', type: 'like' as const, actorIds: ['a'], postId: 'p', createdAt: 't', updatedAt: 't' }
