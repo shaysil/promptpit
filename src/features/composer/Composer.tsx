@@ -142,7 +142,7 @@ export function Composer({ initialType, onDone, pinned, captionRef }: ComposerPr
         <ListingFields
           value={state.listing ?? EMPTY_LISTING}
           onChange={composer.setListing}
-          isTemplate={false}
+          isTemplate={composer.isTemplate}
           errors={{ title: errors.listingTitle, category: errors.listingCategory, tags: errors.listingTags, notes: errors.listingNotes }}
           touch={(name) => touch(LISTING_FIELD[name])}
         />

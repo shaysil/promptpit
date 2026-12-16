@@ -10,6 +10,31 @@ import { LanguageCombobox } from './LanguageCombobox'
 /** What a Tab key puts in the code (MK-spec §1). */
 export const TAB_TEXT = '  '
 
+/**
+ * Tab in the code box. A caret or a selection within one line is replaced by two spaces and the caret goes after them; a
+ * selection over several lines indents each of its lines and stays selected. The browser's own text insertion is used
+ * when there is one, so Undo still works; without it (an old browser, the tests) the text is set directly.
+ */
+function indent(area: HTMLTextAreaElement, set: (name: string, value: string) => void): void {
+  const { value, selectionStart: start, selectionEnd: end } = area
+  const lines = value.slice(start, end).includes('\n')
+  const from = lines ? value.lastIndexOf('\n', start - 1) + 1 : start
+  const text = lines
+    ? value
+        .slice(from, end)
+        .split('\n')
+        // A selection that ends at the start of a line does not indent that empty last line.
+        .map((line, index, all) => (index === all.length - 1 && line === '' ? line : TAB_TEXT + line))
+        .join('\n')
+    : TAB_TEXT
+  area.setSelectionRange(from, end)
+  if (!(typeof document.execCommand === 'function' && document.execCommand('insertText', false, text))) {
+    area.setRangeText(text, from, end, 'end')
+    set('code', area.value)
+  }
+  if (lines) area.setSelectionRange(from, from + text.length)
+}
+
 type CodeFieldName = 'code' | 'language' | 'sourceUrl'
 
 interface CodeFieldsProps {
@@ -40,10 +65,7 @@ export function CodeFields({ field, errors, set, touch }: CodeFieldsProps) {
     if (event.key === 'Tab') {
       if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || released.current) return
       event.preventDefault()
-      const area = event.currentTarget
-      const { selectionStart: start, selectionEnd: end } = area
-      area.setRangeText(TAB_TEXT, start, end, 'end')
-      set('code', area.value)
+      indent(event.currentTarget, set)
       return
     }
     if (event.key === 'Escape' && !released.current) {

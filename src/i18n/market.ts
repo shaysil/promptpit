@@ -20,8 +20,8 @@ function load(lang: Lang): Promise<void> {
       i18n.addResourceBundle(lang, 'translation', module.default, true, false)
     })
     // A failed load is not cached, so the next call tries again.
-    pending.catch(() => loaded.delete(lang))
     loaded.set(lang, pending)
+    pending.catch(() => loaded.delete(lang))
   }
   return pending
 }
@@ -30,8 +30,10 @@ function load(lang: Lang): Promise<void> {
 export async function ensureMarketStrings(): Promise<void> {
   if (!watching) {
     watching = true
-    // A language chosen later gets its strings too, so a screen that stays mounted never shows a key.
-    i18n.on('languageChanged', (lng: string) => void load(detectLanguage([lng])).then(() => i18n.emit('loaded')))
+    // A language chosen later gets its strings too, for the next screen that opens (a screen that is open while the
+    // language changes does not exist: the language is chosen in Settings, and the dialogs are modal). A failed load is
+    // tried again by the next `ensureMarketStrings()`.
+    i18n.on('languageChanged', (lng: string) => void load(detectLanguage([lng])).catch(() => {}))
   }
   await Promise.all([load('en'), load(detectLanguage([i18n.language]))])
 }

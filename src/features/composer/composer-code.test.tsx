@@ -1,10 +1,11 @@
 // The Code type and the market listing of the composer (MK.11; MK-spec §1, §2).
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw/http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpDataLayer, DataProvider, type DataLayer } from '@/data'
+import { DATA_ROUTES } from '@shared/data-api.ts'
 import { PATHS, data, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
 import { ensureMarketStrings } from '@/i18n/market'
@@ -12,6 +13,7 @@ import en from '@/i18n/en.json'
 import mk from '@/i18n/market.en.json'
 import { handlers as proxyMocks } from '@/mocks/handlers'
 import { Composer } from './Composer'
+import { ComposerDialog } from './ComposerDialog'
 import { DRAFT_SAVE_MS } from './useComposer'
 
 let seen: Seen[]
@@ -110,6 +112,33 @@ describe('the Code type', () => {
     await userEvent.keyboard('{Tab}')
     expect(box).toHaveValue('a  d')
     expect(box.selectionStart).toBe(3)
+  })
+
+  it('indents each line of a selection over several lines, and keeps them selected', async () => {
+    mount('code')
+    await ready()
+    await paste(codeBox(), 'one\ntwo\nthree')
+    const box = codeBox() as HTMLTextAreaElement
+    box.setSelectionRange(5, 12) // from the middle of "two" to the middle of "three"
+    await userEvent.keyboard('{Tab}')
+    expect(box).toHaveValue('one\n  two\n  three')
+    expect([box.selectionStart, box.selectionEnd]).toEqual([4, 16])
+    await userEvent.keyboard('{Tab}')
+    expect(box).toHaveValue('one\n    two\n    three')
+  })
+
+  it('uses the browser text insertion when it exists, so Undo keeps working', async () => {
+    const insert = vi.fn(() => true)
+    Object.defineProperty(document, 'execCommand', { value: insert, configurable: true })
+    try {
+      mount('code')
+      await ready()
+      await userEvent.click(codeBox())
+      await userEvent.keyboard('{Tab}')
+      expect(insert).toHaveBeenCalledWith('insertText', false, '  ')
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand')
+    }
   })
 
   it('lets Shift+Tab leave, and Escape then Tab leave', async () => {
@@ -263,6 +292,78 @@ describe('the market switch', () => {
   })
 })
 
+describe('the Templates category', () => {
+  const info = (isTemplate: boolean) =>
+    http.get(`*${new URL(DATA_ROUTES.githubRepo('o', 'r'), 'http://localhost').pathname}`, ({ request }) => {
+      const query = new URL(request.url).searchParams
+      const [owner, name] = [query.get('owner')!, query.get('repo')!]
+      return data({
+        owner,
+        name,
+        fullName: `${owner}/${name}`,
+        url: `https://github.com/${owner}/${name}`,
+        description: null,
+        language: null,
+        stars: 0,
+        pushedAt: '2026-01-01T00:00:00Z',
+        defaultBranch: 'main',
+        homepage: null,
+        hasPages: false,
+        live: null,
+        ...(isTemplate ? { isTemplate: true } : {}),
+      })
+    })
+
+  async function listLink(isTemplate: boolean) {
+    server.use(info(isTemplate))
+    mount('link')
+    await ready()
+    await paste(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/acme/starter')
+    await userEvent.click(await screen.findByRole('switch', { name: mk.composer.listing.switch }))
+    return screen.getByRole('combobox', { name: mk.composer.listing.category })
+  }
+
+  it('is offered for a template repository, and a post can use it', async () => {
+    const category = await listLink(true)
+    await waitFor(() => expect(within(category).getByRole('option', { name: mk.market.category.templates })).toBeInTheDocument())
+    await userEvent.selectOptions(category, 'templates')
+    await userEvent.type(screen.getByRole('textbox', { name: mk.composer.listing.title }), 'Starter')
+    await waitFor(() => expect(postButton()).toBeEnabled())
+    await userEvent.click(postButton())
+    await waitFor(() => expect(creates()).toHaveLength(1))
+    expect(creates()[0]!.body).toMatchObject({ type: 'link', listing: { title: 'Starter', category: 'templates' } })
+  })
+
+  it('is not offered for another repository', async () => {
+    const category = await listLink(false)
+    await waitFor(() => expect(seen.some((r) => r.path.includes('/github/repo'))).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(within(category).queryByRole('option', { name: mk.market.category.templates })).toBeNull()
+  })
+})
+
+describe('the Escape key in the code box', () => {
+  it('frees Tab first and closes the dialog only on the second press', async () => {
+    const onClose = vi.fn()
+    const queryClient = new QueryClient()
+    layer = createHttpDataLayer({ queryClient })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DataProvider layer={layer}>
+          <ComposerDialog overlay={{ view: 'compose', type: 'code' }} onClose={onClose} />
+        </DataProvider>
+      </QueryClientProvider>,
+    )
+    const box = await screen.findByRole('textbox', { name: mk.composer.code.label })
+    await userEvent.click(box)
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+})
+
 describe('the tags', () => {
   async function open() {
     mount('code')
@@ -360,10 +461,10 @@ describe('when the send fails', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(en.composer.error.rateLimited)
   })
 
-  it('does not blame the images when the post cannot be listed', async () => {
+  it('says a post that cannot be listed cannot be listed, not that an image expired', async () => {
     server.use(http.post(`*${PATHS.posts}`, () => failure(400, 'invalid_input', 'not_listable')))
     await fill()
     await userEvent.click(postButton())
-    expect(await screen.findByRole('alert')).toHaveTextContent(en.common.actionFailed)
+    expect(await screen.findByRole('alert')).toHaveTextContent(mk.composer.error.notListable)
   })
 })

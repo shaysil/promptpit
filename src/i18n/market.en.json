@@ -4,7 +4,7 @@
       "prompts": "Prompts",
       "prompt_packs": "Prompt packs",
       "agent_skills": "Agent skills",
-      "claude_md": "CLAUDE.md files",
+      "claude_md": "CLAUDE.md and rules",
       "code_snippets": "Code snippets",
       "ui_components": "UI components",
       "templates": "Templates",
@@ -37,7 +37,8 @@
       "listingTitle": "Add a title",
       "listingCategory": "Choose a category",
       "tagInvalid": "Use letters, digits and hyphens",
-      "listingRate": "You're listing fast. Wait a few minutes."
+      "listingRate": "Too many listings in a short time. Wait a few minutes, or turn off the market switch to post now.",
+      "notListable": "This post can't be listed in the market."
     }
   }
 }
