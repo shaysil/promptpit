@@ -229,7 +229,7 @@ describe('the lazy market strings (market.en.json, market.he.json)', () => {
 
   it('keep every key of the code outside the lazy screens in en.json alone: only a screen behind ensureMarketStrings may use market.*.json', () => {
     // The screens behind `ensureMarketStrings()` (src/features/composer/load.ts) and the shared pieces they own.
-    const behind = /^\/src\/(features\/composer\/|features\/market\/(ListingFields|ListingDialog|MarketPanel|ListingNotes|MarketTabs|ReviewsTab|RatingForm|ReviewItem|RatingStars|PrimaryAction|load)|features\/post-card\/(EditPostDialog|edit-post)|app\/dev\/)/
+    const behind = /^\/src\/(features\/composer\/|features\/market\/(ListingFields|ListingDialog|MarketPanel|ListingNotes|MarketTabs|ReviewsTab|RatingForm|ReviewItem|RatingStars|PrimaryAction|MarketPage|MarketSearch|CategoryChips|SortMenu|MarketViewTabs|ListingCard|load)|features\/post-card\/(EditPostDialog|edit-post)|app\/dev\/)/
     const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.*'], { query: '?raw', import: 'default', eager: true })
     const entryKeys = new Set(flatten(en as Tree))
     const exists = (key: string) => entryKeys.has(key) || ['zero', 'one', 'two', 'few', 'many', 'other'].some((form) => entryKeys.has(`${key}_${form}`))

@@ -7,7 +7,7 @@ import { http } from 'msw/http'
 import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { ListingWire, MarketCardWire } from '@shared/market-api.ts'
-import { OTHER, data, empty, failure, record, server, sessionHandlers, type Seen } from './http/test-server'
+import { OTHER, data, empty, failure, post, record, server, sessionHandlers, type Seen } from './http/test-server'
 import {
   useListing,
   useListingRatings,
@@ -69,6 +69,29 @@ const listing = (postId: string, extra: Partial<ListingWire> = {}): ListingWire 
   ...extra,
 })
 const card = (postId: string): MarketCardWire => ({ postId, type: 'prompt', listing: listing(postId), author: OTHER })
+
+describe('posts and the market lists', () => {
+  it('reads the market list and the popular list again after a post is created, edited or deleted', async () => {
+    server.use(
+      http.get('*/api/data/market', () => data({ items: [card('p1')], nextCursor: null } as never)),
+      http.get('*/api/data/market/popular', () => data([] as never)),
+      http.post('*/api/data/posts', () => data(post('p2') as never)),
+      http.patch('*/api/data/posts/p2', () => data(post('p2', { caption: 'edited' }) as never)),
+      http.delete('*/api/data/posts/p2', () => empty()),
+    )
+    const { result } = render(() => ({ list: useMarket({}), popular: usePopularListings() }))
+    await waitFor(() => expect(result.current.popular.status).toBe('ready'))
+    await waitFor(() => expect(result.current.list.status).toBe('ready'))
+    const reads = () => seen.filter((s) => s.method === 'GET' && (s.path === '/api/data/market' || s.path === '/api/data/market/popular')).length
+    expect(reads()).toBe(2)
+    await act(() => layer.posts.create('me', { type: 'text', caption: 'x' }))
+    await waitFor(() => expect(reads()).toBe(4))
+    await act(() => layer.posts.update('me', 'p2', { caption: 'edited' }))
+    await waitFor(() => expect(reads()).toBe(6))
+    await act(() => layer.posts.remove('me', 'p2'))
+    await waitFor(() => expect(reads()).toBe(8))
+  })
+})
 
 describe('useMarket', () => {
   it('reads pages with the offset cursor and keeps a card that two pages both hold once', async () => {

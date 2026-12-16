@@ -69,6 +69,61 @@
       "templateOnly": "Templates is only for template repositories. Choose another category.",
       "removeFirst": "Remove it from the market first.",
       "failed": "Could not save the listing. Try again."
+    },
+    "page": {
+      "searchLabel": "Search the market",
+      "searchPlaceholder": "Search prompts, code and tags",
+      "categories": "Categories",
+      "allCategories": "All",
+      "sortButton": "Sort: {{sort}}",
+      "sort": {
+        "relevance": "Relevance",
+        "newest": "Newest",
+        "saved": "Most saved",
+        "used": "Most used",
+        "rated": "Top rated"
+      },
+      "tabsLabel": "Market views",
+      "tab": {
+        "all": "All",
+        "saved": "Saved",
+        "mine": "My listings"
+      },
+      "listLabel": "Listings",
+      "loading": "Loading the market",
+      "empty": {
+        "title": "Nothing is listed yet",
+        "hint": "Be the first to list something that helped you.",
+        "action": "Create a post"
+      },
+      "noResults": {
+        "title": "Nothing matches",
+        "hint": "Try other words or fewer filters.",
+        "clear": "Clear filters"
+      },
+      "nothingSaved": {
+        "title": "Nothing saved yet",
+        "hint": "Press Save on a listing to keep it here."
+      },
+      "nothingMine": {
+        "title": "You have no listings yet",
+        "hint": "List one of your prompts, code posts or projects.",
+        "action": "Create a post"
+      },
+      "tagFilter": "Tag: {{tag}}",
+      "type": {
+        "prompt": "Prompt",
+        "code": "Code",
+        "link": "Project"
+      },
+      "save": "Save {{title}}",
+      "saveFailed": "Could not save. Try again.",
+      "repo": "Repository",
+      "unsaveFailed": "Could not remove the save. Try again.",
+      "tagFilterRemove": "Tag: {{tag}}, remove the filter",
+      "resultsShown_one": "{{count}} listing shown",
+      "resultsShown_other": "{{count}} listings shown",
+      "resultsNone": "No listings shown"
     }
   },
   "composer": {
