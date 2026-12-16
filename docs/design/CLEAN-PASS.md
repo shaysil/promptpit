@@ -3,8 +3,9 @@
 | | |
 |---|---|
 | Status | Owner decision 2026-12-08; preview approved the same day. Folded into `docs/SPEC.md`. |
-| Revises | `COMMUNITY-LOOK.md` (and `SHOW-AND-TELL.md`). Where they differ, this file wins. |
-| Mockups | `docs/design/clean-pass-shelves.html` (home desktop and phone, post page, full post cards) |
+| Layout | Layout superseded by `NETWORK.md`; only the colour, block, type and shape rules remain authoritative. |
+| Revises | `COMMUNITY-LOOK.md` (and `docs/archive/SHOW-AND-TELL.md`). Where they differ, this file wins. |
+| Mockups | `docs/archive/clean-pass-shelves.html` (home desktop and phone, post page, full post cards) |
 | Approved preview | `.verify/feed-preview.html` and screenshots in `.verify/clean-pass/` |
 | Unchanged | Routes, query params, data, Rubik and DM Mono, the Ring P logo (`icons/`), violet #7C3AED, five-tab phone bar |
 

@@ -2,7 +2,7 @@
 // other, made for the test (see `people` in fixtures.ts). Ann creates the group with Bo and Cy; Dee is added later and sees
 // only what came after; a mention gives Cy an alert in the other context, live, that opens the message.
 import { expect, test } from './fixtures.ts'
-import { composer, isolate, LANGS, log, message, noSidewaysScroll, row, send } from './chat-helpers.ts'
+import { composer, isolate, LANGS, log, message, noSidewaysScroll, row, send, THREAD_URL } from './chat-helpers.ts'
 
 for (const [lang, t] of LANGS) {
   test.describe(`group chat (${lang})`, () => {
@@ -31,7 +31,7 @@ for (const [lang, t] of LANGS) {
       await ann.page.getByRole('checkbox', { name: new RegExp(cy.handle) }).click()
       expect(await noSidewaysScroll(ann.page)).toBe(true)
       await create.click()
-      await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
+      await expect(ann.page).toHaveURL(THREAD_URL)
       await expect(ann.page.getByRole('heading', { level: 1, name: group })).toBeVisible()
       await expect(systemLine(ann.page, system('created', ann.name))).toBeVisible()
 

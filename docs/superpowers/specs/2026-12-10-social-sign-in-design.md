@@ -127,7 +127,7 @@ password remains the way in there.
   `<origin>/api/auth/callback/github`.
 - Google: one OAuth client with both callbacks (`<origin>/api/auth/callback/google`), consent screen **published**
   (testing mode admits only listed people).
-- Put the four values in `.env.local` and Vercel. Never in chat.
+- Put the four values in `.env.local` and the Render dashboard. Never in chat.
 
 ## Left to the builder
 

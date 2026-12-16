@@ -3,7 +3,7 @@
 // language runs never share a conversation. Events cross between the contexts through the server's hub; the 30 s polling
 // stops while the socket is open, so a change that shows within the 5 s expect timeout came over the socket.
 import { expect, test } from './fixtures.ts'
-import { composer, isolate, LANGS, log, message, noSidewaysScroll, row, send } from './chat-helpers.ts'
+import { composer, isolate, LANGS, log, message, noSidewaysScroll, row, send, THREAD_URL } from './chat-helpers.ts'
 
 for (const [lang, t] of LANGS) {
   test.describe(`direct chat (${lang})`, () => {
@@ -29,7 +29,7 @@ for (const [lang, t] of LANGS) {
       await expect(row(bo.page, ann.name)).toHaveCount(0)
       await send(ann.page, t, 'hello from ann')
       expect(JSON.parse(String((await frame).payload))).toHaveProperty('t')
-      await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
+      await expect(ann.page).toHaveURL(THREAD_URL)
       await expect(message(ann.page, t, 'hello from ann')).toBeVisible()
       await expect(row(bo.page, ann.name)).toBeVisible()
       await row(bo.page, ann.name).click()
