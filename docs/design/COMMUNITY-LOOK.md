@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Chosen by the owner on 2026-12-07 ("update the design of the system to look more like" the Figma file below). Folded into `docs/SPEC.md` §7 the same day. |
-| Revises | Show and Tell (`docs/design/SHOW-AND-TELL.md`, built in milestone MR). Everything in Show and Tell still applies **except what this file changes.** |
+| Revises | Show and Tell (`docs/archive/SHOW-AND-TELL.md`, built in milestone MR). Everything in Show and Tell still applies **except what this file changes.** |
 | Reference | Figma "Community App (Community)": `https://www.figma.com/design/oKH4g1xRYIi4anQsge9GFL/Community-App--Community-` (five phone screens: feed, my communities, community about, challenges, sessions). Colours were read from the file's selection colours on 2026-12-07. |
 | Preview | `.verify/feed-preview-community.html` (static page with the real seed data; not app code) |
 

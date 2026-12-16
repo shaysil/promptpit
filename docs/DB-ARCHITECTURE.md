@@ -4,7 +4,7 @@
 |---|---|
 | Status | Describes the database as built, 2026-12-14 (migrations `0000`–`0006`, branch `phase-1`) |
 | Source of truth | `api/_db/schema.ts` (tables), `drizzle/*.sql` (applied DDL), `api/_data/repos/*` (how rows change) |
-| Related | SPEC §8.3–§8.8; `docs/superpowers/specs/2026-12-04-shared-database-design.md` (why a shared DB), `2026-12-11-images-and-mentions-design.md` (IM-spec), `2026-12-11-realtime-and-chat-design.md` (RC-spec) |
+| Related | SPEC §8.3–§8.8; `docs/archive/2026-12-04-shared-database-design.md` (why a shared DB), `2026-12-11-images-and-mentions-design.md` (IM-spec), `2026-12-11-realtime-and-chat-design.md` (RC-spec) |
 
 This document explains how the data is stored and why. When it and the code disagree, the code wins; update this file in the same commit as the schema change.
 

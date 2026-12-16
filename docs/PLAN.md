@@ -1,6 +1,6 @@
 # PromptPit Phase 1 Implementation Plan
 
-> **For agentic workers:** this plan is executed with superpowers:subagent-driven-development as configured in `PROMPT.md`. Implementers run one task each; the orchestrator ticks a task's box after review and checks pass. Task IDs (`M3.2`) appear in commit messages.
+> **For agentic workers:** this plan is executed with superpowers:subagent-driven-development as configured in `docs/archive/PROMPT.md`. Implementers run one task each; the orchestrator ticks a task's box after review and checks pass. Task IDs (`M3.2`) appear in commit messages.
 
 **Goal:** Build PromptPit Phase 1, a bilingual (English/Hebrew), installable cohort social network with real accounts (email + password, invite code) and one shared Postgres database, seeded with a lively demo world (§1, §13.1 2026-12-04).
 
@@ -16,7 +16,7 @@
 
 **Tech stack:** Vite 8, React 19, TypeScript 7, Tailwind 4, shadcn CLI 4, React Router 8, TanStack Query 5, zod 4, i18next + react-i18next, lucide-react 1 + simple-icons 16, react-markdown 10, Shiki 4, vite-plugin-pwa 2, open-graph-scraper 6, Neon Postgres (local: Docker `postgres`, same major), Drizzle ORM 0.45 + drizzle-kit 0.31, `pg`, Better Auth 1.7, Vitest 5, Testing Library, Playwright, MSW 3.
 
-**Spec:** `docs/SPEC.md` (cite §). Design for the 2026-12-04 change: `docs/superpowers/specs/2026-12-04-shared-database-design.md`. Visual reference: `docs/design/visual-directions.html`, column A. Orchestration: `PROMPT.md`.
+**Spec:** `docs/SPEC.md` (cite §). Design for the 2026-12-04 change: `docs/archive/2026-12-04-shared-database-design.md`. Visual reference: `docs/archive/visual-directions.html`, column A. Orchestration: `docs/archive/PROMPT.md`.
 
 **Order of delivery:** M0, M1, M2, M3, **MS (GitHub and Google sign-in)**, **MW (sign-in pages and Pit)**, **MP (Pit in the app)**, **M10.1–M10.2 (first deploy)**, M4, M5, M6, M7, M8, M9, **M10.3 (final redeploy and device test)** (§11).
 
@@ -122,11 +122,11 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 
 ---
 
-## M0: Repo, tooling, scaffolding (orchestrator, PROMPT.md Step 3)
+## M0: Repo, tooling, scaffolding (orchestrator, docs/archive/PROMPT.md Step 3)
 **Done when:** git initialized; Vite + React + TS + Tailwind + shadcn run; lint, typecheck, Vitest and Playwright wired; cross-platform scripts; `.env.example` exists.
 
 - [x] **M0.1 Repository and scaffold** (§8.1, §8.2)
-  1. git init, `.gitignore` (per PROMPT.md, plus `!.env.e2e`), initial commit, branch `phase-1`.
+  1. git init, `.gitignore` (per docs/archive/PROMPT.md, plus `!.env.e2e`), initial commit, branch `phase-1`.
   2. docs-researcher confirms current setup steps for: Vite 8 react-ts, `@tailwindcss/vite`, shadcn CLI 4 for Vite (TS 7 without `baseUrl`, `@/*` alias, RTL option), React Router 8, Vitest 5, Playwright, MSW 3, Fontsource variable packages (Archivo with the `wdth` axis, Heebo, Red Hat Mono), i18next + react-i18next, ulidx, fake-indexeddb.
   3. Scaffold in `../promptpit-scaffold`, copy into the root, delete the temp folder.
   4. Install runtime deps: react, react-dom, react-router, @tanstack/react-query, dexie, dexie-react-hooks, zod, i18next, react-i18next, lucide-react, simple-icons, ulidx, sonner.
@@ -145,8 +145,8 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
   - `.env.e2e`: `VITE_MOCK_API=1` (committed; no secrets).
   - npm scripts: `dev`, `dev:e2e`, `typecheck`, `lint`, `test`, `check` (typecheck + lint + test, no `--fix`, no snapshot updates), `e2e`, `build`, `verify` (check + e2e + build; extended in M9).
   - Smoke tests: `src/app/smoke.test.tsx` renders the app; `tests/e2e/smoke.spec.ts` opens `/` and sees "PromptPit".
-- [x] **M0.3 Claude Code setup and the green gate** (PROMPT.md Step 3.5–3.9)
-  1. `CLAUDE.md`, `.claude/agents/*.md` (from PROMPT.md appendix), `scripts/lint-changed.mjs`, `.env.example` (`GITHUB_TOKEN=`).
+- [x] **M0.3 Claude Code setup and the green gate** (docs/archive/PROMPT.md Step 3.5–3.9)
+  1. `CLAUDE.md`, `.claude/agents/*.md` (from docs/archive/PROMPT.md appendix), `scripts/lint-changed.mjs`, `.env.example` (`GITHUB_TOKEN=`).
   2. Owner approvals: settings.json, Playwright MCP, restart.
   3. `npm run verify` green; commit.
 
@@ -250,7 +250,7 @@ Removed by M2.10: `src/data/dexie/`, `fake-indexeddb` setup, `public/seed/`.
 
 ## MR: Show and Tell redesign (owner decision 2026-12-07)
 
-Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SHOW-AND-TELL.md`; mockups `docs/design/show-and-tell.html`). **Runs next, before M2.6**, and must be done before M2.11 and M3, which build screens on it. Behaviour, routes, data and i18n keys are unchanged except where noted. Items SPEC marks *proposed* use the owner's answers to SHOW-AND-TELL.md §9 (recorded in Notes before MR.1 starts). The M2 database and server work is not affected.
+Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/archive/SHOW-AND-TELL.md`; mockups `docs/archive/show-and-tell.html`). **Runs next, before M2.6**, and must be done before M2.11 and M3, which build screens on it. Behaviour, routes, data and i18n keys are unchanged except where noted. Items SPEC marks *proposed* use the owner's answers to SHOW-AND-TELL.md §9 (recorded in Notes before MR.1 starts). The M2 database and server work is not affected.
 
 - [x] **MR.1 Tokens and fonts** (§7.1, §7.2, §6.13 theme colour)
   - **First:** add the font packages through the dependency-check skill: `@fontsource-variable/rubik` and `@fontsource/dm-mono` (5.3.1, researched 2026-12-07: OFL-1.1, Fontsource repo, registry signatures and provenance). Add both to `scripts/deps-policy.json` with the vetting notes. Remove `@fontsource-variable/{archivo,heebo,red-hat-mono}` from `package.json` and the policy once nothing imports them. `npm run deps:check` green.
@@ -283,7 +283,7 @@ Re-skins the M1 build from Pit Board to Show and Tell (SPEC §7; `docs/design/SH
 - [x] **MR.4 Dev gallery, test sweep and visual verification** (§7, §9, §10.1)
   - **Files:** `src/app/dev/UiGallery.tsx` (+ test), `tests/e2e/gallery-a11y.spec.ts`, any remaining test that asserts Pit Board specifics, `CLAUDE.md` only if a rule needs a correction found here.
   - **Produces:** the gallery shows every token (with contrast labels), both fonts, all Button variants, pill tabs and chips, inputs, the round Avatar at each size and tint, and static mockups of the prompt bubble (with Copy prompt and Show full prompt), the output bubble and the repo card in light and dark, LTR and RTL. These static pieces are the reference the M3 post card implements.
-  - **Gate:** `npm run verify` green, then a ui-verifier pass of `/dev/ui` and the shell routes against `docs/design/show-and-tell.html` at phone (390 × 844) and desktop (1280 × 800), light and dark, English and Hebrew. Fix what it finds, then tick MR.1–MR.4.
+  - **Gate:** `npm run verify` green, then a ui-verifier pass of `/dev/ui` and the shell routes against `docs/archive/show-and-tell.html` at phone (390 × 844) and desktop (1280 × 800), light and dark, English and Hebrew. Fix what it finds, then tick MR.1–MR.4.
 
 ## MC: Community look (owner decision 2026-12-07)
 
@@ -306,7 +306,7 @@ Re-skins the MR build to the Community look (`docs/design/COMMUNITY-LOOK.md`, SP
 
 > **Superseded 2026-12-09:** the Shelves home, large tiles, prompt cards, compact rows, filter chips, the top-bar New post button and the copy button inside the prompt block give way to the network layout (MN below). Tokens, type scale, radii, the direction rule and the prompt and output block looks from CP.1 to CP.3 stay.
 
-`docs/design/CLEAN-PASS.md` (SPEC §6, §7, §9 as amended) with mockups `docs/design/clean-pass-shelves.html` and the approved preview `.verify/feed-preview.html` (screenshots `.verify/clean-pass/`). CP.1 to CP.3 need no data and run now; the home screen and post page themselves are M3 (they need M2.9 to M2.11). Routes, query params, data and fonts do not change.
+`docs/design/CLEAN-PASS.md` (SPEC §6, §7, §9 as amended) with mockups `docs/archive/clean-pass-shelves.html` and the approved preview `.verify/feed-preview.html` (screenshots `.verify/clean-pass/`). CP.1 to CP.3 need no data and run now; the home screen and post page themselves are M3 (they need M2.9 to M2.11). Routes, query params, data and fonts do not change.
 
 - [x] **CP.1 Tokens, type scale, radii, colour roles, text direction** (§7.1–§7.3, §9)
   - `--brand-line`; dark tints and dark `--on-tint`; the §7.2 type roles only; radii pill / 16 (`card`) / 12 (`panel`), removing `bubble`, `tile`, `input`, `cover`, `tail`; secondary Button neutral; Avatar: current user on their own tint (drop the `brand` and `onTint` variants if unused), no initials below 28 px; chips (current = `--ink` fill); update `utils.ts` lists, contrast tests (all new pairs in both themes) and component tests.
@@ -2152,7 +2152,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
   1. Run `db:migrate -- --remote` if the schema changed, then `vercel deploy --prod` after the owner says go.
   2. ui-verifier on the production URL: feed, compose, code viewer, live viewer, Hebrew, and the CSP headers present.
   3. The owner installs on Android and iPhone and reports back.
-  4. Record the results in the Notes and send the final report (PROMPT.md "Phase 1 is done when").
+  4. Record the results in the Notes and send the final report (docs/archive/PROMPT.md "Phase 1 is done when").
 
 ---
 
@@ -2161,7 +2161,7 @@ Owner-only steps (AWS `--dev` setup for IM.1, deploy checkpoints) are the only s
 - **2026-12-09 Network layout** (owner decision, `docs/design/NETWORK.md`): SPEC amended (§6.1, §6.3, §6.4.3, §6.5.3, §6.7, §6.9, §7.4, §13.1), CLAUDE.md and ui-verifier point to NETWORK.md and network.html, the design skill was replaced, and plan milestone MN was added after CP. The Shelves tasks (CP.2 top bar items, CP.3 prompt card and post row, M3.5) are superseded; M5.3 returns as the side columns (MN.3). Colour tokens, the Ring P logo and the icons are untouched.
 _(The orchestrator appends dated entries here: deviations from the spec, skipped review nits, Lighthouse numbers, owner decisions.)_
 
-- **2026-11-29 Plan approval.** The owner said "start the build from PROMPT.md"; taken as approval of this plan.
+- **2026-11-29 Plan approval.** The owner said "start the build from docs/archive/PROMPT.md"; taken as approval of this plan.
 - **2026-11-29 M0 versions** (npm, verified by research): vite 8.4.0, @vitejs/plugin-react 6.3.0, typescript 7.0.2, tailwindcss 4.3.5, shadcn 4.23.1, react 19.3.1, react-router 8.5.3, vitest 5.1.2, @playwright/test 1.65.1, msw 3.0.8, i18next 27.2.10, react-i18next 18.0.3, @tanstack/react-query 5.108.4, dexie 4.4.7, zod 4.6.7, lucide-react 1.84.0, simple-icons 16.39.0. jsdom resolved to 29.1.1 (peer range), not 31.
 - **2026-11-29 M0 tooling facts for later tasks:**
   - Lint is oxlint (template default). typescript-eslint does not support TS 7 (no compiler API until 7.1), so there is no typed ESLint. The §8.3 Dexie boundary is enforced by the M2.2 architecture test.
@@ -2170,9 +2170,9 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - MSW 3: handlers import from `msw/http`; `listen({ onUnhandledFrame: 'error' })` (renamed from onUnhandledRequest).
   - `tsconfig.node.json` (api, shared, vite, tests, root configs) uses `module: nodenext`, so relative imports there need `.ts` extensions. `shared/` is included in both tsconfigs.
   - The smoke unit test is `src/app/smoke.test.tsx` and imports `@/App` (a placeholder until M1.4).
-- **2026-11-29 M0.3:** Playwright MCP was already configured at user scope and connected, so the project-scope `claude mcp add` (PROMPT.md Step 3.8b) was skipped. The custom agents loaded without a restart.
+- **2026-11-29 M0.3:** Playwright MCP was already configured at user scope and connected, so the project-scope `claude mcp add` (docs/archive/PROMPT.md Step 3.8b) was skipped. The custom agents loaded without a restart.
 - **2026-11-29 Owner request: dependency supply-chain check.** All 404 installed packages come from registry.npmjs.org with sha512 hashes and valid registry signatures (149 also have provenance attestations), and `npm audit` found 0 vulnerabilities. The 37 direct dependencies were vetted against their official repos. This is now enforced by `npm run deps:check` (part of `verify`), the `dependency-check` skill, and a proposed PostToolUse(Bash) hook (`scripts/deps-hook.mjs`). **Every task that adds a dependency must pass `deps:check` and record the vetted package in `scripts/deps-policy.json`.**
-- **2026-11-29 Owner approvals (M0.3):** `.claude/settings.json` approved as in PROMPT.md Step 3.8a, plus a second PostToolUse hook (`Bash` → `scripts/deps-hook.mjs`). Both hooks were confirmed live in-session without a restart. The owner also asked for `.npmrc` with `ignore-scripts=true`: no package runs install scripts, and `deps:check` fails if the setting is lost. A clean `npm ci` + `npm run verify` passed with it. **If a future dependency needs its install script, ask the owner; don't disable the setting.**
+- **2026-11-29 Owner approvals (M0.3):** `.claude/settings.json` approved as in docs/archive/PROMPT.md Step 3.8a, plus a second PostToolUse hook (`Bash` → `scripts/deps-hook.mjs`). Both hooks were confirmed live in-session without a restart. The owner also asked for `.npmrc` with `ignore-scripts=true`: no package runs install scripts, and `deps:check` fails if the setting is lost. A clean `npm ci` + `npm run verify` passed with it. **If a future dependency needs its install script, ask the owner; don't disable the setting.**
 - **2026-11-29 M1 review decisions:**
   - **Hebrew copy style:** impersonal/infinitive phrasing ("אפשר לחזור לפיד") so the UI never picks a grammatical gender for the reader; noun-form buttons (שמירה, ביטול, מחיקה). Nav "Post" is "פוסט חדש"; the composer submit stays "פרסום" → "פורסם". Theme setting is "ערכת נושא".
   - **Language detection (§9):** the browser's *top* supported language wins (`['en-US','he']` → en). The Interfaces comment "first entry starting 'he'" is read as "first supported entry".
@@ -2214,7 +2214,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
   - Skipped nits: the adapted bootstrap real-component test could also assert a translated `t()` string; a comment in input-group.tsx has a broken line.
 - **2026-12-03 M1 gate:** `npm run verify` exit 0: typecheck, lint (warnings only: shadcn only-export-components, theme-boot unused catch params), unit 158/158, deps:check 9/9, e2e green, build OK. Initial JS 488.7 kB raw / **156.0 kB gzip** (budget ≈200); ComposeOverlay lazy 17.5 kB gzip.
 - **2026-11-29 M0 done.** `npm run verify` passed: typecheck, lint (1 warning, shadcn `button.tsx` only-export-components), unit 1/1, deps:check 9/9, e2e 2/2 (phone, desktop), build.
-- **2026-12-04 Plan revised for the shared database** (owner-approved design `docs/superpowers/specs/2026-12-04-shared-database-design.md`; SPEC amended in §1–§4, §6, §8, §10–§13).
+- **2026-12-04 Plan revised for the shared database** (owner-approved design `docs/archive/2026-12-04-shared-database-design.md`; SPEC amended in §1–§4, §6, §8, §10–§13).
   - **M2 rewritten** as M2.3–M2.12 (Docker Postgres and test harness; shared domain and rules; schema, seed, unseed; route plumbing and dev bridge; auth server; posts/comments/likes routes; users/friends/notifications/prefs routes; HTTP client layer; auth screens and e2e harness; dev-only demo tools). M2.1 and M2.2 stay unticked pending review; their superseded parts are noted under each task.
   - **Moved:** the dev bridge and `api/_lib/http.ts` from M6.1 to M2.6 (data and auth routes need them first); the §6.2 screens from M9.1 to M2.11; the first deploy (M10.1–M10.2) to right after M3, with M10.3 as the final redeploy and device test.
   - **M1.4 fixture note superseded:** the e2e fixture no longer presets `pp.session`; M2.11 adds the `account` option and storage states from real sign-ups.
@@ -2255,7 +2255,7 @@ _(The orchestrator appends dated entries here: deviations from the spec, skipped
 - **2026-12-07 MR.3 and MR.4 passed review; milestone MR done.** MR.3 (62b0b21, fix round 3f28fe2) and MR.4 (40aae8a, fix round 5869afa) were built in parallel, MR.4 in a git worktree, and merged in 5da3e69. Gate: `npm run verify` exit 0 (unit 807/807 in 52 files, deps:check green, e2e 50 passed / 20 skipped, build OK); ui-verifier PASS on `/dev/ui`, `/`, `/people`, `/alerts`, `/settings` at 390 and 1280 px, light/dark, en/he, plus 1024 px, compose on phone and desktop, and focus (screenshots in `.verify/MR/`). **For M3.3/M4.1 (actions row):** the 20 px stacked liker avatars read cramped (initials overlap, tiny text); in the real row prefer 22-24 px with a 2 px `--bg` ring and at most three, as the mockup does.
 - **2026-12-07 MR.2 passed review** (13273c8, fix round fff4570; `npm run check` 735/735, build OK, e2e gallery-a11y + shell green). Should-fix fixed: `cn` is configured with the type roles, radii and shadow (import it only from `@/lib/utils`), so `text-<role>` and `text-<colour>` no longer cancel each other.
 - **2026-12-07 MR.1 passed review** (f5e0209, fix round 2ac40da; `npm run check` 678/678, `npm run build` and `deps:check` green). Should-fix items fixed: the removed-token pattern now really matches (shared in `shared/design/removed-tokens.ts`, with catch tests), and the `web` project reads `.css?raw` so the architecture CSS scan is no longer empty (guarded). Owner chose light `--unread` #FEF4F0.
-- **2026-12-07 Visual direction changed to Show and Tell** (owner decision; `docs/design/SHOW-AND-TELL.md`, mockups `docs/design/show-and-tell.html`). SPEC §7 replaced; §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10, §6.13 and §13.1 amended; CLAUDE.md, PROMPT.md and the ui-verifier updated. New milestone **MR** (MR.1–MR.4) runs next, before M2.6, and before M2.11 and M3. M1 tasks stay ticked: MR re-skins what they built. Later UI tasks (M2.11, M3–M9) follow §7 as amended: the post card has no container, the prompt is a vermilion bubble, avatars are round, the phone has four tabs plus the floating New post button, and the feed has no composer row. **Owner answers to SHOW-AND-TELL.md §9 (2026-12-07):** all recommendations accepted (SPEC §13.1 lists them). Both live rows are kept: the feed's Live this week (M3.5) and the profile's Live apps (M5.2) share one tile component; the MR.4 gallery shows a static tile row.
+- **2026-12-07 Visual direction changed to Show and Tell** (owner decision; `docs/archive/SHOW-AND-TELL.md`, mockups `docs/archive/show-and-tell.html`). SPEC §7 replaced; §3.3, §6.1, §6.3, §6.4.3, §6.9, §6.10, §6.13 and §13.1 amended; CLAUDE.md, docs/archive/PROMPT.md and the ui-verifier updated. New milestone **MR** (MR.1–MR.4) runs next, before M2.6, and before M2.11 and M3. M1 tasks stay ticked: MR re-skins what they built. Later UI tasks (M2.11, M3–M9) follow §7 as amended: the post card has no container, the prompt is a vermilion bubble, avatars are round, the phone has four tabs plus the floating New post button, and the feed has no composer row. **Owner answers to SHOW-AND-TELL.md §9 (2026-12-07):** all recommendations accepted (SPEC §13.1 lists them). Both live rows are kept: the feed's Live this week (M3.5) and the profile's Live apps (M5.2) share one tile component; the MR.4 gallery shows a static tile row.
 - **2026-12-07 M2.5 passed review** (3eee7ed, fix round bbfd03c; `npm run check` 609/609). Should-fix items fixed: seed inserts target their primary keys (a clashing handle or email now fails the seed instead of leaving an orphan user), and `notifications.updated_at` no longer moves when an alert is marked read. `SEED_VERSION` stays 2: nothing is deployed yet, so no seeded database needs to be treated as outdated.
 - **2026-12-04 M2.3 and M2.4 passed review** (fix round b9fb382, 6e0c786; `npm run check` 517/517 after recreating the container, which now reports `fsync`, `synchronous_commit` and `full_page_writes` off). M2.4 passed with nits only, all fixed. M2.3's should-fix items (fsync never applied, unguarded `server` project, a racy marker test, `getDb()` falling back to the dev database) are fixed. Skipped: the hex rule still flags `href={'#x'}` and `to="/x#y"`; widen it if that ever bites.
 - **2026-12-04 M2.3 and M2.4 review fix round:**

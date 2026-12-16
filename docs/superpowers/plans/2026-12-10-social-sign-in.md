@@ -17,7 +17,7 @@
 - Server-only variables: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. A provider is on only when both of its values are set. Never read `.env.local`.
 - Provider access, refresh and ID tokens are never stored.
 - No new dependency. If one turns out to be needed, stop and follow the `dependency-check` skill.
-- Branch `phase-1`; commits `feat(MS.n): <summary> (§6.2)`. Stage files by name; leave the untracked `Claude outputs/` and `docs/design/C. Ring P-html*` alone.
+- Branch `phase-1`; commits `feat(MS.n): <summary> (§6.2)`. Stage files by name; leave the untracked `Claude outputs/` and `docs/archive/C. Ring P-html*` alone.
 - Each task ends with `npm run check` green.
 
 ## Review Focus
