@@ -4,7 +4,7 @@
 // only. (Until RD.4 the same assertions read a JSON config file instead of this function.)
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { securityHeaders, socketOrigin } from './headers.ts'
+import { securityHeaders, serveOverHttps, socketOrigin } from './headers.ts'
 
 /** `default-src 'self'; img-src 'self' https:` into { 'default-src': ["'self'"], 'img-src': ["'self'", 'https:'] }. */
 function parseCsp(value: string): Record<string, string[]> {
@@ -139,5 +139,33 @@ describe('socketOrigin (RC.9)', () => {
 
   it('answers undefined for anything that is not an http(s) address', () => {
     for (const bad of ['', 'pp.test', 'ftp://pp.test', 'javascript:alert(1)', 'wss://pp.test', 'not a url']) expect(socketOrigin(bad), bad).toBeUndefined()
+  })
+})
+
+describe('Strict-Transport-Security', () => {
+  it('is absent by default, so local http never pins localhost', () => {
+    expect(securityHeaders()['Strict-Transport-Security']).toBeUndefined()
+    expect(securityHeaders({ hsts: false })['Strict-Transport-Security']).toBeUndefined()
+  })
+
+  it('is one year, with no includeSubDomains and no preload, when asked', () => {
+    expect(securityHeaders({ hsts: true })['Strict-Transport-Security']).toBe('max-age=31536000')
+  })
+
+  it('changes nothing else in the set', () => {
+    const { 'Strict-Transport-Security': _hsts, ...rest } = securityHeaders({ hsts: true })
+    expect(rest).toEqual(securityHeaders())
+  })
+})
+
+describe('serveOverHttps', () => {
+  it('is true for a public https origin', () => {
+    expect(serveOverHttps('https://promptpit.onrender.com')).toBe(true)
+    expect(serveOverHttps('https://pp.test:8443/app')).toBe(true)
+  })
+
+  it('is false for http, for local hosts and for anything that is not an address', () => {
+    for (const origin of ['http://promptpit.onrender.com', 'http://localhost:3000', 'https://localhost:3000', 'https://127.0.0.1', 'https://[::1]:3000', 'https://app.localhost', '', 'not a url', 'ftp://pp.test'])
+      expect(serveOverHttps(origin), origin).toBe(false)
   })
 })

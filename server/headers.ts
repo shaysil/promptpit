@@ -7,6 +7,8 @@ export interface SecurityHeaderOptions {
   connectSrc?: readonly string[]
   /** Extra `img-src` sources, after the base ones (`'self' https: data: blob:`). */
   imgSrc?: readonly string[]
+  /** Send `Strict-Transport-Security`. Only for a server that is reached over https (`serveOverHttps`), never on local http. */
+  hsts?: boolean
 }
 
 function contentSecurityPolicy(options: SecurityHeaderOptions): string {
@@ -45,8 +47,28 @@ export function socketOrigin(origin: string): string | undefined {
   }
 }
 
+/**
+ * Whether the public origin is a real https site, so HSTS may be sent: an `http:` origin (`npm run dev`, `dev:e2e`, `npm start`
+ * on localhost) and any local host never get it, because the browser would pin that host to https. Render ends TLS in front of the
+ * Node process (it sees plain http), so the configured public origin (`BETTER_AUTH_URL`) is the signal, not the socket.
+ */
+export function serveOverHttps(origin: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(origin)
+    if (protocol !== 'https:') return false
+    return !(hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '127.0.0.1' || hostname === '[::1]')
+  } catch {
+    return false
+  }
+}
+
+// One year, on the exact host only. No `includeSubDomains` (the app is a single host, and the parent `onrender.com` is not ours) and
+// no `preload` (the host is a subdomain of a shared platform domain, and a preload entry is close to permanent).
+const HSTS = 'max-age=31536000'
+
 export function securityHeaders(options: SecurityHeaderOptions = {}): Record<string, string> {
   return {
+    ...(options.hsts ? { 'Strict-Transport-Security': HSTS } : {}),
     'Content-Security-Policy': contentSecurityPolicy(options),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
