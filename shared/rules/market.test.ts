@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { RepoRef } from '../domain/types.ts'
+import type { Post, RepoRef } from '../domain/types.ts'
+import { searchKey } from './mentions.ts'
 import {
   LISTING_CATEGORIES,
   MARKET,
@@ -83,6 +84,22 @@ describe('isListable', () => {
     expect(isListable({ type: 'code' })).toBe(true)
   })
 
+  it('narrows a real Post so a link keeps its type and feeds primaryActionFor (checked by tsc)', () => {
+    const post: Post = {
+      id: 'p1',
+      authorId: 'u1',
+      createdAt: '2026-12-16T00:00:00.000Z',
+      likeCount: 0,
+      commentCount: 0,
+      type: 'link',
+      url: repo.url,
+      repo,
+    }
+    if (!isListable(post)) throw new Error('expected a listable post')
+    if (post.type === 'link') expect(post.repo.name).toBe('kit')
+    expect(primaryActionFor(post, true)).toBe('use_template')
+  })
+
   it('accepts a link post only with a repo', () => {
     expect(isListable({ type: 'link' })).toBe(false)
     expect(isListable({ type: 'link', repo })).toBe(true)
@@ -130,6 +147,11 @@ describe('normalizeTag', () => {
   it('turns spaces into hyphens', () => {
     expect(normalizeTag('Next JS')).toBe('next-js')
     expect(normalizeTag('a   b')).toBe('a-b')
+  })
+
+  it('strips invisible bidi marks', () => {
+    expect(normalizeTag('\u200Fשלום')).toBe('שלום')
+    expect(normalizeTag('a\u200Eb')).toBe('ab')
   })
 
   it('folds accents', () => {
@@ -180,15 +202,23 @@ describe('marketSearchText', () => {
 
   it('includes every field and tolerates missing ones', () => {
     const text = marketSearchText({
-      title: 'T',
-      tags: ['a', 'b'],
+      title: 'TitleX',
+      tags: ['tag1', 'tag2'],
       notes: 'NOTES',
       caption: 'CAP',
       prompt: 'PROMPT',
       code: 'CODE',
     })
-    for (const part of ['t', 'a', 'b', 'notes', 'cap', 'prompt', 'code']) expect(text).toContain(part)
+    for (const part of ['titlex', 'tag1', 'tag2', 'notes', 'cap', 'prompt', 'code']) expect(text).toContain(part)
     expect(marketSearchText({ title: 'Only', tags: [] })).toContain('only')
+  })
+
+  it('matches niqqud both ways and mixed-case English', () => {
+    const plain = marketSearchText({ title: 'שלום עולם', tags: [] })
+    const pointed = marketSearchText({ title: 'שָׁלוֹם עוֹלָם', tags: [] })
+    expect(plain).toContain(searchKey('שָׁלוֹם'))
+    expect(pointed).toContain(searchKey('שלום'))
+    expect(marketSearchText({ title: 'react hooks', tags: [] })).toContain(searchKey('ReAcT'))
   })
 
   it('keeps title and tags ahead of the body', () => {

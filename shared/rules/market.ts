@@ -27,7 +27,7 @@ export const MARKET = {
   languageMax: 30,
   /** Fewer ratings than this show "New" and the count, not an average. */
   ratingsForAverage: 3,
-  /** Bayesian prior for "Top rated": a listing starts at 3.5 with the weight of 3 ratings. Tune here only. */
+  /** Bayesian prior for "Top rated": a listing starts at 3.5 with the weight of 3 ratings. A change also needs a migration of `listings.bayes_score`; the MK.4 equality test guards it. */
   bayesPrior: 3.5,
   bayesWeight: 3,
   popularDays: 30,
@@ -66,7 +66,7 @@ export type ListablePost =
   | { type: 'code'; repo?: undefined }
   | { type: 'link'; repo: RepoRef }
 
-export function isListable(post: PostShape): post is ListablePost {
+export function isListable<P extends PostShape>(post: P): post is P & ListablePost {
   if (post.type === 'prompt' || post.type === 'code') return true
   return post.type === 'link' && post.repo !== undefined
 }
@@ -94,14 +94,14 @@ export function canTemplateCategory(isTemplate: boolean | undefined): boolean {
 const TAG_RE = /^[a-z0-9א-ת]+(-[a-z0-9א-ת]+)*$/
 
 /**
- * One tag as stored: trimmed, no combining marks (niqqud, accents), lower case, runs of spaces become one `-`.
+ * One tag as stored: trimmed, no combining marks (niqqud, accents) or invisible format marks (bidi marks), lower case, runs of spaces become one `-`.
  * Null when it is empty, longer than `MARKET.tagMax`, or has anything but Hebrew or Latin letters, digits and inner `-`.
  */
 export function normalizeTag(raw: string): string | null {
   const tag = raw
     .trim()
     .normalize('NFD')
-    .replace(/\p{Mn}/gu, '')
+    .replace(/[\p{Mn}\p{Cf}]/gu, '')
     .toLocaleLowerCase('en')
     .replace(/\s+/g, '-')
   if (tag.length === 0 || tag.length > MARKET.tagMax || !TAG_RE.test(tag)) return null
