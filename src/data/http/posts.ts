@@ -87,6 +87,8 @@ export function createPosts(ctx: HttpContext, fetchImpl?: typeof fetch): PostsRe
     async create(authorId, input) {
       await ctx.me(authorId)
       const post = await ctx.call('POST', DATA_ROUTES.posts(), wire.post, input)
+      // A post can be listed in the same request, and a listing's card and the popular list read the post.
+      ctx.invalidate(keys.marketLists, keys.marketPopular)
       await changed()
       return post
     },
@@ -95,6 +97,8 @@ export function createPosts(ctx: HttpContext, fetchImpl?: typeof fetch): PostsRe
       const post = await onOwnPost(ctx.call('PATCH', DATA_ROUTES.post(id), wire.post, patch))
       // An edit of the images changes what the person has stored (the server deletes the removed ones).
       if (patch.images) ctx.invalidate(keys.mediaUsage, keys.mediaCohort)
+      // A listed post's search text and card (preview, repo) come from the post.
+      ctx.invalidate(keys.marketLists, keys.marketPopular)
       await changed()
       patchPost(queryClient, id, () => post)
       return post
@@ -107,6 +111,9 @@ export function createPosts(ctx: HttpContext, fetchImpl?: typeof fetch): PostsRe
       // Gone from the screen now, not when the feed has been read again (which may fail).
       dropPost(queryClient, id)
       queryClient.removeQueries({ queryKey: keys.post(id) })
+      // The post's listing, saves and ratings go with it.
+      queryClient.removeQueries({ queryKey: keys.listing(id) })
+      ctx.invalidate(keys.marketLists, keys.marketPopular)
       ctx.invalidate(keys.feeds, keys.userPostsAll, keys.userProjectsAll, keys.models, keys.notifications, keys.live, keys.postCountsAll)
     },
     async refreshRepoRef(postId, repo) {

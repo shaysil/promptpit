@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import type { MarketCardWire } from '@shared/market-api.ts'
+import { useOverlay } from '@/app/overlay'
+import { useBreakpoint } from '@/app/useBreakpoint'
 import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { PageHeader } from '@/components/PageHeader'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMarket, type CursorPagedState } from '@/data/market-hooks'
 import { isolate } from '@/lib/bidi'
@@ -69,10 +71,18 @@ function MoreOnScroll({ market }: { market: CursorPagedState<MarketCardWire> }) 
 
 function Nothing({ params, filtered, clear }: { params: MarketParams; filtered: boolean; clear: () => void }) {
   const { t } = useTranslation()
+  const { overlay, open } = useOverlay()
+  const navigate = useNavigate()
+  const phone = useBreakpoint() === 'phone'
+  // The house pattern (the composer card, the new-member card): the dialog from 640 px, the composer's own screen on phones.
+  const compose = () => {
+    if (phone) void navigate('/compose')
+    else if (overlay?.view !== 'compose') open({ view: 'compose' })
+  }
   const create = (
-    <Link to="/compose" className={buttonVariants()}>
+    <Button aria-haspopup={phone ? undefined : 'dialog'} onClick={compose}>
       {t(params.tab === 'mine' ? 'market.page.nothingMine.action' : 'market.page.empty.action')}
-    </Link>
+    </Button>
   )
   if (filtered) {
     return (
@@ -107,14 +117,30 @@ export function MarketPage() {
     [params],
   )
   const market = useMarket(query)
-  const go = (next: Partial<MarketParams>, replace = false) => void navigate(marketHref({ ...params, ...next }), { replace })
+  const searchField = useRef<HTMLInputElement>(null)
+  // The same address again (a chip pressed twice quickly) adds no history entry.
+  const go = (next: Partial<MarketParams>, replace = false) => {
+    const href = marketHref({ ...params, ...next })
+    if (href !== marketHref(params)) void navigate(href, { replace })
+  }
+  // One polite announcement for each new list, after its first page has settled (paging adds nothing to say).
+  const signature = JSON.stringify(query)
+  const firstCount = market.status === 'ready' && market.data ? market.data.length : undefined
+  const [announced, setAnnounced] = useState<{ signature: string; count: number }>()
+  // Set while rendering (React's way to derive state from a change of input), so the text is there with the list.
+  if (firstCount !== undefined && announced?.signature !== signature) setAnnounced({ signature, count: firstCount })
+  const announcement = announced?.signature === signature ? (announced.count ? t('market.page.resultsShown', { count: announced.count }) : t('market.page.resultsNone')) : ''
   const filtered = Boolean(params.q || params.category || params.tag)
 
   let list
   if (market.status === 'offline') list = <OfflineState mascot="offline" onRetry={market.refetch} />
   else if (market.status === 'error') list = <ErrorState mascot="error" onRetry={market.refetch} />
   else if (market.status === 'loading' || !market.data) list = <Loading />
-  else if (!market.data.length && !market.hasMore) list = <Nothing params={params} filtered={filtered} clear={() => go({ q: undefined, category: undefined, tag: undefined, sort: undefined })} />
+  else if (!market.data.length && !market.hasMore) list = <Nothing params={params} filtered={filtered} clear={() => {
+    go({ q: undefined, category: undefined, tag: undefined, sort: undefined })
+    // The button goes away with the empty list: focus goes to the search, where a new try starts.
+    searchField.current?.focus()
+  }} />
   else {
     list = (
       <>
@@ -135,14 +161,20 @@ export function MarketPage() {
       <div className="max-sm:px-1.5">
         <PageHeader title={t('market.title')} placeholder={false} />
       </div>
-      <MarketSearch q={params.q} onSearch={(q) => go({ q }, true)} />
+      <MarketSearch q={params.q} onSearch={(q) => go({ q }, true)} inputRef={searchField} />
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <CategoryChips category={params.category} onSelect={(category) => go({ category })} />
       {params.tag ? (
         <div className="flex max-sm:px-1.5">
           <button
             type="button"
-            aria-label={t('market.page.removeTagFilter', { tag: isolate(params.tag) })}
-            onClick={() => go({ tag: undefined })}
+            aria-label={t('market.page.tagFilterRemove', { tag: isolate(params.tag) })}
+            onClick={() => {
+              go({ tag: undefined })
+              searchField.current?.focus()
+            }}
             className="hit-area relative flex h-8 items-center gap-1.5 rounded-pill border border-line-strong ps-3 pe-2 text-small text-ink hover:bg-surface"
           >
             <span>{t('market.page.tagFilter', { tag: isolate(params.tag) })}</span>

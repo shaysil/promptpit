@@ -44,8 +44,9 @@ export function ListingCard({ card }: { card: MarketCardWire }) {
   return (
     <Card as="article" data-slot="listing-card" className={cn('relative flex min-w-0 flex-col gap-3 p-4', BLEED)}>
       <div className="flex items-center gap-2">
-        <span role="img" aria-label={t(`market.page.type.${card.type}`)} className={cn('flex size-7 shrink-0 items-center justify-center rounded-panel', mark.tint)}>
+        <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-panel', mark.tint)}>
           {mark.icon}
+          <span className="sr-only">{t(`market.page.type.${card.type}`)}</span>
         </span>
         <span className="min-w-0 truncate rounded-pill bg-surface px-3 py-1 text-small text-muted">{t(`market.category.${listing.category}`)}</span>
         {!listing.listed ? <span className="text-small text-muted">{t('market.notInMarket')}</span> : null}
@@ -56,7 +57,7 @@ export function ListingCard({ card }: { card: MarketCardWire }) {
             size="sm"
             aria-pressed={saved}
             aria-label={t('market.page.save', { title: isolate(listing.title) })}
-            onClick={() => save(card.postId, !saved).catch(() => toast.error(t('market.page.saveFailed')))}
+            onClick={() => save(card.postId, !saved).catch(() => toast.error(t(saved ? 'market.page.unsaveFailed' : 'market.page.saveFailed')))}
             className="relative z-10 ms-auto"
           >
             <BookmarkIcon aria-hidden className={cn(saved && 'fill-current')} />
@@ -94,7 +95,8 @@ export function ListingCard({ card }: { card: MarketCardWire }) {
       ) : card.repo ? (
         <p dir="ltr" className="m-0 flex min-w-0 items-center gap-2 text-small text-muted">
           <GitHubLogo />
-          <span className="truncate font-mono text-code" aria-label={t('market.page.repo', { repo: `${card.repo.owner}/${card.repo.name}` })}>
+          <span className="sr-only">{t('market.page.repo')}</span>
+          <span className="truncate font-mono text-code">
             {card.repo.owner}/{card.repo.name}
           </span>
         </p>

@@ -1,7 +1,7 @@
 // The market page (MK.13): the address is the state; every state the spec names (loading, empty, no results, offline, error,
 // results, paging, the three tabs, the sort labels), in English and Hebrew.
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, HttpResponse } from 'msw'
 import { http } from 'msw/http'
@@ -42,6 +42,7 @@ const card = (postId: string, extra: Partial<MarketCardWire> = {}, listing: Part
   ...extra,
 })
 
+const realMatchMedia = window.matchMedia
 let pages: (request: URL) => { items: MarketCardWire[]; nextCursor: string | null }
 let seen: Seen[]
 
@@ -68,6 +69,7 @@ afterEach(async () => {
   server.events.removeAllListeners()
   onlineManager.setOnline(true)
   vi.unstubAllGlobals()
+  window.matchMedia = realMatchMedia
   await initI18n('en')
   await ensureMarketStrings()
 })
@@ -95,6 +97,15 @@ function open(url = '/market') {
   return router
 }
 const here = (router: ReturnType<typeof open>) => router.state.location.pathname + router.state.location.search
+/** The wide shell (640 px and up) for the test; phones are the default of jsdom. */
+const wide = () => {
+  window.matchMedia = ((query: string) => ({
+    matches: 640 >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+}
 const sentinelsInView = () =>
   vi.stubGlobal(
     'IntersectionObserver',
@@ -120,11 +131,23 @@ describe('the market page: states', () => {
     expect(await screen.findByText('Nothing is listed yet')).toBeInTheDocument()
   })
 
-  it('has Pit, a message and one violet link to the composer when nothing is listed', async () => {
+  it('has Pit, a message and one violet button to the composer when nothing is listed', async () => {
     pages = () => ({ items: [], nextCursor: null })
-    open()
+    const router = open()
     expect(await screen.findByText('Nothing is listed yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Create a post' })).toHaveAttribute('href', '/compose')
+    // One violet button, as on the feed: the composer's own screen on a phone.
+    await userEvent.click(screen.getByRole('button', { name: 'Create a post' }))
+    await waitFor(() => expect(here(router)).toBe('/compose'))
+  })
+
+  it('opens the composer dialog from the empty state from 640 px', async () => {
+    wide()
+    pages = () => ({ items: [], nextCursor: null })
+    const router = open()
+    const button = await screen.findByRole('button', { name: 'Create a post' })
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+    await userEvent.click(button)
+    await waitFor(() => expect(here(router)).toBe('/market?view=compose'))
   })
 
   it('says nothing matches with Clear filters, which empties the search and the filters', async () => {
@@ -135,6 +158,7 @@ describe('the market page: states', () => {
     await waitFor(() => expect(here(router)).toBe('/market'))
     expect(await screen.findByText('Nothing is listed yet')).toBeInTheDocument()
     expect(screen.getByRole('searchbox', { name: 'Search the market' })).toHaveValue('')
+    expect(screen.getByRole('searchbox', { name: 'Search the market' })).toHaveFocus()
   })
 
   it('says it needs a connection when offline, with Retry', async () => {
@@ -162,7 +186,7 @@ describe('the market page: cards', () => {
     expect(within(item).getByText('Prompts')).toBeInTheDocument()
     expect(within(item).getByRole('link', { name: 'Tag: react' })).toHaveAttribute('href', '/market?tag=react')
     expect(within(item).getByRole('link', { name: 'Omar' })).toHaveAttribute('href', '/u/omar')
-    expect(within(item).getByRole('img', { name: 'Prompt' })).toBeInTheDocument()
+    expect(within(item).getByText('Prompt')).toHaveClass('sr-only')
     expect(within(item).getByText('New')).toBeInTheDocument()
     expect(within(item).getByText('2 ratings')).toBeInTheDocument()
     expect(within(item).getByText('3 saves')).toBeInTheDocument()
@@ -262,8 +286,9 @@ describe('the market page: the address is the state', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Tag: react' }))
     await waitFor(() => expect(here(router)).toBe('/market?tag=react'))
     await waitFor(() => expect(marketRequests().at(-1)?.get('tag')).toBe('react'))
-    await userEvent.click(await screen.findByRole('button', { name: /Remove the tag filter/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Tag: .*react.*, remove the filter/ }))
     await waitFor(() => expect(here(router)).toBe('/market'))
+    expect(screen.getByRole('searchbox', { name: 'Search the market' })).toHaveFocus()
   })
 
   it('names the sort Newest without a search, and sends no sort until one is picked', async () => {
@@ -299,6 +324,114 @@ describe('the market page: the address is the state', () => {
   })
 })
 
+describe('the market page: search, history and announcements', () => {
+  it('is a search landmark, and Enter sends the search at once', async () => {
+    const router = open()
+    await screen.findByRole('link', { name: 'Listing p1' })
+    expect(screen.getByRole('search')).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the market' }), 'react{Enter}')
+    // No wait for the 300 ms: the address changed with the key.
+    expect(here(router)).toBe('/market?q=react')
+  })
+
+  it('adds no history entry when a choice changes nothing', async () => {
+    const router = open()
+    await screen.findByRole('link', { name: 'Listing p1' })
+    const key = router.state.location.key
+    await userEvent.click(screen.getByRole('button', { name: 'All' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'All' }))
+    expect(router.state.location.key).toBe(key)
+  })
+
+  it('follows Back and Forward: the field, the chips and the list read the address', async () => {
+    const router = open()
+    await screen.findByRole('link', { name: 'Listing p1' })
+    await userEvent.click(screen.getByRole('button', { name: 'Prompts' }))
+    await waitFor(() => expect(here(router)).toBe('/market?category=prompts'))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the market' }), 'react{Enter}')
+    expect(here(router)).toBe('/market?q=react&category=prompts')
+    await userEvent.click(screen.getByRole('tab', { name: 'Saved' }))
+    await waitFor(() => expect(here(router)).toBe('/market?q=react&category=prompts&tab=saved'))
+    // The search replaced the category's entry, so Back goes tab, then the plain market.
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(here(router)).toBe('/market?q=react&category=prompts'))
+    expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Search the market' })).toHaveValue('react')
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(here(router)).toBe('/market'))
+    await waitFor(() => expect(screen.getByRole('searchbox', { name: 'Search the market' })).toHaveValue(''))
+    expect(screen.getByRole('button', { name: 'Prompts' })).toHaveAttribute('aria-pressed', 'false')
+    await act(() => router.navigate(1))
+    await waitFor(() => expect(screen.getByRole('searchbox', { name: 'Search the market' })).toHaveValue('react'))
+    expect(screen.getByRole('button', { name: 'Prompts' })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(marketRequests().at(-1)?.get('q')).toBe('react'))
+  })
+
+  it('announces each new list once, politely, and not again for another page', async () => {
+    sentinelsInView()
+    pages = (url) =>
+      url.searchParams.get('cursor') === 'c1' ? { items: [card('b0')], nextCursor: null } : { items: [card('a0'), card('a1')], nextCursor: 'c1' }
+    open()
+    const status = await screen.findByText('2 listings shown')
+    expect(status).toHaveAttribute('aria-live', 'polite')
+    await screen.findByRole('link', { name: 'Listing b0' })
+    expect(screen.getByText('2 listings shown')).toBeInTheDocument()
+    expect(screen.queryByText('3 listings shown')).toBeNull()
+  })
+
+  it('says it in Hebrew with the plural forms', async () => {
+    await initI18n('he')
+    await ensureMarketStrings()
+    pages = () => ({ items: [card('a0'), card('a1')], nextCursor: null })
+    open()
+    expect(await screen.findByText(mkHe.market.page.resultsShown_two)).toBeInTheDocument()
+  })
+})
+
+describe('the market page: failures', () => {
+  it('shows Retry when the next page fails and asks for it again', async () => {
+    sentinelsInView()
+    let failNext = true
+    pages = () => ({ items: [card('a0')], nextCursor: 'c1' })
+    server.use(
+      http.get(`*${PATHS.market}`, ({ request }) => {
+        if (new URL(request.url).searchParams.get('cursor') === 'c1') {
+          if (failNext) return failure(403, 'forbidden')
+          return data({ items: [card('b0')], nextCursor: null } as never)
+        }
+        return data({ items: [card('a0')], nextCursor: 'c1' } as never)
+      }),
+    )
+    open()
+    await screen.findByRole('link', { name: 'Listing a0' })
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Listing a0' })).toBeInTheDocument()
+    failNext = false
+    await userEvent.click(screen.getByRole('button', { name: /retry/i }))
+    expect(await screen.findByRole('link', { name: 'Listing b0' })).toBeInTheDocument()
+  })
+
+  it('takes a refused Save back and says so', async () => {
+    server.use(http.put(`*${PATHS.listingSave}`, () => failure(403, 'forbidden')))
+    open()
+    const button = await screen.findByRole('button', { name: /^Save .*Listing p1/ })
+    await userEvent.click(button)
+    expect(await screen.findByText('Could not save. Try again.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Save .*Listing p1/ })).toHaveAttribute('aria-pressed', 'false'))
+  })
+
+  it('says the save could not be removed when an unsave is refused', async () => {
+    pages = () => ({ items: [card('p1', {}, { viewerSaved: true })], nextCursor: null })
+    server.use(http.delete(`*${PATHS.listingSave}`, () => failure(403, 'forbidden')))
+    open()
+    const button = await screen.findByRole('button', { name: /^Save .*Listing p1/ })
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(button)
+    expect(await screen.findByText('Could not remove the save. Try again.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Save .*Listing p1/ })).toHaveAttribute('aria-pressed', 'true'))
+  })
+})
+
 describe('the market page: tabs', () => {
   it('moves between All, Saved and My listings by the address, keeping the filters', async () => {
     const router = open('/market?category=prompts')
@@ -317,14 +450,14 @@ describe('the market page: tabs', () => {
     pages = () => ({ items: [], nextCursor: null })
     open('/market?tab=saved')
     expect(await screen.findByText('Nothing saved yet')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Create a post' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Create a post' })).toBeNull()
   })
 
   it('says you have no listings on an empty My listings tab, with the link to the composer', async () => {
     pages = () => ({ items: [], nextCursor: null })
     open('/market?tab=mine')
     expect(await screen.findByText('You have no listings yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Create a post' })).toHaveAttribute('href', '/compose')
+    expect(screen.getByRole('button', { name: 'Create a post' })).toBeInTheDocument()
   })
 
   it('shows an unlisted post of mine with "Not in the market" and no Save', async () => {

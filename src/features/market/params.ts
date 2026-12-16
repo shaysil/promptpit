@@ -1,18 +1,18 @@
 // The market page's state is its address (MK-spec §5): `?q=&category=&tag=&sort=&tab=`. Every value is checked here, so a
 // hand-edited address falls back to the defaults and never reaches the server as a 400.
-import type { MarketQuery, MarketSort, MarketTab } from '@shared/market-api.ts'
+import { CONTROL_CHARS } from '@shared/domain/schemas.ts'
+import { MARKET_SORTS, MARKET_TABS, type MarketQuery } from '@shared/market-api.ts'
 import { LISTING_CATEGORIES, MARKET, normalizeTag } from '@shared/rules/market.ts'
 
 export type MarketParams = Pick<MarketQuery, 'q' | 'category' | 'tag' | 'sort' | 'tab'>
 
-export const SORTS: readonly MarketSort[] = ['newest', 'saved', 'used', 'rated']
-export const TABS: readonly MarketTab[] = ['all', 'saved', 'mine']
-// eslint-disable-next-line no-control-regex -- the point is to drop control characters
-const CONTROL = /[\u0000-\u001F\u007F-\u009F]/g
+export const SORTS = MARKET_SORTS
+export const TABS = MARKET_TABS
 
 /** The text of the search box as the server takes it: no control characters, trimmed, at most `MARKET.qMax` code points. */
 export function cleanQuery(raw: string): string | undefined {
-  const q = Array.from(raw.replace(CONTROL, '').trim()).slice(0, MARKET.qMax).join('').trim()
+  const clean = Array.from(raw).filter((c) => !CONTROL_CHARS.test(c)).join('').trim()
+  const q = Array.from(clean).slice(0, MARKET.qMax).join('').trim()
   return q || undefined
 }
 

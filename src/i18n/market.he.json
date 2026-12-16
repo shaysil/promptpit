@@ -86,7 +86,7 @@
         "newest": "החדשים ביותר",
         "saved": "הנשמרים ביותר",
         "used": "בשימוש הרב ביותר",
-        "rated": "המדורגים ביותר"
+        "rated": "הדירוג הגבוה ביותר"
       },
       "tabsLabel": "תצוגות השוק",
       "tab": {
@@ -116,16 +116,20 @@
         "action": "יצירת פוסט"
       },
       "tagFilter": "תגית: {{tag}}",
-      "removeTagFilter": "הסרת הסינון לפי התגית {{tag}}",
       "type": {
         "prompt": "פרומפט",
         "code": "קוד",
         "link": "פרויקט"
       },
-      "save": "שמירת {{title}}",
+      "save": "שמירה: {{title}}",
       "saveFailed": "השמירה נכשלה. אפשר לנסות שוב.",
-      "by": "מאת {{name}}",
-      "repo": "מאגר {{repo}}"
+      "repo": "מאגר",
+      "unsaveFailed": "הסרת השמירה נכשלה. אפשר לנסות שוב.",
+      "tagFilterRemove": "תגית: {{tag}}, הסרת הסינון",
+      "resultsShown_one": "פריט אחד מוצג",
+      "resultsShown_two": "שני פריטים מוצגים",
+      "resultsShown_other": "{{count}} פריטים מוצגים",
+      "resultsNone": "אין פריטים להצגה"
     }
   },
   "composer": {
