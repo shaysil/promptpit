@@ -152,13 +152,31 @@ describe('GET market: search', () => {
     expect(await titlesOf(q({ q: '50%' }))).toEqual(['Save 50% now'])
   })
 
-  it('finds a title with a small typo through word_similarity when MARKET.fuzzy is on', async () => {
-    expect(MARKET.fuzzy).toBe(true)
+  it.runIf(MARKET.fuzzy)('finds a title with a small typo through word_similarity when MARKET.fuzzy is on', async () => {
     await list({ title: 'Prompt engineering guide' })
     await list({ title: 'Something else entirely' })
     expect(await titlesOf(q({ q: 'promt engneering' }))).toEqual(['Prompt engineering guide'])
     // Too short to be fuzzy: two letters match only as text.
     expect(await titlesOf(q({ q: 'zz' }))).toEqual([])
+  })
+
+  it.runIf(!MARKET.fuzzy)('finds no typo when MARKET.fuzzy is off (ILIKE only)', async () => {
+    await list({ title: 'Prompt engineering guide' })
+    expect(await titlesOf(q({ q: 'promt engneering' }))).toEqual([])
+  })
+
+  it.runIf(MARKET.fuzzy)('a title only close to the term ranks after a literal title and a tag match', async () => {
+    await list({ title: 'api guide' }) // literal title, oldest
+    await list({ title: 'Other', tags: ['api'] }) // literal tag
+    await list({ title: 'App builder' }) // fuzzy only, newest
+    expect(await titlesOf(q({ q: 'api' }))).toEqual(['api guide', 'Other', 'App builder'])
+  })
+
+  it('a term with spaces finds the tag with dashes', async () => {
+    await list({ title: 'A', tags: ['next-js'] })
+    await list({ title: 'B' })
+    expect(await titlesOf(q({ q: 'next js' }))).toEqual(['A'])
+    expect(await titlesOf(q({ q: 'Next  JS' }))).toEqual(['A'])
   })
 
   it('a query of only combining marks is no search', async () => {

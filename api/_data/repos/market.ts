@@ -4,8 +4,8 @@
 //
 // Matching (MK.1): `ILIKE` over `title_key` and `search_text` (both lower case, niqqud folded in JS by `searchKey`) is always the
 // matcher; with `MARKET.fuzzy` a title also matches by `word_similarity(q, title_key) >= 0.4` (pg_trgm). The search term is
-// `escapeLike`d, so `%`, `_` and `\` are literal. Relevance (no explicit sort): title = 0, tag contains = 1, anything else in
-// `search_text` = 2, then `listed_at desc, post_id desc`. Pages are 10 through an opaque offset cursor (the client dedupes by post).
+// `escapeLike`d, so `%`, `_` and `\` are literal. Relevance (no explicit sort): literal title = 0, tag contains = 1, a title only close by
+// `word_similarity` = 2, anything else in `search_text` = 3, then `listed_at desc, post_id desc`. Pages are 10 through an opaque offset cursor (the client dedupes by post).
 import { and, desc, eq, isNotNull, isNull, type SQL, sql } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
 import type { RepoRef } from '../../../shared/domain/types.ts'
@@ -102,14 +102,19 @@ export function marketSearchQuery(db: Db, me: SessionUser, query: MarketQuery, o
 
   let relevance: SQL | undefined
   if (key !== '') {
-    const fuzzy = MARKET.fuzzy && Array.from(key).length >= FUZZY_MIN_LENGTH
-    const inTitle = fuzzy
-      ? sql`(${listings.titleKey} ilike ${pattern} escape '\\' or word_similarity(${key}, ${listings.titleKey}) >= ${FUZZY_THRESHOLD})`
-      : sql`${listings.titleKey} ilike ${pattern} escape '\\'`
-    const inTags = sql`exists (select 1 from unnest(${listings.tags}) as tag(name) where tag.name ilike ${pattern} escape '\\')`
-    const inText = sql`${listings.searchText} ilike ${pattern} escape '\\'`
-    conditions.push(sql`(${inTitle} or ${inText})`) // `search_text` holds the title and the tags too
-    relevance = sql`case when ${inTitle} then 0 when ${inTags} then 1 else 2 end`
+    const literal = sql`${listings.titleKey} ilike ${pattern} escape '\\'`
+    // A tag has no spaces: "next js" looks for the tag `next-js`.
+    const tagPattern = containsPattern(key.replace(/\s+/g, '-'))
+    const inTags = sql`exists (select 1 from unnest(${listings.tags}) as tag(name) where tag.name ilike ${tagPattern} escape '\\')`
+    const inText = sql`${listings.searchText} ilike ${pattern} escape '\\'` // holds the title and the tags too
+    if (MARKET.fuzzy && Array.from(key).length >= FUZZY_MIN_LENGTH) {
+      const close = sql`word_similarity(${key}, ${listings.titleKey}) >= ${FUZZY_THRESHOLD}`
+      conditions.push(sql`(${literal} or ${close} or ${inTags} or ${inText})`)
+      relevance = sql`case when ${literal} then 0 when ${inTags} then 1 when ${close} then 2 else 3 end`
+    } else {
+      conditions.push(sql`(${inTags} or ${inText})`)
+      relevance = sql`case when ${literal} then 0 when ${inTags} then 1 else 3 end`
+    }
   }
 
   const order: (SQL | ReturnType<typeof desc>)[] = query.sort ? ORDER[query.sort] : relevance ? [relevance] : []

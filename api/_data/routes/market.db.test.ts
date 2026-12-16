@@ -67,6 +67,19 @@ describe('market routes', () => {
     expect((await as(b)('GET', MARKET_ROUTES.market({ q: 'x'.repeat(100) }))).status).toBe(200)
   })
 
+  it('refuses a control character (U+0000 would be a Postgres error) in q and in the tag prefix with 400', async () => {
+    for (const path of [
+      '/api/data/market?q=a%00b',
+      '/api/data/market?q=%01',
+      '/api/data/market/tags?prefix=a%00',
+      '/api/data/market/tags?prefix=%1F',
+    ]) {
+      const res = await as(b)(`GET`, path)
+      expect(res.status, path).toBe(400)
+      expect(res.error?.code, path).toBe('invalid_input')
+    }
+  })
+
   it('GET market reads a tag in any case as the same tag, and an empty filter as none', async () => {
     await listed('Tagged', ['react'])
     await listed('Plain')
