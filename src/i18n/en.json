@@ -67,6 +67,18 @@
       "others_other": "{{name}} and {{count}} others like this"
     }
   },
+  "reactions": {
+    "pickerLabel": "Choose a reaction",
+    "hint": "Hold, or press the up arrow, for more reactions",
+    "name": {
+      "like": "Like",
+      "laugh": "Haha",
+      "wow": "Wow",
+      "fire": "Fire",
+      "celebrate": "Celebrate",
+      "insight": "Insightful"
+    }
+  },
   "notFound": {
     "title": "Page not found",
     "body": "This page doesn't exist or has moved. Head back to the feed to keep browsing.",
