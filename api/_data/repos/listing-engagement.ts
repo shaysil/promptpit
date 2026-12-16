@@ -159,7 +159,7 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
     /**
      * `PUT listings/:id/rating`: one rating per person, changeable (`edited_at` is set when stars or review change; the same rating
      * again changes nothing). At most 30 writes in 10 minutes. The author gets a `listing_reviewed` alert for a first rating and for
-     * new review text (their unread alert from this person is replaced); a stars-only change makes none.
+     * changed review text, removal included (their unread alert from this person is replaced; the new one shows the current stars); a stars-only change makes none.
      */
     async rate(me: SessionUser, postId: string, input: { stars: Stars; review?: string }): Promise<RatingResult> {
       const at = now()
@@ -173,7 +173,10 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
           .select()
           .from(listingRatings)
           .where(and(eq(listingRatings.postId, postId), eq(listingRatings.userId, me.userId)))
-        if (existing && existing.stars === input.stars && (existing.review ?? null) === review) return recountRatings(tx, postId)
+        if (existing && existing.stars === input.stars && (existing.review ?? null) === review) {
+          const [totals] = await tx.select({ ratingCount: listings.ratingCount, ratingSum: listings.ratingSum }).from(listings).where(eq(listings.postId, postId))
+          return totals ?? { ratingCount: 0, ratingSum: 0 }
+        }
         if (existing) {
           await tx
             .update(listingRatings)
@@ -186,7 +189,7 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
         if (!existing || (existing.review ?? null) !== review) {
           const event = { recipientId: authorId, postId, actorId: me.userId }
           await retract(tx, { ...event, type: 'listing_reviewed' }, outbox)
-          if (!existing || review !== null) await notify(tx, { ...event, type: 'listing_reviewed' }, at, outbox)
+          await notify(tx, { ...event, type: 'listing_reviewed' }, at, outbox)
         }
         outbox.addExcept(me.userId, { t: 'listing.changed', postId })
         return totals
@@ -275,6 +278,9 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
           .from(listings)
           .innerJoin(posts, eq(posts.id, listings.postId))
           .where(eq(listings.postId, postId))
+          // Key share on the rows: a post delete that races this use waits for it (or has won, and this is `not_found`), so the
+          // insert below can't hit a vanished post (a foreign-key error).
+          .for('key share')
         if (!row) throw gone()
         if (row.authorId === me.userId || row.unlistedAt !== null) return
         const inserted = await tx

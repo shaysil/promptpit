@@ -383,11 +383,14 @@ describe('review alerts', () => {
     expect(rows.filter((r) => r.readAt === null)).toHaveLength(1)
   })
 
-  it('removing the review text sends no alert and drops the unread one', async () => {
+  it('removing the review text replaces the unread alert with one that shows the stars and no quote', async () => {
     const postId = await listed()
     await rate(b, postId, 3, 'Gone soon')
-    await rate(b, postId, 3)
-    expect(await alertRows(a, 'listing_reviewed')).toHaveLength(0)
+    await rate(b, postId, 4)
+    expect(await alertRows(a, 'listing_reviewed')).toHaveLength(1)
+    const [n] = (await alertsOf(a)).filter((x) => x.type === 'listing_reviewed')
+    expect(n).toMatchObject({ stars: 4, actorIds: [b.id] })
+    expect(n!.quote).toBeUndefined()
   })
 
   it('deleting the rating retracts the unread alert and leaves other people alerts', async () => {
@@ -518,6 +521,16 @@ describe('use', () => {
     const plain = await makePost(db(), a.id, { type: 'text', caption: 'hi' })
     expect((await use(b, plain.id)).error?.code).toBe('not_found')
     expect((await use(b, 'nope')).error?.code).toBe('not_found')
+  })
+
+  it('a use that races a post delete never answers 500 (204, or not_found when the delete won)', async () => {
+    for (let i = 0; i < 6; i++) {
+      const postId = await listed()
+      const [used, deleted] = await Promise.all([use(b, postId), as(a)('DELETE', DATA_ROUTES.post(postId))])
+      expect([204, 404], `use ${used.status}`).toContain(used.status)
+      expect(deleted.status).toBe(204)
+      expect(await db().select().from(listingUses).where(eq(listingUses.postId, postId))).toHaveLength(0)
+    }
   })
 
   it('refuses a bad body (400)', async () => {

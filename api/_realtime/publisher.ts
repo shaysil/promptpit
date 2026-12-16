@@ -89,8 +89,8 @@ export class Outbox {
   private alerts = new Set<ID>()
   private named: { recipientId: ID; event: Extract<ServerEvent, { t: 'presence' | 'conversation.changed' | 'listing.changed' }> }[] = []
 
-  /** `alert.changed` is not added here (`alertChanged` carries the recipient) and `pong` is never queued. */
-  add(e: Exclude<ServerEvent, { t: 'alert.changed' | 'pong' }>): void {
+  /** `alert.changed` is not added here (`alertChanged` carries the recipient), `listing.changed` goes through `addExcept`, and `pong` is never queued. */
+  add(e: Exclude<ServerEvent, { t: 'alert.changed' | 'pong' | 'listing.changed' }>): void {
     this.events.push(e)
   }
 
