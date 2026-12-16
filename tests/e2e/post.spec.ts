@@ -127,7 +127,7 @@ for (const [lang, t] of [['en', en], ['he', he]] as const) {
         await removeMyComments(page, postId)
       }
 
-      const like = card(page).locator('button[aria-pressed]')
+      const like = card(page).locator('[data-slot="action-bar"] button[aria-pressed]')
       const isLike = (r: Request) => r.url().endsWith(`/posts/${postId}/like`) && r.method() !== 'GET'
       let inFlight = 0
       page.on('request', (r) => void (isLike(r) && inFlight++))
