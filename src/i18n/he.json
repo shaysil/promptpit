@@ -44,10 +44,11 @@
     },
     "code": {
       "label": "קוד",
+      "groupLabel": "קוד, {{language}}",
       "copy": "העתקה של הקוד",
       "copied": "הועתק",
       "copyFailed": "לא ניתן היה להעתיק את הקוד. אפשר לנסות שוב.",
-      "copyButton": "העתקת קוד",
+      "copyButton": "העתקה",
       "showAll": "הצגת כל הקוד",
       "source": "מקור הקוד"
     },

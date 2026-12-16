@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
+import css from '@/index.css?raw'
 import type { ReactNode } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Post } from '@shared/domain/types.ts'
@@ -52,6 +53,36 @@ function setWide(wide: boolean) {
   }))
 }
 
+/**
+ * A stand-in for IntersectionObserver. `auto`: every observed block is at once on screen. Otherwise `appear()` brings
+ * the observed blocks to the screen. `margins` collects the rootMargin of each observer.
+ */
+function stubObserver(auto: boolean) {
+  const pending: Array<() => void> = []
+  const margins: string[] = []
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      callback: IntersectionObserverCallback
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        this.callback = callback
+        margins.push(options?.rootMargin ?? '')
+      }
+      observe() {
+        const fire = () => this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+        if (auto) queueMicrotask(fire)
+        else pending.push(fire)
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+    },
+  )
+  return { margins, appear: () => act(() => pending.splice(0).forEach((fire) => fire())) }
+}
+
 let writeText: ReturnType<typeof vi.fn>
 
 beforeAll(async () => {
@@ -73,7 +104,7 @@ afterEach(async () => {
 describe('CodeBlock', () => {
   it('is a labelled group, left to right, DM Mono, one line per line and never wrapped', () => {
     render(<CodeBlock code={lines(3)} language="TypeScript" />, { wrapper })
-    const block = screen.getByRole('group', { name: 'TypeScript' })
+    const block = screen.getByRole('group', { name: 'Code, TypeScript' })
     expect(block).toHaveAttribute('dir', 'ltr')
     expect(block).toHaveClass('code-block', 'font-mono', 'text-code', 'rounded-panel')
     const pre = block.querySelector('pre')!
@@ -95,16 +126,43 @@ describe('CodeBlock', () => {
   })
 
   it('colours a known language with Shiki, one span per line, and keeps tabs and Hebrew', async () => {
+    stubObserver(true)
     const code = 'function a() {\n\treturn 1 // שלום\n}\n'
     render(<CodeBlock code={code} language="TypeScript" />, { wrapper })
-    const block = screen.getByRole('group', { name: 'TypeScript' })
+    const block = screen.getByRole('group', { name: 'Code, TypeScript' })
     await waitFor(() => expect(block).toHaveAttribute('data-highlighted'))
     expect(block.querySelectorAll('span.line')).toHaveLength(3)
     expect(block.querySelector('pre')!.className).toMatch(/shiki github-light/)
     expect(block.querySelector('pre')!.textContent).toContain('\treturn 1 // שלום')
   })
 
+  it('loads the colours only when the block is within 200 px of the screen', async () => {
+    const observer = stubObserver(false)
+    render(<CodeBlock code="const a = 1" language="TypeScript" />, { wrapper })
+    expect(observer.margins).toEqual(['200px'])
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(screen.getByRole('group')).not.toHaveAttribute('data-highlighted')
+    observer.appear()
+    await waitFor(() => expect(screen.getByRole('group')).toHaveAttribute('data-highlighted'))
+  })
+
+  it('colours only the lines a clamped card shows, and the rest after "Show all code"', async () => {
+    setWide(false)
+    stubObserver(true)
+    render(<CodeBlock code={Array.from({ length: 30 }, (_, i) => `const a${i} = ${i}`).join('\n')} language="TypeScript" clamp="feed" />, {
+      wrapper,
+    })
+    const block = screen.getByRole('group')
+    await waitFor(() => expect(block).toHaveAttribute('data-highlighted'))
+    expect(block.querySelectorAll('span.line')).toHaveLength(8)
+    fireEvent.click(screen.getByRole('button', { name: 'Show all code' }))
+    await waitFor(() => expect(block.querySelectorAll('span.line')).toHaveLength(30))
+  })
+
   it('keeps an unknown or missing language plain: no Shiki', async () => {
+    stubObserver(true)
     const { rerender } = render(<CodeBlock code="x = 1" language="Brainfuck" />, { wrapper })
     rerender(<CodeBlock code="x = 1" />)
     await act(async () => {
@@ -172,7 +230,30 @@ describe('CodeBlock', () => {
     await initI18n('he')
     render(<CodeBlock code="x" language="עברית" />, { wrapper })
     expect(screen.getByText('עברית')).toHaveAttribute('dir', 'rtl')
-    expect(screen.getByRole('group', { name: 'עברית' })).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByRole('group', { name: 'קוד, עברית' })).toHaveAttribute('dir', 'ltr')
+  })
+})
+
+describe('the block styles (index.css)', () => {
+  const rule = (selector: string) => new RegExp(`${selector.replace(/[[\]().]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+
+  it('never wraps and scrolls sideways inside the block', () => {
+    expect(rule('.code-block pre')).toMatch(/white-space:\s*pre;/)
+    expect(rule('.code-block pre')).toMatch(/overflow-x:\s*auto;/)
+    expect(rule('.code-block code')).toMatch(/min-width:\s*max-content;/)
+  })
+
+  it('clamps the code to the --code-lines lines, with an em fallback first and no cut-off scrollbar', () => {
+    const clamp = rule('.code-block[data-cut] code')
+    expect(clamp).toMatch(/overflow-y:\s*hidden;/)
+    const heights = [...clamp.matchAll(/max-height:\s*([^;]+);/g)].map((m) => m[1])
+    expect(heights).toEqual(['calc(var(--code-lines) * 1.6em)', 'calc(var(--code-lines) * 1lh)'])
+    // The `<pre>` itself has no height limit, so its scrollbar is not inside a cut box.
+    expect(rule('.code-block pre')).not.toMatch(/max-height/)
+  })
+
+  it('keeps the focus ring inside the scroller', () => {
+    expect(rule('.code-block pre:focus-visible')).toMatch(/outline-offset:\s*-2px;/)
   })
 })
 
@@ -181,6 +262,12 @@ describe('CodeSource', () => {
     expect(sourcePath('https://github.com/maya/app/blob/main/src/a.ts')).toBe('maya/app/blob/main/src/a.ts')
     expect(sourcePath('https://github.com/maya/app/')).toBe('maya/app')
     expect(sourcePath('https://gist.github.com/maya/abc123')).toBe('gist.github.com/maya/abc123')
+    expect(sourcePath('https://www.github.com/maya/app')).toBe('maya/app')
+    expect(sourcePath('https://github.com/maya/my%20app/%D7%A9')).toBe('maya/my app/ש')
+    expect(sourcePath('https://github.com/maya/100%25/%E0%A4%A')).toBe('maya/100%25/%E0%A4%A')
+    expect(sourcePath('https://evil.example/maya/app')).toBeNull()
+    expect(sourcePath('https://github.com.evil.example/maya/app')).toBeNull()
+    expect(sourcePath('https://notgithub.com/maya/app')).toBeNull()
     expect(sourcePath('http://github.com/maya/app')).toBeNull()
     expect(sourcePath('javascript:alert(1)')).toBeNull()
     expect(sourcePath('nonsense')).toBeNull()
@@ -214,7 +301,7 @@ describe('PostBody of a Code post', () => {
   it('shows the code, then the screenshots, then the source line', () => {
     setWide(true)
     body(codePost({ language: 'Bash', images, sourceUrl: 'https://gist.github.com/maya/abc' } as Partial<Post & { type: 'code' }>))
-    const code = screen.getByRole('group', { name: 'Bash' })
+    const code = screen.getByRole('group', { name: 'Code, Bash' })
     const shots = screen.getByRole('group', { name: 'Screenshots' })
     const source = screen.getByRole('group', { name: 'Code source' })
     const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -240,7 +327,7 @@ describe('PostBody of a Code post', () => {
 })
 
 describe('PostCardView of a Code post', () => {
-  const CODE = 'if (a) {\r\n\treturn 1 \r\n}\r\n\r\n'
+  const CODE = '\nif (a) {\r\n\treturn 1 \u200f\r\n}\r\n\r\n'
   const view = (post: Post, props: Partial<React.ComponentProps<typeof PostCardView>> = {}) =>
     render(<PostCardView post={post} author={AUTHOR} liked={false} onToggleLike={() => {}} now={NOW} {...props} />, { wrapper })
 
@@ -252,7 +339,7 @@ describe('PostCardView of a Code post', () => {
     expect(screen.getByText(/Shared code/)).toBeInTheDocument()
   })
 
-  it('copies the code exactly: tabs, CRLF, trailing spaces and the final newlines', async () => {
+  it('copies the code exactly: a leading blank line, tabs, CRLF, trailing spaces, an RLM and the final newlines', async () => {
     view(codePost({ code: CODE }))
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
@@ -306,8 +393,11 @@ describe('PostCardView of a Code post', () => {
   it('in Hebrew: the code stays left to right, Copy code and Copied are Hebrew, the card is not mirrored', async () => {
     await initI18n('he')
     view(codePost({ code: '// שלום\nconst a = 1', language: 'TypeScript' }))
-    expect(screen.getByRole('group', { name: 'TypeScript' })).toHaveAttribute('dir', 'ltr')
-    fireEvent.click(screen.getByRole('button', { name: 'העתקה של הקוד' }))
+    expect(screen.getByRole('group', { name: 'קוד, TypeScript' })).toHaveAttribute('dir', 'ltr')
+    // The accessible name contains the visible label (WCAG 2.5.3).
+    const copy = screen.getByRole('button', { name: 'העתקה של הקוד' })
+    expect(copy).toHaveTextContent(/^העתקה$/)
+    fireEvent.click(copy)
     await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('// שלום\nconst a = 1'))
     expect(await screen.findByRole('button', { name: 'הועתק' })).toBeInTheDocument()
   })

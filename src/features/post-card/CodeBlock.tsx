@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { textDirection } from '@shared/rules/direction.ts'
 import { useBreakpoint } from '@/app/useBreakpoint'
 import { useTheme } from '@/design/theme'
-import { shikiLangFor } from '@/features/code/languages'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 
@@ -36,27 +35,41 @@ export function CodeBlock({ code, language, clamp = 'none', className }: CodeBlo
   const breakpoint = useBreakpoint()
   const [expanded, setExpanded] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const [html, setHtml] = useState<{ code: string; grammar: string; theme: string; html: string } | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  // The colours are fetched only for a block within 200 px of the screen: a feed of code posts loads none far below it.
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined')
+  const [html, setHtml] = useState<{ code: string; language: string | undefined; theme: string; first: number | null; html: string } | null>(null)
 
   const lines = linesOf(code)
-  const grammar = shikiLangFor(language)
   const limit = CODE_CLAMP_LINES[breakpoint]
   const cut = clamp === 'feed' && !expanded && lines.length > limit
+  // A clamped card shows `limit` lines, so only those are coloured; "Show all code" colours the rest.
+  const first = cut ? limit : null
 
   useEffect(() => {
-    if (!grammar) return
+    const el = rootRef.current
+    if (near || !el) return
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), {
+      rootMargin: '200px',
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [near])
+
+  useEffect(() => {
+    if (!near) return
     let live = true
-    import('@/features/github/highlight')
-      .then(({ highlightCode }) => highlightCode(code, grammar, resolved))
+    import('@/features/code/highlight-post')
+      .then(({ highlightPostCode }) => highlightPostCode(code, language, resolved, first ?? undefined))
       .then((result) => {
-        if (live) setHtml({ code, grammar, theme: resolved, html: result })
+        if (live && result !== null) setHtml({ code, language, theme: resolved, first, html: result })
       })
       // Without colours the plain lines stay: still readable.
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [code, grammar, resolved])
+  }, [near, code, language, resolved, first])
 
   // The button removes itself, so the focus goes to the code it revealed instead of dropping to <body>.
   function showAll() {
@@ -64,12 +77,14 @@ export function CodeBlock({ code, language, clamp = 'none', className }: CodeBlo
     bodyRef.current?.querySelector('pre')?.focus()
   }
 
-  const label = language?.trim() || t('postCard.code.label')
-  const colored = html && html.code === code && html.grammar === grammar && html.theme === resolved ? html.html : null
+  const name = language?.trim()
+  const label = name || t('postCard.code.label')
+  const colored = html && html.code === code && html.language === language && html.theme === resolved && html.first === first ? html.html : null
   return (
     <div
       role="group"
-      aria-label={label}
+      ref={rootRef}
+      aria-label={name ? t('postCard.code.groupLabel', { language: name }) : label}
       dir="ltr"
       data-slot="code-block"
       data-cut={cut ? '' : undefined}
@@ -77,7 +92,7 @@ export function CodeBlock({ code, language, clamp = 'none', className }: CodeBlo
       data-highlighted={colored ? '' : undefined}
       className={cn('code-block flex min-w-0 flex-col overflow-hidden rounded-panel border border-line bg-panel font-mono text-code text-ink', className)}
     >
-      {language?.trim() ? (
+      {name ? (
         <div className="flex items-center border-b border-line px-4 py-1.5">
           <span dir={textDirection(label, uiDir)} className="min-w-0 truncate font-sans text-small font-semibold text-muted">
             {label}

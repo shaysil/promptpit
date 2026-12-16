@@ -42,6 +42,7 @@
     },
     "code": {
       "label": "Code",
+      "groupLabel": "Code, {{language}}",
       "copy": "Copy code",
       "copied": "Copied",
       "copyFailed": "Couldn't copy the code. Try again.",

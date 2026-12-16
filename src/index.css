@@ -230,7 +230,6 @@ html:has([data-slot='image-viewer']) {
   margin: 0;
   padding: 12px 16px;
   overflow-x: auto;
-  overflow-y: hidden;
   white-space: pre;
   background-color: var(--panel);
 }
@@ -238,8 +237,15 @@ html:has([data-slot='image-viewer']) {
   display: block;
   min-width: max-content;
 }
-.code-block[data-cut] pre {
-  max-height: calc(var(--code-lines) * 1lh + 24px);
+.code-block pre:focus-visible {
+  outline-offset: -2px;
+}
+/* The clamp is on the code, not on the `<pre>`: a sideways scrollbar sits below the cut lines and never covers one. The
+   `em` line is for a browser without the `lh` unit (13 px type at 1.6). */
+.code-block[data-cut] code {
+  overflow-y: hidden;
+  max-height: calc(var(--code-lines) * 1.6em);
+  max-height: calc(var(--code-lines) * 1lh);
 }
 
 /* A README as GitHub renders it, in the app's type roles and tokens. Code inside stays LTR and scrolls in its block. */
