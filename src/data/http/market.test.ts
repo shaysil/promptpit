@@ -271,12 +271,129 @@ describe('rate', () => {
   })
 })
 
+describe('a burst of taps (what the server last confirmed)', () => {
+  it('two quick rating taps that both fail end at the rating the server holds', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1', { viewerRating: { stars: 4 } }))
+    server.use(http.put('*/api/data/listings/p1/rating', () => failure(500, 'server')))
+    const first = layer.market.rate('p1', { stars: 5 }).catch(() => 'failed')
+    const second = layer.market.rate('p1', { stars: 2 }).catch(() => 'failed')
+    await Promise.all([first, second])
+    expect(cachedListing('p1')).toMatchObject({ ratingCount: 2, ratingSum: 8, viewerRating: { stars: 4 } })
+  })
+
+  it('two quick rating taps from no rating that both fail end with none', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1'))
+    server.use(http.put('*/api/data/listings/p1/rating', () => failure(500, 'server')))
+    await Promise.all([layer.market.rate('p1', { stars: 5 }).catch(() => 0), layer.market.rate('p1', { stars: 1 }).catch(() => 0)])
+    expect(cachedListing('p1')).toMatchObject({ ratingCount: 2, ratingSum: 8 })
+    expect(cachedListing('p1')?.viewerRating).toBeUndefined()
+  })
+
+  it('a first tap that worked and a last tap that failed end at the first tap', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1', { viewerRating: { stars: 4 } }))
+    let calls = 0
+    server.use(
+      http.put('*/api/data/listings/p1/rating', () => (++calls === 1 ? data({ ratingCount: 2, ratingSum: 9 }) : failure(500, 'server'))),
+    )
+    await Promise.all([layer.market.rate('p1', { stars: 5 }).catch(() => 0), layer.market.rate('p1', { stars: 1 }).catch(() => 0)])
+    expect(cachedListing('p1')).toMatchObject({ ratingCount: 2, ratingSum: 9, viewerRating: { stars: 5 } })
+  })
+
+  it('two quick save taps that both fail end at the saved state the server holds', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1', { viewerSaved: true, saveCount: 3 }))
+    server.use(
+      http.delete('*/api/data/listings/p1/save', () => failure(500, 'server')),
+      http.put('*/api/data/listings/p1/save', () => failure(500, 'server')),
+    )
+    await Promise.all([layer.market.setSaved('p1', false).catch(() => 0), layer.market.setSaved('p1', true).catch(() => 0), layer.market.setSaved('p1', false).catch(() => 0)])
+    expect(cachedListing('p1')).toMatchObject({ viewerSaved: true, saveCount: 3 })
+  })
+
+  it('the server rating after a rate shows the rating that was sent', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1'))
+    server.use(http.put('*/api/data/listings/p1/rating', () => data({ ratingCount: 3, ratingSum: 13 })))
+    await layer.market.rate('p1', { stars: 5, review: 'Great' })
+    expect(cachedListing('p1')).toMatchObject({ ratingCount: 3, ratingSum: 13, viewerRating: { stars: 5, review: 'Great' } })
+  })
+
+  it('a session that ended while a tap waited sends nothing for it', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1'))
+    server.use(
+      http.put('*/api/data/listings/p1/save', async () => {
+        await delay(60)
+        return data({ saved: true, saveCount: 3 })
+      }),
+      http.delete('*/api/data/listings/p1/save', () => data({ saved: false, saveCount: 2 })),
+      http.get('*/api/data/users/u2', () => failure(401, 'unauthenticated')),
+    )
+    const first = layer.market.setSaved('p1', true).catch(() => 'ended')
+    const second = layer.market.setSaved('p1', false)
+    await vi.waitFor(() => expect(sent().some((s) => s.method === 'PUT')).toBe(true))
+    await layer.users.get('u2').catch(() => undefined) // 401: the session expires, the epoch changes
+    await Promise.all([first, second.catch((error) => error)])
+    await expect(second).rejects.toMatchObject({ code: 'unauthenticated' })
+    expect(sent().filter((s) => s.path.includes('/save')).map((s) => s.method)).toEqual(['PUT'])
+  })
+})
+
+describe('a read that started before a tap', () => {
+  it('does not overwrite the change: the listing read answers with the cached copy', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1'))
+    server.use(
+      http.put('*/api/data/listings/p1/save', async () => {
+        await delay(80)
+        return data({ saved: true, saveCount: 3 })
+      }),
+      http.get('*/api/data/listings/p1', async () => {
+        await delay(50)
+        return data(listing('p1') as never) // the server had not seen the tap yet
+      }),
+    )
+    const read = layer.market.listing('p1') // starts first and answers with what the server held before the tap
+    await vi.waitFor(() => expect(sent().some((s) => s.method === 'GET' && s.path === '/api/data/listings/p1')).toBe(true))
+    const tap = layer.market.setSaved('p1', true)
+    await vi.waitFor(() => expect(cachedListing('p1')?.viewerSaved).toBe(true))
+    expect(await read).toMatchObject({ viewerSaved: true, saveCount: 3 })
+    await tap
+  })
+})
+
+describe('putListing refusals', () => {
+  const input = { title: 'T', category: 'prompts' as const, tags: [] }
+
+  it('keeps the reason of a listing rate limit', async () => {
+    server.use(http.put('*/api/data/posts/p1/listing', () => failure(429, 'rate_limited', 'listing_rate')))
+    await expect(layer.market.putListing('p1', input)).rejects.toMatchObject({ code: 'rate_limited', reason: 'listing_rate' })
+  })
+
+  it('keeps post_changed and reads the post again', async () => {
+    queryClient.setQueryData(keys.post('p1'), post('p1'))
+    server.use(http.put('*/api/data/posts/p1/listing', () => failure(409, 'conflict', 'post_changed')))
+    await expect(layer.market.putListing('p1', input)).rejects.toMatchObject({ code: 'conflict', reason: 'post_changed' })
+    expect(queryClient.getQueryState(keys.post('p1'))?.isInvalidated).toBe(true)
+  })
+
+  it('does not read the post again for another refusal', async () => {
+    queryClient.setQueryData(keys.post('p1'), post('p1'))
+    server.use(http.put('*/api/data/posts/p1/listing', () => failure(409, 'conflict', 'listed')))
+    await expect(layer.market.putListing('p1', input)).rejects.toMatchObject({ reason: 'listed' })
+    expect(queryClient.getQueryState(keys.post('p1'))?.isInvalidated).toBe(false)
+  })
+})
+
 describe('use', () => {
   it('posts the way and answers nothing', async () => {
     server.use(http.post('*/api/data/listings/p1/use', () => empty()))
     await expect(layer.market.recordUse('p1', 'copy')).resolves.toBeUndefined()
     expect(sent()[0]).toMatchObject({ method: 'POST', path: '/api/data/listings/p1/use' })
     await vi.waitFor(() => expect(sent()[0]!.body).toEqual({ via: 'copy' }))
+  })
+
+  it('reads the listing again once the use has settled, because the server does not push it to the person who used it', async () => {
+    queryClient.setQueryData(keys.listing('p1'), listing('p1'))
+    server.use(http.post('*/api/data/listings/p1/use', () => empty()))
+    await layer.market.recordUse('p1', 'copy')
+    expect(queryClient.getQueryState(keys.listing('p1'))?.isInvalidated).toBe(true)
   })
 
   it('rejects with rate_limited on 429 (the hook, not the repo, hides it)', async () => {

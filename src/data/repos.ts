@@ -288,7 +288,7 @@ export interface MarketRepo {
   search(q: Partial<MarketQuery>, cursor?: string): Promise<MarketPageWire>
   /** Rejects `not_found` for an unlisted listing that is not the person's own. */
   listing(postId: string): Promise<ListingWire>
-  /** The author lists (or edits, or lists again) a post; the post and the listing show it at once. Rejects `not_listable`, `template_only`, `conflict`, `rate_limited`. */
+  /** The author lists (or edits, or lists again) a post; the post and the listing show it at once. Rejects `invalid`/`not_listable` (a post that cannot be listed), `invalid`/`template_only`, `conflict`/`listed` ("Remove it from the market first"), `conflict`/`post_changed` (the post was edited meanwhile: the cached post is read again, and the person tries again), `rate_limited`/`listing_rate` (10 writes in 10 minutes), `forbidden` or `not_found`. */
   putListing(postId: string, input: ListingInput): Promise<ListingWire>
   /** Idempotent. Saves, ratings and the used count are kept. */
   unlist(postId: string): Promise<void>

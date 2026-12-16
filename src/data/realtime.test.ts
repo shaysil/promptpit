@@ -783,43 +783,39 @@ describe('listing.changed (MK.8)', () => {
   const optionsOf = (spy: ReturnType<typeof invalidated>, key: readonly unknown[]) =>
     spy.mock.calls.map((c) => c[0] as { queryKey: unknown; refetchType?: string }).filter((o) => JSON.stringify(o.queryKey) === JSON.stringify(key))
 
-  it('reads the listing, its reviews and Popular again when someone else changed it', () => {
+  it('reads the listing, its reviews, the post and Popular again (the event names nobody and is never sent to the actor)', () => {
     const s = up()
     const spy = invalidated()
-    s.frame({ t: 'listing.changed', postId: 'p1', actorId: 'u2' })
+    s.frame({ t: 'listing.changed', postId: 'p1' })
     expect(sawKey(spy, keys.listing('p1'))).toBe(true)
     expect(sawKey(spy, keys.listingRatings('p1'))).toBe(true)
+    expect(sawKey(spy, keys.post('p1'))).toBe(true)
     expect(sawKey(spy, keys.marketPopular)).toBe(true)
   })
 
-  it('marks the market lists old without reading the open one again', () => {
+  it('marks the market lists, the feeds and the profile lists old without reading the open ones again', () => {
     const s = up()
     const spy = invalidated()
-    s.frame({ t: 'listing.changed', postId: 'p1', actorId: 'u2' })
-    expect(optionsOf(spy, keys.marketLists)).toEqual([{ queryKey: keys.marketLists, refetchType: 'none' }])
+    s.frame({ t: 'listing.changed', postId: 'p1' })
+    for (const key of [keys.marketLists, keys.feeds, keys.userPostsAll]) {
+      expect(optionsOf(spy, key)).toEqual([{ queryKey: key, refetchType: 'none' }])
+    }
   })
 
-  it('ignores our own event', () => {
-    const s = up()
-    const spy = invalidated()
-    s.frame({ t: 'listing.changed', postId: 'p1', actorId: 'me' })
-    expect(sawKey(spy, keys.listing('p1'))).toBe(false)
-    expect(sawKey(spy, keys.marketPopular)).toBe(false)
-    expect(sawKey(spy, keys.marketLists)).toBe(false)
-  })
-
-  it('does not touch another listing', () => {
+  it('does not touch another listing or post', () => {
     const s = up()
     queryClient.setQueryData(keys.listing('p2'), { postId: 'p2' })
-    s.frame({ t: 'listing.changed', postId: 'p1', actorId: 'u2' })
+    queryClient.setQueryData(keys.post('p2'), post('p2'))
+    s.frame({ t: 'listing.changed', postId: 'p1' })
     expect(queryClient.getQueryState(keys.listing('p2'))?.isInvalidated).toBe(false)
+    expect(queryClient.getQueryState(keys.post('p2'))?.isInvalidated).toBe(false)
   })
 
   it('a known event that does not parse is ignored (it names no conversation)', () => {
     const s = up()
     const spy = invalidated()
-    s.frame({ t: 'listing.changed', postId: 'p1' })
-    expect(sawKey(spy, keys.listing('p1'))).toBe(false)
+    s.frame({ t: 'listing.changed' })
+    expect(sawKey(spy, keys.marketPopular)).toBe(false)
   })
 
   it('after a reopen the listings, Popular and the market lists are read again', () => {

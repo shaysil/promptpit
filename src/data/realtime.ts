@@ -266,8 +266,12 @@ export function createRealtime(o: RealtimeOptions): Realtime {
         if (event.actorId !== me) invalidate(keys.commentsOf(event.postId))
         return
       case 'listing.changed':
-        if (event.actorId === me) return
+        // The event names nobody and the server does not send it to the actor, so there is no own event to ignore.
         invalidate(keys.listing(event.postId))
+        // The "In the market" chip of the post (its page now, the feeds and profiles when next shown).
+        invalidate(keys.post(event.postId))
+        invalidate(keys.feeds, 'none')
+        invalidate(keys.userPostsAll, 'none')
         invalidate(keys.listingRatings(event.postId))
         invalidate(keys.marketPopular)
         // The lists are many pages long: they read again when they are next shown, not under the person's finger.

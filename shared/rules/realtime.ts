@@ -118,8 +118,10 @@ export function audienceFor(e: RoutedEvent, recipientId?: ID): Audience | null {
       return { kind: 'everyone', except: e.authorId }
     case 'post.counts':
     case 'comment.changed':
-    case 'listing.changed':
       return { kind: 'everyone' }
+    case 'listing.changed':
+      // The event names no person (privacy): the writer passes the actor as `recipientId` and that person is skipped.
+      return recipientId ? { kind: 'everyone', except: recipientId } : { kind: 'everyone' }
     default:
       return null
   }
