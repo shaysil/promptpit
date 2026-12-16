@@ -4,6 +4,7 @@ import type { MessageWire } from '@shared/chat-api.ts'
 import type { Post } from '@shared/domain/types.ts'
 import { REALTIME, WS_CLOSE, backoffDelay } from '@shared/rules/realtime.ts'
 import { keys } from './http/keys'
+import { ownLikes } from './http/own-likes'
 import { createRealtime, mergeMessages, realtimeOf, socketUrl, type MessagesCache, type Realtime, type SocketLike } from './realtime'
 
 class FakeSocket implements SocketLike {
@@ -735,21 +736,44 @@ describe('presence', () => {
 })
 
 describe('live counts and hints', () => {
-  it('post.counts patches every copy of the post, and ignores our own', () => {
+  it('post.counts patches every copy of the post', () => {
     const s = up()
     queryClient.setQueryData(keys.post('p1'), post('p1'))
     s.frame({ t: 'post.counts', postId: 'p1', likeCount: 5, commentCount: 3, actorId: 'u2' })
     expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, commentCount: 3 })
-    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 9, commentCount: 9, actorId: 'me' })
-    expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, commentCount: 3 })
   })
 
-  it('post.counts also sets the top reactions, takes them away when absent, and ignores our own', () => {
+  it('our own post.counts is ignored while this tab has a change of the post in hand, and for 5 s after it', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = up()
+      queryClient.setQueryData(keys.post('p1'), { ...post('p1'), likeCount: 5 })
+      ownLikes.begin(queryClient, 'p1')
+      s.frame({ t: 'post.counts', postId: 'p1', likeCount: 9, commentCount: 0, reactions: ['wow'], actorId: 'me' })
+      expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5 })
+      ownLikes.end(queryClient, 'p1')
+      vi.setSystemTime(Date.now() + 4_000)
+      s.frame({ t: 'post.counts', postId: 'p1', likeCount: 9, commentCount: 0, actorId: 'me' })
+      expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5 })
+      vi.setSystemTime(Date.now() + 2_000)
+      s.frame({ t: 'post.counts', postId: 'p1', likeCount: 9, commentCount: 0, reactions: ['wow'], actorId: 'me' })
+      expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 9, topReactions: ['wow'] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('our own post.counts with no change of this tab (another tab or device of the person) is applied', () => {
+    const s = up()
+    queryClient.setQueryData(keys.post('p1'), post('p1'))
+    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 2, commentCount: 0, reactions: ['fire'], actorId: 'me' })
+    expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 2, topReactions: ['fire'] })
+  })
+
+  it('post.counts also sets the top reactions and takes them away when absent', () => {
     const s = up()
     queryClient.setQueryData(keys.post('p1'), post('p1'))
     s.frame({ t: 'post.counts', postId: 'p1', likeCount: 5, commentCount: 3, reactions: ['like', 'fire'], actorId: 'u2' })
-    expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, topReactions: ['like', 'fire'] })
-    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 9, commentCount: 3, reactions: ['wow'], actorId: 'me' })
     expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, topReactions: ['like', 'fire'] })
     s.frame({ t: 'post.counts', postId: 'p1', likeCount: 4, commentCount: 3, actorId: 'u2' })
     const after = queryClient.getQueryData<Post>(keys.post('p1'))

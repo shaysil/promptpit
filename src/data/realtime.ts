@@ -8,6 +8,7 @@ import { serverEventSchema, type ClientFrame, type ServerEvent } from '@shared/r
 import { REALTIME, WS_CLOSE, backoffDelay } from '@shared/rules/realtime.ts'
 import { request } from './http/client'
 import { keys, patchPost, withTopReactions } from './http/keys'
+import { ownLikes } from './http/own-likes'
 import { mergeMessages, messagePageSchema, registry, type MessagesCache } from './realtime-cache'
 
 // Not loaded with the feed (provider.tsx imports this module once someone is signed in, SPEC §10.2); what the chat code
@@ -259,7 +260,8 @@ export function createRealtime(o: RealtimeOptions): Realtime {
         if (event.authorId !== me) invalidate(keys.feedHeads)
         return
       case 'post.counts':
-        if (event.actorId === me) return
+        // Our own echo is ignored while this tab has the change in hand; the same person's other tab or device is applied.
+        if (event.actorId === me && ownLikes.active(queryClient, event.postId)) return
         patchPost(queryClient, event.postId, (post) =>
           withTopReactions({ ...post, likeCount: event.likeCount, commentCount: event.commentCount }, event.reactions),
         )

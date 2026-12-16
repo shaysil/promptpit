@@ -6,6 +6,7 @@ import { DEFAULT_REACTION, nextAfterTap } from '@shared/rules/reactions.ts'
 import type { LikesRepo } from '../repos'
 import type { HttpContext } from './context'
 import { keys, patchPost, withTopReactions } from './keys'
+import { ownLikes } from './own-likes'
 import * as wire from './wire'
 
 /** What one post's reactions are doing here: the last answer of the server, the latest wish and what the cache shows. */
@@ -86,8 +87,11 @@ export function createLikes(ctx: HttpContext): LikesRepo {
     // A tap during the read above made its own channel: join it.
     const raced = live(postId)
     if (raced) return join(raced)
+    // Choosing what the person already has changes nothing: no channel, no request, no read.
+    if (wish(was) === was) return outcome(postId, was)
     const channel: Channel = { epoch, confirmed: was, desired: wish(was), shown: was, ready: false }
     channels.set(postId, channel)
+    ownLikes.begin(queryClient, postId)
     const over = () => epoch !== ctx.session.epoch()
     const key = `like:${postId}`
     let last: LikeResult | undefined
@@ -138,6 +142,7 @@ export function createLikes(ctx: HttpContext): LikesRepo {
       }
       throw error
     } finally {
+      ownLikes.end(queryClient, postId)
       if (channels.get(postId) === channel) channels.delete(postId)
     }
   }

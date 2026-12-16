@@ -119,6 +119,33 @@ describe('react and toggle (UX-spec §8.8)', () => {
     expect(cached()?.likeCount).toBe(2)
   })
 
+  it('choosing what the server has, with nothing cached, reads it once and sends nothing more', async () => {
+    server.use(http.get(LIKE, () => data({ liked: true, reaction: 'fire' })))
+    queryClient.setQueryData(keys.post('p1'), post('p1', { likeCount: 2 }))
+    await layer.likes.react('me', 'p1', 'fire')
+    await settle()
+    expect(seen.filter((s) => s.path.startsWith('/api/data/posts/p1'))).toEqual([expect.objectContaining({ method: 'GET', path: '/api/data/posts/p1/like' })])
+    expect(cached()?.likeCount).toBe(2)
+  })
+
+  it('a no-op choice leaves a feed read on its way alone: it still seeds the reaction', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.get('*/api/data/feed', async () => {
+        await gate
+        return data(page([post('p1')], { likedIds: ['p1'], reactionOf: { p1: 'fire' } }) as never)
+      }),
+    )
+    seedPost('fire')
+    const read = layer.posts.feed('me', { tab: 'everyone', filter: 'all', limit: 10 })
+    await layer.likes.react('me', 'p1', 'fire')
+    release()
+    await read
+    expect(reactionOf()).toBe('fire')
+    expect(writes()).toEqual([])
+  })
+
   it('a tap while a reaction is set removes it', async () => {
     const del = gated('delete', () => data({ liked: false, likeCount: 1 }))
     server.use(del.handler)
@@ -258,6 +285,23 @@ describe('react and toggle (UX-spec §8.8)', () => {
     await settle()
     expect(writes()).toHaveLength(1)
     expect(reactionOf()).toBe('like')
+  })
+
+  it('the person asks again during the request, against a server that always answers like: two PUTs, ends on like', async () => {
+    const put = gated('put', () => liked('like', 3))
+    server.use(put.handler)
+    seedPost(null)
+    const first = layer.likes.react('me', 'p1', 'fire')
+    await vi.waitFor(() => expect(put.arrived()).toBe(1))
+    await layer.likes.react('me', 'p1', 'wow')
+    put.release()
+    await vi.waitFor(() => expect(put.arrived()).toBe(1))
+    put.release()
+    await first
+    await settle()
+    expect(calls()).toEqual(['PUT fire', 'PUT wow'])
+    expect(reactionOf()).toBe('like')
+    expect(cached()?.likeCount).toBe(3)
   })
 
   it('refuses another person without a request', async () => {
