@@ -3,13 +3,14 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useOverlay } from '@/app/overlay'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useHasLiked, useLatestLiker, useRecordUse } from '@/data'
+import { useLatestLiker, useMyReaction, useRecordUse } from '@/data'
 import type { Post } from '@/data/types'
 import { cn } from '@/lib/utils'
 import { PostCardView } from './PostCardView'
 import { PostMenu } from './PostMenu'
 import type { MarketSlots } from './types'
 import { useAuthor } from './useAuthor'
+import { useReact } from './useReact'
 import { useToggleLike } from './useToggleLike'
 
 interface PostCardProps {
@@ -50,8 +51,9 @@ export function PostCardSkeleton({ className }: { className?: string }) {
 /** The one post card for the feed, the profile and the post page (SPEC §6.4.3, NETWORK §4). */
 export function PostCard({ post, full, eager, onComment, onDeleted, market, children, className }: PostCardProps) {
   const author = useAuthor(post.authorId)
-  const liked = useHasLiked(post.id) ?? false
+  const reaction = useMyReaction(post.id) ?? null
   const liker = useLatestLiker(post.id)
+  const react = useReact(post.id)
   const toggle = useToggleLike(post.id)
   const { open } = useOverlay()
   const recordUse = useRecordUse()
@@ -63,8 +65,9 @@ export function PostCard({ post, full, eager, onComment, onDeleted, market, chil
     <PostCardView
       post={post}
       author={author}
-      liked={liked}
+      reaction={reaction}
       likerName={liker?.displayName}
+      onReact={react}
       onToggleLike={toggle}
       onOpenLikers={() => open({ view: 'likers', postId: post.id })}
       full={full}

@@ -410,29 +410,29 @@ export function PostPiecesReference() {
 /** The one post card in each state (NETWORK §4): by type, liked, with and without counts, clamped. */
 function PostCards({ sample }: { sample: Sample }) {
   const author = { displayName: sample.author, handle: 'maya-rosen' }
-  const common = { author, now: NOW, onToggleLike: () => {}, onOpenLikers: () => {} }
+  const common = { author, now: NOW, onReact: () => {}, onToggleLike: () => {}, onOpenLikers: () => {} }
   return (
     <>
       <PostCardView
         {...common}
-        liked
+        reaction="like"
         likerName={sample.liker}
         post={{ ...demoPrompt(sample), id: 'card-prompt', output: sample.output, repo: demoRepo(sample) }}
       />
       <PostCardView
         {...common}
-        liked={false}
+        reaction={null}
         likerName={sample.liker}
         post={{ ...BASE, id: 'card-project', type: 'link', url: demoRepo(sample).url, repo: demoRepo(sample), likeCount: 2, commentCount: 0 }}
       />
       <PostCardView
         {...common}
-        liked={false}
+        reaction={null}
         post={{ ...demoPrompt(sample), id: 'card-code', repo: demoRepo(sample, 'shiur-bot', false), likeCount: 0, commentCount: 1 }}
       />
       <PostCardView
         {...common}
-        liked={false}
+        reaction={null}
         post={{ ...BASE, id: 'card-text', type: 'text', caption: sample.noteCaption, likeCount: 0, commentCount: 0 }}
       />
     </>
@@ -444,13 +444,13 @@ function PostCards({ sample }: { sample: Sample }) {
  * follow the window, not the frame, so the frame applies them itself (`-mx-3` cancels the frame's padding).
  */
 function PhonePostCards({ sample }: { sample: Sample }) {
-  const common = { author: { displayName: sample.author, handle: 'maya-rosen' }, now: NOW, onToggleLike: () => {} }
+  const common = { author: { displayName: sample.author, handle: 'maya-rosen' }, now: NOW, onReact: () => {}, onToggleLike: () => {} }
   const bleed = '-mx-3 rounded-none border-x-0 shadow-none'
   return (
     <>
       <PostCardView
         {...common}
-        liked
+        reaction="like"
         likerName={sample.liker}
         onOpenLikers={() => {}}
         className={bleed}
@@ -458,7 +458,7 @@ function PhonePostCards({ sample }: { sample: Sample }) {
       />
       <PostCardView
         {...common}
-        liked={false}
+        reaction={null}
         className={bleed}
         post={{ ...BASE, id: 'phone-text', type: 'text', caption: sample.noteCaption, likeCount: 0, commentCount: 0 }}
       />

@@ -54,7 +54,7 @@ type Props = Partial<React.ComponentProps<typeof PostCardView>>
 const view = (post: Post, props: Props = {}) =>
   render(
     <MemoryRouter>
-      <PostCardView post={post} author={AUTHOR} liked={false} onToggleLike={() => {}} now={NOW} {...props} />
+      <PostCardView post={post} author={AUTHOR} reaction={null} onReact={() => {}} onToggleLike={() => {}} now={NOW} {...props} />
     </MemoryRouter>,
   )
 const card = () => screen.getByRole('article')
@@ -96,7 +96,7 @@ describe('header', () => {
     expect(screen.queryByRole('button', { name: 'More options' })).not.toBeInTheDocument()
     rerender(
       <MemoryRouter>
-        <PostCardView post={PROMPT} author={AUTHOR} liked={false} onToggleLike={() => {}} menu={<button aria-label="More options" />} now={NOW} />
+        <PostCardView post={PROMPT} author={AUTHOR} reaction={null} onReact={() => {}} onToggleLike={() => {}} menu={<button aria-label="More options" />} now={NOW} />
       </MemoryRouter>,
     )
     expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument()
@@ -337,7 +337,7 @@ describe('action bar', () => {
     expect(screen.getByRole('button', { name: 'Like' })).toHaveAttribute('aria-pressed', 'false')
     rerender(
       <MemoryRouter>
-        <PostCardView post={TEXT} author={AUTHOR} liked onToggleLike={() => {}} now={NOW} />
+        <PostCardView post={TEXT} author={AUTHOR} reaction="like" onReact={() => {}} onToggleLike={() => {}} now={NOW} />
       </MemoryRouter>,
     )
     const like = screen.getByRole('button', { name: 'Like' })
@@ -355,7 +355,7 @@ describe('action bar', () => {
 
   it('Comment leads to the post page and asks for the comment field', async () => {
     const router = createMemoryRouter([
-      { path: '/', element: <PostCardView post={TEXT} author={AUTHOR} liked={false} onToggleLike={() => {}} /> },
+      { path: '/', element: <PostCardView post={TEXT} author={AUTHOR} reaction={null} onReact={() => {}} onToggleLike={() => {}} /> },
       { path: '/p/:postId', element: <p>post screen</p> },
     ])
     render(<RouterProvider router={router} />)
@@ -369,7 +369,7 @@ describe('action bar', () => {
   it('pops the heart only when the viewer likes, and only fades it under reduced motion', () => {
     const card = (liked: boolean) => (
       <MemoryRouter>
-        <PostCardView post={TEXT} author={AUTHOR} liked={liked} onToggleLike={() => {}} now={NOW} />
+        <PostCardView post={TEXT} author={AUTHOR} reaction={liked ? 'like' : null} onReact={() => {}} onToggleLike={() => {}} now={NOW} />
       </MemoryRouter>
     )
     const { rerender } = render(card(false))
@@ -383,7 +383,7 @@ describe('action bar', () => {
   })
 
   it('does not pop a post that is already liked, or on unlike', () => {
-    view(TEXT, { liked: true })
+    view(TEXT, { reaction: 'like' })
     const like = screen.getByRole('button', { name: 'Like' })
     expect(like.querySelector('svg')!.getAttribute('class')).not.toMatch(/animate-/)
     fireEvent.click(like)
@@ -400,7 +400,7 @@ describe('action bar', () => {
   it('has Copy prompt only on prompt posts, as the third button', () => {
     view(PROMPT)
     const bar = screen.getByRole('button', { name: 'Like' }).parentElement!
-    expect([...bar.children].map((el) => el.textContent)).toEqual(['Like', 'Comment', 'Copy prompt'])
+    expect([...bar.children].filter((el) => !el.classList.contains('sr-only')).map((el) => el.textContent)).toEqual(['Like', 'Comment', 'Copy prompt'])
     expect(bar).toHaveClass('grid-cols-3')
   })
 
