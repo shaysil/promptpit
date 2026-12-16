@@ -274,7 +274,9 @@
     }
   },
   "market": {
-    "title": "Market"
+    "title": "Market",
+    "inMarket": "In the market",
+    "notInMarket": "Not in the market"
   },
   "people": {
     "title": "People",
@@ -526,6 +528,7 @@
     "openApp": "Open app",
     "openAppLabel": "Open app",
     "openOnGitHub": "Open on GitHub",
+    "useTemplate": "Use this template",
     "updated": "Updated {{when}}",
     "stars_one": "{{formatted}} star",
     "stars_other": "{{formatted}} stars",
@@ -802,6 +805,12 @@
     "edited": "edited",
     "more": "More options",
     "share": "Send in a message",
+    "listInMarket": "List in the market",
+    "editListing": "Edit listing",
+    "unlist": "Remove from the market",
+    "unlistTitle": "Remove from the market?",
+    "unlistBody": "The post stays. Its saves, ratings and reviews are kept, and come back if you list it again.",
+    "unlisted": "Removed from the market",
     "edit": "Edit post",
     "editDescription": "Change the text of your post. Its type stays the same.",
     "saved": "Changes saved",

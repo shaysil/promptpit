@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { RepoRef } from '@shared/domain/types.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { GitHubLogo } from '@/components/GitHubLogo'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 import { useLiveRepo } from './useLiveRepo'
@@ -16,6 +16,10 @@ interface RepoAttachmentProps {
   onViewCode: () => void
   /** Opens the live site; called with its URL. */
   onOpenLive: (url: string) => void
+  /** On a listing's page the market panel owns the one violet button, so Open app is secondary. */
+  liveVariant?: 'primary' | 'secondary'
+  /** A listing of a template repository: Use this template, a secondary link to GitHub's generate page. */
+  template?: { href: string; onUse?: () => void }
   className?: string
 }
 
@@ -34,7 +38,7 @@ function LiveRepoAttachment({ repo: stored, postId, ...props }: Omit<RepoAttachm
   return <RepoAttachmentView {...props} repo={status ? stored : repo} />
 }
 
-function RepoAttachmentView({ repo, onViewCode, onOpenLive, className }: Omit<RepoAttachmentProps, 'mode' | 'postId'>) {
+function RepoAttachmentView({ repo, onViewCode, onOpenLive, liveVariant = 'primary', template, className }: Omit<RepoAttachmentProps, 'mode' | 'postId'>) {
   const { t } = useTranslation()
   const uiDir = useUiDir()
   const fullName = `${repo.owner}/${repo.name}`
@@ -62,7 +66,7 @@ function RepoAttachmentView({ repo, onViewCode, onOpenLive, className }: Omit<Re
         </span>
       </button>
       {repo.liveUrl ? (
-        <Button size="sm" className="shrink-0" aria-label={t('repo.openAppLabel')} onClick={() => onOpenLive(repo.liveUrl!)}>
+        <Button size="sm" variant={liveVariant} className="shrink-0" aria-label={t('repo.openAppLabel')} onClick={() => onOpenLive(repo.liveUrl!)}>
           <PlayIcon aria-hidden className="size-3 fill-current" />
           {t('repo.openApp')}
         </Button>
@@ -71,6 +75,11 @@ function RepoAttachmentView({ repo, onViewCode, onOpenLive, className }: Omit<Re
           {t('repo.viewCode')}
         </Button>
       )}
+      {template ? (
+        <a href={template.href} target="_blank" rel="noopener noreferrer" onClick={template.onUse} className={cn(buttonVariants({ size: 'sm', variant: 'secondary' }), 'shrink-0')}>
+          {t('repo.useTemplate')}
+        </a>
+      ) : null}
     </div>
   )
 }

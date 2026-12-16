@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next'
 import type { Post } from '@shared/domain/types.ts'
 import { cn } from '@/lib/utils'
 import { ActionBar } from './ActionBar'
+import { MarketChip } from '@/features/market/MarketChip'
 import { Caption } from './Caption'
 import { LikersLine } from './LikersLine'
 import { PostBody } from './PostBody'
 import { PostHeader } from './PostHeader'
-import type { PostAuthor } from './types'
+import type { MarketSlots, PostAuthor } from './types'
 
 const postHref = (id: string) => `/p/${encodeURIComponent(id)}`
 
@@ -28,6 +29,10 @@ interface PostCardViewProps {
   menu?: ReactNode
   /** Comments and the comment field of the post page, under the action bar. */
   children?: ReactNode
+  /** The post page of a listing: the market panel above the body, in place of the feed's chip and title, and the usage notes under the body. */
+  market?: MarketSlots
+  /** Copy on a prompt or Code post worked: a listed post counts a use (MK-spec §3). */
+  onCopied?: () => void
   now?: Date
   /** A repo is read from GitHub and its stale snapshot refreshed (PLAN M6.5); without it the stored repo is shown. */
   live?: boolean
@@ -49,6 +54,10 @@ function copyOf(post: Post): { text: string; kind: 'prompt' | 'code' } | undefin
   return undefined
 }
 
+function withCopied(copy: ReturnType<typeof copyOf>, onCopied?: () => void) {
+  return copy && onCopied ? { ...copy, onCopied } : copy
+}
+
 /**
  * The post card, one form everywhere (SPEC §6.4.3, NETWORK §4): header, caption, body by type, the counts row (absent
  * with no likes and no comments) and the action bar. Full-bleed on phones: no radius, no side borders and no shadow,
@@ -65,6 +74,8 @@ export function PostCardView({
   onComment,
   menu,
   children,
+  market,
+  onCopied,
   now,
   live = false,
   onViewCode,
@@ -90,6 +101,7 @@ export function PostCardView({
       <div className="flex flex-col gap-3 px-4 pt-4 pb-1">
         <PostHeader post={post} author={author} menu={menu} now={now} />
         {post.caption ? <Caption text={post.caption} /> : null}
+        {market ? market.panel : post.listing ? <MarketChip postId={post.id} listing={post.listing} /> : null}
         <PostBody
           post={post}
           author={author}
@@ -100,7 +112,9 @@ export function PostCardView({
           onViewCode={onViewCode}
           onOpenLive={onOpenLive}
           onOpenImage={onOpenImage}
+          market={market}
         />
+        {market?.notes}
       </div>
       {hasCounts ? (
         <div data-slot="counts-row" className="flex min-h-11 items-center justify-between gap-3 px-4">
@@ -123,7 +137,7 @@ export function PostCardView({
         onToggleLike={onToggleLike}
         href={href}
         onComment={onComment}
-        copy={copyOf(post)}
+        copy={market ? undefined : withCopied(copyOf(post), onCopied)}
       />
       {children ? <div className="flex flex-col gap-3 px-4 pt-2 pb-4">{children}</div> : null}
     </article>

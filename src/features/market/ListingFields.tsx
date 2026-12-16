@@ -1,13 +1,15 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { textDirection } from '@shared/rules/direction.ts'
+import { useUiDir } from '@/lib/useUiDir'
 import type { ListingDraft } from '@shared/domain/types.ts'
 import { charCount } from '@shared/domain/limits.ts'
 import { LISTING_CATEGORIES, MARKET, normalizeTag } from '@shared/rules/market.ts'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { useTagSuggestions } from '@/data'
+import { useTagSuggestions } from '@/data/market-hooks'
 import { Counter, Field } from '@/features/composer/fields/Field'
 import { Suggest } from '@/features/composer/fields/Suggest'
 import type { ErrorKey } from '@/features/composer/validate'
@@ -23,6 +25,8 @@ interface ListingFieldsProps {
   errors: Partial<Record<ListingFieldName, ErrorKey>>
   /** A field was left (so its message may show). */
   touch?(name: ListingFieldName): void
+  /** Only the fields, with no switch and no frame: the listing dialog (the switch is the dialog itself). */
+  bare?: boolean
 }
 
 /** Waits for the typing to stop before the tag suggestions are asked for. */
@@ -39,7 +43,7 @@ function useDebounced(value: string, ms: number): string {
  * "List in the market" (MK-spec §2): a switch, and under it, when on, the title, category, tags and notes of the listing.
  * The composer sends them with the post, so Post waits until they are valid. Nothing is asked of the server while the switch is off.
  */
-export function ListingFields({ value, onChange, isTemplate, errors, touch }: ListingFieldsProps) {
+export function ListingFields({ value, onChange, isTemplate, errors, touch, bare = false }: ListingFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const set = (patch: Partial<ListingDraft>) => onChange({ ...value, ...patch })
@@ -47,14 +51,19 @@ export function ListingFields({ value, onChange, isTemplate, errors, touch }: Li
   const notesLength = charCount(value.notes.trim())
 
   return (
-    <section aria-labelledby={`${id}-switch`} className="flex min-w-0 flex-col gap-4 rounded-panel border border-line p-3.5">
-      <div className="flex items-center gap-3">
-        <span id={`${id}-switch`} className="min-w-0 flex-1 text-label text-ink">
-          {t('composer.listing.switch')}
-        </span>
-        <Switch aria-labelledby={`${id}-switch`} checked={value.on} onCheckedChange={(on) => set({ on })} />
-      </div>
-      {value.on ? (
+    <section
+      aria-labelledby={bare ? undefined : `${id}-switch`}
+      className={bare ? 'flex min-w-0 flex-col gap-4' : 'flex min-w-0 flex-col gap-4 rounded-panel border border-line p-3.5'}
+    >
+      {bare ? null : (
+        <div className="flex items-center gap-3">
+          <span id={`${id}-switch`} className="min-w-0 flex-1 text-label text-ink">
+            {t('composer.listing.switch')}
+          </span>
+          <Switch aria-labelledby={`${id}-switch`} checked={value.on} onCheckedChange={(on) => set({ on })} />
+        </div>
+      )}
+      {bare || value.on ? (
         <>
           <Field
             label={t('composer.listing.title')}
@@ -117,6 +126,7 @@ interface TagsFieldProps {
 /** The tags: chips for those added, and a field that adds the typed one with Enter or a comma, with the known tags as suggestions. */
 function TagsField({ tags, error, onChange, onBlur }: TagsFieldProps) {
   const { t } = useTranslation()
+  const uiDir = useUiDir()
   const [text, setText] = useState('')
   // What the last try to add said: the text is not a tag, or the fifth tag is already there.
   const [refused, setRefused] = useState<'invalid' | 'full'>()
@@ -163,7 +173,7 @@ function TagsField({ tags, error, onChange, onBlur }: TagsFieldProps) {
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
             {tags.map((tag) => (
               <li key={tag} className="flex h-8 items-center gap-1 rounded-pill bg-surface ps-3 pe-1 text-small text-ink">
-                <bdi dir="auto">{tag}</bdi>
+                <bdi dir={textDirection(tag, uiDir)}>{tag}</bdi>
                 <button
                   type="button"
                   aria-label={t('composer.listing.removeTag', { tag })}

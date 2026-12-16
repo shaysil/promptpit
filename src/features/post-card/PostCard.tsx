@@ -3,11 +3,12 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useOverlay } from '@/app/overlay'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useHasLiked, useLatestLiker } from '@/data'
+import { useHasLiked, useLatestLiker, useRecordUse } from '@/data'
 import type { Post } from '@/data/types'
 import { cn } from '@/lib/utils'
 import { PostCardView } from './PostCardView'
 import { PostMenu } from './PostMenu'
+import type { MarketSlots } from './types'
 import { useAuthor } from './useAuthor'
 import { useToggleLike } from './useToggleLike'
 
@@ -20,6 +21,8 @@ interface PostCardProps {
   onComment?: () => void
   /** After the viewer deleted this post from its menu. */
   onDeleted?: () => void
+  /** The post page of a listing (MK.12): the market panel and the usage notes. */
+  market?: MarketSlots
   /** What the post page puts under the action bar: the comments and the comment field. */
   children?: ReactNode
   className?: string
@@ -45,12 +48,14 @@ export function PostCardSkeleton({ className }: { className?: string }) {
 }
 
 /** The one post card for the feed, the profile and the post page (SPEC §6.4.3, NETWORK §4). */
-export function PostCard({ post, full, eager, onComment, onDeleted, children, className }: PostCardProps) {
+export function PostCard({ post, full, eager, onComment, onDeleted, market, children, className }: PostCardProps) {
   const author = useAuthor(post.authorId)
   const liked = useHasLiked(post.id) ?? false
   const liker = useLatestLiker(post.id)
   const toggle = useToggleLike(post.id)
   const { open } = useOverlay()
+  const recordUse = useRecordUse()
+  const listed = post.listing?.listed === true
 
   if (!author) return <PostCardSkeleton className={className} />
 
@@ -66,7 +71,13 @@ export function PostCard({ post, full, eager, onComment, onDeleted, children, cl
       onComment={onComment}
       menu={<PostMenu post={post} onDeleted={onDeleted} />}
       live
-      onViewCode={() => open({ view: 'code', postId: post.id })}
+      onViewCode={() => {
+        // The code viewer of a listing counts as a use (MK-spec §3).
+        if (listed) recordUse(post.id, 'github')
+        open({ view: 'code', postId: post.id })
+      }}
+      onCopied={listed ? () => recordUse(post.id, 'copy') : undefined}
+      market={market && { ...market, template: market.template && { ...market.template, onUse: () => recordUse(post.id, 'template') } }}
       onOpenLive={() => open({ view: 'live', postId: post.id })}
       onOpenImage={(index) => open({ view: 'image', postId: post.id, index })}
       eager={eager}

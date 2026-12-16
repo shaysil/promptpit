@@ -15,12 +15,12 @@ import {
   usePopularListings,
   usePutListing,
   useRateListing,
-  useRecordUse,
   useRemoveRating,
   useSaveListing,
   useTagSuggestions,
   useUnlist,
-} from './hooks'
+} from './market-hooks'
+import { useRecordUse } from './hooks'
 import { createHttpDataLayer } from './http/layer'
 import { keys } from './http/keys'
 import { DataProvider } from './provider'
