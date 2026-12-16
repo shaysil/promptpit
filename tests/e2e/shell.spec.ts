@@ -164,6 +164,24 @@ test.describe('app shell (English)', () => {
     }
   })
 
+  test('phone tab bar: the active Messages label (600, the widest) stays inside its tab and uncut', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'the tab bar is the phone layout (390 px)')
+    await page.goto('/messages')
+    await expect(page.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible()
+    const item = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Messages/ })
+    await expect(item).toHaveAttribute('aria-current', 'page')
+    const label = item.locator('[data-slot="nav-label"]')
+    await expect(label).toHaveCSS('font-weight', '600')
+    await expect(label).toHaveCSS('font-size', '11px')
+    const box = (await item.boundingBox())!
+    const labelBox = (await label.boundingBox())!
+    expect(labelBox.height).toBeLessThan(20)
+    expect(labelBox.x).toBeGreaterThanOrEqual(box.x - 0.5)
+    expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await noSidewaysScroll(page)).toBe(true)
+  })
+
   test('tapping Feed on the home screen scrolls to the top and keeps the URL', async ({ page }) => {
     await page.goto('/?tab=friends')
     await expect(page.getByRole('heading', { level: 1, name: 'Feed' })).toBeVisible()
