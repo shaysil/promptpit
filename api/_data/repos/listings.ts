@@ -200,7 +200,7 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
         if (!sameRepoRef(templateRepoOf(locked), repo)) throw new DataError('conflict', 'The post changed. Try again.', 'post_changed')
         await takeListingSlot(tx, me.userId, at)
         const [existing] = await tx.select().from(listings).where(eq(listings.postId, postId))
-        outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
+        outbox.addExcept(me.userId, { t: 'listing.changed', postId })
         if (!existing) return toAuthorListingWire(await insertListing(tx, row, fields, isTemplate, at))
         const [updated] = await tx
           .update(listings)
@@ -237,7 +237,7 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
           .set({ unlistedAt: at, updatedAt: at })
           .where(and(eq(listings.postId, postId), isNull(listings.unlistedAt)))
           .returning({ id: listings.postId })
-        if (changed.length > 0) outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
+        if (changed.length > 0) outbox.addExcept(me.userId, { t: 'listing.changed', postId })
         return changed.length > 0
       })
       await flushOutbox(db, opts, outbox)

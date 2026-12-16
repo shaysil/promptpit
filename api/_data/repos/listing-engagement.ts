@@ -122,7 +122,7 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
       if (changed) {
         if (saved) await notify(tx, { recipientId: authorId, type: 'listing_saved', actorId: me.userId, postId }, at, outbox)
         else await retract(tx, { recipientId: authorId, type: 'listing_saved', postId, actorId: me.userId }, outbox)
-        outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
+        outbox.addExcept(me.userId, { t: 'listing.changed', postId })
       }
       return count
     })
@@ -188,7 +188,7 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
           await retract(tx, { ...event, type: 'listing_reviewed' }, outbox)
           if (!existing || review !== null) await notify(tx, { ...event, type: 'listing_reviewed' }, at, outbox)
         }
-        outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
+        outbox.addExcept(me.userId, { t: 'listing.changed', postId })
         return totals
       })
       await flushOutbox(db, opts, outbox)
@@ -207,7 +207,7 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
         const totals = await recountRatings(tx, postId)
         if (removed.length > 0) {
           await retract(tx, { recipientId: authorId, type: 'listing_reviewed', postId, actorId: me.userId }, outbox)
-          outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
+          outbox.addExcept(me.userId, { t: 'listing.changed', postId })
         }
         return totals
       })
@@ -228,7 +228,7 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
         if (removed.length === 0) throw new DataError('not_found', 'Review not found')
         await recountRatings(tx, postId)
         await retract(tx, { recipientId: post.authorId, type: 'listing_reviewed', postId, actorId: raterId }, outbox)
-        outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
+        outbox.addExcept(me.userId, { t: 'listing.changed', postId })
       })
       await flushOutbox(db, opts, outbox)
     },
@@ -284,7 +284,7 @@ export function createListingEngagementServer(db: Db, opts: EngagementOpts = {})
           .returning({ userId: listingUses.userId })
         if (inserted.length === 0) return
         await tx.update(listings).set({ usedCount: sql`${listings.usedCount} + 1` }).where(eq(listings.postId, postId))
-        outbox.add({ t: 'listing.changed', postId, actorId: me.userId })
+        outbox.addExcept(me.userId, { t: 'listing.changed', postId })
       })
       await flushOutbox(db, opts, outbox)
     },

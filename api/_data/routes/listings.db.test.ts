@@ -58,8 +58,10 @@ const quiet = () => {
   rec.calls.length = 0
   rec.events.length = 0
 }
-const changed = (postId: string, actor: Person) => ({ t: 'listing.changed', postId, actorId: actor.id })
+const changed = (postId: string) => ({ t: 'listing.changed', postId })
 const listingEvents = () => rec.events.filter((e) => e.t === 'listing.changed')
+/** Who the listing.changed publishes skip (the second argument of `publish`). */
+const skipped = () => rec.calls.flatMap((x) => (x.op === 'publish' && x.event.t === 'listing.changed' ? [x.recipientId] : []))
 
 /** A listed code post of `author`. */
 async function listed(author: Person = a, over: { unlisted?: boolean; ratingCount?: number; ratingSum?: number } = {}): Promise<string> {
@@ -455,7 +457,7 @@ describe('admin delete of a review', () => {
     expect(await db().select().from(listingRatings).where(and(eq(listingRatings.postId, postId), eq(listingRatings.userId, b.id)))).toHaveLength(0)
     const rows = await alertRows(a, 'listing_reviewed')
     expect(rows.map((r) => r.actorIds)).toEqual([[c.id]])
-    expect(listingEvents()).toEqual([changed(postId, admin)])
+    expect(listingEvents()).toEqual([changed(postId)])
   })
 
   it('refuses a member (forbidden), also the author and the rater', async () => {
@@ -540,12 +542,27 @@ describe('use', () => {
 })
 
 describe('live events', () => {
-  it('a save sends listing.changed to everyone with the actor, and alert.changed to the author only', async () => {
+  it('a save sends listing.changed (no person in it) to everyone but the actor, and alert.changed to the author only', async () => {
     const postId = await listed()
     quiet()
     await save(b, postId)
-    expect(rec.events).toEqual([changed(postId, b), { t: 'alert.changed', unread: 1 }])
-    expect(rec.calls.map((x) => (x.op === 'publish' ? x.recipientId : 'x'))).toEqual([undefined, a.id])
+    expect(rec.events).toEqual([changed(postId), { t: 'alert.changed', unread: 1 }])
+    expect(rec.calls.map((x) => (x.op === 'publish' ? x.recipientId : 'x'))).toEqual([b.id, a.id]) // b is skipped, a is the alert recipient
+    expect(JSON.stringify(rec.events)).not.toContain(b.id)
+  })
+
+  it('every listing.changed names the person to skip: the saver, rater, user, lister and the admin', async () => {
+    const postId = await listed()
+    quiet()
+    await save(b, postId)
+    await rate(c, postId, 4)
+    await use(admin, postId)
+    await as(a)('DELETE', MARKET_ROUTES.postListing(postId))
+    expect(skipped()).toEqual([b.id, c.id, admin.id, a.id])
+    quiet()
+    await rate(b, postId, 2) // unlisted now: refused
+    await as(admin)('DELETE', MARKET_ROUTES.listingRatingOf(postId, c.id))
+    expect(skipped()).toEqual([admin.id])
   })
 
   it('a repeated save, an unsave of nothing and an unchanged rating publish nothing', async () => {
@@ -565,16 +582,16 @@ describe('live events', () => {
     await save(b, postId)
     quiet()
     await unsave(b, postId)
-    expect(listingEvents()).toEqual([changed(postId, b)])
+    expect(listingEvents()).toEqual([changed(postId)])
     quiet()
     await rate(b, postId, 3)
-    expect(listingEvents()).toEqual([changed(postId, b)])
+    expect(listingEvents()).toEqual([changed(postId)])
     quiet()
     await rate(b, postId, 5)
-    expect(listingEvents()).toEqual([changed(postId, b)])
+    expect(listingEvents()).toEqual([changed(postId)])
     quiet()
     await unrate(b, postId)
-    expect(listingEvents()).toEqual([changed(postId, b)])
+    expect(listingEvents()).toEqual([changed(postId)])
   })
 
   it('a new use sends listing.changed; a repeat, the author and an unlisted listing send nothing', async () => {
@@ -582,7 +599,7 @@ describe('live events', () => {
     const off = await listed(a, { unlisted: true })
     quiet()
     await use(b, postId)
-    expect(rec.events).toEqual([changed(postId, b)])
+    expect(rec.events).toEqual([changed(postId)])
     quiet()
     await use(b, postId)
     await use(a, postId)
@@ -595,10 +612,10 @@ describe('live events', () => {
     const input: ListingInput = { title: 'Helper', category: 'code_snippets', tags: [] }
     quiet()
     expect((await as(a)('PUT', MARKET_ROUTES.postListing(post.id), input)).status).toBe(200)
-    expect(rec.events).toEqual([changed(post.id, a)])
+    expect(rec.events).toEqual([changed(post.id)])
     quiet()
     expect((await as(a)('DELETE', MARKET_ROUTES.postListing(post.id))).status).toBe(204)
-    expect(rec.events).toEqual([changed(post.id, a)])
+    expect(rec.events).toEqual([changed(post.id)])
     quiet()
     expect((await as(a)('DELETE', MARKET_ROUTES.postListing(post.id))).status).toBe(204)
     expect(rec.events).toEqual([])

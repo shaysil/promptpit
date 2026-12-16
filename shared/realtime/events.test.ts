@@ -25,7 +25,7 @@ const examples: Record<ServerEvent['t'], unknown> = {
   'feed.posted': { t: 'feed.posted', authorId: 'u1' },
   'post.counts': { t: 'post.counts', postId: 'p1', likeCount: 2, commentCount: 1, actorId: 'u1' },
   'comment.changed': { t: 'comment.changed', postId: 'p1', actorId: 'u1' },
-  'listing.changed': { t: 'listing.changed', postId: 'p1', actorId: 'u1' },
+  'listing.changed': { t: 'listing.changed', postId: 'p1' },
   pong: { t: 'pong' },
 }
 
@@ -52,7 +52,7 @@ describe('serverEventSchema', () => {
     expect(serverEventSchema.safeParse({ t: 'post.counts', postId: 'p1', likeCount: 2, commentCount: 1 }).success).toBe(false)
     expect(serverEventSchema.safeParse({ t: 'post.counts', postId: 'p1', likeCount: -1, commentCount: 1, actorId: 'u1' }).success).toBe(false)
     expect(serverEventSchema.safeParse({ t: 'comment.changed', postId: 'p1' }).success).toBe(false)
-    expect(serverEventSchema.safeParse({ t: 'listing.changed', postId: 'p1' }).success).toBe(false)
+    expect(serverEventSchema.safeParse({ t: 'listing.changed' }).success).toBe(false)
   })
 
   it('ignores fields a newer server adds, so an old client keeps working', () => {

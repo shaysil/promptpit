@@ -27,8 +27,8 @@ export const serverEventSchema = z.discriminatedUnion('t', [
   /** Goes to everyone; a client ignores posts it does not hold and its own `actorId`. */
   z.object({ t: z.literal('post.counts'), postId: id, likeCount: count, commentCount: count, actorId: id }),
   z.object({ t: z.literal('comment.changed'), postId: id, actorId: id }),
-  /** A listing's save count, rating, reviews, used count or market state changed (MK.6). Goes to everyone; a client ignores its own `actorId`. */
-  z.object({ t: z.literal('listing.changed'), postId: id, actorId: id }),
+  /** A listing's save count, rating, reviews, used count or market state changed (MK.6). Names no person; goes to everyone except the actor (`Publisher.publish` takes the actor to skip). */
+  z.object({ t: z.literal('listing.changed'), postId: id }),
   /** The answer to a client `ping`, sent on that one socket. */
   z.object({ t: z.literal('pong') }),
 ])
