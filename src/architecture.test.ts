@@ -40,6 +40,9 @@ interface Rule {
   pattern: RegExp
 }
 
+// The i18n files, read only by the emoji rule (UX-spec D10): a glyph in a string is the likeliest place for one to slip in.
+const rawJson = import.meta.glob<string>('/src/**/*.json', { query: '?raw', import: 'default', eager: true })
+
 const THIS_FILE = 'src/architecture.test.ts'
 
 const RULES: Rule[] = [
@@ -130,6 +133,17 @@ const RULES: Rule[] = [
     name: 'no toJSONSchema or Standard Schema jsonSchema in src/ or shared/ (the build strips them from zod)',
     applies: (file) => file !== THIS_FILE,
     pattern: /\b(?:toJSONSchema|jsonSchema)\b/,
+  },
+  {
+    // UX-spec D10, D20: the five reaction glyphs are the only emoji of the UI and they are \u{...} escapes in
+    // shared/rules/reactions.ts, so no source file of src/ or shared/ (that one included) holds an emoji character.
+    // Tests may use emoji as data (code-point counting, mentions); src/lib/cn-tables.ts is generated binary-like text.
+    // The pattern also flags regional indicators (flags) and the keycap mark, and, on purpose, the old symbols that
+    // Unicode lists as pictographic: the copyright, registered and trademark signs, the left-right arrow, the play
+    // triangle and the black star. Write one of them as an escape, or use a lucide icon.
+    name: 'no emoji literal in src/ or shared/ source (the reaction glyphs are escapes in shared/rules/reactions.ts)',
+    applies: (file) => !/\.test\.tsx?$/.test(file) && file !== 'src/lib/cn-tables.ts',
+    pattern: /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u{20E3}/u,
   },
 ]
 
@@ -280,6 +294,10 @@ const sources: Record<string, string> = Object.fromEntries(
   Object.entries(raw).map(([path, text]) => [path.replace(/^\//, ''), text]),
 )
 
+const jsonSources: Record<string, string> = Object.fromEntries(
+  Object.entries(rawJson).map(([path, text]) => [path.replace(/^\//, ''), text]),
+)
+
 const serverSources: Record<string, string> = Object.fromEntries(
   Object.entries({ ...rawServer, ...rawPublic }).map(([path, text]) => [path.replace(/^\//, ''), text]),
 )
@@ -308,7 +326,7 @@ describe('architecture', () => {
 
   for (const rule of RULES) {
     it(rule.name, () => {
-      const violations = findViolations(rule, sources)
+      const violations = findViolations(rule, rule.name.startsWith('no emoji literal') ? { ...sources, ...jsonSources } : sources)
       expect(violations, `Rule broken: ${rule.name}\nOffending files:\n  ${violations.join('\n  ')}`).toEqual([])
     })
   }
@@ -440,6 +458,35 @@ describe('architecture', () => {
           'src/c.ts': `// a JSON Schema document`,
         }),
       ).toEqual(['shared/b.ts', 'src/a.ts'])
+    })
+    it('emoji rule flags an emoji character in src/ and shared/, not an escape or plain symbols', () => {
+      const rule = RULES.find((r) => r.name.startsWith('no emoji literal'))!
+      const fire = String.fromCodePoint(0x1f525)
+      const heart = String.fromCodePoint(0x2764, 0xfe0f)
+      expect(
+        findViolations(rule, {
+          'src/a.tsx': `<span>${fire}</span>`,
+          'shared/b.ts': `const x = '${heart}'`,
+          'shared/rules/reactions.ts': `laugh: '${String.fromCodePoint(0x1f602)}'`,
+          'src/a.test.ts': `const x = '${fire}'`,
+          'src/i18n/en.json': `{ "like": "${fire}" }`,
+          'src/e.ts': `const c = '${String.fromCodePoint(0xa9)}'`,
+          'src/f.ts': `const a = '${String.fromCodePoint(0x2194)}'`,
+          'src/g.tsx': `<b>${String.fromCodePoint(0x1f1ee, 0x1f1f1)}</b>`,
+          'src/h.ts': `const k = '1${String.fromCodePoint(0x20e3)}'`,
+          'src/c.ts': "const g = '\\u{1F525}'",
+          'src/d.ts': "// a heart, an arrow \u2192 and a check \u2713 are not emoji",
+        }),
+      ).toEqual([
+        'shared/b.ts',
+        'shared/rules/reactions.ts',
+        'src/a.tsx',
+        'src/e.ts',
+        'src/f.ts',
+        'src/g.tsx',
+        'src/h.ts',
+        'src/i18n/en.json',
+      ])
     })
     it('router rule flags react-router-dom, not react-router', () => {
       expect(

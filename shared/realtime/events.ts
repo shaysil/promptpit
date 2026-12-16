@@ -3,6 +3,7 @@
 // ../rules/realtime.ts; every `ServerEvent` is accepted there (a type-level test in events.test.ts).
 import { z } from 'zod'
 import { messageWireSchema } from '../chat-api.ts'
+import { reactionSchema } from '../domain/schemas.ts'
 
 const id = z.string().min(1).max(128)
 const count = z.number().int().min(0)
@@ -25,7 +26,15 @@ export const serverEventSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('alert.changed'), unread: count }),
   z.object({ t: z.literal('feed.posted'), authorId: id }),
   /** Goes to everyone; a client ignores posts it does not hold and its own `actorId`. */
-  z.object({ t: z.literal('post.counts'), postId: id, likeCount: count, commentCount: count, actorId: id }),
+  z.object({
+    t: z.literal('post.counts'),
+    postId: id,
+    likeCount: count,
+    commentCount: count,
+    actorId: id,
+    /** The post's top reactions (at most 3, UX-spec §9.1); absent means no non-`like` reaction. */
+    reactions: z.array(reactionSchema).max(3).optional(),
+  }),
   z.object({ t: z.literal('comment.changed'), postId: id, actorId: id }),
   /** A listing's save count, rating, reviews, used count or market state changed (MK.6). Names no person; goes to everyone except the actor (`Publisher.publish` takes the actor to skip). */
   z.object({ t: z.literal('listing.changed'), postId: id }),

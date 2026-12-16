@@ -2,6 +2,7 @@
 // missing or mistyped field fails the response.
 import { z } from 'zod'
 import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, ResetResult, SessionInfo, SimulateResult, UnreadCount } from '@shared/data-api.ts'
+import { reactionSchema } from '@shared/domain/schemas.ts'
 import { SOCIAL_PROVIDERS } from '@shared/domain/social.ts'
 import { LISTING_CATEGORIES } from '@shared/rules/market.ts'
 import type { ListingWire, MarketCardWire, MarketPageWire, RatingResult, RatingsPageWire, SaveResult, TagSuggestion } from '@shared/market-api.ts'
@@ -60,6 +61,8 @@ const listingSummary = z.looseObject({
   listed: z.boolean(),
 })
 
+const topReactions = z.array(reactionSchema).max(3).optional()
+
 const base = {
   id: str,
   authorId: str,
@@ -69,6 +72,7 @@ const base = {
   likeCount: z.number(),
   commentCount: z.number(),
   listing: listingSummary.optional(),
+  topReactions: topReactions,
 }
 
 export const post: z.ZodType<Post> = z.discriminatedUnion('type', [
@@ -97,8 +101,10 @@ export const comments = z.array(comment)
 export const postCounts: z.ZodType<PostCounts> = z.looseObject({ prompts: z.number(), projects: z.number(), posts: z.number() })
 
 const latestLiker = z.record(str, user)
+// UX.1: `reactionOf` is absent in answers that do not build it yet (UX.3 fills it, and existing test fixtures omit it); absent means every like is a plain `like`.
+const reactionOf = z.record(str, reactionSchema).default({})
 
-export const postWire: z.ZodType<PostWire> = z.intersection(post, z.looseObject({ latestLiker }))
+export const postWire: z.ZodType<PostWire> = z.intersection(post, z.looseObject({ latestLiker, reactionOf }))
 
 export const feedPage: z.ZodType<FeedPageWire> = z.looseObject({
   items: z.array(post),
@@ -107,11 +113,17 @@ export const feedPage: z.ZodType<FeedPageWire> = z.looseObject({
   likedIds: z.array(str),
   latestComments: z.record(str, comments),
   latestLiker,
+  reactionOf,
   authors: z.record(str, user),
 })
 
-export const liked = z.looseObject({ liked: z.boolean() })
-export const likeResult: z.ZodType<LikeResult> = z.looseObject({ liked: z.boolean(), likeCount: z.number() })
+export const liked = z.looseObject({ liked: z.boolean(), reaction: reactionSchema.optional() })
+export const likeResult: z.ZodType<LikeResult> = z.looseObject({
+  liked: z.boolean(),
+  likeCount: z.number(),
+  reaction: reactionSchema.optional(),
+  topReactions,
+})
 export const strings = z.array(str)
 
 const requestStatus = z.enum(['pending', 'accepted', 'declined', 'cancelled'])
@@ -148,6 +160,7 @@ export const notifications: z.ZodType<NotificationWire[]> = z.array(
     quote: opt,
     conversationName: opt,
     stars: z.literal([1, 2, 3, 4, 5]).optional(),
+    reaction: z.union([reactionSchema, z.literal('mixed')]).optional(),
   }),
 )
 export const unreadCount: z.ZodType<UnreadCount> = z.looseObject({ count: z.number() })

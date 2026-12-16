@@ -200,7 +200,7 @@ export function createPostsServer(
     const shown = rows.slice(0, q.limit)
     const last = shown[shown.length - 1]
     const nextCursor = hasMore && last ? encodeCursor({ createdAt: last.cursorAt, id: last.post.id }) : null
-    if (shown.length === 0) return { items: [], hasMore: false, nextCursor: null, likedIds: [], latestComments: {}, latestLiker: {}, authors: {} }
+    if (shown.length === 0) return { items: [], hasMore: false, nextCursor: null, likedIds: [], reactionOf: {}, latestComments: {}, latestLiker: {}, authors: {} }
 
     const ids = shown.map((r) => r.post.id)
     const imageViews = await imagesOf(db, ids)
@@ -232,6 +232,7 @@ export function createPostsServer(
       hasMore,
       nextCursor,
       likedIds: liked.map((r) => r.postId),
+      reactionOf: {}, // UX.3 fills it
       latestComments,
       latestLiker: await latestLikers(ids),
       authors: await peopleById([...new Set(items.map((p) => p.authorId))]),
@@ -295,7 +296,7 @@ export function createPostsServer(
       const [row] = await db.select().from(posts).where(eq(posts.id, id))
       if (!row) return undefined
       const post = toPost(row, (await imagesOf(db, [id]))[id])
-      return { ...withListing(post, await listingSummaries(db, [post], viewerId)), latestLiker: await latestLikers([id]) }
+      return { ...withListing(post, await listingSummaries(db, [post], viewerId)), latestLiker: await latestLikers([id]), reactionOf: {} } // UX.3 fills reactionOf
     },
 
     /**

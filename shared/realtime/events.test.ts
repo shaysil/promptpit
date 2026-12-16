@@ -103,3 +103,14 @@ describe('routing a ServerEvent (type level)', () => {
     }
   })
 })
+
+describe('post.counts reactions (UX-spec §9.1)', () => {
+  const base = { t: 'post.counts', postId: 'p1', likeCount: 2, commentCount: 1, actorId: 'u1' }
+  it('parses without reactions, with up to 3, and refuses 4 or an unknown one', () => {
+    expect(serverEventSchema.safeParse(base).success).toBe(true)
+    expect(serverEventSchema.safeParse({ ...base, reactions: ['fire', 'wow', 'laugh'] }).success).toBe(true)
+    expect(serverEventSchema.safeParse({ ...base, reactions: [] }).success).toBe(true)
+    expect(serverEventSchema.safeParse({ ...base, reactions: ['fire', 'wow', 'laugh', 'insight'] }).success).toBe(false)
+    expect(serverEventSchema.safeParse({ ...base, reactions: ['love'] }).success).toBe(false)
+  })
+})

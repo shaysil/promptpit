@@ -2,9 +2,9 @@
 // (which calls them). Relative imports with extensions: api/ is type-checked with nodenext. M2.7 adds the first part;
 // M2.9 and M2.12 append theirs.
 import { z } from 'zod'
-import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Notification, Post, Stars, User } from './domain/types.ts'
+import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Notification, Post, Reaction, Stars, User } from './domain/types.ts'
 import { LIMITS } from './domain/limits.ts'
-import { commentBodySchema } from './domain/schemas.ts'
+import { commentBodySchema, reactionSchema } from './domain/schemas.ts'
 import type { MediaKind, MediaMime } from './rules/media.ts'
 
 /** What `GET /me` and `POST /me/onboarding` return: the person, their email (only they ever see it) and onboarding state. */
@@ -41,8 +41,10 @@ export type AdminPasswordBody = z.infer<typeof adminPasswordBodySchema>
 
 /** One page of posts plus what the feed needs to draw it without a request per post (PLAN M2.8, SPEC §6.3, §6.4.3). */
 export interface FeedPageWire extends FeedPage {
-  /** The ids, among `items`, that the caller has liked. */
+  /** The ids, among `items`, that the caller has liked (reacted to, with any reaction). */
   likedIds: string[]
+  /** The caller's reaction on the posts among `items` where it is not `like`, by post id; a liked id missing here means `like` (UX-spec §9.1). */
+  reactionOf: Record<string, Reaction>
   /** The 2 latest comments per post (oldest first), by post id; a post with none is absent. */
   latestComments: Record<string, Comment[]>
   /** The newest liker per post, by post id (the likers line, SPEC §6.4.3); a post with no likes is absent. */
@@ -52,7 +54,7 @@ export interface FeedPageWire extends FeedPage {
 }
 
 /** `GET /posts/:id`: the post, with its newest liker in the same shape as the feed page. */
-export type PostWire = Post & Pick<FeedPageWire, 'latestLiker'>
+export type PostWire = Post & Pick<FeedPageWire, 'latestLiker' | 'reactionOf'>
 
 /** `GET /users/:id/post-counts`: the profile summary's counts. A prompt with a repo is both a prompt and a project. */
 export interface PostCounts {
@@ -62,10 +64,36 @@ export interface PostCounts {
   posts: number
 }
 
+/** `PUT /posts/:id/like` body (UX-spec D18): no body and `{}` both mean `like`. */
+export const likeBodySchema = z.strictObject({ reaction: reactionSchema.optional() })
+export type LikeBody = z.infer<typeof likeBodySchema>
+
 /** `PUT` and `DELETE /posts/:id/like`. */
 export interface LikeResult {
   liked: boolean
   likeCount: number
+  /** The caller's reaction after the call; only when `liked`. */
+  reaction?: Reaction
+  /** The post's top reactions after the call (UX-spec §9.1); absent when only `like` reactions remain. */
+  topReactions?: Reaction[]
+}
+
+/** `GET /posts/:id/like`. */
+export interface LikeState {
+  liked: boolean
+  /** Only when `liked`. */
+  reaction?: Reaction
+}
+
+export interface LikerWire {
+  user: User
+  reaction: Reaction
+}
+
+/** `GET /posts/:id/likers`: the newest `LIST_MAX` people with their reactions, and the count per reaction over every row. */
+export interface LikersWire {
+  items: LikerWire[]
+  counts: Partial<Record<Reaction, number>>
 }
 
 export const FEED_PAGE_SIZE = 10
@@ -128,6 +156,8 @@ export interface NotificationWire extends Notification {
   conversationName?: string
   /** A `listing_reviewed` alert: the stars of the rating (MK-spec §4); `quote` is the first line of the review. */
   stars?: Stars
+  /** A `like` alert: the one reaction every current actor used, or `'mixed'`; absent means all `like` (UX-spec §8.7). */
+  reaction?: Reaction | 'mixed'
 }
 
 /** `GET /notifications/unread-count`: unread rows, so a group counts once (SPEC §6.10). */

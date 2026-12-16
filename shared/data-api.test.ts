@@ -3,6 +3,8 @@ import {
   adminPasswordBodySchema,
   alertPrefsPatchSchema,
   friendRequestInputSchema,
+  likeBodySchema,
+  type LikeResult,
   notificationsQueryParamsSchema,
   suggestionsQueryParamsSchema,
   commentInputSchema,
@@ -150,5 +152,30 @@ describe('MK.3 additions', () => {
       updatedAt: 't',
     }
     expect(wire.stars).toBe(4)
+  })
+})
+
+describe('UX.1 reactions wire (UX-spec §9.1)', () => {
+  it('likeBodySchema accepts {} and a reaction, refuses an unknown reaction, an empty one and an unknown key', () => {
+    expect(likeBodySchema.parse({})).toEqual({})
+    expect(likeBodySchema.parse({ reaction: 'fire' })).toEqual({ reaction: 'fire' })
+    for (const bad of [{ reaction: 'love' }, { reaction: '' }, { reaction: null }, { x: 1 }, { reaction: 'fire', x: 1 }]) {
+      expect(likeBodySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  it('a LikeResult without a reaction is still valid, and may carry reaction and topReactions', () => {
+    const old: LikeResult = { liked: true, likeCount: 3 }
+    const next: LikeResult = { liked: true, likeCount: 3, reaction: 'fire', topReactions: ['like', 'fire'] }
+    expect(old.reaction).toBeUndefined()
+    expect(next.topReactions).toEqual(['like', 'fire'])
+  })
+
+
+  it('NotificationWire may carry a reaction or mixed', () => {
+    const base = { id: 'n', recipientId: 'u', type: 'like' as const, actorIds: ['a'], postId: 'p', createdAt: 't', updatedAt: 't' }
+    const one: NotificationWire = { ...base, reaction: 'fire' }
+    const mixed: NotificationWire = { ...base, reaction: 'mixed' }
+    expect([one.reaction, mixed.reaction]).toEqual(['fire', 'mixed'])
   })
 })
