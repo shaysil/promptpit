@@ -3,6 +3,9 @@ import { detectLanguage, dirFor, i18n, initI18n, initialLanguage, setLanguage } 
 import { readUiPrefs } from '@/data/ui-prefs'
 import en from './en.json'
 import he from './he.json'
+import marketEn from './market.en.json'
+import marketHe from './market.he.json'
+import { ensureMarketStrings } from './market'
 
 type Tree = { [k: string]: string | Tree }
 
@@ -170,5 +173,61 @@ describe('key parity', () => {
 
   it('has no empty strings', () => {
     for (const s of [...values(en as Tree), ...values(he as Tree)]) expect(s.trim()).not.toBe('')
+  })
+})
+
+describe('the lazy market strings (market.en.json, market.he.json)', () => {
+  const enKeys = flatten(marketEn as Tree)
+  const heKeys = flatten(marketHe as Tree)
+
+  it('have the same keys and {{variables}} in both languages, and no empty string', () => {
+    expect(heKeys.sort()).toEqual(enKeys.sort())
+    const heMap = new Map(flattenEntries(marketHe as Tree))
+    for (const [k, v] of flattenEntries(marketEn as Tree)) {
+      expect(vars(heMap.get(k) ?? ''), k).toEqual(vars(v))
+      expect(v.trim(), k).not.toBe('')
+      expect(heMap.get(k)!.trim(), k).not.toBe('')
+    }
+  })
+
+  it('never repeat a key of the entry files (the entry file would win, and the budget is wasted)', () => {
+    const entry = new Set(flatten(en as Tree))
+    for (const k of enKeys) expect(entry.has(k), k).toBe(false)
+    const entryHe = new Set(flatten(he as Tree))
+    for (const k of heKeys) expect(entryHe.has(k), k).toBe(false)
+  })
+
+  it('load on demand, in the current language and again after a language change', async () => {
+    await initI18n('en')
+    await ensureMarketStrings()
+    expect(i18n.t('composer.listing.title')).toBe(marketEn.composer.listing.title)
+    expect(i18n.t('nav.feed')).toBe('Feed')
+    await setLanguage('he')
+    await ensureMarketStrings()
+    expect(i18n.t('composer.listing.title')).toBe(marketHe.composer.listing.title)
+    await setLanguage('en')
+  })
+
+  it('cover every literal composer.* and market.* key that the composer, market and edit code asks for (no raw key on first render)', async () => {
+    await initI18n('en')
+    await ensureMarketStrings()
+    const sources = import.meta.glob<string>(['/src/features/{composer,market,post-card}/**/*.{ts,tsx}', '!/src/**/*.test.*'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    })
+    const files = Object.keys(sources)
+    expect(files.length).toBeGreaterThan(10)
+    const missing: string[] = []
+    for (const file of files) {
+      for (const match of sources[file]!.matchAll(/\bt\(\s*'((?:composer|market)\.[A-Za-z0-9_.]+)'/g)) {
+        if (!i18n.exists(match[1]!)) missing.push(`${file}: ${match[1]}`)
+      }
+      // Error keys named in a type or a return, as in validate.ts and useComposer.ts.
+      for (const match of sources[file]!.matchAll(/'(composer\.error\.[A-Za-z0-9_]+)'/g)) {
+        if (!i18n.exists(match[1]!)) missing.push(`${file}: ${match[1]}`)
+      }
+    }
+    expect(missing).toEqual([])
   })
 })

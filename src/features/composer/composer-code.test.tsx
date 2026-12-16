@@ -7,7 +7,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createHttpDataLayer, DataProvider, type DataLayer } from '@/data'
 import { PATHS, data, failure, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
+import { ensureMarketStrings } from '@/i18n/market'
 import en from '@/i18n/en.json'
+import mk from '@/i18n/market.en.json'
 import { handlers as proxyMocks } from '@/mocks/handlers'
 import { Composer } from './Composer'
 import { DRAFT_SAVE_MS } from './useComposer'
@@ -19,6 +21,7 @@ const onDone = vi.fn()
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
+  await ensureMarketStrings()
 })
 afterAll(() => server.close())
 beforeEach(() => {
@@ -55,8 +58,8 @@ function mount(type?: 'text' | 'link' | 'prompt' | 'code') {
 
 const postButton = () => screen.getByRole('button', { name: en.composer.post })
 const creates = () => seen.filter((r) => r.method === 'POST' && r.path === PATHS.posts)
-const codeBox = () => screen.getByRole('textbox', { name: en.composer.code.label })
-const market = () => screen.getByRole('switch', { name: en.composer.listing.switch })
+const codeBox = () => screen.getByRole('textbox', { name: mk.composer.code.label })
+const market = () => screen.getByRole('switch', { name: mk.composer.listing.switch })
 const ready = () => screen.findByRole('group', { name: en.composer.type.label })
 const paste = async (field: HTMLElement, text: string) => {
   await userEvent.click(field)
@@ -67,12 +70,12 @@ describe('the Code type', () => {
   it('is offered with the other types and shows the code form', async () => {
     mount()
     await ready()
-    await userEvent.click(screen.getByRole('button', { name: en.composer.type.code }))
-    expect(screen.getByRole('button', { name: en.composer.type.code })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: mk.composer.type.code }))
+    expect(screen.getByRole('button', { name: mk.composer.type.code })).toHaveAttribute('aria-pressed', 'true')
     expect(codeBox()).toHaveAttribute('dir', 'ltr')
     expect(codeBox()).toHaveAttribute('wrap', 'off')
-    expect(screen.getByRole('combobox', { name: en.composer.code.language })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: en.composer.code.source })).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByRole('combobox', { name: mk.composer.code.language })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: mk.composer.code.source })).toHaveAttribute('dir', 'ltr')
   })
 
   it('keeps Post disabled until there is code, and says why once the box was left', async () => {
@@ -81,7 +84,7 @@ describe('the Code type', () => {
     expect(postButton()).toBeDisabled()
     await userEvent.type(codeBox(), '   ')
     await userEvent.tab()
-    expect(await screen.findByText(en.composer.error.codeRequired)).toBeInTheDocument()
+    expect(await screen.findByText(mk.composer.error.codeRequired)).toBeInTheDocument()
     expect(postButton()).toBeDisabled()
   })
 
@@ -143,11 +146,11 @@ describe('the Code type', () => {
     await ready()
     const code = '\tif (a) {\n\t  go()  \n\t}\n'
     fireEvent.change(codeBox(), { target: { value: code } })
-    const language = screen.getByRole('combobox', { name: en.composer.code.language })
+    const language = screen.getByRole('combobox', { name: mk.composer.code.language })
     await userEvent.type(language, 'type')
     await userEvent.click(await screen.findByRole('option', { name: 'TypeScript' }))
     expect(language).toHaveValue('TypeScript')
-    await paste(screen.getByRole('textbox', { name: en.composer.code.source }), 'https://gist.github.com/a/1')
+    await paste(screen.getByRole('textbox', { name: mk.composer.code.source }), 'https://gist.github.com/a/1')
     await waitFor(() => expect(postButton()).toBeEnabled())
     await userEvent.click(postButton())
     await waitFor(() => expect(creates()).toHaveLength(1))
@@ -158,9 +161,9 @@ describe('the Code type', () => {
     mount('code')
     await ready()
     await userEvent.type(codeBox(), 'x')
-    await paste(screen.getByRole('textbox', { name: en.composer.code.source }), 'https://gitlab.com/a/b')
+    await paste(screen.getByRole('textbox', { name: mk.composer.code.source }), 'https://gitlab.com/a/b')
     await userEvent.tab()
-    expect(await screen.findByText(en.composer.error.sourceUrl)).toBeInTheDocument()
+    expect(await screen.findByText(mk.composer.error.sourceUrl)).toBeInTheDocument()
     expect(postButton()).toBeDisabled()
   })
 })
@@ -169,20 +172,20 @@ describe('the market switch', () => {
   it('shows for a prompt and a code post, and for a link only with a repository', async () => {
     mount('text')
     await ready()
-    expect(screen.queryByRole('switch', { name: en.composer.listing.switch })).toBeNull()
+    expect(screen.queryByRole('switch', { name: mk.composer.listing.switch })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: en.composer.type.prompt }))
     expect(market()).not.toBeChecked()
-    await userEvent.click(screen.getByRole('button', { name: en.composer.type.code }))
+    await userEvent.click(screen.getByRole('button', { name: mk.composer.type.code }))
     expect(market()).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: en.composer.type.link }))
-    expect(screen.queryByRole('switch', { name: en.composer.listing.switch })).toBeNull()
+    expect(screen.queryByRole('switch', { name: mk.composer.listing.switch })).toBeNull()
     await paste(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://example.com/a')
-    expect(screen.queryByRole('switch', { name: en.composer.listing.switch })).toBeNull()
+    expect(screen.queryByRole('switch', { name: mk.composer.listing.switch })).toBeNull()
     await userEvent.clear(screen.getByRole('textbox', { name: en.composer.link.label }))
     await paste(screen.getByRole('textbox', { name: en.composer.link.label }), 'https://github.com/mdn/dom-examples')
     expect(market()).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: en.composer.type.video }))
-    expect(screen.queryByRole('switch', { name: en.composer.listing.switch })).toBeNull()
+    expect(screen.queryByRole('switch', { name: mk.composer.listing.switch })).toBeNull()
   })
 
   it('shows no listing fields while off, and disables Post while the title is empty once on', async () => {
@@ -190,17 +193,17 @@ describe('the market switch', () => {
     await ready()
     await userEvent.type(codeBox(), 'x')
     await waitFor(() => expect(postButton()).toBeEnabled())
-    expect(screen.queryByRole('textbox', { name: en.composer.listing.title })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: mk.composer.listing.title })).toBeNull()
     await userEvent.click(market())
     expect(market()).toBeChecked()
     expect(postButton()).toBeDisabled()
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.listing.title }), 'Debounce hook')
+    await userEvent.type(screen.getByRole('textbox', { name: mk.composer.listing.title }), 'Debounce hook')
     // The category is still missing.
     expect(postButton()).toBeDisabled()
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: en.composer.listing.category }), 'code_snippets')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: mk.composer.listing.category }), 'code_snippets')
     await waitFor(() => expect(postButton()).toBeEnabled())
     await userEvent.click(market())
-    expect(screen.queryByRole('textbox', { name: en.composer.listing.title })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: mk.composer.listing.title })).toBeNull()
     expect(postButton()).toBeEnabled()
   })
 
@@ -209,10 +212,10 @@ describe('the market switch', () => {
     await ready()
     await userEvent.type(codeBox(), 'x')
     await userEvent.click(market())
-    const title = screen.getByRole('textbox', { name: en.composer.listing.title })
+    const title = screen.getByRole('textbox', { name: mk.composer.listing.title })
     await userEvent.click(title)
     await userEvent.tab()
-    expect(await screen.findByText(en.composer.error.listingTitle)).toBeInTheDocument()
+    expect(await screen.findByText(mk.composer.error.listingTitle)).toBeInTheDocument()
     expect(title).toHaveAttribute('aria-invalid', 'true')
   })
 
@@ -221,9 +224,9 @@ describe('the market switch', () => {
     await ready()
     await userEvent.click(market())
     const options = screen.getAllByRole('option').map((option) => option.textContent)
-    expect(options).toContain(en.market.category.code_snippets)
-    expect(options).toContain(en.market.category.scripts_tools)
-    expect(options).not.toContain(en.market.category.templates)
+    expect(options).toContain(mk.market.category.code_snippets)
+    expect(options).toContain(mk.market.category.scripts_tools)
+    expect(options).not.toContain(mk.market.category.templates)
   })
 
   it('sends the listing with the post in one request', async () => {
@@ -231,11 +234,11 @@ describe('the market switch', () => {
     await ready()
     await userEvent.type(codeBox(), 'export const x = 1')
     await userEvent.click(market())
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.listing.title }), '  Constant  ')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: en.composer.listing.category }), 'code_snippets')
-    const tags = screen.getByRole('combobox', { name: en.composer.listing.tags })
+    await userEvent.type(screen.getByRole('textbox', { name: mk.composer.listing.title }), '  Constant  ')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: mk.composer.listing.category }), 'code_snippets')
+    const tags = screen.getByRole('combobox', { name: mk.composer.listing.tags })
     await userEvent.type(tags, 'React{Enter}שָׁלוֹם,')
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.listing.notes }), 'Use it first')
+    await userEvent.type(screen.getByRole('textbox', { name: mk.composer.listing.notes }), 'Use it first')
     await waitFor(() => expect(postButton()).toBeEnabled())
     await userEvent.click(postButton())
     await waitFor(() => expect(creates()).toHaveLength(1))
@@ -251,8 +254,8 @@ describe('the market switch', () => {
     await ready()
     await userEvent.type(screen.getByRole('textbox', { name: en.composer.prompt.label }), 'Be brief')
     await userEvent.click(market())
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.listing.title }), 'Brief')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: en.composer.listing.category }), 'prompts')
+    await userEvent.type(screen.getByRole('textbox', { name: mk.composer.listing.title }), 'Brief')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: mk.composer.listing.category }), 'prompts')
     await waitFor(() => expect(postButton()).toBeEnabled())
     await userEvent.click(postButton())
     await waitFor(() => expect(creates()).toHaveLength(1))
@@ -265,7 +268,7 @@ describe('the tags', () => {
     mount('code')
     await ready()
     await userEvent.click(market())
-    return screen.getByRole('combobox', { name: en.composer.listing.tags })
+    return screen.getByRole('combobox', { name: mk.composer.listing.tags })
   }
 
   it('become chips with Enter or a comma, in lower case, once each, and go with their button', async () => {
@@ -293,7 +296,7 @@ describe('the tags', () => {
     await userEvent.type(tags, 'C#{Enter}')
     expect(screen.queryAllByRole('button', { name: /^Remove tag/ })).toHaveLength(0)
     expect(tags).toHaveValue('C#')
-    expect(screen.getByText(en.composer.error.tagInvalid)).toBeInTheDocument()
+    expect(screen.getByText(mk.composer.error.tagInvalid)).toBeInTheDocument()
   })
 
   it('suggest known tags as the person types, and add the chosen one', async () => {
@@ -320,16 +323,16 @@ describe('the draft', () => {
     await ready()
     await userEvent.type(codeBox(), 'x')
     await userEvent.click(market())
-    await userEvent.type(screen.getByRole('textbox', { name: en.composer.listing.title }), 'Saved title')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: en.composer.listing.category }), 'scripts_tools')
-    await userEvent.type(screen.getByRole('combobox', { name: en.composer.listing.tags }), 'cli{Enter}')
+    await userEvent.type(screen.getByRole('textbox', { name: mk.composer.listing.title }), 'Saved title')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: mk.composer.listing.category }), 'scripts_tools')
+    await userEvent.type(screen.getByRole('combobox', { name: mk.composer.listing.tags }), 'cli{Enter}')
     await waitFor(async () => expect((await layer.drafts.get('me'))?.listing?.title).toBe('Saved title'), { timeout: DRAFT_SAVE_MS * 6 })
     expect((await layer.drafts.get('me'))?.listing).toEqual({ on: true, title: 'Saved title', category: 'scripts_tools', tags: ['cli'], notes: '' })
     view.unmount()
     mount()
     expect(await screen.findByDisplayValue('Saved title')).toBeInTheDocument()
     expect(market()).toBeChecked()
-    expect(screen.getByRole('combobox', { name: en.composer.listing.category })).toHaveValue('scripts_tools')
+    expect(screen.getByRole('combobox', { name: mk.composer.listing.category })).toHaveValue('scripts_tools')
     expect(screen.getByRole('button', { name: 'Remove tag cli' })).toBeInTheDocument()
     expect(codeBox()).toHaveValue('x')
   })
@@ -347,7 +350,7 @@ describe('when the send fails', () => {
     server.use(http.post(`*${PATHS.posts}`, () => failure(429, 'rate_limited', 'listing_rate')))
     await fill()
     await userEvent.click(postButton())
-    expect(await screen.findByRole('alert')).toHaveTextContent(en.composer.error.listingRate)
+    expect(await screen.findByRole('alert')).toHaveTextContent(mk.composer.error.listingRate)
   })
 
   it('keeps the post limit message for a rate limit without the listing reason', async () => {

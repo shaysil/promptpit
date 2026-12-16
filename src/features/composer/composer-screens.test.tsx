@@ -10,7 +10,9 @@ import { PostButton } from '@/app/layouts/PostButton'
 import { createHttpDataLayer, DataProvider } from '@/data'
 import { PATHS, data, server, sessionHandlers } from '@/data/http/test-server'
 import { initI18n } from '@/i18n'
+import { ensureMarketStrings } from '@/i18n/market'
 import en from '@/i18n/en.json'
+import mk from '@/i18n/market.en.json'
 import { ComposerPage } from './ComposerPage'
 
 const original = window.matchMedia
@@ -21,6 +23,7 @@ const width = (wide: boolean) => {
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
+  await ensureMarketStrings()
   await import('./ComposerDialog')
 })
 afterAll(() => server.close())
@@ -96,8 +99,8 @@ describe('on a phone', () => {
   it('/compose?type=code selects Code and shows the code box', async () => {
     width(false)
     open('/compose?type=code')
-    expect(await screen.findByRole('textbox', { name: en.composer.code.label })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: en.composer.type.code })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('textbox', { name: mk.composer.code.label })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: mk.composer.type.code })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 

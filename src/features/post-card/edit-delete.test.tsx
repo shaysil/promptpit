@@ -17,7 +17,9 @@ import type { Post } from '@/data/types'
 import { ThemeProvider } from '@/design/theme'
 import { PostFeed } from '@/features/feed/PostFeed'
 import { initI18n } from '@/i18n'
+import { ensureMarketStrings } from '@/i18n/market'
 import en from '@/i18n/en.json'
+import mk from '@/i18n/market.en.json'
 
 let posts: Post[]
 let seen: Seen[]
@@ -50,6 +52,7 @@ const handlers = () => [
 beforeAll(async () => {
   server.listen({ onUnhandledFrame: 'error' })
   await initI18n('en')
+  await ensureMarketStrings()
   // The dialog, the more menu, the Delete confirmation and the markdown output are lazy chunks (react-markdown and Base UI
   // menu load from disk in 2 to 4 s cold): warm them once, so no test pays the cold load. Without this, the first test to
   // open a menu or show an output took 6 to 11 s (measured), and went past its 15 s limit under load.
@@ -271,10 +274,10 @@ describe('editing', () => {
     open()
     await choose(en.post.edit)
     const dialog = await editDialog()
-    const code = await waitFor(() => box(dialog, en.composer.code.label))
+    const code = await waitFor(() => box(dialog, mk.composer.code.label))
     expect(code).toHaveValue('a\tb  ')
     expect(code).toHaveAttribute('dir', 'ltr')
-    const language = within(dialog).getByRole('combobox', { name: en.composer.code.language })
+    const language = within(dialog).getByRole('combobox', { name: mk.composer.code.language })
     expect(language).toHaveValue('Python')
     await userEvent.click(code)
     await userEvent.keyboard('{Control>}{End}{/Control}{Tab}z')

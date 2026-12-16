@@ -6,8 +6,8 @@ import type { OverlayState, OverlayView } from './overlay'
 export const overlayRegistry: Partial<
   Record<OverlayView, ComponentType<{ overlay: OverlayState; onClose(): void }>>
 > = {
-  compose: lazy(() => import('@/features/composer/ComposerDialog').then((m) => ({ default: m.ComposerDialog }))),
-  edit: lazy(() => import('@/features/post-card/EditPostDialog').then((m) => ({ default: m.EditPostDialog }))),
+  compose: lazy(() => import('@/features/composer/load').then((m) => m.loadComposerDialog())),
+  edit: lazy(() => import('@/features/composer/load').then((m) => m.loadEditPostDialog())),
   likers: lazy(() => import('@/features/engagement/LikersDialog').then((m) => ({ default: m.LikersDialog }))),
   // The viewer, and the highlighter it loads, are fetched only when it opens (SPEC §6.5.4).
   code: lazy(() => import('@/features/github/CodeViewer').then((m) => ({ default: m.CodeViewer }))),
