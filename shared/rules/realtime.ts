@@ -82,6 +82,7 @@ export type RoutedEvent =
   | { t: 'feed.posted'; authorId: ID }
   | { t: 'post.counts' }
   | { t: 'comment.changed' }
+  | { t: 'listing.changed' }
   | { t: 'pong' }
 
 /**
@@ -118,6 +119,9 @@ export function audienceFor(e: RoutedEvent, recipientId?: ID): Audience | null {
     case 'post.counts':
     case 'comment.changed':
       return { kind: 'everyone' }
+    case 'listing.changed':
+      // The event names no person (privacy): the writer passes the actor as `recipientId` and that person is skipped.
+      return recipientId ? { kind: 'everyone', except: recipientId } : { kind: 'everyone' }
     default:
       return null
   }

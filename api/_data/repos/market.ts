@@ -22,10 +22,10 @@ const FUZZY_MIN_LENGTH = 3
 const FUZZY_THRESHOLD = 0.4
 const MAX_OFFSET = 100_000
 
-const encodeCursor = (offset: number): string => Buffer.from(`o:${offset}`).toString('base64url')
+export const encodeCursor = (offset: number): string => Buffer.from(`o:${offset}`).toString('base64url')
 
 /** The offset of a cursor `encodeCursor` made. Anything else is `invalid` (400), never a 500. */
-function decodeCursor(cursor: string): number {
+export function decodeCursor(cursor: string): number {
   const match = /^o:(0|[1-9]\d{0,5})$/.exec(Buffer.from(cursor, 'base64url').toString('utf8'))
   const offset = match ? Number(match[1]) : Number.NaN
   if (!(offset <= MAX_OFFSET)) throw new DataError('invalid', 'Invalid cursor')

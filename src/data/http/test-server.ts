@@ -168,6 +168,17 @@ export const PATHS = {
   notifications: '/api/data/notifications',
   notificationRead: '/api/data/notifications/:id/read',
   notificationsReadAll: '/api/data/notifications/read-all',
+  // The code market (MK.8).
+  market: '/api/data/market',
+  marketTags: '/api/data/market/tags',
+  marketPopular: '/api/data/market/popular',
+  postListing: '/api/data/posts/:id/listing',
+  listing: '/api/data/listings/:id',
+  listingSave: '/api/data/listings/:id/save',
+  listingRating: '/api/data/listings/:id/rating',
+  listingRatings: '/api/data/listings/:id/ratings',
+  listingRatingOf: '/api/data/listings/:id/ratings/:userId',
+  listingUse: '/api/data/listings/:id/use',
 } as const
 
 /** A server with one person's session that signing in, up and out and onboarding really change. */

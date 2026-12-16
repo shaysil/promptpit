@@ -173,6 +173,10 @@ describe('audienceFor', () => {
     const changed = { t: 'comment.changed', postId: 'p', actorId: A } as const
     expect(audienceFor(counts)).toEqual({ kind: 'everyone' })
     expect(audienceFor(changed)).toEqual({ kind: 'everyone' })
+    const listing = { t: 'listing.changed', postId: 'p' } as const
+    expect(audienceFor(listing)).toEqual({ kind: 'everyone' })
+    // the actor is passed as the second argument and skipped
+    expect(audienceFor(listing, A)).toEqual({ kind: 'everyone', except: A })
   })
 
   it('has no audience for pong (answered on the one socket) or an unknown kind', () => {

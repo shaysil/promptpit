@@ -40,6 +40,37 @@ describe('draft images', () => {
   })
 })
 
+describe('draft listing and code type (MK.8)', () => {
+  const listing = { on: true, title: 'Debounce', category: 'code_snippets' as const, tags: ['react', 'hooks'], notes: 'Use it **twice**' }
+
+  it('round-trips the listing fields and a code draft, with an unchosen category', async () => {
+    const drafts = createDrafts({ exists: async () => true })
+    const value: Draft = { type: 'code', caption: 'c', fields: { code: '\tconst a = 1\r\n', language: 'TypeScript' }, listing, savedAt: 'x' }
+    await drafts.save('me', value)
+    expect(await drafts.get('me')).toEqual(value)
+    const blank: Draft = { ...value, listing: { ...listing, category: '', tags: [] } }
+    await drafts.save('me', blank)
+    expect(await drafts.get('me')).toEqual(blank)
+  })
+
+  it('reads a draft saved before the market as one with no listing', async () => {
+    localStorage.setItem(draftKey('me'), JSON.stringify(draft()))
+    expect((await createDrafts({ exists: async () => true }).get('me'))?.listing).toBeUndefined()
+  })
+
+  it('keeps the listing while restoring and sweeping images', async () => {
+    const drafts = createDrafts({ exists: async (id) => id !== 'm2' })
+    await drafts.save('me', { ...draft([{ mediaId: 'm1' }, { mediaId: 'm2' }]), listing })
+    expect((await drafts.restore('me')).draft?.listing).toEqual(listing)
+    expect((await drafts.get('me'))?.listing).toEqual(listing)
+  })
+
+  it('reads a listing with a category that is not one of the eight as no draft', async () => {
+    localStorage.setItem(draftKey('me'), JSON.stringify({ ...draft(), listing: { ...listing, category: 'gadgets' } }))
+    expect(await createDrafts({ exists: async () => true }).get('me')).toBeUndefined()
+  })
+})
+
 describe('restore', () => {
   it('keeps every id the server still has and reports no expiry', async () => {
     const drafts = createDrafts({ exists: async () => true })

@@ -1,8 +1,21 @@
 // TanStack Query keys for app data, and the edits of cached posts.
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import type { FeedFilter, FeedPage, FeedTab, Post } from '@shared/domain/types.ts'
+import type { MarketQuery } from '@shared/market-api.ts'
 
 export const STALE_MS = 30_000
+
+/** The part of a market query that names a list: the cursor is the page, and an unset filter is no filter. */
+function marketFilters(q: Partial<MarketQuery>): Record<string, string> {
+  const { q: text, category, tag, sort, tab } = q
+  return {
+    ...(text ? { q: text } : {}),
+    ...(category ? { category } : {}),
+    ...(tag ? { tag } : {}),
+    ...(sort ? { sort } : {}),
+    tab: tab ?? 'all',
+  }
+}
 
 export const keys = {
   session: ['session'] as const,
@@ -69,6 +82,17 @@ export const keys = {
   githubFile: (owner: string, repo: string, ref: string, path: string) =>
     ['github', 'file', owner.toLowerCase(), repo.toLowerCase(), ref, path] as const,
   githubReadme: (owner: string, repo: string) => ['github', 'readme', owner.toLowerCase(), repo.toLowerCase()] as const,
+  // The code market (MK.8). `marketLists` holds infinite queries of `MarketPageWire`; `listing(id)` caches a `ListingWire` and
+  // `listingRatings(id)` the pages of reviews.
+  market: ['market'] as const,
+  marketLists: ['market', 'list'] as const,
+  marketList: (q: Partial<MarketQuery>) => ['market', 'list', marketFilters(q)] as const,
+  marketTags: (prefix: string) => ['market', 'tags', prefix] as const,
+  marketPopular: ['market', 'popular'] as const,
+  listings: ['listing'] as const,
+  listing: (postId: string) => ['listing', postId] as const,
+  listingRatingsAll: ['listingRatings'] as const,
+  listingRatings: (postId: string) => ['listingRatings', postId] as const,
   embedCheck: (url: string) => ['embedCheck', url] as const,
   linkPreview: (url: string) => ['linkPreview', url] as const,
 }

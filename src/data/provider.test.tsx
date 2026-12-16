@@ -50,6 +50,7 @@ describe('useData', () => {
       'drafts',
       'friends',
       'likes',
+      'market',
       'media',
       'notifications',
       'posts',

@@ -779,6 +779,58 @@ describe('live counts and hints', () => {
   })
 })
 
+describe('listing.changed (MK.8)', () => {
+  const optionsOf = (spy: ReturnType<typeof invalidated>, key: readonly unknown[]) =>
+    spy.mock.calls.map((c) => c[0] as { queryKey: unknown; refetchType?: string }).filter((o) => JSON.stringify(o.queryKey) === JSON.stringify(key))
+
+  it('reads the listing, its reviews, the post and Popular again (the event names nobody and is never sent to the actor)', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'listing.changed', postId: 'p1' })
+    expect(sawKey(spy, keys.listing('p1'))).toBe(true)
+    expect(sawKey(spy, keys.listingRatings('p1'))).toBe(true)
+    expect(sawKey(spy, keys.post('p1'))).toBe(true)
+    expect(sawKey(spy, keys.marketPopular)).toBe(true)
+  })
+
+  it('marks the market lists, the feeds and the profile lists old without reading the open ones again', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'listing.changed', postId: 'p1' })
+    for (const key of [keys.marketLists, keys.feeds, keys.userPostsAll]) {
+      expect(optionsOf(spy, key)).toEqual([{ queryKey: key, refetchType: 'none' }])
+    }
+  })
+
+  it('does not touch another listing or post', () => {
+    const s = up()
+    queryClient.setQueryData(keys.listing('p2'), { postId: 'p2' })
+    queryClient.setQueryData(keys.post('p2'), post('p2'))
+    s.frame({ t: 'listing.changed', postId: 'p1' })
+    expect(queryClient.getQueryState(keys.listing('p2'))?.isInvalidated).toBe(false)
+    expect(queryClient.getQueryState(keys.post('p2'))?.isInvalidated).toBe(false)
+  })
+
+  it('a known event that does not parse is ignored (it names no conversation)', () => {
+    const s = up()
+    const spy = invalidated()
+    s.frame({ t: 'listing.changed' })
+    expect(sawKey(spy, keys.marketPopular)).toBe(false)
+  })
+
+  it('after a reopen the listings, Popular and the market lists are read again', () => {
+    const s = up()
+    s.drop()
+    vi.advanceTimersByTime(backoffDelay(0, 0.5))
+    const spy = invalidated()
+    last().open()
+    expect(sawKey(spy, keys.listings)).toBe(true)
+    expect(sawKey(spy, keys.listingRatingsAll)).toBe(true)
+    expect(sawKey(spy, keys.marketPopular)).toBe(true)
+    expect(sawKey(spy, keys.marketLists)).toBe(true)
+  })
+})
+
 describe('frames that do not parse', () => {
   it('a known kind with a value this client does not know reads that thread again', () => {
     const s = up()
