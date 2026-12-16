@@ -847,8 +847,59 @@ describe('an event during the first fetch of a query', () => {
     await vi.waitFor(() => expect(releases.length).toBe(2))
     releases[1]!()
     await vi.waitFor(() => expect(queryClient.getQueryData(keys.chatUnread)).toBe(2))
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(0)
     expect(n).toBe(2)
     unsubscribe()
+  })
+
+  it('reads again after a first fetch that fails', async () => {
+    const s = up()
+    let n = 0
+    const queryFn = () => {
+      n++
+      return n === 1 ? new Promise<number>((_, reject) => setTimeout(() => reject(new Error('down')), 10)) : Promise.resolve(3)
+    }
+    const unsubscribe = new QueryObserver(queryClient, { queryKey: keys.chatUnread, queryFn, retry: false, staleTime: Infinity }).subscribe(() => {})
+    s.frame({ t: 'message.new', message: msg('m2') })
+    await vi.advanceTimersByTimeAsync(20)
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.chatUnread)).toBe(3))
+    expect(n).toBe(2)
+    unsubscribe()
+  })
+
+  it('waits for the query\'s own fetch when nobody watches the query now, then leaves it stale for the next reader', async () => {
+    const s = up()
+    let n = 0
+    const releases: Array<() => void> = []
+    const queryFn = () => {
+      n++
+      return new Promise<number>((resolve) => releases.push(() => resolve(n)))
+    }
+    new QueryObserver(queryClient, { queryKey: keys.chatUnread, queryFn, staleTime: Infinity }).subscribe(() => {})()
+    expect(queryClient.getQueryState(keys.chatUnread)?.fetchStatus).toBe('fetching')
+    const spy = invalidated()
+    s.frame({ t: 'message.new', message: msg('m2') })
+    await vi.advanceTimersByTimeAsync(0)
+    // No second invalidation of this query yet: the first fetch is still in flight (an early one would join it again).
+    expect(spy.mock.calls.filter((c) => (c[0] as { exact?: boolean }).exact).length).toBe(0)
+    releases[0]!()
+    await vi.waitFor(() => expect(spy.mock.calls.filter((c) => (c[0] as { exact?: boolean }).exact).length).toBe(1))
+    expect(queryClient.getQueryState(keys.chatUnread)?.isInvalidated).toBe(true)
+    expect(n).toBe(1) // nobody watches: it waits for the next reader
+  })
+
+  it('schedules no extra read when the invalidation only marks stale (a catch-up of threads nobody has open)', async () => {
+    const s = up()
+    let release!: () => void
+    new QueryObserver(queryClient, { queryKey: keys.messages('c2'), queryFn: () => new Promise<MessagesCache>((r) => (release = () => r({ items: [], hasMore: false }))), staleTime: Infinity }).subscribe(() => {})()
+    const spy = invalidated()
+    s.drop()
+    vi.advanceTimersByTime(backoffDelay(0, 0.5))
+    last().open()
+    expect(sawKey(spy, keys.messagesAll)).toBe(true)
+    release()
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.messages('c2'))).toBeDefined())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(spy.mock.calls.filter((c) => (c[0] as { exact?: boolean }).exact).length).toBe(0)
   })
 })

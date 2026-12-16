@@ -162,12 +162,17 @@ export function createRealtime(o: RealtimeOptions): Realtime {
             .findAll({ queryKey })
             .filter((q) => q.state.data === undefined && q.state.fetchStatus === 'fetching' && !rereads.has(q.queryHash))
     for (const q of firstFetches) rereads.add(q.queryHash)
-    const done = queryClient.invalidateQueries({ queryKey, ...(refetchType ? { refetchType } : {}) })
+    void queryClient.invalidateQueries({ queryKey, ...(refetchType ? { refetchType } : {}) })
     for (const q of firstFetches) {
-      void done.then(() => {
-        rereads.delete(q.queryHash)
-        return queryClient.invalidateQueries({ queryKey: q.queryKey, exact: true })
-      })
+      // The query's own fetch, not the refetch above: an inactive query is not refetched, so that promise settles at once.
+      // `cancelRefetch: false` joins the fetch in flight (it never starts one here, as it was seen fetching a moment ago).
+      void q
+        .fetch(undefined, { cancelRefetch: false })
+        .catch(() => {})
+        .then(() => {
+          rereads.delete(q.queryHash)
+          return queryClient.invalidateQueries({ queryKey: q.queryKey, exact: true })
+        })
     }
   }
 

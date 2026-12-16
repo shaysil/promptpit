@@ -139,11 +139,14 @@ for (const [lang, t] of LANGS) {
         await held
         await route.fulfill({ response })
       })
+      const bosSocket = bo.page.waitForEvent('websocket', (ws) => new URL(ws.url()).pathname === '/api/ws')
       await bo.page.goto('/people')
       // Ann's header shows Bo as online once the server holds Bo's socket.
       await expect(ann.page.getByText(t.messages.online, { exact: true })).toBeVisible()
       await send(ann.page, t, 'are you there?')
       await expect(message(ann.page, t, 'are you there?')).toBeVisible()
+      // Only when the event is at Bo's page, with the first read still held, is the race on.
+      await (await bosSocket).waitForEvent('framereceived', { predicate: (f) => String(f.payload).includes('"message.new"') })
       release()
       const nav = bo.page.getByRole('navigation', { name: t.app.mainNavigation })
       const badged = nav
