@@ -10,9 +10,13 @@ interface Repo {
 }
 
 const real: Repo = { double: async (n) => n * 2, fail: async () => Promise.reject(new Error('refused')), label: (id) => `real-${id}` }
-const make = (load: () => Promise<Repo>) => createLazyRepo<Repo>(load, ['double', 'fail'], { label: (id) => `now-${id}` })
+const make = (load: () => Promise<Repo>, epoch?: () => number) =>
+  createLazyRepo<Repo>(load, { double: true, fail: true }, { label: (id) => `now-${id}` }, epoch)
 
-afterEach(() => onlineManager.setOnline(true))
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.restoreAllMocks()
+})
 
 describe('createLazyRepo', () => {
   it('loads nothing until a call, loads once, and passes the arguments and the answer through', async () => {
@@ -39,5 +43,23 @@ describe('createLazyRepo', () => {
     onlineManager.setOnline(true)
     await expect(repo.double(1)).resolves.toBe(2)
     expect(load).toHaveBeenCalledTimes(3)
+  })
+
+  it('rejects `offline` when the browser says it is offline, whatever the query manager thinks', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await expect(make(() => Promise.reject(new Error('chunk'))).double(1)).rejects.toMatchObject({ code: 'offline' })
+  })
+
+  it('with an epoch, rejects `unauthenticated` when it moved while the chunk loaded, and runs a call made under the new one', async () => {
+    let epoch = 1
+    const double = vi.fn(async (n: number) => n * 2)
+    let finish: (repo: Repo) => void = () => undefined
+    const repo = make(() => new Promise<Repo>((resolve) => (finish = resolve)), () => epoch)
+    const call = repo.double(3)
+    epoch = 2
+    finish({ ...real, double })
+    await expect(call).rejects.toMatchObject({ name: 'DataError', code: 'unauthenticated' })
+    expect(double).not.toHaveBeenCalled()
+    await expect(repo.double(3)).resolves.toBe(6)
   })
 })

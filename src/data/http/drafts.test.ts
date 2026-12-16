@@ -7,7 +7,7 @@ import type { ChatDraft } from '../repos'
 import type { Draft } from '../types'
 import { chatDraftKey, createDrafts, draftKey } from './drafts'
 import { createHttpDataLayer } from './layer'
-import { mediaExists } from './media'
+import { mediaExists } from './media-exists'
 import { server } from './test-server'
 
 const draft = (images?: Draft['images']): Draft => ({

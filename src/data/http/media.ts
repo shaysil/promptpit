@@ -72,8 +72,6 @@ function postToBucket(
   })
 }
 
-export { mediaExists } from './media-exists'
-
 export function createMedia(ctx: HttpContext, opts: { retryMs?: number } = {}): MediaRepo {
   const retryMs = opts.retryMs ?? COMPLETE_RETRY_MS
 

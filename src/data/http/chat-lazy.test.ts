@@ -55,7 +55,8 @@ describe('before the chat code is loaded', () => {
 })
 
 describe('a chunk that fails to load', () => {
-  const context = { queryClient: new QueryClient() } as unknown as HttpContext
+  let epoch = 0
+  const context = { queryClient: new QueryClient(), session: { epoch: () => epoch } } as unknown as HttpContext
   const deps = { drafts: {} } as never
   const fakeChat = (extra: Partial<ChatRepo> = {}) => ({ unreadCount: vi.fn(async () => 3), ...extra }) as unknown as ChatRepo
   const moduleOf = (chat: ChatRepo) => ({ createChat: () => chat }) as unknown as typeof import('./chat')
@@ -75,6 +76,18 @@ describe('a chunk that fails to load', () => {
     await expect(lazy.unreadCount()).resolves.toBe(3)
     await expect(lazy.unreadCount()).resolves.toBe(3)
     expect(importChat).toHaveBeenCalledTimes(3)
+  })
+
+  it('rejects "unauthenticated" when the session changed while the chunk was loading, and runs a call made under the new one', async () => {
+    const chat = fakeChat()
+    let finish: (value: typeof import('./chat')) => void = () => undefined
+    const lazy = createLazyChat(context, deps, () => new Promise((resolve) => (finish = resolve)))
+    const call = lazy.unreadCount()
+    epoch += 1
+    finish(moduleOf(chat))
+    await expect(call).rejects.toMatchObject({ name: 'DataError', code: 'unauthenticated' })
+    expect(chat.unreadCount).not.toHaveBeenCalled()
+    await expect(lazy.unreadCount()).resolves.toBe(3)
   })
 
   it('an early listener that leaves after the load leaves the real queue too', async () => {

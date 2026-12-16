@@ -3,11 +3,11 @@
 // 2 KB gzip that the feed route does not need to start, so the first call that needs it loads it (the provider also fetches the
 // chunk when the browser is idle after sign-in). The synchronous members answer without it: until it is loaded no send was ever
 // made, so `pendingSends` is empty and `typing` has no queue to ask.
-import { onlineManager } from '@tanstack/react-query'
 import { DataError } from '@shared/domain/errors.ts'
 import type { ChatRepo, PendingSend } from '../repos'
 import { realtimeOf } from '../realtime-cache'
 import type { HttpContext } from './context'
+import { chunkLoadError } from './lazy-repo'
 
 type Deps = Parameters<typeof import('./chat').createChat>[1]
 
@@ -33,17 +33,21 @@ export function createLazyChat(
       },
       (error: unknown) => {
         loading = undefined // a failed chunk fetch is tried again by the next call
-        // What the person can do about it: offline, wait for the network; online, try again (an old file name after a deploy).
-        const online = onlineManager.isOnline() && (typeof navigator === 'undefined' || navigator.onLine !== false)
-        throw new DataError(online ? 'server' : 'offline', error instanceof Error ? error.message : undefined)
+        throw chunkLoadError(error)
       },
     )
     return loading
   }
   const lazy =
     <A extends unknown[], R>(call: (chat: ChatRepo) => (...args: A) => Promise<R>) =>
-    (...args: A): Promise<R> =>
-      load().then((chat) => call(chat)(...args))
+    (...args: A): Promise<R> => {
+      // A call made under one session never runs under another (the epoch moves before anything is told).
+      const at = ctx.session.epoch()
+      return load().then((chat) => {
+        if (ctx.session.epoch() !== at) throw new DataError('unauthenticated')
+        return call(chat)(...args)
+      })
+    }
 
   return {
     list: lazy((c) => c.list),
