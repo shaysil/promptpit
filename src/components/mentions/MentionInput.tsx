@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import type { User } from '@/data'
 import { cn } from '@/lib/utils'
 import { MentionPicker, optionId, pickerFits, pickerMaxHeight } from './MentionPicker'
-import { useHandleOf, useMentionState } from './useMentionState'
+import { useHandleOf } from './mention-people'
+import { useMentionState } from './useMentionState'
 
 export interface MentionInputProps extends Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'dir' | 'maxLength' | 'ref'> {
   /** The stored text. */

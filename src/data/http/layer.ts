@@ -2,7 +2,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { z } from 'zod'
 import type { DataLayer } from '../repos'
-import { createAdmin } from './admin'
 import { createLazyChat } from './chat-lazy'
 import { request, type Method } from './client'
 import { createComments } from './comments'
@@ -12,14 +11,15 @@ import { createDevice } from './device'
 import { createDrafts } from './drafts'
 import { createFriends } from './friends'
 import { createLikes } from './likes'
-import { createMarket } from './market'
-import { createMedia, mediaExists } from './media'
+import { createLazyRepo } from './lazy-repo'
+import { mediaExists } from './media-exists'
 import { createNotifications } from './notifications'
 import { createPosts } from './posts'
 import { createPresence } from './presence'
 import { createPrefs } from './prefs'
 import { createSession, type HttpSession } from './session'
 import { createUsers } from './users'
+import { DATA_ROUTES } from '@shared/data-api.ts'
 
 export function createHttpDataLayer(opts: {
   queryClient: QueryClient
@@ -57,10 +57,19 @@ export function createHttpDataLayer(opts: {
     drafts,
     chat: createLazyChat(ctx, { drafts }),
     presence: createPresence(ctx),
-    media: createMedia(ctx, opts.uploadRetryMs === undefined ? {} : { retryMs: opts.uploadRetryMs }),
-    market: createMarket(ctx),
+    // The upload, the market and the admin tools load at their first call (SPEC §10.2), not with the first feed page.
+    media: createLazyRepo(
+      () => import('./media').then((m) => m.createMedia(ctx, opts.uploadRetryMs === undefined ? {} : { retryMs: opts.uploadRetryMs })),
+      ['process', 'upload', 'remove', 'usage', 'cohort'],
+      { urlFor: (mediaId, variant) => DATA_ROUTES.media(mediaId, variant) },
+    ),
+    market: createLazyRepo(
+      () => import('./market').then((m) => m.createMarket(ctx)),
+      ['search', 'listing', 'putListing', 'unlist', 'setSaved', 'rate', 'unrate', 'ratings', 'removeRating', 'recordUse', 'tags', 'popular'],
+      {},
+    ),
     prefs: createPrefs(ctx),
-    admin: createAdmin(ctx),
+    admin: createLazyRepo(() => import('./admin').then((m) => m.createAdmin(ctx)), ['accounts', 'setPassword', 'setBlocked'], {}),
     // A static `import.meta.env.DEV`, so a production build drops createDemo and the dev paths with it.
     demo: import.meta.env.DEV ? createDemo(ctx, opts.demoEnabled ?? true) : createDisabledDemo(),
     device: createDevice(),

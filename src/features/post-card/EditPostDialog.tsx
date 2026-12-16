@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton'
 import { DataError, useData, usePost, useSession } from '@/data'
 import type { Post } from '@/data/types'
-import { useHandleOf } from '@/components/mentions/useMentionState'
+import { useHandleOf } from '@/components/mentions/mention-people'
 import { CaptionField } from '@/features/composer/fields/CaptionField'
 import { CodeFields } from '@/features/composer/fields/CodeFields'
 import { ImagesField } from '@/features/composer/fields/ImagesField'

@@ -1,6 +1,6 @@
 import { LIMITS } from '@shared/domain/limits.ts'
 import { MentionInput, type MentionInputProps } from '@/components/mentions/MentionInput'
-import { useHandleOf } from '@/components/mentions/useMentionState'
+import { useHandleOf } from '@/components/mentions/mention-people'
 import { cn } from '@/lib/utils'
 import { COUNTER_FROM, commentLength } from './commentText'
 

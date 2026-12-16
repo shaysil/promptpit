@@ -23,45 +23,13 @@ import {
   rebaseRanges,
   searchKey,
   serialize,
-  type HandleOf,
   type MentionRange,
 } from '@shared/rules/mentions.ts'
-import { useCurrentUser, useFriends, useUsers, type User } from '@/data'
+import type { User } from '@/data'
+import { useMentionDirectory } from './mention-people'
 
 /** People the picker shows at once. */
 export const PICKER_SIZE = 6
-
-/** The cohort and the current handles. `ready` is false until the list has arrived (or while it cannot be read). */
-function usePeople() {
-  const users = useUsers().data
-  const byId = useMemo(() => new Map((users ?? []).map((user) => [user.id, user])), [users])
-  const handleOf = useCallback<HandleOf>((id) => byId.get(id)?.handle, [byId])
-  return { users, ready: users !== undefined, handleOf }
-}
-
-/** Who can be mentioned and who is a friend. */
-export function useMentionDirectory() {
-  const people = usePeople()
-  const me = useCurrentUser()
-  const friends = useFriends(me?.id ?? '').data
-  const friendIds = useMemo(() => new Set((friends ?? []).map((friend) => friend.id)), [friends])
-  return { ...people, friendIds }
-}
-
-/** The current handles, for showing a stored text to a reader (`MentionText`): `ready` is false until the cohort has arrived. */
-export function useMentionNames(): { ready: boolean; handleOf: HandleOf } {
-  const { ready, handleOf } = usePeople()
-  return { ready, handleOf }
-}
-
-// While the people are not known the shortest handle is assumed, so a length is never counted too high.
-const SHORTEST: HandleOf = () => 'xyz'
-
-/** The current handle of a person, for lengths and counters (`displayLength(value, useHandleOf())`). */
-export function useHandleOf(): HandleOf {
-  const { ready, handleOf } = usePeople()
-  return ready ? handleOf : SHORTEST
-}
 
 const UNKNOWN = 'unknown'
 
