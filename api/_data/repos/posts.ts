@@ -296,7 +296,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
     async create(me: SessionUser, input: NewPostInput, preview?: LinkPreview): Promise<Post> {
       const parsed = newPostInputSchema.safeParse(input)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid post')
-      // MK.4 adds the code type to the table check and MK.5 writes the listing in this transaction; until then both are refused.
+      // The table accepts `code` since MK.4, but MK.5 writes the code post and its listing in this transaction; until then both are refused.
       if (parsed.data.type === 'code') throw new DataError('invalid', 'Code posts are not available yet')
       if (parsed.data.listing !== undefined) throw new DataError('invalid', 'Listing a post is not available yet')
       const at = now()

@@ -6,6 +6,11 @@ import {
   toComment,
   toConversation,
   toFriendRequest,
+  toListing,
+  toListingRating,
+  toListingSave,
+  toListingSummary,
+  toListingUse,
   toMedia,
   toMember,
   toMessage,
@@ -14,7 +19,19 @@ import {
   toPostImageView,
   toUser,
 } from './mappers.ts'
-import type { ConversationMemberRow, ConversationRow, MediaRow, MessageRow, PostImageRow, PostRow, ProfileRow, UserRow } from './schema.ts'
+import type {
+  ConversationMemberRow,
+  ConversationRow,
+  ListingRatingRow,
+  ListingRow,
+  ListingSaveRow,
+  ListingUseRow,
+  MediaRow,   MessageRow,
+  PostImageRow,
+  PostRow,
+  ProfileRow,
+  UserRow,
+} from './schema.ts'
 
 const T0 = new Date('2026-12-01T10:00:00.000Z')
 const T1 = new Date('2026-12-02T11:30:00.000Z')
@@ -377,5 +394,63 @@ describe('chat (RC.4)', () => {
     expect(line).not.toHaveProperty('images')
     const images = [{ mediaId: 'm1', width: 8, height: 6, mime: 'image/webp' as const }]
     expect(toMessage(messageRow(), images).images).toEqual(images)
+  })
+})
+
+describe('market mappers (MK.4)', () => {
+  const listingRow = (over: Partial<ListingRow> = {}): ListingRow => ({
+    postId: 'p1',
+    title: 'Retry helper',
+    titleKey: 'retry helper',
+    category: 'code_snippets',
+    tags: ['ts', 'retry'],
+    notes: null,
+    isTemplate: false,
+    searchText: 'retry helper',
+    listedAt: T0,
+    unlistedAt: null,
+    updatedAt: T1,
+    saveCount: 2,
+    usedCount: 3,
+    ratingCount: 4,
+    ratingSum: 17,
+    bayesScore: '3.9',
+    isSeed: false,
+    ...over,
+  })
+
+  it('toListing maps timestamps, keeps the counters and leaves out nulls, server keys and the score', () => {
+    expect(toListing(listingRow())).toEqual({
+      postId: 'p1',
+      title: 'Retry helper',
+      category: 'code_snippets',
+      tags: ['ts', 'retry'],
+      listedAt: T0.toISOString(),
+      updatedAt: T1.toISOString(),
+      saveCount: 2,
+      usedCount: 3,
+      ratingCount: 4,
+      ratingSum: 17,
+    })
+    expect(toListing(listingRow({ notes: 'Use it.', isTemplate: true, unlistedAt: T1 }))).toMatchObject({
+      notes: 'Use it.',
+      isTemplate: true,
+      unlistedAt: T1.toISOString(),
+    })
+  })
+
+  it('toListingSummary says whether the listing is listed', () => {
+    expect(toListingSummary(listingRow())).toEqual({ title: 'Retry helper', category: 'code_snippets', tags: ['ts', 'retry'], listed: true })
+    expect(toListingSummary(listingRow({ unlistedAt: T1 })).listed).toBe(false)
+  })
+
+  it('toListingSave, toListingUse and toListingRating map the rows', () => {
+    const save: ListingSaveRow = { postId: 'p1', userId: 'u1', createdAt: T0, isSeed: false }
+    expect(toListingSave(save)).toEqual({ postId: 'p1', userId: 'u1', createdAt: T0.toISOString() })
+    const use: ListingUseRow = { postId: 'p1', userId: 'u1', firstAt: T0, via: 'github', isSeed: false }
+    expect(toListingUse(use)).toEqual({ postId: 'p1', userId: 'u1', firstAt: T0.toISOString(), via: 'github' })
+    const rating: ListingRatingRow = { postId: 'p1', userId: 'u1', stars: 4, review: null, createdAt: T0, editedAt: null, isSeed: false }
+    expect(toListingRating(rating)).toEqual({ postId: 'p1', userId: 'u1', stars: 4, createdAt: T0.toISOString() })
+    expect(toListingRating({ ...rating, review: 'Solid', editedAt: T1 })).toMatchObject({ review: 'Solid', editedAt: T1.toISOString() })
   })
 })

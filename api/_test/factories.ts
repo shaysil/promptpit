@@ -4,9 +4,11 @@ import { newId } from '../../shared/domain/ids.ts'
 import { newPostInputSchema } from '../../shared/domain/schemas.ts'
 import type { NewPostInput, Post, User } from '../../shared/domain/types.ts'
 import { pairOf } from '../../shared/rules/friends.ts'
+import { marketSearchText, type ListingCategory } from '../../shared/rules/market.ts'
+import { searchKey } from '../../shared/rules/mentions.ts'
 import type { Db } from '../_db/client.ts'
 import { postRow, toPost, toUser } from '../_db/mappers.ts'
-import { friendships, posts, profiles, user } from '../_db/schema.ts'
+import { friendships, type ListingInsert, type ListingRow, listings, posts, profiles, user } from '../_db/schema.ts'
 
 export interface MakeUserOptions extends Partial<Omit<User, 'createdAt'>> {
   /** Defaults to `<id>@test.invalid`. */
@@ -62,4 +64,40 @@ export async function makePost(db: Db, authorId: string, input: Partial<NewPostI
 /** Makes `a` and `b` friends (stored with the smaller id first). Idempotent. */
 export async function befriend(db: Db, a: string, b: string): Promise<void> {
   await db.insert(friendships).values({ ...pairOf(a, b), since: new Date() }).onConflictDoNothing()
+}
+
+/** A code post by `authorId` (`input` overrides, and must be valid for a code post). */
+export async function makeCodePost(db: Db, authorId: string, input: Partial<NewPostInput> = {}): Promise<Post> {
+  const parsed = newPostInputSchema.parse({ type: 'code', code: 'const answer = 42', language: 'ts', ...input })
+  const [row] = await db.insert(posts).values(postRow(authorId, parsed, new Date())).returning()
+  return toPost(row)
+}
+
+export interface MakeListingOptions extends Partial<Omit<ListingInsert, 'postId' | 'category'>> {
+  category?: ListingCategory
+}
+
+/**
+ * The listing row of a post, written as the server will: `title_key` and `search_text` follow from the title and the tags
+ * unless given. The counters and `bayes_score` are whatever the options say (a plain insert, no rules applied).
+ */
+export async function makeListing(db: Db, postId: string, o: MakeListingOptions = {}): Promise<ListingRow> {
+  const title = o.title ?? 'A test listing'
+  const tags = o.tags ?? []
+  const now = new Date()
+  const [row] = await db
+    .insert(listings)
+    .values({
+      title,
+      titleKey: searchKey(title),
+      category: 'code_snippets',
+      tags,
+      searchText: marketSearchText({ title, tags, ...(o.notes ? { notes: o.notes } : {}) }),
+      listedAt: now,
+      updatedAt: now,
+      ...o,
+      postId,
+    })
+    .returning()
+  return row!
 }

@@ -18,6 +18,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -26,6 +27,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { PostBody } from '../../shared/domain/types.ts'
 import { CHAT_LIMITS, type ChatSystem } from '../../shared/rules/chat.ts'
+import { LISTING_CATEGORIES } from '../../shared/rules/market.ts'
 import { MEDIA_LIMITS } from '../../shared/rules/media.ts'
 
 const ts = (name: string) => timestamp(name, { withTimezone: true })
@@ -244,7 +246,7 @@ export const posts = pgTable(
     index('posts_created_at_id_idx').on(t.createdAt.desc().nullsFirst(), t.id.desc().nullsFirst()),
     index('posts_author_created_at_idx').on(t.authorId, t.createdAt.desc().nullsFirst()),
     index('posts_type_idx').on(t.type),
-    check('posts_type_valid', sql`${t.type} in ('text', 'video', 'link', 'prompt', 'image')`),
+    check('posts_type_valid', sql`${t.type} in ('text', 'video', 'link', 'prompt', 'image', 'code')`),
     check('posts_like_count_nonneg', sql`${t.likeCount} >= 0`),
     check('posts_comment_count_nonneg', sql`${t.commentCount} >= 0`),
   ],
@@ -489,7 +491,7 @@ export const notifications = pgTable(
       .where(sql`${t.readAt} is null and ${t.groupKey} is not null`),
     check(
       'notifications_type_valid',
-      sql`${t.type} in ('like', 'comment', 'friend_request', 'friend_accept', 'friend_post', 'mention')`,
+      sql`${t.type} in ('like', 'comment', 'friend_request', 'friend_accept', 'friend_post', 'mention', 'listing_saved', 'listing_reviewed')`,
     ),
   ],
 )
@@ -504,6 +506,8 @@ export const alertPrefs = pgTable('alert_prefs', {
   friendAccept: boolean('friend_accept').notNull().default(true),
   friendPost: boolean('friend_post').notNull().default(true),
   mention: boolean('mention').notNull().default(true),
+  listingSaved: boolean('listing_saved').notNull().default(true),
+  listingReviewed: boolean('listing_reviewed').notNull().default(true),
 })
 
 /** Who a post or comment mentions (`<@USER_ID>` tokens in its text): edits diff against it, deletes find the alerts. */
@@ -520,6 +524,135 @@ export const mentions = pgTable(
     primaryKey({ columns: [t.sourceType, t.sourceId, t.userId] }),
     index('mentions_user_id_idx').on(t.userId),
     check('mentions_source_type_valid', sql`${t.sourceType} in ('post', 'comment', 'message')`),
+  ],
+)
+
+// --- Code market (MK-spec "Data model") --------------------------------------------------------------------------
+// A listing is the post (1:1, `post_id` is the key). The server writes `title_key` and `search_text` (marketSearchText, niqqud
+// folded in JS) in the same transaction as the listing and maintains the four counters; none of them is derived by the database,
+// except `bayes_score`. The `pg_trgm` extension is created at the top of the migration (drizzle-kit does not track extensions).
+
+export const listings = pgTable(
+  'listings',
+  {
+    postId: text('post_id')
+      .primaryKey()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    titleKey: text('title_key').notNull(), // searchKey(title): lowercase, niqqud stripped
+    category: text('category').notNull(),
+    tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+    notes: text('notes'),
+    isTemplate: boolean('is_template').notNull().default(false),
+    searchText: text('search_text').notNull(), // marketSearchText(title, tags, notes, caption, prompt or code)
+    listedAt: ts('listed_at').notNull(), // the first listing time, kept when the post is listed again; the server stamps it
+    unlistedAt: ts('unlisted_at'),
+    updatedAt: ts('updated_at').notNull(),
+    saveCount: integer('save_count').notNull().default(0),
+    usedCount: integer('used_count').notNull().default(0),
+    ratingCount: integer('rating_count').notNull().default(0),
+    ratingSum: integer('rating_sum').notNull().default(0),
+    // "Top rated": the Bayesian average, `(sum + prior * weight) / (count + weight)` = (sum + 3.5 * 3) / (count + 3). It must equal
+    // `bayesScore` (shared/rules/market.ts, MARKET.bayesPrior and bayesWeight); the db test compares them.
+    bayesScore: numeric('bayes_score').generatedAlwaysAs(sql`(rating_sum + 10.5) / (rating_count + 3)`),
+    isSeed: isSeed(),
+  },
+  (t) => [
+    index('listings_title_key_trgm_idx').using('gin', t.titleKey.op('gin_trgm_ops')),
+    index('listings_search_text_trgm_idx').using('gin', t.searchText.op('gin_trgm_ops')),
+    index('listings_tags_idx').using('gin', t.tags),
+    index('listings_listed_at_idx').on(t.listedAt.desc().nullsFirst(), t.postId.desc().nullsFirst()),
+    index('listings_save_count_idx').on(t.saveCount.desc().nullsFirst()),
+    index('listings_used_count_idx').on(t.usedCount.desc().nullsFirst()),
+    index('listings_bayes_score_idx').on(t.bayesScore.desc().nullsFirst()),
+    check(
+      'listings_category_valid',
+      sql`${t.category} in (${sql.raw(LISTING_CATEGORIES.map((c) => `'${c}'`).join(', '))})`,
+    ),
+    check('listings_counts_nonneg', sql`${t.saveCount} >= 0 and ${t.usedCount} >= 0 and ${t.ratingCount} >= 0 and ${t.ratingSum} >= 0`),
+  ],
+)
+
+export const listingSaves = pgTable(
+  'listing_saves',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    isSeed: isSeed(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    index('listing_saves_created_at_idx').on(t.createdAt),
+    index('listing_saves_user_id_idx').on(t.userId), // "Saved" tab and the cascade of a deleted person
+  ],
+)
+
+export const listingUses = pgTable(
+  'listing_uses',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    firstAt: ts('first_at').notNull().defaultNow(),
+    via: text('via').notNull(), // 'copy' | 'github' | 'template'
+    isSeed: isSeed(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    index('listing_uses_user_id_idx').on(t.userId),
+    check('listing_uses_via_valid', sql`${t.via} in ('copy', 'github', 'template')`),
+  ],
+)
+
+export const listingRatings = pgTable(
+  'listing_ratings',
+  {
+    postId: text('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    stars: integer('stars').notNull(),
+    review: text('review'),
+    createdAt: createdAt(),
+    editedAt: ts('edited_at'),
+    isSeed: isSeed(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    index('listing_ratings_post_created_at_idx').on(t.postId, t.createdAt.desc().nullsFirst()),
+    index('listing_ratings_user_id_idx').on(t.userId),
+    check('listing_ratings_stars_valid', sql`${t.stars} between 1 and 5`),
+  ],
+)
+
+/**
+ * The append-only log behind the market's rate limits (listing writes 10/10 min, ratings 30/10 min; RATE_MARKET). Rows older than
+ * one day are pruned when a new one is inserted. Not seed content: a deleted person takes their rows along.
+ */
+export const marketActions = pgTable(
+  'market_actions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(), // 'listing' | 'rating'
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('market_actions_user_kind_created_at_idx').on(t.userId, t.kind, t.createdAt),
+    index('market_actions_created_at_idx').on(t.createdAt),
+    check('market_actions_kind_valid', sql`${t.kind} in ('listing', 'rating')`),
   ],
 )
 
@@ -551,3 +684,8 @@ export type ConversationMemberInsert = typeof conversationMembers.$inferInsert
 export type MessageRow = typeof messages.$inferSelect
 export type MessageInsert = typeof messages.$inferInsert
 export type MessageImageRow = typeof messageImages.$inferSelect
+export type ListingRow = typeof listings.$inferSelect
+export type ListingInsert = typeof listings.$inferInsert
+export type ListingSaveRow = typeof listingSaves.$inferSelect
+export type ListingUseRow = typeof listingUses.$inferSelect
+export type ListingRatingRow = typeof listingRatings.$inferSelect

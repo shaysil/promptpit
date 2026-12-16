@@ -14,6 +14,8 @@ import { devRoutes } from './dev.ts'
 import { friendsRoutes } from './friends.ts'
 import { healthRoutes } from './health.ts'
 import { likesRoutes } from './likes.ts'
+import { listingsRoutes } from './listings.ts'
+import { marketRoutes } from './market.ts'
 import { mediaBlobRoutes } from './media-blob.ts'
 import { mediaRoutes } from './media.ts'
 import { meRoutes } from './me.ts'
@@ -35,6 +37,8 @@ export function createDataRoutes(deps: RouteDeps): Route[] {
     ...postsRoutes(deps),
     ...commentsRoutes(deps),
     ...likesRoutes(deps),
+    ...listingsRoutes(deps),
+    ...marketRoutes(deps),
     ...chatRoutes(deps),
     ...mediaRoutes(deps),
     ...mediaBlobRoutes(deps),

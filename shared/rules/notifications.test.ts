@@ -19,6 +19,11 @@ describe('groupKeyFor', () => {
     expect(groupKeyFor('like', 'p1')).toBe('like:p1')
     expect(groupKeyFor('comment', 'p1')).toBe('comment:p1')
   })
+  it('groups listing_saved by listing (the post id), never listing_reviewed', () => {
+    expect(groupKeyFor('listing_saved', 'p1')).toBe('listing_saved:p1')
+    expect(groupKeyFor('listing_saved')).toBeUndefined()
+    expect(groupKeyFor('listing_reviewed', 'p1')).toBeUndefined()
+  })
   it('never groups the other types, or a like without a post', () => {
     expect(groupKeyFor('friend_request')).toBeUndefined()
     expect(groupKeyFor('friend_accept')).toBeUndefined()

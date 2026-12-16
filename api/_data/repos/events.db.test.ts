@@ -73,6 +73,24 @@ describe('notify', () => {
     expect((await all()).find((r) => r.type === 'like')!.updatedAt.getTime()).toBe(T0.getTime())
   })
 
+  it('groups listing_saved alerts by listing, and honours the two market preferences (MK.4)', async () => {
+    const { owner, x, y, post } = await world()
+    await db().transaction((tx) => notify(tx, { recipientId: owner.id, type: 'listing_saved', actorId: x.id, postId: post.id }, T0))
+    await db().transaction((tx) => notify(tx, { recipientId: owner.id, type: 'listing_saved', actorId: y.id, postId: post.id }, later(1)))
+    let rows = await all()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ type: 'listing_saved', actorIds: [y.id, x.id], groupKey: `listing_saved:${post.id}` })
+    await db().insert(alertPrefs).values({ userId: owner.id, listingSaved: false })
+    await db().transaction((tx) => notify(tx, { recipientId: owner.id, type: 'listing_saved', actorId: x.id, postId: post.id }, later(2)))
+    await db().transaction((tx) => notify(tx, { recipientId: owner.id, type: 'listing_reviewed', actorId: x.id, postId: post.id }, later(3))) // still on
+    rows = await all()
+    expect(rows.map((r) => r.type).sort()).toEqual(['listing_reviewed', 'listing_saved'])
+    expect(rows.find((r) => r.type === 'listing_saved')!.actorIds).toEqual([y.id, x.id]) // the off preference added nobody
+    await db().update(alertPrefs).set({ listingReviewed: false }).where(eq(alertPrefs.userId, owner.id))
+    await db().transaction((tx) => notify(tx, { recipientId: owner.id, type: 'listing_reviewed', actorId: y.id, postId: post.id }, later(4)))
+    expect((await all()).filter((r) => r.type === 'listing_reviewed')).toHaveLength(1)
+  })
+
   it('starts a new group after the old one was read', async () => {
     const { owner, x, y, post } = await world()
     await db().transaction((tx) => notify(tx, { recipientId: owner.id, type: 'like', actorId: x.id, postId: post.id }, T0))
