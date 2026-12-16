@@ -25,7 +25,7 @@ import { Outbox } from '../../_realtime/publisher.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { flushOutbox, notifyFriendsOfPost, RATE } from './events.ts'
-import { checkTemplate, insertListing, listingSummaries, requireTemplateCategory, sameRepoRef, searchTextOf, takeListingSlot, withListing, type TemplateSource } from './listings.ts'
+import { checkTemplate, insertListing, listingSummaries, requireListingSlot, requireTemplateCategory, sameRepoRef, searchTextOf, takeListingSlot, withListing, type TemplateSource } from './listings.ts'
 import { lockPerson } from './locks.ts'
 import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
 import { applyMentions, deletePostMentions, resolveMentions, syncMentions } from './mentions.ts'
@@ -316,6 +316,7 @@ export function createPostsServer(
       if (listing) {
         const shape = { type: stored.type, ...('repo' in stored && stored.repo ? { repo: stored.repo } : {}) }
         if (!isListable(shape)) throw new DataError('invalid', 'This post cannot be listed', 'not_listable')
+        await requireListingSlot(db, me.userId, at) // before the GitHub call; the exact take is in the transaction
         isTemplate = await checkTemplate(opts.github, templateRepoOf(shape), undefined)
         requireTemplateCategory(listing, isTemplate)
       }
@@ -375,8 +376,10 @@ export function createPostsServer(
         .where(eq(posts.id, id))
       let checked: { repo: RepoRef; isTemplate: boolean } | undefined
       if (before?.listing && before.listing.unlistedAt === null && before.post.authorId === me.userId) {
-        const next = fields.url !== undefined && before.post.type === 'link' ? repoRefFromUrl(fields.url) : (before.post.body as { repo?: RepoRef }).repo
-        if (next) checked = { repo: next, isTemplate: await checkTemplate(opts.github, next, before.listing.isTemplate) }
+        const stored = (before.post.body as { repo?: RepoRef }).repo
+        const next = fields.url !== undefined && before.post.type === 'link' ? repoRefFromUrl(fields.url) : stored
+        // The stored flag belongs to the stored repo: another repo starts from none.
+        if (next) checked = { repo: next, isTemplate: await checkTemplate(opts.github, next, sameRepoRef(next, stored) ? before.listing.isTemplate : undefined) }
       }
 
       const result = await db.transaction(async (tx) => {
@@ -435,6 +438,25 @@ export function createPostsServer(
           throw new DataError('conflict', 'Remove it from the market first', 'listed')
         }
 
+        if (listing) {
+          // The listing keeps its own copy of what is searched, and the flag of the repo the post names. The flag is the
+          // fresh GitHub answer for that repo; with none (GitHub down, or an unlisted listing) the stored flag stays only for
+          // the same repo, and another repo (or none) is not a template. This runs even when the post itself does not change.
+          const repo = body.repo as RepoRef | undefined
+          const storedRepo = (row.body as { repo?: RepoRef }).repo
+          const isTemplate = !repo
+            ? false
+            : checked && sameRepoRef(checked.repo, repo)
+              ? checked.isTemplate
+              : sameRepoRef(repo, storedRepo)
+                ? listing.isTemplate
+                : false
+          const searchText = searchTextOf(listing, { caption, body: body as PostBodyJson })
+          if (isTemplate !== listing.isTemplate || searchText !== listing.searchText) {
+            await tx.update(listings).set({ searchText, isTemplate }).where(eq(listings.postId, id))
+          }
+        }
+
         const current = (await imagesOf(tx, [id]))[id] ?? []
         const imagesChanged = fields.images !== undefined && !sameImages(current, fields.images)
         const changed = caption !== row.caption || JSON.stringify(body) !== JSON.stringify(row.body) || imagesChanged
@@ -446,12 +468,6 @@ export function createPostsServer(
           .set({ caption, body: body as PostBodyJson, hasRepo, editedAt: at })
           .where(eq(posts.id, id))
           .returning()
-        if (listing) {
-          // The listing keeps its own copy of what is searched, and the flag of the repo it names.
-          const repo = body.repo as RepoRef | undefined
-          const isTemplate = listing.unlistedAt === null && repo ? (checked && sameRepoRef(checked.repo, repo) ? checked.isTemplate : false) : listing.isTemplate
-          await tx.update(listings).set({ searchText: searchTextOf(listing, updated!), isTemplate }).where(eq(listings.postId, id))
-        }
         const post = await withSummary(toPost(updated!, (await imagesOf(tx, [id]))[id]))
         if (written) await tagAttached(store, written.added) // last: see `writeImages`
         return { post, removed: written?.removed ?? [] }

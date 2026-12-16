@@ -6,6 +6,7 @@ import { listingInputSchema, newPostInputSchema, postPatchSchema, repoRefSchema 
 import { requireMember } from '../../_auth/session.ts'
 import { GitHubError, type GitHubClient } from '../../_lib/github.ts'
 import { json, parseBody, parseQuery } from '../../_lib/http.ts'
+import { cachedRepoClient } from '../../_lib/repo-cache.ts'
 import { githubClientFor, githubErrorResponse, repoInfoLookup } from '../../_proxy/github-repo.ts'
 import { linkPreviewFor } from '../../_proxy/link-preview.ts'
 import { createListingsServer } from '../repos/listings.ts'
@@ -20,7 +21,10 @@ export function postsRoutes(deps: RouteDeps): Route[] {
   const blobs = blobStoreOf(deps)
   // The GitHub client of the template check (`is_template`), opened on first use so building the routes reads no secret.
   let client: GitHubClient | undefined
-  const github = () => (client ??= githubClientFor(deps))
+  const github = (() => {
+    const cached = cachedRepoClient(() => (client ??= githubClientFor(deps)))
+    return () => cached
+  })()
   const posts = () => createPostsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}), blobs, github })
   const listings = () => createListingsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), github })
   // The GitHub lookup of `GET /github/repo` (same cache), for the repo refresh.

@@ -66,6 +66,23 @@ export function searchTextOf(fields: { title: string; tags: readonly string[]; n
   })
 }
 
+const listingRateError = () =>
+  new DataError('rate_limited', 'You are listing too fast. Try again in a few minutes.', 'listing_rate')
+
+/**
+ * A read-only look at the limit, before the GitHub call: refuses early when the person is already at 10 listing writes in
+ * 10 minutes. The exact count and the log insert stay in `takeListingSlot`, inside the transaction.
+ */
+export async function requireListingSlot(db: DbOrTx, userId: string, at: Date): Promise<void> {
+  const { max, windowMin } = RATE_MARKET.listings
+  const since = new Date(at.getTime() - windowMin * 60_000)
+  const [recent] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(marketActions)
+    .where(and(eq(marketActions.userId, userId), eq(marketActions.kind, 'listing'), gt(marketActions.createdAt, since)))
+  if ((recent?.n ?? 0) >= max) throw listingRateError()
+}
+
 /**
  * Counts one listing write of `userId` against the limit (10 in 10 minutes, from the `market_actions` log) and logs it.
  * Call it with the person locked (`lockPerson`) so the count is exact. Log rows older than a day are removed here.
@@ -77,9 +94,9 @@ export async function takeListingSlot(tx: Tx, userId: string, at: Date): Promise
     .select({ n: sql<number>`count(*)::int` })
     .from(marketActions)
     .where(and(eq(marketActions.userId, userId), eq(marketActions.kind, 'listing'), gt(marketActions.createdAt, since)))
-  if ((recent?.n ?? 0) >= max) throw new DataError('rate_limited', 'You are listing too fast. Try again in a few minutes.')
+  if ((recent?.n ?? 0) >= max) throw listingRateError()
   await tx.insert(marketActions).values({ id: newId(), userId, kind: 'listing', createdAt: at })
-  await tx.delete(marketActions).where(lt(marketActions.createdAt, new Date(at.getTime() - DAY_MS)))
+  await tx.delete(marketActions).where(and(eq(marketActions.userId, userId), lt(marketActions.createdAt, new Date(at.getTime() - DAY_MS))))
 }
 
 /** The first listing of a post. `post` is locked by the caller. */
@@ -162,7 +179,9 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
       const shape = toPost(first)
       if (!isListable(shape)) throw new DataError('invalid', 'This post cannot be listed', 'not_listable')
       const repo = templateRepoOf(shape)
+      // The stored flag is for the post's current repo: `posts.update` resets it to false when the repo changes.
       const [prev] = await db.select({ isTemplate: listings.isTemplate }).from(listings).where(eq(listings.postId, postId))
+      await requireListingSlot(db, me.userId, at) // before the GitHub call; the exact take is in the transaction
       const isTemplate = await checkTemplate(opts.github, repo, prev?.isTemplate)
       requireTemplateCategory(fields, isTemplate)
 
@@ -172,7 +191,7 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
         const locked = toPost(row)
         if (!isListable(locked)) throw new DataError('invalid', 'This post cannot be listed', 'not_listable')
         // The post was edited to another repository while GitHub was asked: the answer is not about this one.
-        if (!sameRepoRef(templateRepoOf(locked), repo)) throw new DataError('conflict', 'The post changed. Try again.')
+        if (!sameRepoRef(templateRepoOf(locked), repo)) throw new DataError('conflict', 'The post changed. Try again.', 'post_changed')
         await takeListingSlot(tx, me.userId, at)
         const [existing] = await tx.select().from(listings).where(eq(listings.postId, postId))
         if (!existing) return toAuthorListingWire(await insertListing(tx, row, fields, isTemplate, at))
@@ -195,15 +214,20 @@ export function createListingsServer(db: Db, opts: ListingsOpts = {}) {
       })
     },
 
-    /** Takes the author's post off the market. The row, its saves, ratings, reviews and used count stay. Idempotent. */
-    async unlist(me: SessionUser, postId: string): Promise<void> {
+    /**
+     * Takes the author's post off the market. The row, its saves, ratings, reviews and used count stay. Idempotent: true when a
+     * listed listing was removed now, false when there was none or it was already off (nothing changed, so nothing to announce).
+     */
+    async unlist(me: SessionUser, postId: string): Promise<boolean> {
       const at = now()
-      await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         await authoredPost(tx, me, postId, true)
-        await tx
+        const changed = await tx
           .update(listings)
           .set({ unlistedAt: at, updatedAt: at })
           .where(and(eq(listings.postId, postId), isNull(listings.unlistedAt)))
+          .returning({ id: listings.postId })
+        return changed.length > 0
       })
     },
   }

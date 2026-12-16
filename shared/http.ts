@@ -40,6 +40,8 @@ const DATA_ERROR_REASONS = [
   'not_listable',
   'listed',
   'template_only',
+  'listing_rate',
+  'post_changed',
 ] as const satisfies readonly DataErrorReason[]
 
 // Compile-time check that the list above covers every DataErrorReason.

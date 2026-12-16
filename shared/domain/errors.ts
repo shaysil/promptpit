@@ -36,6 +36,9 @@ export type DataErrorReason =
   | 'not_listable'
   | 'listed'
   | 'template_only'
+  // The listing write limit (10 in 10 minutes) and a PUT that found its post edited to another repository meanwhile.
+  | 'listing_rate'
+  | 'post_changed'
 
 /** The one error type the data layer throws. The UI maps `code` (and `reason`) to an i18n message. */
 export class DataError extends Error {

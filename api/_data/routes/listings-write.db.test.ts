@@ -17,6 +17,7 @@ import { createTestDb } from '../../_test/db.ts'
 import { GITHUB_API, githubFixture, repoHandler } from '../../_test/github.ts'
 import { createTestApp, type TestApp } from '../../_test/request.ts'
 import { server as msw } from '../../_test/setup.ts'
+import { createListingsServer } from '../repos/listings.ts'
 import { createPostsServer } from '../repos/posts.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
@@ -34,7 +35,12 @@ beforeAll(async () => {
 afterAll(async () => {
   await handle.drop()
 })
+/** A new route set: its GitHub answers (kept 60 s per repo) start empty. A test calls it before it changes what GitHub says. */
+const renew = () => {
+  app = createTestApp(handle.db)
+}
 beforeEach(async () => {
+  renew()
   await clearContent(handle.db)
   await handle.db.delete(marketActions) // the 10-in-10-minutes limit would carry over between tests
 })
@@ -51,6 +57,26 @@ const templateRepo = (isTemplate: boolean) =>
     html_url: REPO_URL,
     is_template: isTemplate,
   })
+/** Counts the GitHub repo calls of a test; serves `isTemplate` for mdn/dom-examples. */
+function countedTemplate(isTemplate: boolean) {
+  const calls = { n: 0 }
+  msw.use(
+    repoHandler(
+      {
+        ...githubFixture('repo-plain'),
+        name: 'dom-examples',
+        full_name: 'mdn/dom-examples',
+        owner: { login: 'mdn' },
+        html_url: REPO_URL,
+        is_template: isTemplate,
+      },
+      () => {
+        calls.n++
+      },
+    ),
+  )
+  return calls
+}
 const githubAnswers = (status: number) => http.get(`${GITHUB_API}/repos/mdn/dom-examples`, () => new HttpResponse(null, { status }))
 
 const create = (p: Person, body: unknown) => as(p)<Post>('POST', DATA_ROUTES.posts(), body)
@@ -150,14 +176,16 @@ describe('POST /posts with a listing (MK-spec §2)', () => {
   it('refuses a link with no repo (not_listable), a text post, a bad listing and a category that is not one, and stores nothing', async () => {
     const link = await create(a, { type: 'link', url: 'https://example.com/', listing: LISTING })
     expect(link.status).toBe(400)
-    expect(link.error).toMatchObject({ reason: 'not_listable' })
+    expect(link.error).toMatchObject({ code: 'invalid_input', reason: 'not_listable' })
     for (const body of [
       { type: 'text', caption: 'x', listing: LISTING },
       { type: 'code', code: 'x', listing: { ...LISTING, title: '  ' } },
       { type: 'code', code: 'x', listing: { ...LISTING, category: 'nope' } },
       { type: 'code', code: 'x', listing: { ...LISTING, tags: ['a', 'b', 'c', 'd', 'e', 'f'] } },
     ]) {
-      expect((await create(a, body)).status, JSON.stringify(body)).toBe(400)
+      const res = await create(a, body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+      expect(res.error?.code, JSON.stringify(body)).toBe('invalid_input')
     }
     expect(await db().select().from(posts)).toHaveLength(0)
   })
@@ -169,19 +197,39 @@ describe('POST /posts with a listing (MK-spec §2)', () => {
     expect(refused.error).toMatchObject({ reason: 'template_only' })
     expect(await db().select().from(posts)).toHaveLength(0)
 
+    renew()
     msw.use(templateRepo(true))
     const ok = await create(a, { type: 'link', url: REPO_URL, listing: { ...LISTING, category: 'templates' } })
     expect(ok.status).toBe(201)
     expect((await listingRow(ok.data.id))!.isTemplate).toBe(true)
   })
 
-  it('the 11th listing write in 10 minutes is rate_limited and the post is not stored', async () => {
+  it('lists a prompt post that has a repo: the repo flag is read, and Templates is allowed for a template', async () => {
+    const calls = countedTemplate(true)
+    const res = await create(a, { type: 'prompt', prompt: 'p', repo: { owner: 'mdn', name: 'dom-examples', url: REPO_URL }, listing: { ...LISTING, category: 'templates' } })
+    expect(res.status).toBe(201)
+    expect(calls.n).toBe(1)
+    expect((await listingRow(res.data.id))!.isTemplate).toBe(true)
+  })
+
+  it('the 11th listing write in 10 minutes is rate_limited with reason listing_rate and the post is not stored', async () => {
     const post = (await create(a, { type: 'code', code: 'x' })).data
     for (let i = 0; i < 10; i++) expect((await put(a, post.id)).status).toBe(200)
     const res = await create(a, { type: 'code', code: 'y', listing: LISTING })
     expect(res.status).toBe(429)
-    expect(res.error?.code).toBe('rate_limited')
+    expect(res.error).toMatchObject({ code: 'rate_limited', reason: 'listing_rate' })
     expect(await db().select().from(posts)).toHaveLength(1)
+  })
+
+  it('a person at the limit makes no GitHub call for a listing with a repo', async () => {
+    const post = await linkPost()
+    msw.use(templateRepo(false))
+    for (let i = 0; i < 10; i++) expect((await put(a, post.id)).status).toBe(200)
+    renew() // the 60 s answers are gone
+    const calls = countedTemplate(false)
+    expect((await put(a, post.id)).error).toMatchObject({ reason: 'listing_rate' })
+    expect((await create(a, { type: 'link', url: REPO_URL, listing: LISTING })).error).toMatchObject({ reason: 'listing_rate' })
+    expect(calls.n).toBe(0)
   })
 })
 
@@ -265,7 +313,7 @@ describe('PUT /posts/:id/listing', () => {
     for (let i = 0; i < 10; i++) expect((await put(a, post.id, { ...LISTING, title: `v${i}` })).status).toBe(200)
     const res = await put(a, post.id, { ...LISTING, title: 'v10' })
     expect(res.status).toBe(429)
-    expect(res.error?.code).toBe('rate_limited')
+    expect(res.error).toMatchObject({ code: 'rate_limited', reason: 'listing_rate' })
     expect((await listingRow(post.id))!.title).toBe('v9')
     // Removing is not a listing write, and another person has their own allowance.
     expect((await unlist(a, post.id)).status).toBe(204)
@@ -289,11 +337,14 @@ describe('the template flag (MK-spec §2: Templates, GitHub unavailable, a repo 
     msw.use(templateRepo(true))
     expect((await put(a, post.id, templates)).data).toMatchObject({ isTemplate: true, category: 'templates' })
 
+    renew()
     msw.use(githubAnswers(429))
     expect((await put(a, post.id, { ...templates, title: 'Starter' })).data).toMatchObject({ isTemplate: true, title: 'Starter' })
+    renew()
     msw.use(githubAnswers(502))
     expect((await put(a, post.id, templates)).data).toMatchObject({ isTemplate: true })
 
+    renew()
     msw.use(templateRepo(false))
     const refused = await put(a, post.id, templates)
     expect(refused.status).toBe(400)
@@ -317,14 +368,81 @@ describe('the template flag (MK-spec §2: Templates, GitHub unavailable, a repo 
     const post = await linkPost()
     msw.use(templateRepo(true))
     await put(a, post.id, templates)
+    renew()
     msw.use(templateRepo(false))
     expect((await patch(a, post.id, { caption: 'edited' })).status).toBe(200)
     expect(await listingRow(post.id)).toMatchObject({ isTemplate: false, category: 'templates' })
   })
 
+  it('applies the new flag even when the edit changes nothing in the post (editedAt stays null)', async () => {
+    msw.use(templateRepo(true))
+    const post = (await create(a, { type: 'link', url: REPO_URL, caption: 'same' })).data
+    await put(a, post.id, templates)
+    renew()
+    msw.use(templateRepo(false))
+    expect((await patch(a, post.id, { caption: 'same' })).status).toBe(200)
+    expect(await listingRow(post.id)).toMatchObject({ isTemplate: false })
+    expect((await db().select().from(posts).where(eq(posts.id, post.id)))[0]!.editedAt).toBeNull()
+  })
+
+  it('a stored template flag is not reused for another repo: moved with GitHub rate-limited it is false; relisting after an unlisted move refuses Templates', async () => {
+    const OTHER = 'https://github.com/mdn/webaudio-examples'
+    const post = await linkPost()
+    msw.use(templateRepo(true))
+    await put(a, post.id, templates)
+    renew()
+    msw.use(http.get(`${GITHUB_API}/repos/mdn/webaudio-examples`, () => new HttpResponse(null, { status: 429 })))
+    expect((await patch(a, post.id, { url: OTHER })).status).toBe(200)
+    expect((await listingRow(post.id))!.isTemplate).toBe(false)
+
+    // Unlisted: the post moves back to the template repo and then to another one while GitHub is down; relisting cannot say it is a template.
+    renew()
+    msw.use(templateRepo(true))
+    await patch(a, post.id, { url: REPO_URL })
+    await put(a, post.id, templates)
+    expect((await listingRow(post.id))!.isTemplate).toBe(true)
+    await unlist(a, post.id)
+    expect((await patch(a, post.id, { url: OTHER })).status).toBe(200)
+    expect((await listingRow(post.id))!.isTemplate).toBe(false)
+    renew()
+    msw.use(githubAnswers(429), http.get(`${GITHUB_API}/repos/mdn/webaudio-examples`, () => new HttpResponse(null, { status: 429 })))
+    const res = await put(a, post.id, templates)
+    expect(res.status).toBe(400)
+    expect(res.error).toMatchObject({ reason: 'template_only' })
+  })
+
+  it('asks GitHub once for two quick edits of a listed post (the answer is kept for a minute)', async () => {
+    msw.use(templateRepo(false))
+    const post = await linkPost()
+    await put(a, post.id)
+    renew()
+    const calls = countedTemplate(false)
+    await Promise.all([patch(a, post.id, { caption: 'one' }), patch(a, post.id, { caption: 'two' })])
+    await patch(a, post.id, { caption: 'three' })
+    expect(calls.n).toBe(1)
+  })
+
+  it('the post edited to another repository while GitHub is asked: PUT is a conflict post_changed and writes nothing', async () => {
+    const post = await linkPost()
+    msw.use(
+      http.get(`${GITHUB_API}/repos/mdn/dom-examples`, async () => {
+        const other = { owner: 'mdn', name: 'webaudio-examples', url: 'https://github.com/mdn/webaudio-examples' }
+        await db().update(posts).set({ body: { url: other.url, repo: other } }).where(eq(posts.id, post.id))
+        return HttpResponse.json({ ...githubFixture('repo-plain'), name: 'dom-examples', full_name: 'mdn/dom-examples', owner: { login: 'mdn' }, is_template: true })
+      }),
+    )
+    const res = await put(a, post.id, { ...LISTING, category: 'templates' })
+    expect(res.status).toBe(409)
+    expect(res.error).toMatchObject({ code: 'conflict', reason: 'post_changed' })
+    expect(await listingRow(post.id)).toBeUndefined()
+    expect(await db().select().from(marketActions)).toHaveLength(0)
+  })
+
   it('a code post has no repo: it is never a template, and no GitHub call is made for it', async () => {
+    const calls = countedTemplate(true)
     const post = await codePost()
     const res = await put(a, post.id, templates)
+    expect(calls.n).toBe(0)
     expect(res.status).toBe(400)
     expect(res.error).toMatchObject({ reason: 'template_only' })
   })
@@ -368,6 +486,7 @@ describe('editing a post that is listed', () => {
     const post = await linkPost()
     msw.use(templateRepo(true))
     await put(a, post.id, { ...LISTING, category: 'templates' })
+    renew()
     msw.use(
       repoHandler({
         ...githubFixture('repo-plain'),
@@ -398,5 +517,44 @@ describe('the Listing wire type', () => {
     expect(Object.keys(wire).sort()).toEqual(
       ['category', 'listed', 'listedAt', 'postId', 'ratingCount', 'ratingSum', 'saveCount', 'tags', 'title', 'updatedAt', 'usedCount', 'viewerSaved'].sort(),
     )
+  })
+})
+
+describe('createListingsServer (the repository)', () => {
+  const me = (): SessionUser => ({ userId: a.id, email: a.email, role: 'member' })
+
+  it('the 11th write passes once the first one is 10 minutes old (the clock is injected), and not a moment before', async () => {
+    const post = await codePost()
+    let at = new Date('2026-12-16T10:00:00.000Z')
+    const server = createListingsServer(handle.db, { now: () => at })
+    for (let i = 0; i < 10; i++) await server.put(me(), post.id, LISTING)
+    at = new Date(at.getTime() + 10 * 60_000 - 1)
+    await expect(server.put(me(), post.id, LISTING)).rejects.toMatchObject({ code: 'rate_limited', reason: 'listing_rate' })
+    at = new Date(at.getTime() + 1)
+    await expect(server.put(me(), post.id, LISTING)).resolves.toMatchObject({ listed: true })
+  })
+
+  it('prunes only the log rows of the same person that are older than a day', async () => {
+    const mine = await codePost()
+    await codePost(b)
+    const old = new Date('2026-12-14T10:00:00.000Z')
+    const at = new Date('2026-12-16T10:00:00.000Z')
+    await db().insert(marketActions).values([
+      { id: 'old-a', userId: a.id, kind: 'listing', createdAt: old },
+      { id: 'old-b', userId: b.id, kind: 'listing', createdAt: old },
+    ])
+    await createListingsServer(handle.db, { now: () => at }).put(me(), mine.id, LISTING)
+    const ids = (await db().select().from(marketActions)).map((r) => r.id)
+    expect(ids).not.toContain('old-a')
+    expect(ids).toContain('old-b')
+  })
+
+  it('unlist says whether it changed anything: true once, then false; false when it was never listed', async () => {
+    const post = await codePost()
+    const server = createListingsServer(handle.db)
+    expect(await server.unlist(me(), post.id)).toBe(false)
+    await server.put(me(), post.id, LISTING)
+    expect(await server.unlist(me(), post.id)).toBe(true)
+    expect(await server.unlist(me(), post.id)).toBe(false)
   })
 })

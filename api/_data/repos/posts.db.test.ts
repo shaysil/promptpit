@@ -146,6 +146,25 @@ describe('create with images', () => {
     expect((link as { images: unknown[] }).images).toHaveLength(1)
   })
 
+  it('a code post takes 0 to 4 images with a listing, and an edit changes the list and removes the dropped ones (MK.5)', async () => {
+    const ids = [await ready(me.userId), await ready(me.userId), await ready(me.userId)]
+    const code = await server().create(me, {
+      type: 'code',
+      code: 'x',
+      images: [img(ids[0]!), img(ids[1]!)],
+      listing: { title: 'T', category: 'code_snippets', tags: [] },
+    })
+    expect((await listOf(code.id)).map((r) => r.mediaId)).toEqual([ids[0], ids[1]])
+    expect(code.listing).toMatchObject({ listed: true })
+    const edited = await server().update(me, code.id, { images: [img(ids[2]!), img(ids[0]!)] })
+    expect((await listOf(code.id)).map((r) => r.mediaId)).toEqual([ids[2], ids[0]])
+    expect((edited as { images: unknown[] }).images).toHaveLength(2)
+    expect(await rowOf(ids[1]!)).toBeUndefined()
+    const none = await server().update(me, code.id, { images: [] })
+    expect('images' in none).toBe(false)
+    await expect(server().create(me, { type: 'code', code: 'y', images: [] as PostImage[] })).resolves.toMatchObject({ type: 'code' })
+  })
+
   it('answers invalid for another person\'s image, a pending one, an avatar, one on another post, a missing one and one near 24 h old, leaving nothing behind', async () => {
     const other = await makeUser(handle.db, { handle: 'ben' })
     const theirs = await ready(other.id)
