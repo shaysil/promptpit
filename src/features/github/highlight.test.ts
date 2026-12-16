@@ -1,6 +1,6 @@
 // Syntax highlighting for the code viewer (SPEC §6.5.4): the language from the path, and Shiki's HTML on the --panel background.
 import { describe, expect, it } from 'vitest'
-import { HIGHLIGHT_MAX_CHARS, highlight, languageFor } from './highlight'
+import { HIGHLIGHT_MAX_CHARS, highlight, highlightCode, languageFor } from './highlight'
 
 describe('languageFor', () => {
   it('knows the viewer languages from the file extension', () => {
@@ -59,5 +59,35 @@ describe('highlight', () => {
     const html = await highlight(code, 'big.ts', 'light')
     expect(html).not.toMatch(/<span style="color:[^"]+">let<\/span>/)
     expect(html).toContain('let x = 1')
+  })
+})
+
+describe('highlightCode', () => {
+  it('colours code by grammar, one line element per line, and keeps tabs and Hebrew', async () => {
+    const html = await highlightCode('function a() {\n\treturn 1 // שלום\n}\n', 'ts', 'light')
+    expect(html).toMatch(/^<pre class="shiki github-light/)
+    expect(html.match(/class="line"/g)).toHaveLength(3)
+    expect(html).toMatch(/<span style="color:#[0-9A-Fa-f]{6}">function<\/span>/)
+    expect(html).toContain('\t')
+    expect(html).toContain('שלום')
+  })
+
+  it('uses the dark theme in dark mode and colours a grammar the viewer has no extension for', async () => {
+    const html = await highlightCode('SELECT 1;\n', 'sql', 'dark')
+    expect(html).toMatch(/^<pre class="shiki github-dark/)
+    expect(html).toMatch(/<span style="color:#[0-9A-Fa-f]{6}">SELECT<\/span>/)
+  })
+
+  it('is plain, escaped text with no grammar', async () => {
+    const html = await highlightCode('<b>x</b>\n\n', null, 'light')
+    expect(html).not.toContain('<b>')
+    expect(html).toContain('&#x3C;b>')
+    // The last newline ends the last line; the blank line before it stays.
+    expect(html.match(/class="line"/g)).toHaveLength(2)
+    expect(html).not.toMatch(/<span style="color/)
+  })
+
+  it('agrees with highlight() for a path', async () => {
+    expect(await highlight('x = 1\n', 'a.py', 'light')).toBe(await highlightCode('x = 1\n', 'py', 'light'))
   })
 })

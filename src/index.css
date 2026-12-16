@@ -224,6 +224,24 @@ html:has([data-slot='image-viewer']) {
   user-select: none;
 }
 
+/* The code of a Code post (MK-spec §1): plain or Shiki's `<pre><code>`, left to right, never wrapped; a long line scrolls
+   sideways inside the block. In the feed (`data-cut`) the block shows `--code-lines` lines, then "Show all code". */
+.code-block pre {
+  margin: 0;
+  padding: 12px 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: pre;
+  background-color: var(--panel);
+}
+.code-block code {
+  display: block;
+  min-width: max-content;
+}
+.code-block[data-cut] pre {
+  max-height: calc(var(--code-lines) * 1lh + 24px);
+}
+
 /* A README as GitHub renders it, in the app's type roles and tokens. Code inside stays LTR and scrolls in its block. */
 .readme-html {
   font-size: 16px;

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Post, RepoRef } from '@shared/domain/types.ts'
 import { initI18n } from '@/i18n'
-import { COPIED_MS } from './useCopyPrompt'
+import { COPIED_MS } from './useCopyText'
 import { PostCardView } from './PostCardView'
 
 const NOW = new Date('2026-12-08T12:00:00Z')

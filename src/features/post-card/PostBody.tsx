@@ -8,6 +8,8 @@ import { RepoCard } from '@/features/github/RepoCard'
 import { LinkCard } from '@/features/link-preview/LinkCard'
 import { openExternal } from '@/lib/openExternal'
 import { parseVideoUrl } from '@/lib/urls'
+import { CodeBlock } from './CodeBlock'
+import { CodeSource } from './CodeSource'
 import { OutputBlock } from './OutputBlock'
 import { PromptBlock } from './PromptBlock'
 import { ImageGrid } from './ImageGrid'
@@ -77,6 +79,14 @@ export function PostBody({
           {post.repo ? (
             <RepoAttachment mode={mode} postId={post.id} repo={post.repo} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
           ) : null}
+        </>
+      )
+    case 'code':
+      return (
+        <>
+          <CodeBlock code={post.code} language={post.language} clamp={full ? 'none' : 'feed'} />
+          {grid('screenshots')}
+          {post.sourceUrl ? <CodeSource url={post.sourceUrl} /> : null}
         </>
       )
     case 'video': {
