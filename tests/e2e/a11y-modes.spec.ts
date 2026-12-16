@@ -37,6 +37,57 @@ const ctxOf = (page: Page, lang: 'en' | 'he', testInfo: Ctx['testInfo'], people:
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+/** Tabs through the page: every control shows a ring that goes away with the focus, and is not entirely hidden (WCAG 2.4.7, 2.4.11). */
+async function tabThrough(shown: Page, name: string, bad: string[]) {
+  await shown.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  const seen = new Set<string>()
+  for (let i = 0; i < 45; i++) {
+    await shown.keyboard.press('Tab')
+    const info = await shown.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null
+      if (!el || el === document.body) return null
+      // The ring is what changes when the control loses the focus: its outline or shadow (or its named wrapper's: a label, a switch track).
+      const wrapper = el.closest('label, [data-slot="switch"], [role="switch"]')
+      const sig = () =>
+        [el, wrapper].map((e) => {
+          if (!e) return ''
+          const s = getComputedStyle(e)
+          return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow].join('|')
+        })
+      const focused = sig()
+      el.blur()
+      const plain = sig()
+      el.focus({ preventScroll: true })
+      const ring = focused.some((f, i) => f !== plain[i] && f !== '' && !/^none\|0px\|[^|]*\|none$/.test(f))
+      const rect = el.getBoundingClientRect()
+      // WCAG 2.4.11: the control must not be entirely hidden. Five points of its box (clipped to the screen); all covered = hidden.
+      const root = el.closest('label, [data-slot="switch"], [role="switch"]') ?? el
+      const left = Math.max(rect.left, 0)
+      const right = Math.min(rect.right, innerWidth - 1)
+      const topEdge = Math.max(rect.top, 0)
+      const bottom = Math.min(rect.bottom, innerHeight - 1)
+      const points = [
+        [(left + right) / 2, (topEdge + bottom) / 2],
+        [left + 2, topEdge + 2],
+        [right - 2, topEdge + 2],
+        [left + 2, bottom - 2],
+        [right - 2, bottom - 2],
+      ] as const
+      const tops = points.map(([x, y]) => document.elementFromPoint(x, y))
+      const top = tops[0]
+      const covered = tops.every((t) => !!t && !root.contains(t) && !t.contains(root))
+      const name = `${el.tagName.toLowerCase()}[${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''}]`
+      return { key: `${name}@${Math.round(rect.top)}`, name, ring, covered, hiddenBox: rect.width === 0 || rect.height === 0, cover: top?.tagName.toLowerCase() + '.' + String(top?.className).slice(0, 40) }
+    })
+    if (!info) continue
+    if (seen.has(info.key)) break
+    seen.add(info.key)
+    if (!info.ring) bad.push(`${name}: no focus ring on ${info.name}`)
+    if (info.covered) bad.push(`${name}: ${info.name} is covered by ${info.cover}`)
+  }
+  expect(seen.size, `${name}: Tab reaches something`).toBeGreaterThan(2)
+}
+
 for (const lang of ['en', 'he'] as const) {
   test.describe(`modes (${lang})`, () => {
     test.use({ lang })
@@ -128,54 +179,21 @@ for (const lang of ['en', 'he'] as const) {
       for (const screen of keyScreens.filter((s) => !['not found', 'likers dialog'].includes(s.name))) {
         const shown = await screen.open(ctxOf(page, lang, testInfo, people))
         await settle(shown)
-        await shown.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-        const seen = new Set<string>()
-        for (let i = 0; i < 45; i++) {
-          await shown.keyboard.press('Tab')
-          const info = await shown.evaluate(() => {
-            const el = document.activeElement as HTMLElement | null
-            if (!el || el === document.body) return null
-            // The ring is what changes when the control loses the focus: its outline or shadow (or its named wrapper's: a label, a switch track).
-            const wrapper = el.closest('label, [data-slot="switch"], [role="switch"]')
-            const sig = () =>
-              [el, wrapper].map((e) => {
-                if (!e) return ''
-                const s = getComputedStyle(e)
-                return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow].join('|')
-              })
-            const focused = sig()
-            el.blur()
-            const plain = sig()
-            el.focus({ preventScroll: true })
-            const ring = focused.some((f, i) => f !== plain[i] && f !== '' && !/^none\|0px\|[^|]*\|none$/.test(f))
-            const rect = el.getBoundingClientRect()
-            // WCAG 2.4.11: the control must not be entirely hidden. Five points of its box (clipped to the screen); all covered = hidden.
-            const root = el.closest('label, [data-slot="switch"], [role="switch"]') ?? el
-            const left = Math.max(rect.left, 0)
-            const right = Math.min(rect.right, innerWidth - 1)
-            const topEdge = Math.max(rect.top, 0)
-            const bottom = Math.min(rect.bottom, innerHeight - 1)
-            const points = [
-              [(left + right) / 2, (topEdge + bottom) / 2],
-              [left + 2, topEdge + 2],
-              [right - 2, topEdge + 2],
-              [left + 2, bottom - 2],
-              [right - 2, bottom - 2],
-            ] as const
-            const tops = points.map(([x, y]) => document.elementFromPoint(x, y))
-            const top = tops[0]
-            const covered = tops.every((t) => !!t && !root.contains(t) && !t.contains(root))
-            const name = `${el.tagName.toLowerCase()}[${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''}]`
-            return { key: `${name}@${Math.round(rect.top)}`, name, ring, covered, hiddenBox: rect.width === 0 || rect.height === 0, cover: top?.tagName.toLowerCase() + '.' + String(top?.className).slice(0, 40) }
-          })
-          if (!info) continue
-          if (seen.has(info.key)) break
-          seen.add(info.key)
-          if (!info.ring) bad.push(`${screen.name}: no focus ring on ${info.name}`)
-          if (info.covered) bad.push(`${screen.name}: ${info.name} is covered by ${info.cover}`)
-        }
-        expect(seen.size, `${screen.name}: Tab reaches something`).toBeGreaterThan(2)
+        await tabThrough(shown, screen.name, bad)
       }
+      expect(bad).toEqual([])
+    })
+
+    test('focus: with a chat window open in the dock nothing is hidden behind it', async ({ people }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'the dock is from 1120 px')
+      test.slow()
+      const [ann, bo] = await people('a11y-m-dk', 2)
+      await ann!.page.goto(`/u/${bo!.handle}`)
+      await ann!.page.getByRole('main').getByRole('button', { name: STRINGS[lang].chat.start.message }).click()
+      await expect(ann!.page.getByRole('dialog', { name: bo!.name })).toBeVisible()
+      await ann!.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+      const bad: string[] = []
+      await tabThrough(ann!.page, 'profile with a dock window', bad)
       expect(bad).toEqual([])
     })
   })

@@ -122,6 +122,12 @@
       scroll-padding-bottom: var(--phone-bottom-clearance);
     }
   }
+  /* From 1120 px the chat dock (the bubble, heads or a window) stands at the bottom: focus scrolls clear of it too. */
+  @media (min-width: 1120px) {
+    html {
+      scroll-padding-bottom: calc(1rem + var(--dock-clearance));
+    }
+  }
   html.dark {
     color-scheme: dark;
   }
