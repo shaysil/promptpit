@@ -184,7 +184,7 @@ export function createPostsServer(
     return Object.fromEntries(rows.map((r) => [r.u.id, toUser(r.u, r.p)]))
   }
 
-  /** One page of `where`, newest first, with its authors, the viewer's likes and reactions, the top reactions, the 2 latest comments and the newest liker per post (7 queries, any page size). */
+  /** One page of `where`, newest first, with its authors, the viewer's likes and reactions, the top reactions, the 2 latest comments and the newest liker per post (8 queries with the listing summaries, any page size). */
   async function page(me: SessionUser, where: SQL | undefined, q: { limit: number; before?: string }): Promise<FeedPageWire> {
     if (!Number.isInteger(q.limit) || q.limit < 1 || q.limit > LIMITS.feedPageMax) throw new DataError('invalid', 'Invalid page size')
     const cursor = readCursor(q.before)
