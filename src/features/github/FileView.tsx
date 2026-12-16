@@ -4,7 +4,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CodeIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useRepoFile } from '@/data'
+import { useRepoFile } from '@/data/github-hooks'
 import { useTheme } from '@/design/theme'
 import OutputMarkdown from '@/features/post-card/OutputMarkdown'
 import { cn } from '@/lib/utils'

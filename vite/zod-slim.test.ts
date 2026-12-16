@@ -16,9 +16,13 @@ describe('slimZod', () => {
     expect(slim).not.toContain('toJSONSchema')
     expect(slim).not.toContain('createStandardJSONSchemaMethod')
     expect(slim).not.toContain('createToJSONSchemaMethod')
-    // `minLength`, `maxValue` and friends read the checks through this helper.
-    expect(slim).toContain('processors.aggregateChecks(inst)')
-    expect(slim).toContain('import * as processors from')
+    // `minLength`, `maxValue` and friends read the checks through this helper; nothing here asks a schema for them.
+    expect(source).toContain('processors.aggregateChecks(inst)')
+    expect(slim).not.toContain('aggregateChecks')
+    // The checks, the methods beside the getters and the parsing stay.
+    expect(slim).toContain('regex(...args)')
+    expect(slim).toContain('gte(value, params)')
+    expect(slim).toContain('core.$ZodNumber.init(inst, def)')
   })
 
   it('throws when zod looks different (a zod upgrade), so the saving cannot vanish unseen', () => {

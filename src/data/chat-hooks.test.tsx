@@ -5,17 +5,8 @@ import { http } from 'msw/http'
 import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { ConversationRowWire, ConversationWire, MessageWire } from '@shared/chat-api.ts'
-import {
-  useChatUnread,
-  useConversation,
-  useConversations,
-  useDirectWith,
-  useMessages,
-  useOnlineFriends,
-  usePendingSends,
-  usePrivacy,
-  useTyping,
-} from './hooks'
+import { useChatUnread, useOnlineFriends, usePendingSends } from './hooks'
+import { useConversation, useConversations, useDirectWith, useMessages, usePrivacy, useTyping } from './chat-hooks'
 import { keys } from './http/keys'
 import { createHttpDataLayer } from './http/layer'
 import { OTHER, ME, data, failure, record, server, sessionHandlers } from './http/test-server'

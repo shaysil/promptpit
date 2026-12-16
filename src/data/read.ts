@@ -1,6 +1,6 @@
 // The reading core of the data hooks (PLAN MK.12): the state shape, the shared query options, the session and the live flag,
-// and `useRead`. Internal to src/data/: `hooks.ts` re-exports what the UI may use, and `market-hooks.ts` (lazy market screens
-// only) builds on the rest. Not re-exported by index.ts.
+// and `useRead`. Internal to src/data/: `hooks.ts` re-exports what the UI may use; `market-hooks.ts`, `chat-hooks.ts`, `screen-hooks.ts` and
+// `github-hooks.ts` (lazy screens only) build on the rest. Not re-exported by index.ts.
 import { useQuery, type QueryKey } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import type { SessionInfo } from '@shared/data-api.ts'

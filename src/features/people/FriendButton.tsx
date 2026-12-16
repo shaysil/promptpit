@@ -6,7 +6,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DataError, useCurrentUser, useData, useFriendState } from '@/data'
+import { DataError, useCurrentUser, useData } from '@/data'
+import { useFriendState } from '@/data/screen-hooks'
 import { isolate } from '@/lib/bidi'
 
 /** Not `disabled`: a focused button that turns disabled drops the focus. */

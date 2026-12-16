@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useLinkPreview } from '@/data'
+import { useLinkPreview } from '@/data/github-hooks'
 import { LinkCard } from '@/features/link-preview/LinkCard'
 import { VideoEmbed } from '@/features/post-card/VideoEmbed'
 import { isHttpUrl, parseGitHubRepoUrl, parseVideoUrl } from '@/lib/urls'

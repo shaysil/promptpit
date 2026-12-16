@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useTyping } from '@/data'
+import { useTyping } from '@/data/chat-hooks'
 import type { User } from '@/data/types'
 import { isolate } from '@/lib/bidi'
 import { useUiDir } from '@/lib/useUiDir'
