@@ -48,11 +48,11 @@ describe('pg_trgm and Hebrew (local Postgres)', () => {
     expect(row.word_sim).toBeGreaterThanOrEqual(0.4)
   })
 
-  it('treats Hebrew letters as separate words, not as one run of separators', async () => {
+  it('scores a shared Hebrew word above unrelated Hebrew words', async () => {
     const [row] = await query<{ one: number; two: number }>(
       `select similarity('שלום', 'עולם') as one, similarity('שלום עולם', 'שלום') as two`,
     )
-    // Unrelated Hebrew words are not identical; if Hebrew were dropped as non-word characters both would be 0 or 1.
+    // Unrelated Hebrew words are not identical; if Hebrew were dropped as non-word characters both would be 0.
     expect(row.one).toBeLessThan(1)
     expect(row.two).toBeGreaterThan(row.one)
   })
