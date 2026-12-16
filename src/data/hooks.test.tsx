@@ -299,7 +299,7 @@ describe('the person changes', () => {
     await waitFor(() => expect(result.current.session.data).toBeNull())
     await act(async () => {
       queryClient.setQueryData(['post', 'p1'], post('p1'))
-      queryClient.setQueryData(['hasLiked', 'p1'], true)
+      queryClient.setQueryData(['hasLiked', 'p1'], 'like')
       await delay(20)
     })
     expect(result.current.post.status).toBe('loading')

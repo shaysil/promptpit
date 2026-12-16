@@ -1,7 +1,7 @@
 // Response schemas for the data routes (shapes: shared/data-api.ts). Loose objects: unknown keys pass through, a
 // missing or mistyped field fails the response.
 import { z } from 'zod'
-import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, ResetResult, SessionInfo, SimulateResult, UnreadCount } from '@shared/data-api.ts'
+import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, LikersWire, NotificationWire, PostCounts, PostWire, ResetResult, SessionInfo, SimulateResult, UnreadCount } from '@shared/data-api.ts'
 import { reactionSchema } from '@shared/domain/schemas.ts'
 import { SOCIAL_PROVIDERS } from '@shared/domain/social.ts'
 import { LISTING_CATEGORIES } from '@shared/rules/market.ts'
@@ -27,8 +27,11 @@ export const user: z.ZodType<User> = z.looseObject({
   createdAt: str,
 })
 export const users = z.array(user)
-/** `GET /posts/:id/likers` (UX.3): the people with their reactions and the counts. Until UX.4 the client reads only the people. */
-export const likers = z.looseObject({ items: z.array(z.looseObject({ user, reaction: reactionSchema })), counts: z.record(str, z.number()) })
+/** `GET /posts/:id/likers` (UX.3, UX.4): the people with their reactions, and the count of each reaction over every row. */
+export const likers: z.ZodType<LikersWire> = z.looseObject({
+  items: z.array(z.looseObject({ user, reaction: reactionSchema })),
+  counts: z.partialRecord(reactionSchema, z.number()),
+})
 
 export const sessionInfo: z.ZodType<SessionInfo> = z.looseObject({ user, email: str, onboarded: z.boolean(), devTools: z.boolean().optional() })
 

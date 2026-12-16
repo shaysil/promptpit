@@ -744,6 +744,27 @@ describe('live counts and hints', () => {
     expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, commentCount: 3 })
   })
 
+  it('post.counts also sets the top reactions, takes them away when absent, and ignores our own', () => {
+    const s = up()
+    queryClient.setQueryData(keys.post('p1'), post('p1'))
+    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 5, commentCount: 3, reactions: ['like', 'fire'], actorId: 'u2' })
+    expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, topReactions: ['like', 'fire'] })
+    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 9, commentCount: 3, reactions: ['wow'], actorId: 'me' })
+    expect(queryClient.getQueryData<Post>(keys.post('p1'))).toMatchObject({ likeCount: 5, topReactions: ['like', 'fire'] })
+    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 4, commentCount: 3, actorId: 'u2' })
+    const after = queryClient.getQueryData<Post>(keys.post('p1'))
+    expect(after).toMatchObject({ likeCount: 4 })
+    expect(after).not.toHaveProperty('topReactions')
+  })
+
+  it('post.counts patches the top reactions in the feed copies too', () => {
+    const s = up()
+    queryClient.setQueryData(keys.feed('everyone', 'all'), { pages: [{ items: [post('p1')], hasMore: false, nextCursor: null }], pageParams: [undefined] })
+    s.frame({ t: 'post.counts', postId: 'p1', likeCount: 2, commentCount: 0, reactions: ['laugh'], actorId: 'u2' })
+    const feed = queryClient.getQueryData<{ pages: { items: Post[] }[] }>(keys.feed('everyone', 'all'))
+    expect(feed?.pages[0]?.items[0]).toMatchObject({ likeCount: 2, topReactions: ['laugh'] })
+  })
+
   it('post.counts for a post nobody holds does nothing', () => {
     const s = up()
     s.frame({ t: 'post.counts', postId: 'p9', likeCount: 5, commentCount: 3, actorId: 'u2' })

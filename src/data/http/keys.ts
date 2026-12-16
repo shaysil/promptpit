@@ -1,6 +1,6 @@
 // TanStack Query keys for app data, and the edits of cached posts.
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
-import type { FeedFilter, FeedPage, FeedTab, Post } from '@shared/domain/types.ts'
+import type { FeedFilter, FeedPage, FeedTab, Post, Reaction } from '@shared/domain/types.ts'
 import type { MarketQuery } from '@shared/market-api.ts'
 
 export const STALE_MS = 30_000
@@ -41,6 +41,7 @@ export const keys = {
   commentsAll: ['comments'] as const,
   commentsOf: (postId: string) => ['comments', postId] as const,
   comments: (postId: string, latest?: number) => ['comments', postId, latest ?? 'all'] as const,
+  /** The signed-in person's reaction to a post: `Reaction | null` (none). The name is from before reactions. */
   hasLiked: (postId: string) => ['hasLiked', postId] as const,
   likers: (postId: string) => ['likers', postId] as const,
   users: ['users'] as const,
@@ -120,4 +121,10 @@ export function patchPost(queryClient: QueryClient, postId: string, patch: (post
       },
     )
   }
+}
+
+/** `post` with its top reactions set to `top`; none (or `[]`) leaves the key out, as the server does (UX-spec §9.1). */
+export function withTopReactions(post: Post, top: Reaction[] | undefined): Post {
+  const { topReactions: _old, ...rest } = post
+  return top && top.length > 0 ? { ...rest, topReactions: top } : rest
 }

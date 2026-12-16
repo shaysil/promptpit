@@ -32,6 +32,7 @@ import {
   FEED_PAGE_SIZE,
   type AccountSummary,
   type IncomingRequest,
+  type LikersWire,
   type MediaCohortWire,
   type MediaUsageWire,
   type NotificationWire,
@@ -40,7 +41,7 @@ import {
   DATA_ROUTES,
 } from '@shared/data-api.ts'
 import type { SocialProvider } from '@shared/domain/social.ts'
-import type { ListingInput, ListingUseVia, Stars } from '@shared/domain/types.ts'
+import type { ListingInput, ListingUseVia, Reaction, Stars } from '@shared/domain/types.ts'
 import type { ListingWire, MarketCardWire, MarketQuery, RatingResult, RatingWire, SaveResult, TagSuggestion } from '@shared/market-api.ts'
 import { liveTiles, type LiveTileEntry } from '@shared/rules/feed.ts'
 import { ApiClientError, getJson } from './api-client'
@@ -379,12 +380,19 @@ export function useComments(postId: string, latest?: number): DataState<Comment[
   )
 }
 
-export function useHasLiked(postId: string): boolean | undefined {
+/** The person's reaction to the post: `null` for none, `undefined` while it is not known (UX-spec §9.4). */
+export function useMyReaction(postId: string): Reaction | null | undefined {
   const data = useData()
-  return useRead(keys.hasLiked(postId), (me) => data.likes.hasLiked(me, postId)).data
+  return useRead<Reaction | null>(keys.hasLiked(postId), (me) => data.likes.myReaction(me, postId)).data
 }
 
-export function useLikers(postId: string): DataState<User[]> {
+/** Whether the person reacted in any way; `undefined` while it is not known. */
+export function useHasLiked(postId: string): boolean | undefined {
+  const reaction = useMyReaction(postId)
+  return reaction === undefined ? undefined : reaction !== null
+}
+
+export function useLikers(postId: string): DataState<LikersWire> {
   const data = useData()
   return useRead(keys.likers(postId), () => data.likes.likers(postId))
 }
