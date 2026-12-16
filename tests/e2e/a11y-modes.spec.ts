@@ -1,0 +1,355 @@
+// Accessibility modes (SPEC §10.1, WCAG 2.2 AA): reflow at 320 px (1.4.10), text spacing that does not clip (1.4.12), 200 %
+// zoom (1.4.4), reduced motion (2.3.3, SPEC §7.3), a visible, unobscured focus ring on every control Tab reaches (2.4.7,
+// 2.4.11), and Escape with the focus back on the trigger for every dialog and popover (SPEC §10.1). Key screens only: a11y-screens.spec.ts has them all.
+import type { Locator, Page } from '@playwright/test'
+import { settle } from './a11y-helpers.ts'
+import { MEMBER_SCREENS, PEOPLE_SCREENS, STRINGS, type Ctx } from './a11y-screens.ts'
+import { expect, test } from './fixtures.ts'
+
+const KEY = [
+  'feed',
+  'composer prompt',
+  'composer code with the listing switch on',
+  'post market panel, reviews tab',
+  'post with image',
+  'market',
+  'market no results',
+  'people',
+  'profile of someone else',
+  'alerts',
+  'settings',
+  'likers dialog',
+  'not found',
+]
+const keyScreens = MEMBER_SCREENS.filter((s) => KEY.includes(s.name))
+expect(keyScreens.length, 'every key screen exists').toBe(KEY.length)
+const chatScreens = PEOPLE_SCREENS.filter((s) => ['thread, group', 'messages list'].includes(s.name))
+
+const ctxOf = (page: Page, lang: 'en' | 'he', testInfo: Ctx['testInfo'], people: Ctx['people']): Ctx => ({
+  page,
+  t: STRINGS[lang],
+  lang,
+  project: testInfo.project.name as 'phone' | 'desktop',
+  testInfo,
+  people,
+})
+
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+for (const lang of ['en', 'he'] as const) {
+  test.describe(`modes (${lang})`, () => {
+    test.use({ lang })
+
+    test('reflow: no sideways scroll at 320 px', async ({ page, people }, testInfo) => {
+      test.skip(testInfo.project.name !== 'phone', 'the phone project')
+      test.slow()
+      await page.setViewportSize({ width: 320, height: 640 })
+      const bad: string[] = []
+      for (const screen of [...keyScreens, ...chatScreens].filter((s) => s.who !== 'people')) {
+        const shown = await screen.open(ctxOf(page, lang, testInfo, people))
+        await settle(shown)
+        const over = await sideways(shown)
+        if (over > 0) bad.push(`${screen.name}: ${over} px wider than the screen`)
+      }
+      expect(bad).toEqual([])
+    })
+
+    test('reflow of the chat at 320 px', async ({ people }, testInfo) => {
+      test.skip(testInfo.project.name !== 'phone', 'the phone project')
+      test.slow()
+      const bad: string[] = []
+      for (const screen of chatScreens) {
+        // Each made person's context has the project's viewport; shrink it before the screen opens.
+        const shown = await screen.open({
+          ...ctxOf(undefined as unknown as Page, lang, testInfo, async (tag, count) => {
+            const made = await people(tag, count)
+            await Promise.all(made.map((p) => p.page.setViewportSize({ width: 320, height: 640 })))
+            return made
+          }),
+        })
+        await settle(shown)
+        const over = await sideways(shown)
+        if (over > 0) bad.push(`${screen.name}: ${over} px wider than the screen`)
+      }
+      expect(bad).toEqual([])
+    })
+
+    test('zoom 200 %: nothing scrolls sideways and the screens still show their heading', async ({ page, people }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'the desktop project: 1280 px at 200 % is 640 px')
+      test.slow()
+      await page.setViewportSize({ width: 640, height: 400 })
+      const bad: string[] = []
+      for (const screen of keyScreens) {
+        const shown = await screen.open(ctxOf(page, lang, testInfo, people))
+        await settle(shown)
+        const over = await sideways(shown)
+        if (over > 0) bad.push(`${screen.name}: ${over} px wider than the screen`)
+        if (!(await shown.getByRole('heading', { level: 1 }).or(shown.getByRole('dialog')).first().isVisible())) bad.push(`${screen.name}: no heading or dialog shown`)
+      }
+      expect(bad).toEqual([])
+    })
+
+    test('text spacing override clips no text', async ({ page, people }, testInfo) => {
+      test.slow()
+      const bad: string[] = []
+      for (const screen of keyScreens) {
+        const shown = await screen.open(ctxOf(page, lang, testInfo, people))
+        // WCAG 1.4.12: line height 1.5, paragraph spacing 2, letter spacing 0.12, word spacing 0.16 (times the font size).
+        await shown.addStyleTag({
+          content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }',
+        })
+        await settle(shown)
+        const over = await sideways(shown)
+        if (over > 0) bad.push(`${screen.name}: ${over} px wider than the screen`)
+        const clipped = await shown.evaluate(() =>
+          Array.from(document.querySelectorAll<HTMLElement>('body *')).flatMap((el) => {
+            const style = getComputedStyle(el)
+            const clips = ['hidden', 'clip'].includes(style.overflowY)
+            const lineClamp = style.getPropertyValue('-webkit-line-clamp') !== 'none' && style.getPropertyValue('-webkit-line-clamp') !== ''
+            const text = el.childNodes.length > 0 && Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim())
+            if (!clips || lineClamp || !text || el.clientHeight === 0) return []
+            return el.scrollHeight > el.clientHeight + 2 ? [`${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 60)} "${el.textContent?.trim().slice(0, 30)}"`] : []
+          }),
+        )
+        for (const c of clipped) bad.push(`${screen.name}: clipped ${c}`)
+      }
+      expect(bad).toEqual([])
+    })
+
+    test('focus: every control Tab reaches has a visible ring and is not covered', async ({ page, people }, testInfo) => {
+      test.slow()
+      const bad: string[] = []
+      for (const screen of keyScreens.filter((s) => !['not found', 'likers dialog'].includes(s.name))) {
+        const shown = await screen.open(ctxOf(page, lang, testInfo, people))
+        await settle(shown)
+        await shown.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+        const seen = new Set<string>()
+        for (let i = 0; i < 45; i++) {
+          await shown.keyboard.press('Tab')
+          const info = await shown.evaluate(() => {
+            const el = document.activeElement as HTMLElement | null
+            if (!el || el === document.body) return null
+            const ringOf = (e: Element) => {
+              const s = getComputedStyle(e)
+              const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && s.outlineColor !== 'rgba(0, 0, 0, 0)'
+              const shadow = s.boxShadow !== 'none' && s.boxShadow !== ''
+              return outline || shadow
+            }
+            // The ring may sit on the control or on the wrapper that shows it (a label, a card, a switch track).
+            const ring = ringOf(el) || (el.parentElement ? ringOf(el.parentElement) : false)
+            const rect = el.getBoundingClientRect()
+            const x = Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1)
+            const y = Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1)
+            const top = document.elementFromPoint(x, y)
+            const covered = !!top && !el.contains(top) && !top.contains(el)
+            const name = `${el.tagName.toLowerCase()}[${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''}]`
+            return { key: `${name}@${Math.round(rect.top)}`, name, ring, covered, hiddenBox: rect.width === 0 || rect.height === 0, cover: top?.tagName.toLowerCase() + '.' + String(top?.className).slice(0, 40) }
+          })
+          if (!info) continue
+          if (seen.has(info.key)) break
+          seen.add(info.key)
+          if (!info.ring) bad.push(`${screen.name}: no focus ring on ${info.name}`)
+          if (info.covered) bad.push(`${screen.name}: ${info.name} is covered by ${info.cover}`)
+        }
+        expect(seen.size, `${screen.name}: Tab reaches something`).toBeGreaterThan(2)
+      }
+      expect(bad).toEqual([])
+    })
+  })
+}
+
+// Reduced motion: the overlays only fade (SPEC §7.3, index.css), and nothing animates without end.
+test.describe('reduced motion', () => {
+  const watch = (page: Page) =>
+    page.addInitScript(() => {
+      const seen: string[] = []
+      ;(window as unknown as { __motion: string[] }).__motion = seen
+      document.addEventListener(
+        'transitionrun',
+        (e) => {
+          const t = e as TransitionEvent
+          if (['transform', 'translate', 'scale', 'rotate'].includes(t.propertyName)) seen.push(`transition ${t.propertyName} on ${(e.target as Element).tagName}.${String((e.target as Element).className).slice(0, 50)}`)
+        },
+        true,
+      )
+      document.addEventListener(
+        'animationstart',
+        (e) => {
+          const a = e as AnimationEvent
+          const target = e.target as Element
+          const anim = target.getAnimations().find((x) => (x as CSSAnimation).animationName === a.animationName)
+          const props = new Set((anim?.effect as KeyframeEffect | undefined)?.getKeyframes().flatMap((k) => Object.keys(k)) ?? [])
+          const moves = ['transform', 'translate', 'scale', 'rotate'].some((p) => props.has(p))
+          const endless = anim?.effect?.getComputedTiming().iterations === Infinity
+          if (moves || endless) seen.push(`animation ${a.animationName} (${moves ? 'moves' : 'endless'}) on ${target.tagName}.${String(target.className).slice(0, 50)}`)
+        },
+        true,
+      )
+    })
+  const motion = (page: Page) => page.evaluate(() => (window as unknown as { __motion: string[] }).__motion)
+
+  for (const lang of ['en', 'he'] as const) {
+    test.describe(lang, () => {
+      test.use({ lang })
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await watch(page)
+      })
+
+      test(`key screens and their overlays do not move (${lang})`, async ({ page, people }, testInfo) => {
+        test.slow()
+        const bad: string[] = []
+        const names = [...KEY, 'post reaction picker open', 'image viewer', 'code viewer', 'feed filter menu open', 'market sort menu open']
+        const all = MEMBER_SCREENS.filter((s) => names.includes(s.name))
+        for (const screen of all) {
+          await page.goto('about:blank')
+          const shown = await screen.open(ctxOf(page, lang, testInfo, people))
+          await settle(shown)
+          for (const m of await motion(shown)) bad.push(`${screen.name}: ${m}`)
+          const scroll = await shown.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)
+          if (scroll === 'smooth') bad.push(`${screen.name}: smooth scrolling`)
+          // Anything still running on a settled screen must be finite and not a move.
+          const running = await shown.evaluate(() =>
+            document
+              .getAnimations()
+              .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity)
+              .map((a) => `${(a as CSSAnimation).animationName ?? a.constructor.name} on ${(a.effect as KeyframeEffect).target?.tagName}`),
+          )
+          for (const r of running) bad.push(`${screen.name}: endless animation ${r}`)
+        }
+        expect(bad).toEqual([])
+      })
+    })
+  }
+
+  test('the detector sees the motion that reduced motion removes (sanity)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'the desktop dialog')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto('/')
+    await page.getByRole('banner').getByRole('button', { name: STRINGS.en.nav.post }).click()
+    await expect(page.getByRole('dialog', { name: STRINGS.en.composer.title })).toBeVisible()
+    expect((await motion(page)).length, 'the dialog zooms in without the preference').toBeGreaterThan(0)
+  })
+})
+
+// Escape closes every dialog and popover, the focus goes back to the control that opened it, and Tab stays inside it.
+interface Overlay {
+  name: string
+  only?: 'phone' | 'desktop'
+  /** Opens it; returns the trigger and the overlay. */
+  open(page: Page, t: (typeof STRINGS)['en'], people: Ctx['people']): Promise<{ trigger: Locator; overlay: Locator; page?: Page; modal?: boolean }>
+}
+const first = (page: Page) => page.locator('[data-slot="post-card"]').first()
+const OVERLAYS: Overlay[] = [
+  {
+    name: 'composer dialog',
+    only: 'desktop',
+    async open(page, t) {
+      await page.goto('/')
+      const trigger = page.getByRole('banner').getByRole('button', { name: t.nav.post })
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('dialog', { name: t.composer.title }) }
+    },
+  },
+  {
+    name: 'likers dialog',
+    async open(page, t) {
+      await page.goto('/p/p-10')
+      const trigger = first(page).locator('button:has([data-slot="likers-heart"], [data-slot="reaction-stack"])')
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('dialog', { name: t.likers.title }) }
+    },
+  },
+  {
+    name: 'image viewer',
+    async open(page, t) {
+      await page.goto('/p/p-41')
+      const trigger = page.locator('[data-slot="image-grid"] button').first()
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('dialog', { name: t.media.viewer.title }) }
+    },
+  },
+  {
+    name: 'code viewer',
+    async open(page, t) {
+      await page.goto('/p/p-19')
+      const trigger = first(page).getByRole('button', { name: t.repo.viewCode })
+      await trigger.click()
+      return { trigger, overlay: page.locator('[data-slot="code-viewer"]') }
+    },
+  },
+  {
+    name: 'post menu',
+    async open(page, t) {
+      await page.goto('/p/p-10')
+      const trigger = first(page).getByRole('button', { name: t.post.more })
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('menu') }
+    },
+  },
+  {
+    name: 'feed filter menu',
+    async open(page, t) {
+      await page.goto('/')
+      const trigger = page.getByRole('button', { name: new RegExp(`^${t.feed.filterButton.split('{{')[0]}`) })
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('menu').or(page.getByRole('listbox')).or(page.getByRole('dialog')).first() }
+    },
+  },
+  {
+    name: 'market sort menu',
+    async open(page, t) {
+      await page.goto('/market')
+      const trigger = page.getByRole('button', { name: new RegExp(`^${t.market.page.sortButton.split('{{')[0]}`) })
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('menu').or(page.getByRole('listbox')).or(page.getByRole('dialog')).first() }
+    },
+  },
+  {
+    name: 'top bar Messages popover',
+    only: 'desktop',
+    async open(page, t) {
+      await page.goto('/')
+      const trigger = page.getByRole('banner').getByRole('button', { name: new RegExp(`^${t.nav.messages}`) })
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('dialog').first(), modal: false }
+    },
+  },
+  {
+    name: 'chat bubble panel',
+    only: 'desktop',
+    async open(page, t) {
+      await page.goto('/people')
+      const trigger = page.getByRole('button', { name: new RegExp(`^${t.dock.bubble.open}`) })
+      await trigger.click()
+      return { trigger, overlay: page.getByRole('dialog', { name: t.dock.listTitle }), modal: false }
+    },
+  },
+]
+
+for (const lang of ['en', 'he'] as const) {
+  test.describe(`overlays: Escape and focus return (${lang})`, () => {
+    test.use({ lang })
+    for (const o of OVERLAYS) {
+      test(o.name, async ({ page, people }, testInfo) => {
+        test.skip(o.only !== undefined && o.only !== testInfo.project.name, `${o.only} only`)
+        test.slow()
+        const { trigger, overlay, modal = true } = await o.open(page, STRINGS[lang], people)
+        await expect(overlay).toBeVisible()
+        await settle(page)
+        if (modal) {
+          // The focus is inside, and Tab and Shift+Tab keep it inside.
+          const inside = () => overlay.evaluate((el) => el.contains(document.activeElement))
+          expect(await inside(), 'the focus moved into the overlay').toBe(true)
+          for (let i = 0; i < 12; i++) {
+            await page.keyboard.press(i % 4 === 3 ? 'Shift+Tab' : 'Tab')
+            expect(await inside(), `Tab ${i + 1} stayed inside`).toBe(true)
+          }
+        }
+        await page.keyboard.press('Escape')
+        await expect(overlay).toHaveCount(0)
+        await expect(trigger).toBeFocused()
+      })
+    }
+  })
+}
