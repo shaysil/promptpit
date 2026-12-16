@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_STATE, buildInput, effectiveType, fieldErrors, isBlank, issueError, readyImages, type ComposerImage, type ComposerState } from './validate'
+import type { ListingDraft } from '@shared/domain/types.ts'
+import { EMPTY_LISTING, EMPTY_STATE, buildInput, effectiveType, fieldErrors, isBlank, issueError, readyImages, type ComposerImage, type ComposerState } from './validate'
 
 const state = (type: ComposerState['type'], caption = '', fields: Record<string, string> = {}): ComposerState => ({ type, caption, fields, images: [] })
 
@@ -168,5 +169,99 @@ describe('images', () => {
   it('names the images field for a schema issue on them', () => {
     expect(issueError('image', ['images'])).toEqual(['images', 'composer.error.images'])
     expect(issueError('prompt', ['images', 0, 'alt'])).toEqual(['images', 'composer.error.images'])
+  })
+})
+
+describe('code posts', () => {
+  const code = (fields: Record<string, string>, caption = ''): ComposerState => state('code', caption, fields)
+
+  it('need code that is not blank', () => {
+    expect(fieldErrors(code({}))).toEqual({ code: 'composer.error.codeRequired' })
+    expect(fieldErrors(code({ code: ' \n\t ' }))).toEqual({ code: 'composer.error.codeRequired' })
+    expect(buildInput(code({ code: '  \n' }))).toBeNull()
+  })
+  it('send the code as typed: tabs, trailing spaces, CRLF, a leading blank line and the final newline', () => {
+    const typed = '\n\tconst a = 1  \r\n\t// שלום ‏\n'
+    expect(buildInput(code({ code: typed, language: ' TypeScript ', sourceUrl: ' https://gist.github.com/a/b ' }, ' Why '))).toEqual({
+      type: 'code',
+      caption: 'Why',
+      code: typed,
+      language: 'TypeScript',
+      sourceUrl: 'https://gist.github.com/a/b',
+    })
+    expect(buildInput(code({ code: 'x', language: '  ', sourceUrl: '' }))).toEqual({ type: 'code', code: 'x' })
+  })
+  it('count the limit in code points: 20,000 emoji are fine, 20,001 are not', () => {
+    expect(fieldErrors(code({ code: '😀'.repeat(20000) }))).toEqual({})
+    expect(fieldErrors(code({ code: '😀'.repeat(20001) }))).toEqual({ code: 'composer.error.tooLong' })
+  })
+  it('refuse a NUL character with its own message', () => {
+    expect(fieldErrors(code({ code: 'a\u0000b' }))).toEqual({ code: 'composer.error.invalidCode' })
+  })
+  it('refuse a language past 30 characters and a source that is not GitHub or a gist', () => {
+    expect(fieldErrors(code({ code: 'x', language: 'a'.repeat(31) }))).toEqual({ language: 'composer.error.tooLong' })
+    expect(fieldErrors(code({ code: 'x', sourceUrl: 'https://gitlab.com/a/b' }))).toEqual({ sourceUrl: 'composer.error.sourceUrl' })
+    expect(fieldErrors(code({ code: 'x', sourceUrl: 'https://github.com/a/b/blob/main/x.ts' }))).toEqual({})
+  })
+  it('take images, kept as they are', () => {
+    const image: ComposerImage = { key: 'k', status: 'ready', progress: 1, mediaId: 'm1', alt: '' }
+    expect(buildInput({ ...code({ code: 'x' }), images: [image] })).toEqual({ type: 'code', code: 'x', images: [{ mediaId: 'm1' }] })
+  })
+  it('map the schema messages for the code to its field', () => {
+    expect(issueError('code', ['code'], 'code_required')).toEqual(['code', 'composer.error.codeRequired'])
+    expect(issueError('code', ['code'], 'invalid_code')).toEqual(['code', 'composer.error.invalidCode'])
+    expect(issueError('code', ['language'])).toEqual(['language', 'composer.error.invalid'])
+    expect(issueError('code', ['sourceUrl'])).toEqual(['sourceUrl', 'composer.error.sourceUrl'])
+    expect(issueError('code', [])).toEqual(['code', 'composer.error.invalid'])
+  })
+})
+
+describe('the listing of a post', () => {
+  const listing = (extra: Partial<ListingDraft> = {}): ListingDraft => ({ ...EMPTY_LISTING, on: true, title: ' My helper ', category: 'code_snippets', tags: ['react'], notes: ' how to use ', ...extra })
+  const withListing = (type: ComposerState['type'], fields: Record<string, string>, draft: ListingDraft): ComposerState => ({ ...state(type, '', fields), listing: draft })
+
+  it('is sent with a prompt, a code post and a link to a repository, trimmed', () => {
+    const sent = { title: 'My helper', category: 'code_snippets', tags: ['react'], notes: 'how to use' }
+    expect(buildInput(withListing('code', { code: 'x' }, listing()))).toEqual({ type: 'code', code: 'x', listing: sent })
+    expect(buildInput(withListing('prompt', { prompt: 'p' }, listing()))).toMatchObject({ type: 'prompt', listing: sent })
+    expect(buildInput(withListing('link', { url: 'https://github.com/a/b' }, listing()))).toMatchObject({ type: 'link', listing: sent })
+  })
+  it('is left out without notes, while the switch is off, and for a post that cannot be listed', () => {
+    expect(buildInput(withListing('code', { code: 'x' }, listing({ notes: ' ' })))).toEqual({
+      type: 'code',
+      code: 'x',
+      listing: { title: 'My helper', category: 'code_snippets', tags: ['react'] },
+    })
+    expect(buildInput(withListing('code', { code: 'x' }, listing({ on: false })))).toEqual({ type: 'code', code: 'x' })
+    expect(buildInput({ ...withListing('text', {}, listing()), caption: 'hi' })).toEqual({ type: 'text', caption: 'hi' })
+    // A link without a repository has nothing to list, and is not blocked by listing fields it does not show.
+    expect(buildInput(withListing('link', { url: 'https://example.com' }, listing({ title: '' })))).toEqual({ type: 'link', url: 'https://example.com' })
+  })
+  it('blocks Post until the title and category are there, and Templates needs a template repository', () => {
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ title: '  ' })))).toEqual({ listingTitle: 'composer.error.listingTitle' })
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ category: '' })))).toEqual({ listingCategory: 'composer.error.listingCategory' })
+    expect(buildInput(withListing('code', { code: 'x' }, listing({ title: '' })))).toBeNull()
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ category: 'templates' })))).toEqual({ listingCategory: 'composer.error.listingCategory' })
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ category: 'templates' })), { isTemplate: true })).toEqual({})
+  })
+  it('limits the title to 80 characters and the notes to 2,000, in code points', () => {
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ title: '😀'.repeat(80) })))).toEqual({})
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ title: '😀'.repeat(81) })))).toEqual({ listingTitle: 'composer.error.tooLong' })
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ notes: 'a'.repeat(2001) })))).toEqual({ listingNotes: 'composer.error.tooLong' })
+  })
+  it('refuses a tag that is not a tag, and a sixth tag', () => {
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ tags: ['C#'] })))).toEqual({ listingTags: 'composer.error.tagInvalid' })
+    expect(fieldErrors(withListing('code', { code: 'x' }, listing({ tags: ['a', 'b', 'c', 'd', 'e', 'f'] })))).toEqual({ listingTags: 'composer.error.invalid' })
+  })
+  it('maps the schema issues of the listing to its fields', () => {
+    expect(issueError('code', ['listing', 'title'])).toEqual(['listingTitle', 'composer.error.listingTitle'])
+    expect(issueError('code', ['listing', 'category'])).toEqual(['listingCategory', 'composer.error.listingCategory'])
+    expect(issueError('code', ['listing', 'tags'], 'invalid_tag')).toEqual(['listingTags', 'composer.error.tagInvalid'])
+    expect(issueError('code', ['listing', 'notes'])).toEqual(['listingNotes', 'composer.error.invalid'])
+  })
+  it('counts as content, so a form with only the switch on has a draft to discard', () => {
+    expect(isBlank({ ...EMPTY_STATE, listing: EMPTY_LISTING })).toBe(true)
+    expect(isBlank({ ...EMPTY_STATE, listing: { ...EMPTY_LISTING, on: true } })).toBe(false)
+    expect(isBlank({ ...EMPTY_STATE, listing: { ...EMPTY_LISTING, tags: ['x'] } })).toBe(false)
   })
 })

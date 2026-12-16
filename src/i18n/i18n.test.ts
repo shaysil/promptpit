@@ -3,6 +3,9 @@ import { detectLanguage, dirFor, i18n, initI18n, initialLanguage, setLanguage } 
 import { readUiPrefs } from '@/data/ui-prefs'
 import en from './en.json'
 import he from './he.json'
+import marketEn from './market.en.json'
+import marketHe from './market.he.json'
+import { ensureMarketStrings } from './market'
 
 type Tree = { [k: string]: string | Tree }
 
@@ -137,9 +140,14 @@ describe('initial language and no-persist', () => {
   })
 })
 
-describe('key parity', () => {
-  const enKeys = flatten(en as Tree)
-  const heKeys = flatten(he as Tree)
+// The entry files, and the lazy market files (loaded by `ensureMarketStrings`), follow the same rules.
+for (const [title, enTree, heTree] of [
+  ['key parity', en, he],
+  ['key parity of the lazy market strings', marketEn, marketHe],
+] as const) {
+describe(title, () => {
+  const enKeys = flatten(enTree as Tree)
+  const heKeys = flatten(heTree as Tree)
   const base = (k: string) => k.replace(PLURAL, '')
   const enPluralBases = new Set(enKeys.filter((k) => PLURAL.test(k)).map(base))
 
@@ -148,7 +156,7 @@ describe('key parity', () => {
   })
 
   it('gives Hebrew one, two and other wherever English has plural forms', () => {
-    expect(enPluralBases.size).toBeGreaterThan(0)
+    if (enTree === en) expect(enPluralBases.size).toBeGreaterThan(0)
     for (const b of enPluralBases) {
       for (const form of ['one', 'two', 'other']) expect(heKeys, `${b}_${form}`).toContain(`${b}_${form}`)
       for (const form of ['one', 'other']) expect(enKeys, `${b}_${form}`).toContain(`${b}_${form}`)
@@ -160,8 +168,8 @@ describe('key parity', () => {
   })
 
   it('uses the same {{variables}} in both languages for every non-plural key and _other form', () => {
-    const enMap = new Map(flattenEntries(en as Tree))
-    const heMap = new Map(flattenEntries(he as Tree))
+    const enMap = new Map(flattenEntries(enTree as Tree))
+    const heMap = new Map(flattenEntries(heTree as Tree))
     for (const [k, v] of enMap) {
       if (PLURAL.test(k) && !k.endsWith('_other')) continue
       expect(vars(heMap.get(k) ?? ''), k).toEqual(vars(v))
@@ -169,6 +177,72 @@ describe('key parity', () => {
   })
 
   it('has no empty strings', () => {
-    for (const s of [...values(en as Tree), ...values(he as Tree)]) expect(s.trim()).not.toBe('')
+    for (const s of [...values(enTree as Tree), ...values(heTree as Tree)]) expect(s.trim()).not.toBe('')
+  })
+})
+}
+
+describe('the lazy market strings (market.en.json, market.he.json)', () => {
+  const enKeys = flatten(marketEn as Tree)
+  const heKeys = flatten(marketHe as Tree)
+
+  it('never repeat a key of the entry files (the entry file would win, and the budget is wasted)', () => {
+    const entry = new Set(flatten(en as Tree))
+    for (const k of enKeys) expect(entry.has(k), k).toBe(false)
+    const entryHe = new Set(flatten(he as Tree))
+    for (const k of heKeys) expect(entryHe.has(k), k).toBe(false)
+  })
+
+  it('load on demand, in the current language and again after a language change', async () => {
+    await initI18n('en')
+    await ensureMarketStrings()
+    expect(i18n.t('composer.listing.title')).toBe(marketEn.composer.listing.title)
+    expect(i18n.t('nav.feed')).toBe('Feed')
+    await setLanguage('he')
+    await ensureMarketStrings()
+    expect(i18n.t('composer.listing.title')).toBe(marketHe.composer.listing.title)
+    await setLanguage('en')
+  })
+
+  it('cover every literal composer.* and market.* key that the composer, market and edit code asks for (no raw key on first render)', async () => {
+    await initI18n('en')
+    await ensureMarketStrings()
+    const sources = import.meta.glob<string>(['/src/features/{composer,market,post-card}/**/*.{ts,tsx}', '!/src/**/*.test.*'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    })
+    const files = Object.keys(sources)
+    expect(files.length).toBeGreaterThan(10)
+    const missing: string[] = []
+    for (const file of files) {
+      for (const match of sources[file]!.matchAll(/\bt\(\s*'((?:composer|market)\.[A-Za-z0-9_.]+)'/g)) {
+        if (!i18n.exists(match[1]!)) missing.push(`${file}: ${match[1]}`)
+      }
+      // Error keys named in a type or a return, as in validate.ts and useComposer.ts.
+      for (const match of sources[file]!.matchAll(/'(composer\.error\.[A-Za-z0-9_]+)'/g)) {
+        if (!i18n.exists(match[1]!)) missing.push(`${file}: ${match[1]}`)
+      }
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('keep every key of the code outside the lazy screens in en.json alone: only a screen behind ensureMarketStrings may use market.*.json', () => {
+    // The screens behind `ensureMarketStrings()` (src/features/composer/load.ts) and the shared pieces they own.
+    const behind = /^\/src\/(features\/composer\/|features\/market\/ListingFields|features\/post-card\/(EditPostDialog|edit-post)|app\/dev\/)/
+    const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.*'], { query: '?raw', import: 'default', eager: true })
+    const entryKeys = new Set(flatten(en as Tree))
+    const exists = (key: string) => entryKeys.has(key) || ['zero', 'one', 'two', 'few', 'many', 'other'].some((form) => entryKeys.has(`${key}_${form}`))
+    const wrong: string[] = []
+    let checked = 0
+    for (const [file, text] of Object.entries(sources)) {
+      if (behind.test(file)) continue
+      for (const match of text.matchAll(/\bt\(\s*'([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9_]+)+)'/g)) {
+        checked += 1
+        if (!exists(match[1]!)) wrong.push(`${file}: ${match[1]}`)
+      }
+    }
+    expect(checked).toBeGreaterThan(100)
+    expect(wrong).toEqual([])
   })
 })

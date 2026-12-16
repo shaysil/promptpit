@@ -1,0 +1,44 @@
+{
+  "market": {
+    "category": {
+      "prompts": "Prompts",
+      "prompt_packs": "Prompt packs",
+      "agent_skills": "Agent skills",
+      "claude_md": "CLAUDE.md and rules",
+      "code_snippets": "Code snippets",
+      "ui_components": "UI components",
+      "templates": "Templates",
+      "scripts_tools": "Scripts and tools"
+    }
+  },
+  "composer": {
+    "type": {
+      "code": "Code"
+    },
+    "code": {
+      "label": "Code",
+      "hint": "Tab adds two spaces. Escape, then Tab, moves on.",
+      "language": "Language (optional)",
+      "source": "Source link (optional)"
+    },
+    "listing": {
+      "switch": "List in the market",
+      "title": "Title",
+      "category": "Category",
+      "tags": "Tags (optional)",
+      "tagsFull": "Up to {{max}} tags.",
+      "removeTag": "Remove tag {{tag}}",
+      "notes": "Notes (optional)"
+    },
+    "error": {
+      "codeRequired": "Add the code to post",
+      "invalidCode": "The code has a null character",
+      "sourceUrl": "Use a github.com or gist.github.com link",
+      "listingTitle": "Add a title",
+      "listingCategory": "Choose a category",
+      "tagInvalid": "Use letters, digits and hyphens",
+      "listingRate": "Too many listings in a short time. Wait a few minutes, or turn off the market switch to post now.",
+      "notListable": "This post can't be listed in the market."
+    }
+  }
+}

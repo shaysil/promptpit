@@ -18,6 +18,8 @@ export const RepoInfoSchema = z.strictObject({
   homepage: httpUrl.nullable(),
   hasPages: z.boolean(),
   live: z.strictObject({ url: httpsUrl, source: z.enum(['pages', 'homepage']) }).nullable(),
+  /** Present (true) only for a GitHub template repository; the composer offers the Templates category for it (MK-spec §2). */
+  isTemplate: z.boolean().optional(),
 })
 export type RepoInfo = z.infer<typeof RepoInfoSchema>
 

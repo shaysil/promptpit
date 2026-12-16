@@ -257,7 +257,8 @@
       "prompt": "Prompt",
       "repo": "Repo",
       "video": "Video",
-      "image": "Image"
+      "image": "Image",
+      "code": "Code"
     },
     "side": {
       "profileLabel": "Your profile",

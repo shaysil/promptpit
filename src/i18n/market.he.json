@@ -1,0 +1,44 @@
+{
+  "market": {
+    "category": {
+      "prompts": "פרומפטים",
+      "prompt_packs": "חבילות פרומפטים",
+      "agent_skills": "יכולות לסוכנים",
+      "claude_md": "CLAUDE.md וכללים",
+      "code_snippets": "קטעי קוד",
+      "ui_components": "רכיבי ממשק",
+      "templates": "תבניות",
+      "scripts_tools": "סקריפטים וכלים"
+    }
+  },
+  "composer": {
+    "type": {
+      "code": "קוד"
+    },
+    "code": {
+      "label": "קוד",
+      "hint": "מקש Tab מוסיף שני רווחים. כדי להמשיך הלאה, יש ללחוץ על Escape ואז על Tab.",
+      "language": "שפה (לא חובה)",
+      "source": "קישור למקור (לא חובה)"
+    },
+    "listing": {
+      "switch": "הצגה בשוק",
+      "title": "כותרת",
+      "category": "קטגוריה",
+      "tags": "תגיות (לא חובה)",
+      "tagsFull": "עד {{max}} תגיות.",
+      "removeTag": "הסרת התגית {{tag}}",
+      "notes": "הערות (לא חובה)"
+    },
+    "error": {
+      "codeRequired": "יש להוסיף את הקוד כדי לפרסם",
+      "invalidCode": "בקוד יש תו שאי אפשר לשמור",
+      "sourceUrl": "יש להזין קישור ל-\u2066github.com\u2069 או ל-\u2066gist.github.com\u2069",
+      "listingTitle": "יש להוסיף כותרת כדי להציג בשוק",
+      "listingCategory": "יש לבחור קטגוריה",
+      "tagInvalid": "תגית יכולה לכלול אותיות, ספרות ומקפים",
+      "listingRate": "יותר מדי פריטים הוצגו בשוק בזמן קצר. כדאי להמתין כמה דקות, או לכבות את מתג השוק ולפרסם עכשיו.",
+      "notListable": "אי אפשר להציג את הפוסט הזה בשוק."
+    }
+  }
+}

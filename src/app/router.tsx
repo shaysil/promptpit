@@ -78,7 +78,7 @@ export const routes: RouteObject[] = [
               {
                 path: 'compose',
                 handle: { chrome: false } satisfies RouteHandle,
-                lazy: page(() => import('@/features/composer/ComposerPage'), 'ComposerPage'),
+                lazy: page(() => import('@/features/composer/load').then((m) => m.loadComposerPage()), 'ComposerPage'),
               },
               { path: 'people', lazy: page(() => import('@/features/people/PeoplePage'), 'PeoplePage') },
               { path: 'u/:handle', lazy: page(() => import('@/features/profile/ProfilePage'), 'ProfilePage') },

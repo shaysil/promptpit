@@ -10,7 +10,7 @@ import { Field } from './Field'
 /** The address is read this long after the last keystroke (SPEC §6.4.2). */
 export const REPO_DEBOUNCE_MS = 400
 
-function useDebounced(value: string, ms: number): string {
+export function useDebounced(value: string, ms: number): string {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), ms)

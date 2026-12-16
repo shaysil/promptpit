@@ -75,6 +75,13 @@ describe('GET /api/data/github/repo', () => {
     })
   })
 
+  it('says isTemplate for a template repository only (the field is absent otherwise)', async () => {
+    msw.use(repoHandler({ ...githubFixture('repo-plain'), is_template: true }))
+    expect((await dataOf(await setup().repo('dana', 'cli-notes'))).isTemplate).toBe(true)
+    msw.use(repoHandler({ ...githubFixture('repo-plain'), is_template: false }))
+    expect(await dataOf(await setup().repo('dana', 'cli-notes'))).not.toHaveProperty('isTemplate')
+  })
+
   it('has_pages false with homepage https://x.vercel.app: source homepage', async () => {
     msw.use(repoHandler('repo-homepage'))
     const info = await dataOf(await setup().repo('noam', 'todo-ai'))

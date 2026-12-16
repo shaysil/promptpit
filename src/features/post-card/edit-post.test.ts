@@ -7,6 +7,7 @@ const base = { id: 'p1', authorId: 'me', createdAt: '2026-01-02T00:00:00.000Z', 
 const text: Post = { ...base, type: 'text', caption: 'Hello' }
 const prompt: Post = { ...base, type: 'prompt', prompt: 'Do it\n', model: 'Claude', output: 'Done' }
 const link: Post = { ...base, type: 'link', url: 'https://example.com/a' }
+const code: Post = { ...base, type: 'code', code: '\tfoo()  \r\n', language: 'TypeScript', sourceUrl: 'https://github.com/a/b' }
 const video: Post = { ...base, type: 'video', video: { source: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } }
 
 const typed = (post: Post, changes: { caption?: string; fields?: Record<string, string> }) => {
@@ -20,6 +21,38 @@ describe('editState', () => {
     expect(editState(prompt)).toEqual({ type: 'prompt', caption: '', fields: { prompt: 'Do it\n', model: 'Claude', output: 'Done' }, images: [] })
     expect(editState(link)).toEqual({ type: 'link', caption: '', fields: { url: 'https://example.com/a' }, images: [] })
     expect(editState(video)).toEqual({ type: 'video', caption: '', fields: {}, images: [] })
+    expect(editState(code)).toEqual({
+      type: 'code',
+      caption: '',
+      fields: { code: '\tfoo()  \r\n', language: 'TypeScript', sourceUrl: 'https://github.com/a/b' },
+      images: [],
+    })
+  })
+})
+
+describe('a code post', () => {
+  it('has no errors as it is, and asks for the code and a GitHub source', () => {
+    expect(editErrors(editState(code))).toEqual({})
+    expect(editErrors(typed(code, { fields: { code: ' \n' } }))).toEqual({ code: 'composer.error.codeRequired' })
+    expect(editErrors(typed(code, { fields: { sourceUrl: 'https://gitlab.com/a/b' } }))).toEqual({ sourceUrl: 'composer.error.sourceUrl' })
+    expect(editErrors(typed(code, { fields: { language: 'x'.repeat(31) } }))).toEqual({ language: 'composer.error.tooLong' })
+  })
+
+  it('sends the code byte for byte, and the language and source tidied; nothing when unchanged', () => {
+    expect(buildPatch(code, editState(code))).toEqual({})
+    expect(buildPatch(code, typed(code, { fields: { code: '\tfoo()  \n' } }))).toEqual({ code: '\tfoo()  \n' })
+    expect(buildPatch(code, typed(code, { fields: { language: ' Python ', sourceUrl: ' https://gist.github.com/a/1 ' } }))).toEqual({
+      language: 'Python',
+      sourceUrl: 'https://gist.github.com/a/1',
+    })
+  })
+
+  it('sends an empty string to remove the language or the source', () => {
+    expect(buildPatch(code, typed(code, { fields: { language: ' ', sourceUrl: '' } }))).toEqual({ language: '', sourceUrl: '' })
+  })
+
+  it('lets the author change the images, like a Prompt post', () => {
+    expect(editsImages('code')).toBe(true)
   })
 })
 

@@ -42,6 +42,7 @@ async function toRepoInfo(json: GitHubRepoJson, confirm: (url: string) => Promis
     homepage,
     hasPages: json.has_pages,
     live,
+    ...(json.is_template ? { isTemplate: true } : {}),
   })
   if (!parsed.success) throw new GitHubError('upstream_error')
   return parsed.data

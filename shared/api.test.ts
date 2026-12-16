@@ -22,6 +22,8 @@ describe('proxy response schemas', () => {
     expect(RepoInfoSchema.parse(repo)).toEqual(repo)
     expect(RepoInfoSchema.parse({ ...repo, live: null, hasPages: false }).live).toBeNull()
     expect(RepoInfoSchema.safeParse({ ...repo, live: { url: 'https://x.dev', source: 'author' } }).success).toBe(false)
+    expect(RepoInfoSchema.parse({ ...repo, isTemplate: true }).isTemplate).toBe(true)
+    expect(RepoInfoSchema.safeParse({ ...repo, isTemplate: 'yes' }).success).toBe(false)
     expect(RepoInfoSchema.safeParse({ ...repo, token: 'x' }).success).toBe(false)
     expect(RepoInfoSchema.safeParse({ ...repo, stars: -1 }).success).toBe(false)
   })

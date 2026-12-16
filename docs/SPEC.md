@@ -838,7 +838,7 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 
 ## 9. Languages and right-to-left
 - **UI languages:** English (`en`) and Hebrew (`he`). Set `<html lang dir>` from the active language, which defaults to the browser language (Hebrew if it starts with `he`, otherwise English) and is switchable in Settings.
-- **No hard-coded UI strings.** Every string lives in `src/i18n/en.json` and `he.json`, with matching keys (a test fails on missing keys).
+- **No hard-coded UI strings.** Every string lives in `src/i18n/en.json` and `he.json`, with matching keys (a test fails on missing keys). Exception for the feed budget (§10.2): the strings of the lazy screens of the code market live in `src/i18n/market.en.json` and `market.he.json`, merged into the same namespace and loaded by `ensureMarketStrings()` before the screen renders; strings shown by the feed, the shell, the nav or alerts stay in `en.json` and `he.json`.
 - **Layout:**
   - Use logical properties and utilities everywhere (`ms`/`me`, `ps`/`pe`, `start`/`end`, `text-start`).
   - Mirror direction-bearing icons (chevrons, back arrows, the slide direction of drawers).
