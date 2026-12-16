@@ -11,7 +11,7 @@ import { blobBrowserOrigin } from '../api/_lib/blob-store.ts'
 import { serverEnv } from '../api/_lib/env.ts'
 import { logFailure, sendJson, toRequest, writeResponse } from './adapter.ts'
 import { clientIp } from './client-ip.ts'
-import { securityHeaders, socketOrigin } from './headers.ts'
+import { securityHeaders, serveOverHttps, socketOrigin } from './headers.ts'
 import { sendText, serveStatic } from './static.ts'
 
 export type HandlerMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -137,13 +137,16 @@ export function createApp(opts: AppOptions): (req: IncomingMessage, res: ServerR
     // process on an incomplete configuration (server/index.ts), so the first request exits and never gets here; a caller whose
     // `origin` throws instead (tests) gets no socket origin and the entries report the problem.
     let live: string | undefined
+    let hsts = false
     try {
-      live = socketOrigin(opts.origin())
+      const origin = opts.origin()
+      live = socketOrigin(origin)
+      hsts = serveOverHttps(origin)
     } catch {
       live = undefined
     }
     const connectSrc = [...(bucket ? [bucket] : []), ...(live ? [live] : [])]
-    return securityHeaders(connectSrc.length > 0 ? { connectSrc } : {})
+    return securityHeaders({ ...(connectSrc.length > 0 ? { connectSrc } : {}), ...(hsts ? { hsts } : {}) })
   }
   return async (req, res) => {
     // A client that aborts mid-body makes the request stream emit 'error'; unheard, it would stop the process.

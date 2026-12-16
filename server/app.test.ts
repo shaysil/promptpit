@@ -293,6 +293,20 @@ describe('security headers', () => {
     expect(String((await send('/')).headers['content-security-policy'])).toContain("connect-src 'self' wss://pp.test;")
   })
 
+  it('send Strict-Transport-Security only when the public origin is https, never on local http', async () => {
+    const hsts = { hsts: true }
+    await start({ data: { GET: ok() }, origin: () => 'https://promptpit.onrender.com' })
+    for (const pathname of ['/', '/api/data/x', '/api/nope']) {
+      expect((await send(pathname)).headers['strict-transport-security'], pathname).toBe(securityHeaders(hsts)['Strict-Transport-Security'])
+    }
+    for (const origin of ['http://localhost:3000', 'http://127.0.0.1:5174', 'https://localhost:3000']) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()))
+      await start({ data: { GET: ok() }, origin: () => origin })
+      expect((await send('/')).headers['strict-transport-security'], origin).toBeUndefined()
+      expect((await send('/api/data/x')).headers['strict-transport-security'], origin).toBeUndefined()
+    }
+  })
+
   it('names ws: for an http origin and no socket origin while the configuration is incomplete (RC.9)', async () => {
     await start({ data: { GET: ok() }, origin: () => 'http://localhost:3000', blobOrigin: () => undefined })
     expect(String((await send('/')).headers['content-security-policy'])).toContain("connect-src 'self' ws://localhost:3000;")
