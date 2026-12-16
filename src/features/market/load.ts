@@ -22,3 +22,9 @@ export async function loadMarketTabs() {
   const [module] = await Promise.all([import('./MarketTabs'), ensureMarketStrings()])
   return { default: module.MarketTabs }
 }
+
+/** The market page (`/market`): the router loads it with the market strings. The module is the page's own, so the router names the export. */
+export async function loadMarketPage() {
+  const [module] = await Promise.all([import('./MarketPage'), ensureMarketStrings()])
+  return module
+}

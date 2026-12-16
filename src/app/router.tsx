@@ -99,7 +99,7 @@ export const routes: RouteObject[] = [
                   },
                 ],
               },
-              { path: 'market', lazy: page(() => import('@/features/market/MarketPage'), 'MarketPage') },
+              { path: 'market', lazy: page(() => import('@/features/market/load').then((m) => m.loadMarketPage()), 'MarketPage') },
               { path: 'settings', lazy: page(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },
               { path: '*', lazy: page(() => import('./NotFoundPage'), 'NotFoundPage') },
             ],
