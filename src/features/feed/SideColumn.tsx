@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRightIcon, PlayIcon, UserPlusIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -9,8 +9,8 @@ import type { LiveTileEntry } from '@shared/rules/feed.ts'
 import { MAIN_ID } from '@/app/layouts/SkipLink'
 import { Avatar } from '@/components/Avatar'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { DataError, useCurrentUser, useData, useLiveThisWeek } from '@/data'
+import { usePopularListings } from '@/data/market-hooks'
 import { useSuggestions } from '@/data/screen-hooks'
 import type { User } from '@/data/types'
 import { useAuthor } from '@/features/post-card/useAuthor'
@@ -21,37 +21,16 @@ import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 import { NewMemberCard, useShowNewMemberCard } from './NewMemberCard'
+import { PopularMarket } from './PopularMarket'
+import { SideCard } from './SideCard'
 import { homeHref } from './params'
 
 const LIVE_ROWS = 3
+const POPULAR_ROWS = 3
 const SUGGESTED = 3
 
 /** "Maya Rosen" -> "Maya". */
 const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] ?? ''
-
-interface SideCardProps {
-  title: string
-  headingRef?: Ref<HTMLHeadingElement>
-  /** The text link at the foot. */
-  more: { to: string; label: string }
-  children: ReactNode
-}
-
-function SideCard({ title, headingRef, more, children }: SideCardProps) {
-  const id = useId()
-  return (
-    <Card as="section" aria-labelledby={id} className="flex flex-col gap-2 py-3.5">
-      <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-name">
-        {title}
-      </h2>
-      {children}
-      <Link to={more.to} className="-mb-2.5 inline-flex h-11 min-w-11 items-center gap-0.5 self-start text-label text-brand-text">
-        {more.label}
-        <ChevronRightIcon aria-hidden className="size-4 rtl:-scale-x-100" />
-      </Link>
-    </Card>
-  )
-}
 
 /** The live-app viewer is not built yet (M6), so a row opens the app in a new tab, as the post card does. */
 function LiveItem({ post, repo }: LiveTileEntry) {
@@ -181,13 +160,15 @@ export function SideColumn() {
   // After the first feed page (src/lib/first-content.ts).
   const shown = useFirstContentShown()
   const live = useLiveThisWeek({ enabled: shown }).data?.slice(0, LIVE_ROWS) ?? []
+  const popular = usePopularListings({ enabled: shown }).data?.slice(0, POPULAR_ROWS) ?? []
   const people = useSuggestions(SUGGESTED, { enabled: shown }).data ?? []
   const welcome = useShowNewMemberCard()
-  if (!welcome && !live.length && !people.length) return null
+  if (!welcome && !live.length && !popular.length && !people.length) return null
   return (
     <aside aria-label={t('feed.side.label')} className="flex flex-col gap-3">
       <NewMemberCard layout="side" />
       {live.length ? <LiveThisWeek entries={live} /> : null}
+      {popular.length ? <PopularMarket cards={popular} /> : null}
       {people.length ? <Cohort people={people} /> : null}
     </aside>
   )

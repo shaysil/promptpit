@@ -329,7 +329,7 @@ describe('alerts', () => {
     expect(within(card).getByText(/Push notifications arrive in a later update/)).toBeInTheDocument()
     expect(await toggle('Likes on your posts')).toBeChecked()
     expect(await toggle('Comments on your posts')).not.toBeChecked()
-    expect(within(card).getAllByRole('switch')).toHaveLength(6)
+    expect(within(card).getAllByRole('switch')).toHaveLength(8)
   })
 
   it('has a Mentions switch, on by default, and turning it off sends only that (IM-spec §5)', async () => {
@@ -342,6 +342,20 @@ describe('alerts', () => {
     expect(asked(PATHS.alertPrefs, 'PATCH')[0]!.body).toEqual({ mention: false })
     expect(alertPrefs.mention).toBe(false)
     expect(alertPrefs.like).toBe(true)
+  })
+
+  it('has switches for market saves and reviews, on by default; turning saves off sends only that (MK-spec §4)', async () => {
+    open()
+    const saved = await toggle('Saves of your listings')
+    const reviewed = await toggle('Ratings and reviews of your listings')
+    expect(saved).toBeChecked()
+    expect(reviewed).toBeChecked()
+    await userEvent.click(saved)
+    await waitFor(() => expect(saved).not.toBeChecked())
+    expect(asked(PATHS.alertPrefs, 'PATCH')).toHaveLength(1)
+    expect(asked(PATHS.alertPrefs, 'PATCH')[0]!.body).toEqual({ listing_saved: false })
+    expect(alertPrefs.listing_saved).toBe(false)
+    expect(alertPrefs.listing_reviewed).toBe(true)
   })
 
   it('turning a type off sends it, and stays off', async () => {

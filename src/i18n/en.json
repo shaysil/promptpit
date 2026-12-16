@@ -134,7 +134,9 @@
       "mention": "Mentions in posts and comments",
       "friend_request": "Friend requests",
       "friend_accept": "Accepted friend requests",
-      "friend_post": "New posts from friends"
+      "friend_post": "New posts from friends",
+      "listing_saved": "Saves of your listings",
+      "listing_reviewed": "Ratings and reviews of your listings"
     },
     "privacy": {
       "title": "Privacy",
@@ -219,8 +221,15 @@
     "nowFriends": "You and {{a}} are now friends",
     "friendAccept": "{{a}} accepted your friend request",
     "friendPost": "{{a}} shared a new post",
-    "listingSaved": "{{a}} saved your listing",
+    "listingSaved": {
+      "single": "{{a}} saved your listing",
+      "pair": "{{a}} and {{b}} saved your listing",
+      "many_one": "{{a}} and {{count}} other saved your listing",
+      "many_other": "{{a}} and {{count}} others saved your listing"
+    },
     "listingReviewed": "{{a}} rated your listing",
+    "stars_one": "{{count}} star out of 5",
+    "stars_other": "{{count}} stars out of 5",
     "mention": {
       "post": "{{a}} mentioned you in a post",
       "comment": "{{a}} mentioned you in a comment",
@@ -282,7 +291,11 @@
       "addFriend": "Add friend",
       "addFriendNamed": "Add friend: {{name}}",
       "requestSent": "Request sent",
-      "seeEveryone": "See everyone"
+      "seeEveryone": "See everyone",
+      "popular": "Popular in the market",
+      "popularNew": "New",
+      "popularRating": "Average rating {{average}} out of 5",
+      "seeMarket": "See the market"
     }
   },
   "market": {

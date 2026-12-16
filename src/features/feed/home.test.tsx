@@ -7,6 +7,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { toast } from 'sonner'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MARKET_ROUTES } from '@shared/market-api.ts'
 import { matchesFilter } from '@shared/rules/feed.ts'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import { createHttpDataLayer, DataProvider, type PostCounts } from '@/data'
@@ -88,6 +89,7 @@ beforeEach(() => {
     http.get(`*${PATHS.user}`, () => data(OTHER as never)),
     http.get(`*${PATHS.userPostCounts}`, () => data(counts)),
     http.get(`*${PATHS.friendSuggestions}`, () => data(suggestions as never)),
+    http.get(`*${MARKET_ROUTES.marketPopular()}`, () => data([] as never)),
   )
   seen = record()
 })

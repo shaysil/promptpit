@@ -5,7 +5,6 @@ const OTHERS = {
   friend_request: 'alerts.friendRequest',
   friend_accept: 'alerts.friendAccept',
   friend_post: 'alerts.friendPost',
-  listing_saved: 'alerts.listingSaved',
   listing_reviewed: 'alerts.listingReviewed',
 } as const
 
@@ -33,10 +32,12 @@ export function describeNotification(
     // A group's name is anyone's text: isolated, so a Hebrew name inside English (or the reverse) keeps its own direction.
     return { key, values: key === 'alerts.mention.group' ? { a, name: isolate(ctx.conversationName!) } : { a } }
   }
-  if (n.type === 'like' || n.type === 'comment') {
-    if (n.actorIds.length > 2) return { key: `alerts.${n.type}.many`, values: { a, count: n.actorIds.length - 1 } }
-    if (n.actorIds.length === 2) return { key: `alerts.${n.type}.pair`, values: { a, b } }
-    return { key: `alerts.${n.type}.single`, values: { a } }
+  if (n.type === 'like' || n.type === 'comment' || n.type === 'listing_saved') {
+    // A save of a listing is grouped like a like (MK-spec §4).
+    const base = n.type === 'listing_saved' ? 'alerts.listingSaved' : `alerts.${n.type}`
+    if (n.actorIds.length > 2) return { key: `${base}.many`, values: { a, count: n.actorIds.length - 1 } }
+    if (n.actorIds.length === 2) return { key: `${base}.pair`, values: { a, b } }
+    return { key: `${base}.single`, values: { a } }
   }
   const friends = n.type === 'friend_request' && ctx.requestStatus === 'accepted'
   return { key: friends ? 'alerts.nowFriends' : OTHERS[n.type], values: { a } }
