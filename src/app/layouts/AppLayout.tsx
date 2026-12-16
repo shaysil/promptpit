@@ -54,7 +54,7 @@ export function AppLayout() {
         oneColumn && 'mx-auto max-w-[560px] py-4',
         !phone && !threeColumns && !oneColumn && 'mx-auto max-w-[1176px] px-4 py-4 lg:px-6',
         threeColumns && 'py-4',
-        // From 1120 px the chat dock may cover the bottom of the page: it sets --dock-clearance (an open window or the heads).
+        // From 1120 px the chat dock may cover the bottom of the page: it sets --dock-clearance (the bubble, the heads above it, or an open window), and so do the home side columns.
         !phone && 'min-[1120px]:pb-[calc(1rem+var(--dock-clearance))]',
       )}
     >
@@ -76,11 +76,11 @@ export function AppLayout() {
           data-slot="columns"
           className="mx-auto grid w-full max-w-[1176px] grid-cols-[232px_minmax(0,560px)_288px] items-start justify-center gap-6 px-6"
         >
-          <div data-slot="profile-summary-column" className="min-w-0 py-4">
+          <div data-slot="profile-summary-column" className="min-w-0 pt-4 pb-[calc(1rem+var(--dock-clearance))]">
             {columnHandle?.start}
           </div>
           {main}
-          <div data-slot="side-column" className="min-w-0 py-4">
+          <div data-slot="side-column" className="min-w-0 pt-4 pb-[calc(1rem+var(--dock-clearance))]">
             {columnHandle?.end}
           </div>
         </div>

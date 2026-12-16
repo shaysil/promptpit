@@ -22,7 +22,7 @@ export function ChatBubble() {
       <PopoverTrigger
         data-slot="chat-bubble"
         aria-label={unread > 0 ? t('dock.bubble.openUnread', { count: unread }) : t('dock.bubble.open')}
-        className="pointer-events-auto relative inline-flex size-14 cursor-pointer items-center justify-center rounded-pill border border-brand-line bg-brand-soft shadow-card outline-none hover:bg-brand-line/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+        className="pointer-events-auto relative inline-flex size-14 cursor-pointer items-center justify-center rounded-pill border border-brand-line bg-brand-soft shadow-card outline-none hover:bg-brand-line/40 active:bg-brand-line/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
       >
         <span className="flex size-full items-center justify-center overflow-hidden rounded-pill">
           <Mascot expression="thinking" crop="head" size={52} />

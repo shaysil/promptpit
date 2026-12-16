@@ -157,18 +157,23 @@ describe('the button', () => {
     expect(badge).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('says "99+" at 100 and shows no badge at 0', async () => {
+  it('shows no badge at 0', async () => {
     mount()
     const button = await findBubble()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(button).toHaveAccessibleName('Open chats')
     expect(button.textContent).toBe('')
-    unread = 100
-    const second = mount()
-    await waitFor(() => expect(within(second.container.ownerDocument.body).getAllByText('99+').length).toBeGreaterThan(0))
   })
 
-  it('shows the same number as the Messages item (the muted ones are not in the count)', async () => {
+  it('says "99+" at 100, with the full count in the name', async () => {
+    unread = 100
+    mount()
+    const button = await findBubble()
+    await waitFor(() => expect(button).toHaveAccessibleName('Open chats, 100 unread conversations'))
+    expect(within(button).getByText('99+')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('shows the same number as the Messages item', async () => {
     unread = 2
     mount()
     const button = await findBubble()
@@ -200,6 +205,20 @@ describe('the panel', () => {
     expect(window).toHaveAttribute('data-slot', 'dock-window')
     await waitFor(() => expect(screen.queryByRole('list', { name: en.dock.listTitle })).toBeNull())
     expect(dockStore.get().dock.open).toEqual(['c1'])
+  })
+
+  it('moves the focus into the new window\'s message box, from an empty dock and with a window already open', async () => {
+    mount()
+    const user = userEvent.setup()
+    await user.click(await findBubble())
+    await user.click(within(await screen.findByRole('list', { name: en.dock.listTitle })).getByRole('button', { name: /Omar Haddad/ }))
+    const first = await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    await waitFor(() => expect(first.contains(document.activeElement)).toBe(true))
+    expect(document.activeElement).toBe(within(first).getByRole('combobox', { name: en.chat.composer.label }))
+    await user.click(bubble()!)
+    await user.click(within(await screen.findByRole('list', { name: en.dock.listTitle })).getByRole('button', { name: /Priya Natarajan/ }))
+    const second = await screen.findByRole('dialog', { name: 'Priya Natarajan' })
+    await waitFor(() => expect(document.activeElement).toBe(within(second).getByRole('combobox', { name: en.chat.composer.label })))
   })
 
   it('closes on Escape and the bubble has the focus', async () => {
@@ -297,7 +316,11 @@ describe('the rail', () => {
     expect(clearance()).toBe('440px')
     act(() => dockStore.minimize('c1'))
     await waitFor(() => expect(clearance()).toBe('144px'))
+    act(() => dockStore.open('c2'))
+    act(() => dockStore.minimize('c2'))
+    await waitFor(() => expect(clearance()).toBe('200px'))
     act(() => dockStore.close('c1'))
+    act(() => dockStore.close('c2'))
     await waitFor(() => expect(clearance()).toBe('88px'))
   })
 })

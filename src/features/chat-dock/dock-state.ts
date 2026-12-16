@@ -168,7 +168,7 @@ export const dockStore = {
     const heads = headsOf(next)
     const target = windows.at(-1) ?? heads.at(-1)
     update(() => next, opts.focusNext && target ? { id: target, target: windows.length > 0 ? 'frame' : 'head' } : undefined)
-    if (opts.focusNext && !target) setTimeout(() => document.querySelector<HTMLElement>('[data-slot="nav-messages"]')?.focus(), 0)
+    if (opts.focusNext && !target) setTimeout(() => (document.querySelector<HTMLElement>('[data-slot="chat-bubble"]') ?? document.querySelector<HTMLElement>('[data-slot="nav-messages"]'))?.focus(), 0)
   },
   /**
    * Swaps an unsent thread for its conversation. The new window takes over the draft (`draftFrom`) and the cursor

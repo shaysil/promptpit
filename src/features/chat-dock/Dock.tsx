@@ -6,10 +6,10 @@ import { ChatHead } from './ChatHead'
 import { DockWindow } from './DockWindow'
 import { headsOf, useDock, windowsOf } from './dock-state'
 
-/** The room the dock takes at the bottom of the page: an open window's height, or the heads above the bubble, or the bubble alone (UX-spec §6.2). */
-const WINDOW_CLEARANCE = '440px'
-const HEADS_CLEARANCE = '144px'
-const BUBBLE_CLEARANCE = '88px'
+/** The room the dock takes at the bottom of the page (UX-spec §6.2): the bubble (56 px, 16 px under it) and 56 px for each head above it, or an open window's height when that is more. */
+const WINDOW_CLEARANCE = 440
+const BUBBLE_CLEARANCE = 88
+const HEAD_STEP = 56
 
 export function Dock() {
   const { t } = useTranslation()
@@ -17,7 +17,7 @@ export function Dock() {
   const conversations = useConversations()
   const windows = windowsOf(dock)
   const heads = headsOf(dock)
-  const clearance = windows.length > 0 ? WINDOW_CLEARANCE : heads.length > 0 ? HEADS_CLEARANCE : BUBBLE_CLEARANCE
+  const clearance = `${Math.max(windows.length > 0 ? WINDOW_CLEARANCE : 0, BUBBLE_CLEARANCE + HEAD_STEP * heads.length)}px`
   // The page, the toasts and the install banner keep clear of the dock (`--dock-clearance`, index.css).
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--dock-clearance', clearance)
@@ -25,11 +25,10 @@ export function Dock() {
       document.documentElement.style.removeProperty('--dock-clearance')
     }
   }, [clearance])
-  // An empty dock is no landmark: a screen reader would meet a region with nothing in it, and the page would count a third column.
-  const Root = windows.length > 0 || heads.length > 0 ? 'aside' : 'div'
+  // One stable landmark: it always holds the bubble, so the bubble never remounts when a window or a head comes or goes.
   return (
-    <Root
-      aria-label={Root === 'aside' ? t('dock.label') : undefined}
+    <aside
+      aria-label={t('dock.label')}
       data-slot="chat-dock"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end justify-end gap-3 pe-4"
     >
@@ -43,6 +42,6 @@ export function Dock() {
           <ChatHead key={id} id={id} rows={conversations.data} />
         ))}
       </div>
-    </Root>
+    </aside>
   )
 }
