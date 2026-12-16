@@ -111,6 +111,8 @@ describe('MentionText', () => {
     show(<p>{<MentionText links text={`${TOKEN(1)} see https://example.com/a`} />}</p>)
     expect(await screen.findByRole('link', { name: '@omar' })).toBeInTheDocument()
     const url = screen.getByRole('link', { name: 'https://example.com/a' })
+    // The 44 px check lets this link through as other people's text (SPEC §10.1); it is how the e2e finds it.
+    expect(url).toHaveAttribute('data-slot', 'user-link')
     expect(url).toHaveAttribute('dir', 'ltr')
     expect(url).toHaveAttribute('target', '_blank')
   })

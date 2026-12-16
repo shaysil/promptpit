@@ -17,6 +17,10 @@ export const smallTargets = async (page: Page) => {
     elements.flatMap((el) => {
       const box = el.getBoundingClientRect()
       if (box.width <= 1 && box.height <= 1) return [] // visually hidden until focused (the skip link)
+      // SPEC §10.1: two exemptions, both content that other people wrote. A link inside a caption, comment or message
+      // (`user-link`) takes its size from the line (WCAG 2.5.8 "inline"), and a repository README is shown as it is.
+      // Every link the app builds itself, in a sentence or not, must be 44 px.
+      if (el.getAttribute('data-slot') === 'user-link' || el.closest('[data-slot="readme"]')) return []
       const after = getComputedStyle(el, '::after')
       const grown = after.content !== 'none' && after.position === 'absolute'
       const width = Math.max(box.width, grown ? parseFloat(after.width) || 0 : 0)

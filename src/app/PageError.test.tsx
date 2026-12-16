@@ -45,6 +45,8 @@ describe('a page that fails to load inside the shell', () => {
     const main = screen.getByRole('main')
     expect(main).toContainElement(screen.getByText(en.states.loadError))
     expect(screen.getAllByRole('main')).toHaveLength(1)
+    // A page that did not load has no title of its own: the state is the screen's one h1 (WCAG 2.4.6).
+    expect(screen.getByRole('heading', { level: 1, name: en.states.loadError })).toBeInTheDocument()
     expect(main).toHaveFocus()
     expect(screen.getByRole('button', { name: en.states.retry })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: en.notFound.backToFeed })).toHaveAttribute('href', '/')

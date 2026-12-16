@@ -19,7 +19,7 @@ export function SortMenu({ sort, searching, onSort }: { sort: MarketSort | undef
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <button type="button" aria-label={t('market.page.sortButton', { sort: name })} className="flex min-w-11 items-center justify-end gap-1 text-label font-medium text-muted" />
+          <button type="button" aria-label={t('market.page.sortButton', { sort: name })} className="flex min-h-11 min-w-11 items-center justify-end gap-1 text-label font-medium text-muted" />
         }
       >
         {name}

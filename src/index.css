@@ -113,6 +113,20 @@
     @apply font-sans;
     background-color: var(--page);
     color-scheme: light;
+    /* A control the keyboard reaches scrolls clear of the sticky top bar and of the phone tab bar, not under them (WCAG 2.4.11). */
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 1rem;
+  }
+  @media (max-width: 639.98px) {
+    html {
+      scroll-padding-bottom: var(--phone-bottom-clearance);
+    }
+  }
+  /* From 1120 px the chat dock (the bubble, heads or a window) stands at the bottom: focus scrolls clear of it too. */
+  @media (min-width: 1120px) {
+    html {
+      scroll-padding-bottom: calc(1rem + var(--dock-clearance));
+    }
   }
   html.dark {
     color-scheme: dark;

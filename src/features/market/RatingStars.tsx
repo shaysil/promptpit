@@ -1,4 +1,5 @@
 import { StarIcon } from 'lucide-react'
+import { useRef, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Stars } from '@shared/domain/types.ts'
 import { ratingDisplay } from '@shared/rules/market.ts'
@@ -45,19 +46,35 @@ export function RatingSummary({ count, sum, className }: { count: number; sum: n
   )
 }
 
-/** The five stars the person taps to rate (1 to 5): a group of buttons (each one rates at once), the chosen one and those below it filled. */
+/**
+ * The five stars the person picks (1 to 5): a radio group. The group stays left to right in Hebrew too (a scale like numerals,
+ * never mirrored), so the arrows follow what the eye sees: Right and Up add a star, Left and Down take one away, Home and End
+ * go to the ends. The arrows only move the focus (a choice saves the rating at once, so each key press must not); Space,
+ * Enter or a tap picks. One star is in the tab order: the chosen one, or the first.
+ */
 export function StarInput({ value, onChange, disabled, label }: { value: Stars | undefined; onChange(stars: Stars): void; disabled?: boolean; label: string }) {
   const { t } = useTranslation()
+  const group = useRef<HTMLDivElement>(null)
+  const focusStar = (n: number) => group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[n - 1]?.focus()
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, n: number) => {
+    const next = { ArrowRight: n + 1, ArrowUp: n + 1, ArrowLeft: n - 1, ArrowDown: n - 1, Home: 1, End: 5 }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    focusStar(Math.min(5, Math.max(1, next)))
+  }
   return (
-    <div role="group" aria-label={label} dir="ltr" className="flex items-center gap-0.5">
+    <div ref={group} role="radiogroup" aria-label={label} dir="ltr" className="flex items-center gap-0.5">
       {FIVE.map((n) => (
         <button
           key={n}
           type="button"
-          aria-pressed={value === n}
+          role="radio"
+          aria-checked={value === n}
+          tabIndex={n === (value ?? 1) ? 0 : -1}
           aria-label={t('market.reviews.star', { count: n })}
           disabled={disabled}
           onClick={() => onChange(n)}
+          onKeyDown={(event) => onKeyDown(event, n)}
           className="hit-area relative flex size-9 items-center justify-center rounded-pill text-brand-text hover:bg-brand-soft disabled:opacity-50"
         >
           <StarIcon aria-hidden className={cn('size-6', value !== undefined && n <= value && 'fill-current')} />

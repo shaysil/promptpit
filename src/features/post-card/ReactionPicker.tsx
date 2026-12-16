@@ -159,7 +159,7 @@ export default function ReactionPicker({ open, how, anchor, nonce, current, onCh
                   onClick={(event) => onChoose(reaction, event.detail === 0 ? 'keyboard' : 'pointer')}
                   className={cn(
                     'group/reaction relative flex size-11 shrink-0 items-center justify-center rounded-pill text-ink outline-none select-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring',
-                    checked && 'bg-brand-soft ring-1 ring-brand-line',
+                    checked && 'bg-brand-soft ring-1 ring-brand-mark',
                     reaction === 'like' && 'text-brand-text',
                   )}
                 >

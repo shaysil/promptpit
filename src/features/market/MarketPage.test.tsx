@@ -238,6 +238,37 @@ describe('the market page: cards', () => {
     expect(seen.some((r) => r.method === 'PUT' && r.path.endsWith('/listings/p1/save'))).toBe(true)
   })
 
+  it('the keyboard path: search, then the category chips, then the sort menu, then the cards and Save, in that order', async () => {
+    pages = () => ({ items: [card('p1'), card('p2')], nextCursor: null })
+    open()
+    await screen.findByRole('link', { name: 'Listing p1' })
+    const user = userEvent.setup()
+    const order = async (...targets: HTMLElement[]) => {
+      for (const target of targets) {
+        await user.tab()
+        expect(target).toHaveFocus()
+      }
+    }
+    screen.getByRole('searchbox', { name: 'Search the market' }).focus()
+    // The chips are in one row: All first, then the categories, then the tabs, then the sort button.
+    await order(screen.getByRole('button', { name: 'All' }), screen.getByRole('button', { name: 'Prompts' }))
+    screen.getByRole('button', { name: 'Scripts and tools' }).focus()
+    await user.tab()
+    expect(screen.getByRole('tab', { name: 'All', selected: true })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: /^Sort: / })).toHaveFocus()
+    // The tab panel is a stop of the tabs pattern, then the first card: its Save button (toggled with Space, focus stays), then its title link.
+    await user.tab()
+    expect(screen.getByRole('tabpanel')).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: /^Save .*Listing p1/ })).toHaveFocus()
+    await user.keyboard(' ')
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Save .*Listing p1/ })).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByRole('button', { name: /^Save .*Listing p1/ })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'Listing p1' })).toHaveFocus()
+  })
+
   it('has no violet button next to the cards', async () => {
     open()
     await screen.findByRole('link', { name: 'Listing p1' })

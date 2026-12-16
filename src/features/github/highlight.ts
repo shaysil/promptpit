@@ -126,6 +126,27 @@ const panelBackground: ShikiTransformer = {
 }
 
 /**
+ * Two colours of Shiki's GitHub themes miss 4.5:1 on the `--panel` surface (§10.1): the light orange (3.5:1 on white)
+ * and the dark grey of comments (3.6:1 on the dark panel). They are swapped for the nearest colour that passes. These are
+ * the theme's own colours, not design tokens, so the hex values stay here with the highlighter.
+ */
+export const CONTRAST_FIXES: Record<'light' | 'dark', Record<string, string>> = {
+  light: { '#e36209': '#c24e00' },
+  dark: { '#6a737d': '#8b949e' },
+}
+
+function contrastFix(theme: 'light' | 'dark'): ShikiTransformer {
+  const fixes = CONTRAST_FIXES[theme]
+  return {
+    span(node) {
+      const style = typeof node.properties.style === 'string' ? node.properties.style : ''
+      const fixed = style.replace(/(^|;)\s*color:\s*(#[0-9a-f]{6})/gi, (match, lead: string, color: string) => (fixes[color.toLowerCase()] ? `${lead}color:${fixes[color.toLowerCase()]}` : match))
+      if (fixed !== style) node.properties.style = fixed
+    },
+  }
+}
+
+/**
  * The code as Shiki HTML: `<pre class="shiki ..."><code>` with one `<span class="line">` per line (the viewer numbers
  * them with CSS). No grammar, or a very long text, is plain text in the same markup. Shiki escapes the code, so the HTML
  * holds no markup from the code. A final newline ends the last line; it is not an empty line of its own (as on GitHub).
@@ -137,7 +158,7 @@ export async function highlightCode(code: string, grammar: CodeGrammar | null, t
   return core.codeToHtml(code.replace(/\r?\n$/, ''), {
     lang: language ? GRAMMARS[language].name : 'text',
     theme: theme === 'dark' ? 'github-dark' : 'github-light',
-    transformers: [panelBackground],
+    transformers: [panelBackground, contrastFix(theme)],
   })
 }
 

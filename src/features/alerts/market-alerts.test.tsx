@@ -79,6 +79,8 @@ describe('the market alert rows', () => {
     expect(link).toHaveAttribute('href', '/p/p9#reviews')
     expect(link).toHaveTextContent(`${isolate('Omar')} rated your listing`)
     expect(within(li).getByRole('img', { name: '4 stars out of 5' })).toBeInTheDocument()
+    // The stars sit outside the link, so the link names them as its description (a screen reader reads both).
+    expect(link).toHaveAttribute('aria-describedby', within(li).getByRole('img', { name: '4 stars out of 5' }).id)
     expect(within(li).getByText('Works well')).toBeInTheDocument()
   })
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { StarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -86,10 +86,10 @@ interface AlertItemProps {
 }
 
 /** The stars of a rating (MK-spec §4): five outlines, the first `value` filled; the name says how many. Never mirrored. */
-function Stars({ value }: { value: number }) {
+function Stars({ value, id }: { value: number; id: string }) {
   const { t } = useTranslation()
   return (
-    <span role="img" aria-label={t('alerts.stars', { count: value })} dir="ltr" className="inline-flex items-center gap-0.5 text-brand-text">
+    <span id={id} role="img" aria-label={t('alerts.stars', { count: value })} dir="ltr" className="inline-flex items-center gap-0.5 text-brand-text">
       {[1, 2, 3, 4, 5].map((n) => (
         <StarIcon key={n} aria-hidden className={cn('size-4', n <= value && 'fill-current')} />
       ))}
@@ -124,8 +124,10 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const link = useRef<HTMLAnchorElement>(null)
+  const starsId = useId()
   const { key, values, reaction } = describeNotification(alert, actors, { requestStatus: alert.requestStatus, conversationName: alert.conversationName })
   const unread = !alert.readAt
+  const stars = alert.type === 'listing_reviewed' ? alert.stars : undefined
   const answerable = alert.type === 'friend_request' && alert.requestStatus === 'pending'
   const actor = actors[0]
   // A declined request takes its row with it; a row that is opened or read moves, and the page keeps the focus.
@@ -149,6 +151,7 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
             <Link
               ref={link}
               to={pathOf(alert, actor)}
+              aria-describedby={stars ? starsId : undefined}
               onClick={onOpen}
               className="max-w-full text-body break-words after:absolute after:inset-0 after:rounded-card"
             >
@@ -158,7 +161,7 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
               {shortAgoPhrase(alert.updatedAt, t, i18n.language)}
             </time>
           </div>
-          {alert.type === 'listing_reviewed' && alert.stars ? <Stars value={alert.stars} /> : null}
+          {stars ? <Stars value={stars} id={starsId} /> : null}
           {alert.quote ? (
             <p
               data-slot="alert-quote"

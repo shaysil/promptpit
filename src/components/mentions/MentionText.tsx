@@ -18,7 +18,7 @@ function Plain({ text, links }: { text: string; links: boolean }): ReactNode {
   if (!links) return text
   return linkify(text).map((part, i) =>
     part.type === 'link' ? (
-      <a key={i} href={part.value} dir="ltr" target="_blank" rel="noopener noreferrer" className="break-all text-brand-text underline">
+      <a key={i} data-slot="user-link" href={part.value} dir="ltr" target="_blank" rel="noopener noreferrer" className="break-all text-brand-text underline">
         {part.value}
       </a>
     ) : (
