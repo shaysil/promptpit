@@ -854,8 +854,9 @@ All of these are **server-only**: never `VITE_`-prefixed, never read in `src/`, 
 - Visible focus rings. Full keyboard navigation on desktop.
 - Dialogs trap focus and return it on close, and they have labels.
 - Live regions announce the result of actions such as "Copied" and "Posted".
-- Touch targets are at least 44×44 px.
-- Reduced motion is respected.
+- Touch targets are at least 44×44 px. Two exemptions, both content that other people wrote (WCAG 2.5.8 "inline" for the first): a URL link inside a caption, comment or chat message (`data-slot="user-link"`), and the links of a repository README in the code viewer. Every link or button the app builds itself, also one inside a sentence ("Name and 2 others"), is 44 px. `tests/e2e/targets.ts` applies this rule.
+- Reduced motion is respected: overlays only fade, nothing slides or zooms, no endless animation (`tests/e2e/a11y-modes.spec.ts`).
+- The audit is `tests/e2e/a11y-screens.spec.ts` (axe, WCAG 2.0 to 2.2 A and AA plus best practices, every screen and state, en and he, light and dark, phone and desktop) and `a11y-modes.spec.ts` (320 px reflow, 200% zoom, text spacing, reduced motion, focus ring and focus not obscured, Escape and focus return).
 
 ### 10.2 Performance
 - At most 225 KB gzip of JS for the initial feed route (`npm run size`, part of `verify`; amended 2026-12-12, §13.1).

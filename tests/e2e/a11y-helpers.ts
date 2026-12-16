@@ -6,19 +6,31 @@ import { expect } from './fixtures.ts'
 /** WCAG 2.0 to 2.2, levels A and AA (SPEC §10.1), plus axe's best practices (landmarks, regions, heading order, ...). */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']
 
+/** Rules switched off for the whole audit, each with the reason. A WCAG rule is never listed here. None now. */
+export const WAIVED_RULES: Readonly<Record<string, string>> = {}
+
 /**
- * Best-practice rules that do not apply to this app, each with the reason. A WCAG rule is never listed here.
- * - `page-has-heading-one`: a dialog or a viewer opens over a page that has its own h1; the rule runs on whole documents.
+ * `aria-allowed-role` (best practice, no WCAG criterion) is kept on; only this one node shape is let through: the mention and
+ * chat boxes are textareas with role=combobox, the ARIA 1.2 pattern for a text box with a suggestion list. ARIA in HTML does
+ * not list it for textarea, but every screen reader supports it.
  */
-export const WAIVED_RULES: Readonly<Record<string, string>> = {
-  'aria-allowed-role':
-    'The mention and chat boxes are textareas with role=combobox (the ARIA 1.2 pattern for a text box with a suggestion list). ARIA in HTML does not list it for textarea, but every screen reader supports it; best practice only, no WCAG criterion.',
-}
+const isTextareaCombobox = (html: string) => /^<textarea\b/.test(html) && /\brole="combobox"/.test(html)
 
 /** The focus sentinels of Base UI popups: aria-hidden, tabindex 0, no content. They forward focus; they are not controls. */
 const LIBRARY_GUARDS = '[data-base-ui-focus-guard]'
 /** Popups portal out of `main`, so the region rule flags them; they are widgets opened by a control, not page content. */
-const POPUP = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"], [data-base-ui-inert], [data-slot$="popup"], [data-slot$="content"]'
+const POPUP_SLOTS = [
+  'dropdown-menu-content',
+  'dropdown-menu-sub-content',
+  'popover-content',
+  'select-content',
+  'tooltip-content',
+  'dialog-content',
+  'sheet-content',
+  'drawer-content',
+  'drawer-popup',
+]
+const POPUP = POPUP_SLOTS.map((slot) => `[data-slot="${slot}"]`).join(', ')
 
 /** The screen really is in the language and theme of the run, so the audit does not read the wrong one. */
 export async function expectLangTheme(page: Page, lang: 'en' | 'he', theme: 'light' | 'dark') {
@@ -59,6 +71,7 @@ export async function axeViolations(page: Page, options: { include?: string } = 
   return violations.flatMap((v) =>
     v.nodes.flatMap((n) => {
       if (v.id === 'region' && popups[next++]) return []
+      if (v.id === 'aria-allowed-role' && isTextareaCombobox(n.html)) return []
       return [`${v.id} (${v.impact}): ${n.target.join(' ')} :: ${(n.failureSummary ?? '').split('\n').slice(1, 3).join(' ').trim()}`]
     }),
   )

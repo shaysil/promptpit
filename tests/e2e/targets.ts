@@ -17,13 +17,10 @@ export const smallTargets = async (page: Page) => {
     elements.flatMap((el) => {
       const box = el.getBoundingClientRect()
       if (box.width <= 1 && box.height <= 1) return [] // visually hidden until focused (the skip link)
-      // WCAG 2.5.8 "inline": a link inside a sentence takes its size from the line (README and comment prose).
-      const inSentence =
-        el.tagName === 'A' &&
-        getComputedStyle(el).display === 'inline' &&
-        Array.from(el.parentElement?.childNodes ?? []).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 1)
-      // The README of a repository is the repository's own page, shown as it is: its links (badges, list links) are content, not controls.
-      if (inSentence || el.closest('[data-slot="readme"]')) return []
+      // SPEC §10.1: two exemptions, both content that other people wrote. A link inside a caption, comment or message
+      // (`user-link`) takes its size from the line (WCAG 2.5.8 "inline"), and a repository README is shown as it is.
+      // Every link the app builds itself, in a sentence or not, must be 44 px.
+      if (el.getAttribute('data-slot') === 'user-link' || el.closest('[data-slot="readme"]')) return []
       const after = getComputedStyle(el, '::after')
       const grown = after.content !== 'none' && after.position === 'absolute'
       const width = Math.max(box.width, grown ? parseFloat(after.width) || 0 : 0)
