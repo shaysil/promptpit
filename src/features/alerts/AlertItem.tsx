@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { StarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { NotificationWire } from '@shared/data-api.ts'
@@ -71,6 +72,7 @@ function pathOf(n: NotificationWire, actor: User | undefined): string {
   }
   if (!n.postId) return '/'
   const post = `/p/${encodeURIComponent(n.postId)}`
+  if (n.type === 'listing_reviewed') return `${post}#reviews`
   return n.type === 'mention' && n.commentId ? `${post}#${commentAnchor(n.commentId)}` : post
 }
 
@@ -79,6 +81,18 @@ interface AlertItemProps {
   /** The people of `alert.actorIds`, in its order; an unknown one has an empty handle. */
   actors: User[]
   onOpen: () => void
+}
+
+/** The stars of a rating (MK-spec §4): five outlines, the first `value` filled; the name says how many. Never mirrored. */
+function Stars({ value }: { value: number }) {
+  const { t } = useTranslation()
+  return (
+    <span role="img" aria-label={t('alerts.stars', { count: value })} dir="ltr" className="inline-flex items-center gap-0.5 text-brand-text">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <StarIcon key={n} aria-hidden className={cn('size-4', n <= value && 'fill-current')} />
+      ))}
+    </span>
+  )
 }
 
 /** One row of Alerts (SPEC §7.4). The whole card opens what the alert is about, through its sentence. */
@@ -120,6 +134,7 @@ export function AlertItem({ alert, actors, onOpen }: AlertItemProps) {
               {shortAgoPhrase(alert.updatedAt, t, i18n.language)}
             </time>
           </div>
+          {alert.type === 'listing_reviewed' && alert.stars ? <Stars value={alert.stars} /> : null}
           {alert.quote ? (
             <p
               data-slot="alert-quote"
