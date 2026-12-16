@@ -122,7 +122,7 @@ export function PostCardView({
       </div>
       {hasCounts ? (
         <div data-slot="counts-row" className="flex min-h-11 items-center justify-between gap-3 px-4">
-          <LikersLine name={likerName} count={post.likeCount} onOpen={onOpenLikers} className="min-w-0" />
+          <LikersLine name={likerName} count={post.likeCount} reactions={post.topReactions} onOpen={onOpenLikers} className="min-w-0" />
           {post.commentCount > 0 ? (
             onComment ? (
               <button type="button" onClick={onComment} className={commentsStyle}>

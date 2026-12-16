@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import type { Reaction } from '@shared/rules/reactions.ts'
 import i18n, { initI18n } from '@/i18n'
 import he from '@/i18n/he.json'
 import type { Notification } from '@/data/types'
@@ -10,7 +11,7 @@ beforeAll(async () => {
   await i18n.loadLanguages('he') // Hebrew is loaded on demand (src/i18n/index.ts); these tests read it by name.
 })
 
-const alert = (type: Notification['type'], actorIds: string[]): Notification => ({
+const alert = (type: Notification['type'], actorIds: string[]): Notification & { reaction?: Reaction | 'mixed' } => ({
   id: 'n1',
   recipientId: 'me',
   type,
@@ -21,7 +22,7 @@ const alert = (type: Notification['type'], actorIds: string[]): Notification => 
 const people = (...names: string[]) => names.map((displayName) => ({ displayName }))
 const [omar, maya] = [isolate('Omar'), isolate('Maya')]
 
-const text = (n: Notification, names: string[], requestStatus?: 'pending' | 'accepted', lng = 'en', conversationName?: string) => {
+const text = (n: Notification & { reaction?: Reaction | 'mixed' }, names: string[], requestStatus?: 'pending' | 'accepted', lng = 'en', conversationName?: string) => {
   const { key, values } = describeNotification(n, people(...names), { requestStatus, ...(conversationName ? { conversationName } : {}) })
   return i18n.t(key as never, { ...values, lng }) as unknown as string
 }
@@ -44,6 +45,40 @@ describe('describeNotification (SPEC §6.10)', () => {
     expect(text(five, ['Omar'], undefined, 'he')).toBe(
       he.alerts.comment.many_other.replace('{{a}}', omar).replace('{{count}}', '4'),
     )
+  })
+
+  describe('reactions (UX-spec §8.7)', () => {
+    const like = (reaction?: Reaction | 'mixed', ids = ['a']) => ({ ...alert('like', ids), ...(reaction ? { reaction } : {}) })
+    const fire = isolate('\u{1F525}')
+
+    it('names the glyph for one, two and many actors who all used the same reaction', () => {
+      expect(text(like('fire'), ['Omar'])).toBe(`${omar} reacted ${fire} to your post`)
+      expect(text(like('fire', ['a', 'b']), ['Omar', 'Maya'])).toBe(`${omar} and ${maya} reacted ${fire} to your post`)
+      expect(text(like('fire', ['a', 'b', 'c']), ['Omar', 'Maya', 'Ben'])).toBe(`${omar} and 2 others reacted ${fire} to your post`)
+      expect(text(like('fire', ['a', 'b', 'c', 'd']), ['Omar'])).toBe(`${omar} and 3 others reacted ${fire} to your post`)
+    })
+
+    it('says only "reacted" when the reactions differ', () => {
+      expect(text(like('mixed'), ['Omar'])).toBe(`${omar} reacted to your post`)
+      expect(text(like('mixed', ['a', 'b']), ['Omar', 'Maya'])).toBe(`${omar} and ${maya} reacted to your post`)
+      expect(text(like('mixed', ['a', 'b', 'c']), ['Omar', 'Maya', 'Ben'])).toBe(`${omar} and 2 others reacted to your post`)
+    })
+
+    it('keeps the old "liked" for all-like groups, with no data, and for other alert types', () => {
+      expect(text(like(), ['Omar'])).toBe(`${omar} liked your post`)
+      expect(text(like('like'), ['Omar'])).toBe(`${omar} liked your post`)
+      expect(describeNotification(like('like'), people('Omar'), {}).key).toBe('alerts.like.single')
+      expect(describeNotification({ ...alert('comment', ['a']), reaction: 'fire' } as Notification, people('Omar'), {}).key).toBe('alerts.comment.single')
+    })
+
+    it('has the Hebrew sentences, with the glyph isolated and the plural for two others', () => {
+      expect(text(like('fire'), ['Omar'], undefined, 'he')).toBe(he.alerts.reaction.single.replace('{{a}}', omar).replace('{{glyph}}', fire))
+      expect(text(like('fire', ['a', 'b', 'c']), ['Omar', 'Maya', 'Ben'], undefined, 'he')).toBe(
+        he.alerts.reaction.many_two.replace('{{a}}', omar).replace('{{glyph}}', fire),
+      )
+      expect(text(like('mixed', ['a', 'b', 'c']), ['Omar', 'Maya', 'Ben'], undefined, 'he')).toBe(he.alerts.reactionMixed.many_two.replace('{{a}}', omar))
+      expect(he.alerts.reaction.single).toContain('{{glyph}}')
+    })
   })
 
   it('a friend request reads as sent while it waits and as friends once accepted', () => {

@@ -8,7 +8,7 @@ import { DataError, useCurrentUser, useData, type AlertPrefs } from '@/data'
 import { useAlertPrefs } from '@/data/screen-hooks'
 import { SettingsSection } from './SettingsSection'
 
-const TYPES = ['like', 'comment', 'mention', 'friend_request', 'friend_accept', 'friend_post'] as const
+const TYPES = ['like', 'comment', 'mention', 'friend_request', 'friend_accept', 'friend_post', 'listing_saved', 'listing_reviewed'] as const
 type AlertType = (typeof TYPES)[number]
 
 /** A switch per alert type (SPEC §6.10, §6.11; Mentions, IM-spec §5, is on until it is turned off). An alert type that is off creates no alerts for you, on the server. */
