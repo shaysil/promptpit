@@ -42,6 +42,16 @@
       "copyButton": "העתקה",
       "showFull": "הצגת הפרומפט המלא"
     },
+    "code": {
+      "label": "קוד",
+      "groupLabel": "קוד, {{language}}",
+      "copy": "העתקה של הקוד",
+      "copied": "הועתק",
+      "copyFailed": "לא ניתן היה להעתיק את הקוד. אפשר לנסות שוב.",
+      "copyButton": "העתקה",
+      "showAll": "הצגת כל הקוד",
+      "source": "מקור הקוד"
+    },
     "output": "פלט",
     "showMore": "הצגת עוד",
     "by": "מאת {{name}}",

@@ -3,7 +3,7 @@
 // `shadow-dialog` or `shadow-card` would never replace a stock radius or shadow. Keep these lists in step with tokens.css
 // (src/lib/utils.test.ts checks them against it). This file has no imports: `scripts/cn-build.mjs` loads it to compile
 // the merge tables (src/lib/cn-tables.ts), and those tables are what utils.ts uses.
-export const TYPE_ROLES = ['title', 'heading', 'body', 'name', 'label', 'meta', 'small', 'code']
+export const TYPE_ROLES = ['title', 'heading', 'body', 'name', 'label', 'meta', 'small', 'tab', 'code']
 export const RADII = ['pill', 'card', 'panel']
 export const SHADOWS = ['dialog', 'card', 'tabbar']
 

@@ -40,6 +40,16 @@
       "copyButton": "Copy prompt",
       "showFull": "Show full prompt"
     },
+    "code": {
+      "label": "Code",
+      "groupLabel": "Code, {{language}}",
+      "copy": "Copy code",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy the code. Try again.",
+      "copyButton": "Copy code",
+      "showAll": "Show all code",
+      "source": "Code source"
+    },
     "output": "Output",
     "showMore": "Show more",
     "by": "by {{name}}",

@@ -42,6 +42,13 @@ interface PostCardViewProps {
   className?: string
 }
 
+/** What Copy takes from a post: a prompt, or the code of a Code post, byte for byte. */
+function copyOf(post: Post): { text: string; kind: 'prompt' | 'code' } | undefined {
+  if (post.type === 'prompt') return { text: post.prompt, kind: 'prompt' }
+  if (post.type === 'code') return { text: post.code, kind: 'code' }
+  return undefined
+}
+
 /**
  * The post card, one form everywhere (SPEC §6.4.3, NETWORK §4): header, caption, body by type, the counts row (absent
  * with no likes and no comments) and the action bar. Full-bleed on phones: no radius, no side borders and no shadow,
@@ -116,7 +123,7 @@ export function PostCardView({
         onToggleLike={onToggleLike}
         href={href}
         onComment={onComment}
-        prompt={post.type === 'prompt' ? post.prompt : undefined}
+        copy={copyOf(post)}
       />
       {children ? <div className="flex flex-col gap-3 px-4 pt-2 pb-4">{children}</div> : null}
     </article>

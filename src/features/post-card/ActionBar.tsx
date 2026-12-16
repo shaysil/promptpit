@@ -3,7 +3,7 @@ import { CheckIcon, CopyIcon, HeartIcon, MessageCircleIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
-import { useCopyPrompt } from './useCopyPrompt'
+import { useCopyText } from './useCopyText'
 
 /** Router state of a card's Comment link: the post page then puts the focus in the comment field. */
 const FOCUS_COMMENT_STATE = { focusComment: true } as const
@@ -17,23 +17,23 @@ interface ActionBarProps {
   /** The post page; on the post page itself, `onComment` moves focus to the comment field instead. */
   href: string
   onComment?: () => void
-  /** The prompt, on prompt posts: adds Copy prompt. */
-  prompt?: string
+  /** The text of a prompt or Code post: adds Copy prompt or Copy code. `onCopied` runs after a copy that worked. */
+  copy?: { text: string; kind: 'prompt' | 'code'; onCopied?: () => void }
 }
 
-function CopyPrompt({ prompt }: { prompt: string }) {
+function CopyText({ text, kind, onCopied }: NonNullable<ActionBarProps['copy']>) {
   const { t } = useTranslation()
-  const { copied, copy } = useCopyPrompt(prompt)
+  const { copied, copy } = useCopyText(text, kind, onCopied)
   const Icon = copied ? CheckIcon : CopyIcon
   return (
     <div className="contents">
       {/* A short visible label (a third of a phone is narrow); the full action is the accessible name. */}
-      <button type="button" onClick={copy} aria-label={copied ? undefined : t('postCard.prompt.copy')} className={BUTTON}>
+      <button type="button" onClick={copy} aria-label={copied ? undefined : t(`postCard.${kind}.copy`)} className={BUTTON}>
         <Icon aria-hidden className="size-5 shrink-0" />
-        <span className="min-w-0 truncate">{copied ? t('postCard.prompt.copied') : t('postCard.prompt.copyButton')}</span>
+        <span className="min-w-0 truncate">{copied ? t(`postCard.${kind}.copied`) : t(`postCard.${kind}.copyButton`)}</span>
       </button>
       <span className="sr-only" role="status" aria-live="polite">
-        {copied ? t('postCard.prompt.copied') : ''}
+        {copied ? t(`postCard.${kind}.copied`) : ''}
       </span>
     </div>
   )
@@ -41,10 +41,10 @@ function CopyPrompt({ prompt }: { prompt: string }) {
 
 /**
  * The card's action bar (NETWORK §4): a 1 px `--line` on top, inset 8 px, equal-width 44 px buttons with a 20 px icon
- * and a 14/600 `--muted` label: Like (`aria-pressed`; liked is filled `--brand-text`), Comment, and on prompt posts
- * Copy prompt, which reads "Copied" for 2 s.
+ * and a 14/600 `--muted` label: Like (`aria-pressed`; liked is filled `--brand-text`), Comment, and on prompt and Code posts
+ * Copy prompt or Copy code, which reads "Copied" for 2 s.
  */
-export function ActionBar({ liked, onToggleLike, href, onComment, prompt }: ActionBarProps) {
+export function ActionBar({ liked, onToggleLike, href, onComment, copy }: ActionBarProps) {
   const { t } = useTranslation()
   // The like "pop" (SPEC §6.7, §7.3): only after the viewer's own like, never for a post that arrives liked.
   const [popping, setPopping] = useState(false)
@@ -61,7 +61,7 @@ export function ActionBar({ liked, onToggleLike, href, onComment, prompt }: Acti
   return (
     <div
       data-slot="action-bar"
-      className={cn('relative mx-2 grid border-t border-line py-1', prompt === undefined ? 'grid-cols-2' : 'grid-cols-3')}
+      className={cn('relative mx-2 grid border-t border-line py-1', copy === undefined ? 'grid-cols-2' : 'grid-cols-3')}
     >
       <button type="button" aria-pressed={liked} onClick={like} className={cn(BUTTON, liked && 'text-brand-text')}>
         <HeartIcon
@@ -80,7 +80,7 @@ export function ActionBar({ liked, onToggleLike, href, onComment, prompt }: Acti
           {comment}
         </Link>
       )}
-      {prompt !== undefined ? <CopyPrompt prompt={prompt} /> : null}
+      {copy ? <CopyText {...copy} /> : null}
     </div>
   )
 }

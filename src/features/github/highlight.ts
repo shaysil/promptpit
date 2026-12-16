@@ -5,6 +5,9 @@ import type { HighlighterCore, LanguageRegistration, ShikiTransformer } from 'sh
 
 export type ViewerLanguage = 'ts' | 'tsx' | 'js' | 'jsx' | 'json' | 'css' | 'html' | 'md' | 'py' | 'sh' | 'yaml'
 
+/** What a Code post can be coloured as (MK-spec §1): the viewer's languages and a few more, each loaded only when used. */
+export type CodeGrammar = ViewerLanguage | 'sql' | 'go' | 'rust' | 'java' | 'c' | 'cpp' | 'csharp' | 'php' | 'ruby'
+
 const EXTENSIONS: Record<string, ViewerLanguage> = {
   ts: 'ts',
   mts: 'ts',
@@ -29,8 +32,8 @@ const EXTENSIONS: Record<string, ViewerLanguage> = {
 
 type LangModule = Promise<{ default: LanguageRegistration[] }>
 
-/** Shiki's grammar for each viewer language, and the name it is registered under. */
-const GRAMMARS: Record<ViewerLanguage, { name: string; load: () => LangModule }> = {
+/** Shiki's grammar for each language, and the name it is registered under. */
+const GRAMMARS: Record<CodeGrammar, { name: string; load: () => LangModule }> = {
   ts: { name: 'typescript', load: () => import('shiki/langs/typescript.mjs') },
   tsx: { name: 'tsx', load: () => import('shiki/langs/tsx.mjs') },
   js: { name: 'javascript', load: () => import('shiki/langs/javascript.mjs') },
@@ -42,6 +45,15 @@ const GRAMMARS: Record<ViewerLanguage, { name: string; load: () => LangModule }>
   py: { name: 'python', load: () => import('shiki/langs/python.mjs') },
   sh: { name: 'shellscript', load: () => import('shiki/langs/shellscript.mjs') },
   yaml: { name: 'yaml', load: () => import('shiki/langs/yaml.mjs') },
+  sql: { name: 'sql', load: () => import('shiki/langs/sql.mjs') },
+  go: { name: 'go', load: () => import('shiki/langs/go.mjs') },
+  rust: { name: 'rust', load: () => import('shiki/langs/rust.mjs') },
+  java: { name: 'java', load: () => import('shiki/langs/java.mjs') },
+  c: { name: 'c', load: () => import('shiki/langs/c.mjs') },
+  cpp: { name: 'cpp', load: () => import('shiki/langs/cpp.mjs') },
+  csharp: { name: 'csharp', load: () => import('shiki/langs/csharp.mjs') },
+  php: { name: 'php', load: () => import('shiki/langs/php.mjs') },
+  ruby: { name: 'ruby', load: () => import('shiki/langs/ruby.mjs') },
 }
 
 /** Longer files are shown as plain text: tokenizing them would hold the main thread for seconds. */
@@ -76,12 +88,12 @@ function getHighlighter(): Promise<HighlighterCore> {
   return highlighter
 }
 
-const loaded = new Map<ViewerLanguage, Promise<void>>()
+const loaded = new Map<CodeGrammar, Promise<void>>()
 
 /** Words, a string, a number, punctuation and a comment: enough to compile the patterns most lines use. */
 const WARM_UP = 'const a = { b: "c", d: 1 } // e\nexport default a'
 
-function loadLanguage(core: HighlighterCore, lang: ViewerLanguage): Promise<void> {
+function loadLanguage(core: HighlighterCore, lang: CodeGrammar): Promise<void> {
   let done = loaded.get(lang)
   if (!done) {
     done = GRAMMARS[lang]
@@ -114,18 +126,22 @@ const panelBackground: ShikiTransformer = {
 }
 
 /**
- * The file as Shiki HTML: `<pre class="shiki ..."><code>` with one `<span class="line">` per line (the viewer numbers
- * them with CSS). A file with no known language, or a very long one, is plain text in the same markup. Shiki escapes the
- * code, so the HTML holds no markup from the file.
+ * The code as Shiki HTML: `<pre class="shiki ..."><code>` with one `<span class="line">` per line (the viewer numbers
+ * them with CSS). No grammar, or a very long text, is plain text in the same markup. Shiki escapes the code, so the HTML
+ * holds no markup from the code. A final newline ends the last line; it is not an empty line of its own (as on GitHub).
  */
-export async function highlight(code: string, path: string, theme: 'light' | 'dark'): Promise<string> {
+export async function highlightCode(code: string, grammar: CodeGrammar | null, theme: 'light' | 'dark'): Promise<string> {
   const core = await getHighlighter()
-  const language = code.length > HIGHLIGHT_MAX_CHARS ? null : languageFor(path)
+  const language = code.length > HIGHLIGHT_MAX_CHARS ? null : grammar
   if (language) await loadLanguage(core, language)
-  // A file's final newline ends its last line; it is not an empty line of its own (as on GitHub).
   return core.codeToHtml(code.replace(/\r?\n$/, ''), {
     lang: language ? GRAMMARS[language].name : 'text',
     theme: theme === 'dark' ? 'github-dark' : 'github-light',
     transformers: [panelBackground],
   })
+}
+
+/** A file of the viewer as Shiki HTML: `highlightCode` with the language from the path. */
+export function highlight(code: string, path: string, theme: 'light' | 'dark'): Promise<string> {
+  return highlightCode(code, languageFor(path), theme)
 }
