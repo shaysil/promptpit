@@ -211,6 +211,42 @@ for (const lang of ['en', 'he'] as const) {
   })
 }
 
+// Long names (UX.9): a very long Hebrew name in an alert and in the likers row shows whole at 390 px (it wraps; nothing is cut).
+const LONG_HE = 'אברהם־יצחק בן־ציון מנחם־מנדל שלמה־זלמן אלכסנדר־זיסקינד ממשפחת הכהן־גרוסמן'
+for (const lang of ['en', 'he'] as const) {
+  test.describe(`long names (${lang})`, () => {
+    test.use({ lang })
+    test('a long name wraps in the alert and in the likers row at 390 px', async ({ people }, testInfo) => {
+      test.skip(testInfo.project.name !== 'phone', 'the phone project (390 px)')
+      test.slow()
+      const t = STRINGS[lang]
+      const [ann, bo] = await people('a11y-m-ln', 2)
+      const renamed = await ann!.api.post('/api/data/me/onboarding', { data: { handle: ann!.handle, displayName: LONG_HE } })
+      expect(renamed.ok(), await renamed.text()).toBe(true)
+      const created = await bo!.api.post('/api/data/posts', { data: { type: 'text', caption: `Long ${bo!.handle}` } })
+      const id: string = (await created.json()).data.id
+      expect((await ann!.api.put(`/api/data/posts/${id}/like`, { data: {} })).ok()).toBe(true)
+      const cut = (page: Page, scope: string) =>
+        page.locator(scope).evaluate((root) =>
+          Array.from(root.querySelectorAll<HTMLElement>('a, p, span, div'))
+            .filter((el) => el.clientWidth > 0 && el.textContent?.includes('אברהם') && el.children.length === 0 && el.scrollWidth > el.clientWidth + 1)
+            .map((el) => `${el.tagName.toLowerCase()} "${el.textContent?.slice(0, 20)}"`),
+        )
+      await bo!.page.goto('/alerts')
+      await expect(bo!.page.locator('main li').first()).toBeVisible()
+      await expect(bo!.page.getByRole('link', { name: /אברהם/ }).first()).toBeVisible()
+      expect(await sideways(bo!.page)).toBeLessThanOrEqual(0)
+      expect(await cut(bo!.page, 'main')).toEqual([])
+      await bo!.page.goto(`/p/${id}?view=likers&post=${id}`)
+      const dialog = bo!.page.getByRole('dialog', { name: t.likers.title })
+      await expect(dialog.getByText(/אברהם/).first()).toBeVisible()
+      await settle(bo!.page)
+      expect(await cut(bo!.page, '[role="dialog"]')).toEqual([])
+      expect(await sideways(bo!.page)).toBeLessThanOrEqual(0)
+    })
+  })
+}
+
 // Reduced motion: the overlays only fade (SPEC §7.3, index.css), and nothing animates without end.
 test.describe('reduced motion', () => {
   const watch = (page: Page) =>
@@ -281,6 +317,39 @@ test.describe('reduced motion', () => {
         }
         expect(bad).toEqual([])
       })
+    })
+  }
+
+  for (const lang of ['en', 'he'] as const) {
+    test.describe(`bubble and pop (${lang})`, () => {
+    test.use({ lang })
+    test(`the bubble panel and the reaction pop do not move (${lang})`, async ({ page, people }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'the bubble is from 1120 px')
+      test.slow()
+      const t = STRINGS[lang]
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await watch(page)
+      await page.goto('/people')
+      await page.getByRole('button', { name: new RegExp(`^${t.dock.bubble.open}`) }).click()
+      await expect(page.getByRole('dialog', { name: t.dock.listTitle })).toBeVisible()
+      await settle(page)
+      expect(await motion(page), 'the bubble panel').toEqual([])
+      // A reaction chosen from the picker pops the Like button; a person made for the test likes a friend's post.
+      const [ann, bo] = await people('a11y-m-rp', 2)
+      await ann!.page.emulateMedia({ reducedMotion: 'reduce' })
+      await watch(ann!.page)
+      const created = await bo!.api.post('/api/data/posts', { data: { type: 'text', caption: `Pop ${bo!.handle}` } })
+      const id: string = (await created.json()).data.id
+      await ann!.page.goto(`/p/${id}`)
+      const like = ann!.page.locator('[data-slot="post-card"]').getByRole('button', { name: t.postCard.like, exact: true })
+      await like.click()
+      await expect(like).toHaveAttribute('aria-pressed', 'true')
+      await like.focus()
+      await ann!.page.keyboard.press('ArrowUp')
+      await ann!.page.getByLabel(t.reactions.pickerLabel).first().getByRole('button').first().click()
+      await settle(ann!.page)
+      expect(await motion(ann!.page), 'the picker and the pop').toEqual([])
+    })
     })
   }
 
