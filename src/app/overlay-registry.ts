@@ -15,6 +15,8 @@ export const overlayRegistry: Partial<
   image: lazy(() => import('@/features/media/ImageViewer').then((m) => ({ default: m.ImageViewer }))),
   // "Send in a message" (RC-spec §4): fetched when the post menu's item is chosen.
   share: lazy(() => import('@/features/messages/SharePicker').then((m) => ({ default: m.SharePicker }))),
+  // "List in the market" / "Edit listing" (MK-spec §2): fetched when the post menu's item is chosen, with the market strings.
+  listing: lazy(() => import('@/features/market/load').then((m) => m.loadListingDialog())),
   // The avatar crop (IM-spec §2): fetched when a photo is picked in Settings.
   avatar: lazy(() => import('@/features/settings/sections/AvatarCrop').then((m) => ({ default: m.AvatarCrop }))),
 }

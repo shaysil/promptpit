@@ -7,7 +7,7 @@ import { LISTING_CATEGORIES, MARKET, normalizeTag } from '@shared/rules/market.t
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { useTagSuggestions } from '@/data'
+import { useTagSuggestions } from '@/data/market-hooks'
 import { Counter, Field } from '@/features/composer/fields/Field'
 import { Suggest } from '@/features/composer/fields/Suggest'
 import type { ErrorKey } from '@/features/composer/validate'
@@ -23,6 +23,8 @@ interface ListingFieldsProps {
   errors: Partial<Record<ListingFieldName, ErrorKey>>
   /** A field was left (so its message may show). */
   touch?(name: ListingFieldName): void
+  /** Only the fields, with no switch and no frame: the listing dialog (the switch is the dialog itself). */
+  bare?: boolean
 }
 
 /** Waits for the typing to stop before the tag suggestions are asked for. */
@@ -39,7 +41,7 @@ function useDebounced(value: string, ms: number): string {
  * "List in the market" (MK-spec §2): a switch, and under it, when on, the title, category, tags and notes of the listing.
  * The composer sends them with the post, so Post waits until they are valid. Nothing is asked of the server while the switch is off.
  */
-export function ListingFields({ value, onChange, isTemplate, errors, touch }: ListingFieldsProps) {
+export function ListingFields({ value, onChange, isTemplate, errors, touch, bare = false }: ListingFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const set = (patch: Partial<ListingDraft>) => onChange({ ...value, ...patch })
@@ -47,14 +49,19 @@ export function ListingFields({ value, onChange, isTemplate, errors, touch }: Li
   const notesLength = charCount(value.notes.trim())
 
   return (
-    <section aria-labelledby={`${id}-switch`} className="flex min-w-0 flex-col gap-4 rounded-panel border border-line p-3.5">
-      <div className="flex items-center gap-3">
-        <span id={`${id}-switch`} className="min-w-0 flex-1 text-label text-ink">
-          {t('composer.listing.switch')}
-        </span>
-        <Switch aria-labelledby={`${id}-switch`} checked={value.on} onCheckedChange={(on) => set({ on })} />
-      </div>
-      {value.on ? (
+    <section
+      aria-labelledby={bare ? undefined : `${id}-switch`}
+      className={bare ? 'flex min-w-0 flex-col gap-4' : 'flex min-w-0 flex-col gap-4 rounded-panel border border-line p-3.5'}
+    >
+      {bare ? null : (
+        <div className="flex items-center gap-3">
+          <span id={`${id}-switch`} className="min-w-0 flex-1 text-label text-ink">
+            {t('composer.listing.switch')}
+          </span>
+          <Switch aria-labelledby={`${id}-switch`} checked={value.on} onCheckedChange={(on) => set({ on })} />
+        </div>
+      )}
+      {bare || value.on ? (
         <>
           <Field
             label={t('composer.listing.title')}

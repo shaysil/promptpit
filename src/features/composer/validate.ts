@@ -228,13 +228,13 @@ function candidate(state: ComposerState, detection: Detection): unknown {
 }
 
 /** The listing as the server takes it. The category may still be unchosen: the field rules say so before this is sent. */
-function listingInput(draft: ListingDraft): ListingInput {
+export function listingInput(draft: ListingDraft): ListingInput {
   const notes = draft.notes.trim()
   return { title: draft.title.trim(), category: draft.category as ListingInput['category'], tags: draft.tags, ...(notes ? { notes } : {}) }
 }
 
 /** The problems of the listing fields, when the listing is on (MK-spec §2). */
-function listingErrors(draft: ListingDraft, detection: Detection): FieldErrors {
+export function listingErrors(draft: ListingDraft, detection: Detection): FieldErrors {
   const errors: FieldErrors = {}
   const title = draft.title.trim()
   if (!title) errors.listingTitle = 'composer.error.listingTitle'

@@ -1,14 +1,21 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeftIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { buttonVariants } from '@/components/ui/button'
-import { usePost } from '@/data'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useCurrentUser, usePost } from '@/data'
 import type { Post } from '@/data/types'
 import { CommentComposer } from '@/features/engagement/CommentComposer'
 import { CommentList } from '@/features/engagement/CommentList'
 import { PostCard, PostCardSkeleton } from '@/features/post-card/PostCard'
+
+// A listed post's market panel, usage notes and Comments | Reviews tabs are their own chunks, fetched with the market strings
+// only for a listed post (MK-spec §5); the feed and a plain post never load them.
+const MarketPanel = lazy(() => import('@/features/market/load').then((m) => m.loadMarketPanel()))
+const ListingNotes = lazy(() => import('@/features/market/load').then((m) => m.loadListingNotes()))
+const MarketTabs = lazy(() => import('@/features/market/load').then((m) => m.loadMarketTabs()))
 
 /** Back to where the person came from; opened directly, to the feed. */
 function BackLink() {
@@ -45,6 +52,15 @@ function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
   const navigate = useNavigate()
   const { pathname, search, hash, state } = useLocation()
   const focusComment = (state as { focusComment?: boolean } | null)?.focusComment === true
+  const me = useCurrentUser()
+  const listed = post.listing?.listed === true
+  // A listing's page has Comments and Reviews (`#reviews` opens Reviews, MK-spec §5).
+  const [tab, setTab] = useState<'comments' | 'reviews'>(hash === '#reviews' ? 'reviews' : 'comments')
+  const [seenHash, setSeenHash] = useState(hash)
+  if (seenHash !== hash) {
+    setSeenHash(hash)
+    if (hash === '#reviews') setTab('reviews')
+  }
   // Arriving from a feed card's Comment: the field gets focus once, when it first appears (after the author loads).
   const setField = useCallback(
     (el: HTMLTextAreaElement | null) => {
@@ -62,16 +78,50 @@ function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
     if (arrived && focusComment) void navigate({ pathname, search, hash }, { replace: true, state: null, preventScrollReset: true })
   }, [arrived, focusComment, navigate, pathname, search, hash])
 
+  // Comment with the Reviews tab open shows the comments first, then the field.
+  function comment() {
+    if (tab === 'comments') return field.current?.focus()
+    setTab('comments')
+    requestAnimationFrame(() => field.current?.focus())
+  }
+  const comments = (
+    <>
+      <CommentList postId={post.id} onRemoved={() => field.current?.focus()} />
+      <CommentComposer postId={post.id} value={draft} onChange={onDraft} fieldRef={setField} />
+    </>
+  )
+
   return (
     <PostCard
       post={post}
       full
-      onComment={() => field.current?.focus()}
+      market={
+        listed
+          ? {
+              panel: (
+                <Suspense fallback={<Skeleton className="h-32" />}>
+                  <MarketPanel post={post} />
+                </Suspense>
+              ),
+              notes: (
+                <Suspense fallback={null}>
+                  <ListingNotes postId={post.id} />
+                </Suspense>
+              ),
+            }
+          : undefined
+      }
+      onComment={comment}
       onDeleted={() => void navigate('/', { replace: true })}
       className={BLEED}
     >
-      <CommentList postId={post.id} onRemoved={() => field.current?.focus()} />
-      <CommentComposer postId={post.id} value={draft} onChange={onDraft} fieldRef={setField} />
+      {listed ? (
+        <Suspense fallback={comments}>
+          <MarketTabs postId={post.id} isAuthor={me?.id === post.authorId} tab={tab} onTab={setTab} comments={comments} />
+        </Suspense>
+      ) : (
+        comments
+      )}
     </PostCard>
   )
 }

@@ -9,6 +9,69 @@
       "ui_components": "UI components",
       "templates": "Templates",
       "scripts_tools": "Scripts and tools"
+    },
+    "tabs": {
+      "comments": "Comments",
+      "reviews": "Reviews",
+      "label": "Comments and reviews"
+    },
+    "panel": {
+      "label": "Market listing",
+      "save": "Save",
+      "saveFailed": "Could not save. Try again.",
+      "saves_one": "{{count}} save",
+      "saves_other": "{{count}} saves",
+      "used_one": "{{count}} person used it",
+      "used_other": "{{count}} people used it",
+      "notes": "Usage notes",
+      "useTemplate": "Use this template",
+      "tag": "Tag: {{tag}}",
+      "unlistedNote": "Only you can see this. It is not in the market."
+    },
+    "rating": {
+      "new": "New",
+      "count_one": "{{count}} rating",
+      "count_other": "{{count}} ratings",
+      "average": "Average rating {{average}} out of 5",
+      "stars_one": "{{count}} star out of 5",
+      "stars_other": "{{count}} stars out of 5"
+    },
+    "reviews": {
+      "empty": "No reviews yet.",
+      "edited": "edited",
+      "loadMore": "Show more reviews",
+      "loading": "Loading reviews",
+      "failed": "The reviews did not load.",
+      "delete": "Delete the review by {{name}}",
+      "deleteTitle": "Delete this review?",
+      "deleteBody": "The person's rating is removed too.",
+      "yourRating": "Your rating",
+      "rateGroup": "Rate this listing",
+      "star_one": "{{count}} star",
+      "star_other": "{{count}} stars",
+      "reviewLabel": "Your review (optional)",
+      "saveReview": "Save review",
+      "removeRating": "Remove my rating",
+      "chooseStars": "Choose stars first, then add a review.",
+      "rateFailed": "Could not save your rating. Try again.",
+      "rateLimit": "Too many ratings in a short time. Wait a few minutes.",
+      "gone": "This listing is not in the market now.",
+      "tooLong": "The review is too long"
+    },
+    "listing": {
+      "titleNew": "List in the market",
+      "titleEdit": "Edit listing",
+      "description": "Choose how the post shows in the market.",
+      "submitNew": "List it",
+      "submitEdit": "Save listing",
+      "listed": "Listed in the market",
+      "saved": "Listing saved",
+      "notFound": "This post is not here.",
+      "cantList": "This post can't be listed in the market.",
+      "postChanged": "The post changed while you were editing. Close this and try again.",
+      "templateOnly": "Templates is only for template repositories. Choose another category.",
+      "removeFirst": "Remove it from the market first.",
+      "failed": "Could not save the listing. Try again."
     }
   },
   "composer": {
