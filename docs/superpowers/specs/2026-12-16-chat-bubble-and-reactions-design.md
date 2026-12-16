@@ -81,7 +81,7 @@ The owner said to take the recommended choice without waiting. **Every row below
 - The dock root already stands `fixed inset-x-0 bottom-0`, `justify-end`, `pe-4`, with the windows side by side and a rail of heads at the inline-end. The bubble is the **lowest item of the rail**: the rail is `flex-col-reverse`, so the bubble is its first child, 56 px wide, with 16 px under it (the rail's `pb-4`). Heads stack **above** the bubble.
 - Chat windows stand at the inline-start of the rail, bottom-aligned as today. The bubble is in the rail, so it never overlaps a window or a head. The dock always has a rail, so the windows move 68 px (56 plus the 12 px gap) toward the inline-start compared with today.
 - **Direction:** logical CSS only. In Hebrew the bubble is at the left corner. Pit inside is never mirrored.
-- **Page clearance:** `--dock-clearance` (set by `Dock`) becomes: an open window 440 px; else heads present 144 px (the bubble and one row of heads); else 88 px (the bubble). The page's bottom padding, the toasts and the install banner already read it.
+- **Page clearance:** `--dock-clearance` (set by `Dock`) becomes the larger of 440 px (when a window is open) and 88 px (the bubble and its 16 px) plus 56 px for each head (so one head 144 px, two heads 200 px). The page's bottom padding, the toasts and the install banner already read it.
 - **Layers:** the dock stays at `z-40`. Modal dialogs, sheets and viewers are above it and make the page inert, so the bubble is inert under them. Toasts keep their place via `--dock-clearance`.
 
 ### 6.3 Look

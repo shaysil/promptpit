@@ -175,19 +175,21 @@ const stored = () => {
 }
 
 describe('where the dock shows', () => {
-  it('has no landmark while it holds no window and no head', async () => {
+  it('is one labelled region even while it holds no window and no head, and the same element when a window comes', async () => {
     mount()
     await waitFor(() => expect(dockEl()).not.toBeNull())
-    expect(dockEl()!.tagName).toBe('DIV')
-    expect(screen.queryByRole('complementary')).toBeNull()
+    const before = dockEl()
+    expect(screen.getByRole('complementary', { name: en.dock.label })).toBe(before)
+    act(() => dockStore.open('c1'))
+    await screen.findByRole('dialog', { name: 'Omar Haddad' })
+    expect(dockEl()).toBe(before)
   })
 
-  it('is a labelled region along the bottom at the inline-end, from 1120 px, once it has a window or a head', async () => {
+  it('is a labelled region along the bottom at the inline-end, from 1120 px', async () => {
     dockStore.open('c1')
     mount()
     await waitFor(() => expect(dockEl()).not.toBeNull())
-    expect(dockEl()!.tagName).toBe('ASIDE')
-    expect(dockEl()).toHaveAccessibleName(en.dock.label)
+    expect(dockEl()).toBe(screen.getByRole('complementary', { name: en.dock.label }))
     expect(dockEl()!.className).toMatch(/\bpe-4\b/)
     expect(dockEl()!.className).not.toMatch(/\b(left|right|pr|pl)-/)
   })
@@ -246,12 +248,12 @@ describe('where the dock shows', () => {
   it('keeps the page, the toasts and the install banner clear of it with --dock-clearance', async () => {
     mount()
     await waitFor(() => expect(dockEl()).not.toBeNull())
-    expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('0px')
+    expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('88px')
     act(() => dockStore.open('c1'))
     await screen.findByRole('dialog', { name: 'Omar Haddad' })
     expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('440px')
     act(() => dockStore.minimize('c1'))
-    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('72px'))
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('144px'))
   })
 })
 
@@ -733,12 +735,12 @@ describe('focus after Close, and keys from menus', () => {
     await waitFor(() => expect(document.activeElement).toBe(heads()[0]))
   })
 
-  it('Close of the last chat puts the focus on the Messages item', async () => {
+  it('Close of the last chat puts the focus on the chat bubble', async () => {
     dockStore.open('c1')
     mount()
     const only = await screen.findByRole('dialog', { name: 'Omar Haddad' })
     await userEvent.click(within(only).getByRole('button', { name: en.dock.close }))
-    await waitFor(() => expect(document.activeElement).toBe(navMessages()))
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-slot="chat-bubble"]')))
   })
 
   it('Escape in the message menu or the delete dialog (both rendered outside the window) does not minimize it', async () => {

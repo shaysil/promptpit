@@ -770,7 +770,12 @@
     "head": "Open chat with {{name}}",
     "minimize": "Minimize",
     "openFull": "Open full page",
-    "close": "Close chat"
+    "close": "Close chat",
+    "bubble": {
+      "open": "Open chats",
+      "openUnread_one": "Open chats, {{count}} unread conversation",
+      "openUnread_other": "Open chats, {{count}} unread conversations"
+    }
   },
   "time": {
     "now": "now",
