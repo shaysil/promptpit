@@ -1,0 +1,2 @@
+ALTER TABLE "likes" ADD COLUMN "reaction" text DEFAULT 'like' NOT NULL;--> statement-breakpoint
+ALTER TABLE "likes" ADD CONSTRAINT "likes_reaction_valid" CHECK ("likes"."reaction" in ('like', 'laugh', 'wow', 'fire', 'celebrate', 'insight'));

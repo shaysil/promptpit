@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { DataError } from '../../shared/domain/errors.ts'
-import { apiError, handle, InvalidInputError, json, parseBody, parseQuery, sameOrigin } from './http.ts'
+import { apiError, handle, InvalidInputError, json, parseBody, parseOptionalBody, parseQuery, sameOrigin } from './http.ts'
 
 const post = (body: string | null, headers: Record<string, string> = {}) =>
   new Request('http://app.test/api/data/x', { method: 'POST', body, headers })
@@ -129,6 +129,20 @@ describe('parseBody', () => {
 
   it('does not echo the input in the error message', async () => {
     await expect(parseBody(post('{"n":"hunter2"}'), schema)).rejects.toThrow(/^(?!.*hunter2)/)
+  })
+})
+
+describe('parseOptionalBody', () => {
+  const schema = z.strictObject({ n: z.number().optional() })
+  it('reads no body and a blank body as the fallback, and a JSON body as itself', async () => {
+    expect(await parseOptionalBody(post(null), schema, {})).toEqual({})
+    expect(await parseOptionalBody(post('  '), schema, {})).toEqual({})
+    expect(await parseOptionalBody(post('{"n":2}'), schema, {})).toEqual({ n: 2 })
+  })
+  it('still refuses non-JSON, a schema mismatch and a body over the limit', async () => {
+    await expect(parseOptionalBody(post('nope'), schema, {})).rejects.toBeInstanceOf(InvalidInputError)
+    await expect(parseOptionalBody(post('{"x":1}'), schema, {})).rejects.toBeInstanceOf(InvalidInputError)
+    await expect(parseOptionalBody(post('{"n":1}'), schema, {}, 3)).rejects.toBeInstanceOf(InvalidInputError)
   })
 })
 

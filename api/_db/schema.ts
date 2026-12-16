@@ -29,6 +29,7 @@ import type { PostBody } from '../../shared/domain/types.ts'
 import { CHAT_LIMITS, type ChatSystem } from '../../shared/rules/chat.ts'
 import { LISTING_CATEGORIES } from '../../shared/rules/market.ts'
 import { MEDIA_LIMITS } from '../../shared/rules/media.ts'
+import { REACTIONS } from '../../shared/rules/reactions.ts'
 
 const ts = (name: string) => timestamp(name, { withTimezone: true })
 const createdAt = () => ts('created_at').notNull().defaultNow()
@@ -304,10 +305,16 @@ export const likes = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    /** One reaction per person per post (UX-spec §9.2); a row from before reactions reads `like`. */
+    reaction: text('reaction').notNull().default('like'),
     createdAt: createdAt(),
     isSeed: isSeed(),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.userId] }), index('likes_user_id_idx').on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    index('likes_user_id_idx').on(t.userId),
+    check('likes_reaction_valid', sql`${t.reaction} in (${sql.raw(REACTIONS.map((r) => `'${r}'`).join(', '))})`),
+  ],
 )
 
 export const friendRequests = pgTable(

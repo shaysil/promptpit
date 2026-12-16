@@ -6,6 +6,7 @@
 // Lock order, to rule out deadlocks: the person (`lockPerson`) before the post (`lockPost`), never the reverse.
 import { eq, sql } from 'drizzle-orm'
 import { DataError } from '../../../shared/domain/errors.ts'
+import { DEFAULT_REACTION, isReaction, REACTIONS, REACTIONS_UI, type Reaction, topReactions } from '../../../shared/rules/reactions.ts'
 import type { DbOrTx, Tx } from '../../_db/client.ts'
 import { comments, likes, listingRatings, listings, listingSaves, listingUses, posts, profiles } from '../../_db/schema.ts'
 
@@ -66,8 +67,33 @@ export async function recountListing(tx: Tx, postId: string): Promise<void> {
     .where(eq(listings.postId, postId))
 }
 
-/** The two counters of a post as stored now (the `post.counts` event carries both). */
-export async function postCounts(tx: DbOrTx, postId: string): Promise<{ likeCount: number; commentCount: number }> {
+/** How many people used each reaction on the post: one grouped query (UX-spec §9.3). A reaction nobody used is missing. */
+export async function reactionCounts(tx: DbOrTx, postId: string): Promise<Partial<Record<Reaction, number>>> {
+  const rows = await tx
+    .select({ reaction: likes.reaction, n: sql<number>`count(*)::int` })
+    .from(likes)
+    .where(eq(likes.postId, postId))
+    .groupBy(likes.reaction)
+  const counts: Partial<Record<Reaction, number>> = {}
+  for (const r of rows) if (isReaction(r.reaction)) counts[r.reaction] = r.n
+  return counts
+}
+
+/** The top reactions of a post, or `undefined` when no one used anything but `like` (such a post looks as before). */
+export function topReactionsOf(counts: Partial<Record<Reaction, number>>): Reaction[] | undefined {
+  const other = REACTIONS.some((r) => r !== DEFAULT_REACTION && (counts[r] ?? 0) > 0)
+  return other ? topReactions(counts, REACTIONS_UI.topMax) : undefined
+}
+
+/**
+ * The counters of a post as stored now, plus its top reactions (the `post.counts` event carries all three; `reactions` is left
+ * out, never `[]`, when only `like` reactions exist, because a client reads "absent" as "no other reaction").
+ */
+export async function postCounts(
+  tx: DbOrTx,
+  postId: string,
+): Promise<{ likeCount: number; commentCount: number; reactions?: Reaction[] }> {
   const [row] = await tx.select({ likeCount: posts.likeCount, commentCount: posts.commentCount }).from(posts).where(eq(posts.id, postId))
-  return row ?? { likeCount: 0, commentCount: 0 }
+  const reactions = topReactionsOf(await reactionCounts(tx, postId))
+  return { ...(row ?? { likeCount: 0, commentCount: 0 }), ...(reactions ? { reactions } : {}) }
 }
