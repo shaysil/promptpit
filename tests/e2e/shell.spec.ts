@@ -102,13 +102,13 @@ const TOP_EN = {
   nav: 'Main',
   items: ['Feed', 'People', 'Messages', 'Market', 'Post', 'Alerts', 'Profile'],
   profile: 'Profile',
-  columns: ['Your profile', 'Cohort highlights'],
+  columns: ['Your profile', 'Cohort highlights', 'Chats'] // the home side columns, then the chat dock (UX.6),
 }
 const TOP_HE = {
   nav: 'ראשי',
   items: ['פיד', 'אנשים', 'הודעות', 'שוק', 'פרסום', 'התראות', 'פרופיל'],
   profile: 'פרופיל',
-  columns: ['הפרופיל האישי', 'מה חדש במחזור'],
+  columns: ['הפרופיל האישי', 'מה חדש במחזור', 'שיחות'],
 }
 
 test.describe('app shell (English)', () => {
