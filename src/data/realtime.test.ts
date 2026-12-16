@@ -807,3 +807,48 @@ describe('frames that do not parse', () => {
     expect(rt.state()).toBe('open')
   })
 })
+
+describe('an event during the first fetch of a query', () => {
+  it('is not lost: the query reads again once the first fetch settles (§8.5)', async () => {
+    const s = up()
+    let n = 0
+    const releases: Array<() => void> = []
+    // The server's answer is read when the request is made: the first fetch gets the old count, the second the new one.
+    const queryFn = () => {
+      const value = n++ === 0 ? 0 : 3
+      return new Promise<number>((resolve) => releases.push(() => resolve(value)))
+    }
+    const observer = new QueryObserver(queryClient, { queryKey: keys.chatUnread, queryFn, staleTime: Infinity })
+    const unsubscribe = observer.subscribe(() => {})
+    expect(queryClient.getQueryState(keys.chatUnread)?.fetchStatus).toBe('fetching')
+    expect(queryClient.getQueryData(keys.chatUnread)).toBeUndefined()
+
+    s.frame({ t: 'message.new', message: msg('m2') })
+    releases[0]!() // the first fetch settles with the old value
+    await vi.waitFor(() => expect(releases.length).toBe(2))
+    releases[1]!()
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.chatUnread)).toBe(3))
+    expect(n).toBe(2)
+    unsubscribe()
+  })
+
+  it('reads once more at most, however many events arrive meanwhile', async () => {
+    const s = up()
+    let n = 0
+    const releases: Array<() => void> = []
+    const queryFn = () => {
+      n++
+      return new Promise<number>((resolve) => releases.push(() => resolve(n)))
+    }
+    const unsubscribe = new QueryObserver(queryClient, { queryKey: keys.chatUnread, queryFn, staleTime: Infinity }).subscribe(() => {})
+    s.frame({ t: 'message.new', message: msg('m2') })
+    s.frame({ t: 'message.new', message: msg('m3') })
+    releases[0]!()
+    await vi.waitFor(() => expect(releases.length).toBe(2))
+    releases[1]!()
+    await vi.waitFor(() => expect(queryClient.getQueryData(keys.chatUnread)).toBe(2))
+    await Promise.resolve()
+    expect(n).toBe(2)
+    unsubscribe()
+  })
+})
