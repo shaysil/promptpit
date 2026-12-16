@@ -30,8 +30,7 @@ function PitState({ mascot, title, titleProps, hint, actions, inCard = false, ro
   const Title = heading ? 'h1' : 'p'
   return (
     <div
-      // An h1 keeps its heading role: the alert moves to the wrapper then.
-      role={heading ? (titleProps?.role ?? role) : role}
+      role={role}
       className={cn('flex flex-col items-center text-center', inCard ? 'gap-4 p-8' : 'gap-5 px-8 pt-6 pb-10')}
     >
       <Mascot
@@ -41,7 +40,8 @@ function PitState({ mascot, title, titleProps, hint, actions, inCard = false, ro
       />
       <div className="flex max-w-[300px] flex-col gap-1.5">
         <Title className="m-0 text-heading" {...(heading ? undefined : titleProps)}>
-          {title}
+          {/* An h1 keeps its heading role: the alert is the span inside it (a screen reader still announces it). */}
+          {heading && titleProps?.role ? <span role={titleProps.role}>{title}</span> : title}
         </Title>
         {hint ? <p className="m-0 text-body text-muted">{hint}</p> : null}
       </div>

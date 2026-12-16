@@ -101,3 +101,18 @@ describe('DataStates', () => {
     }
   })
 })
+
+describe('DataStates as the screen of its own (heading)', () => {
+  it('an error is the one h1, with the alert inside it, so the heading role stays', async () => {
+    const { container } = render(<ErrorState mascot="error" onRetry={vi.fn()} heading />)
+    await drawn(container)
+    const h1 = screen.getByRole('heading', { level: 1, name: en.states.loadError })
+    expect(h1.querySelector('[role="alert"]')).toHaveTextContent(en.states.loadError)
+  })
+
+  it('offline is the one h1 too', async () => {
+    const { container } = render(<OfflineState mascot="offline" onRetry={vi.fn()} heading />)
+    await drawn(container)
+    expect(screen.getByRole('heading', { level: 1, name: en.states.offline })).toBeInTheDocument()
+  })
+})

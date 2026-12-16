@@ -140,7 +140,7 @@ function contrastFix(theme: 'light' | 'dark'): ShikiTransformer {
   return {
     span(node) {
       const style = typeof node.properties.style === 'string' ? node.properties.style : ''
-      const fixed = style.replace(/color:\s*(#[0-9a-f]{6})/gi, (match, color: string) => (fixes[color.toLowerCase()] ? `color:${fixes[color.toLowerCase()]}` : match))
+      const fixed = style.replace(/(^|;)\s*color:\s*(#[0-9a-f]{6})/gi, (match, lead: string, color: string) => (fixes[color.toLowerCase()] ? `${lead}color:${fixes[color.toLowerCase()]}` : match))
       if (fixed !== style) node.properties.style = fixed
     },
   }

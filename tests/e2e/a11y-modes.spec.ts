@@ -37,6 +37,29 @@ const ctxOf = (page: Page, lang: 'en' | 'he', testInfo: Ctx['testInfo'], people:
 
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+/** Marks what is already cut before a test changes the text (a data attribute, not an index: the DOM may change). */
+const markClipped = (page: Page) =>
+  page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) if (el.scrollHeight > el.clientHeight + 2) el.setAttribute('data-pre-clipped', '')
+  })
+
+/**
+ * Text that a box cuts off (overflow hidden or clip) and that is drawn. Not counted: the screen-reader-only text, previews cut
+ * on purpose (line-clamp, the code card), and with `onlyNew` what `markClipped` marked.
+ */
+const clippedText = (page: Page, { onlyNew = false }: { onlyNew?: boolean } = {}) =>
+  page.evaluate((skipMarked) => {
+    return Array.from(document.querySelectorAll<HTMLElement>('body *')).flatMap((el) => {
+      const style = getComputedStyle(el)
+      const clips = ['hidden', 'clip'].includes(style.overflowY)
+      const text = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim())
+      const clamped = (style.getPropertyValue('-webkit-line-clamp') || 'none') !== 'none' || el.tagName === 'CODE'
+      if (!clips || !text || clamped || el.clientHeight <= 1 || el.clientWidth <= 1) return []
+      if (skipMarked && el.hasAttribute('data-pre-clipped')) return []
+      return el.scrollHeight > el.clientHeight + 2 ? [`${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 60)} "${el.textContent?.trim().slice(0, 30)}"`] : []
+    })
+  }, onlyNew)
+
 /** Tabs through the page: every control shows a ring that goes away with the focus, and is not entirely hidden (WCAG 2.4.7, 2.4.11). */
 async function tabThrough(shown: Page, name: string, bad: string[]) {
   await shown.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
@@ -137,6 +160,7 @@ for (const lang of ['en', 'he'] as const) {
         const over = await sideways(shown)
         if (over > 0) bad.push(`${screen.name}: ${over} px wider than the screen`)
         if (!(await shown.getByRole('heading', { level: 1 }).or(shown.getByRole('dialog')).first().isVisible())) bad.push(`${screen.name}: no heading or dialog shown`)
+        for (const c of await clippedText(shown)) bad.push(`${screen.name}: clipped ${c}`)
       }
       expect(bad).toEqual([])
     })
@@ -146,9 +170,8 @@ for (const lang of ['en', 'he'] as const) {
       const bad: string[] = []
       for (const screen of keyScreens) {
         const shown = await screen.open(ctxOf(page, lang, testInfo, people))
-        const beforeClipped = await shown.evaluate(() =>
-          Array.from(document.querySelectorAll<HTMLElement>('body *')).flatMap((el, index) => (el.scrollHeight > el.clientHeight + 2 ? [String(index)] : [])),
-        )
+        await settle(shown)
+        await markClipped(shown)
         // WCAG 1.4.12: line height 1.5, paragraph spacing 2, letter spacing 0.12, word spacing 0.16 (times the font size).
         await shown.addStyleTag({
           content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }',
@@ -156,18 +179,7 @@ for (const lang of ['en', 'he'] as const) {
         await settle(shown)
         const over = await sideways(shown)
         if (over > 0) bad.push(`${screen.name}: ${over} px wider than the screen`)
-        const clipped = await shown.evaluate((before) => {
-          const found = Array.from(document.querySelectorAll<HTMLElement>('body *')).flatMap((el, index) => {
-            const style = getComputedStyle(el)
-            const clips = ['hidden', 'clip'].includes(style.overflowY)
-            const text = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim())
-            // A preview cut by design (line-clamp, the code card's clamp) has its full text on the post page.
-            const clamped = (style.getPropertyValue('-webkit-line-clamp') || 'none') !== 'none' || el.tagName === 'CODE'
-            if (!clips || !text || clamped || el.clientHeight <= 1 || el.clientWidth <= 1) return [] // not drawn: the screen-reader-only text
-            return el.scrollHeight > el.clientHeight + 2 ? [`${index}|${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 60)} "${el.textContent?.trim().slice(0, 30)}"`] : []
-          })
-          return found.filter((f) => !before.includes(f.split('|')[0]!)).map((f) => f.split('|')[1]!)
-        }, beforeClipped)
+        const clipped = await clippedText(shown, { onlyNew: true })
         for (const c of clipped) bad.push(`${screen.name}: clipped ${c}`)
       }
       expect(bad).toEqual([])

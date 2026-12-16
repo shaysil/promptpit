@@ -1,5 +1,6 @@
 // Syntax highlighting for the code viewer (SPEC §6.5.4): the language from the path, and Shiki's HTML on the --panel background.
 import { describe, expect, it } from 'vitest'
+import tokens from '@/design/tokens.css?raw'
 import { CONTRAST_FIXES, HIGHLIGHT_MAX_CHARS, highlight, highlightCode, languageFor } from './highlight'
 
 describe('languageFor', () => {
@@ -102,10 +103,16 @@ describe('token colours on the panel (§10.1)', () => {
     return (hi! + 0.05) / (lo! + 0.05)
   }
 
-  for (const [theme, panel, load] of [
-    ['light', '#ffffff', () => import('shiki/themes/github-light.mjs')],
-    ['dark', '#1c1c22', () => import('shiki/themes/github-dark.mjs')],
+  /** `--panel` of a theme block of tokens.css (`.light { ... }`, `.dark { ... }`): the surface the code is drawn on. */
+  const panelOf = (theme: 'light' | 'dark') => {
+    const block = tokens.slice(tokens.indexOf(`.${theme} {`))
+    return /--panel:\s*(#[0-9a-f]{6})/i.exec(block.slice(0, block.indexOf('}')))![1]!
+  }
+  for (const [theme, load] of [
+    ['light', () => import('shiki/themes/github-light.mjs')],
+    ['dark', () => import('shiki/themes/github-dark.mjs')],
   ] as const) {
+    const panel = panelOf(theme)
     it(`every token colour of the ${theme} theme passes 4.5:1 after the fixes`, async () => {
       const colors = new Set<string>()
       const { default: themeData } = await load()
