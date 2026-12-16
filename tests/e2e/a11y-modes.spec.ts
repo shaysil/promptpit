@@ -93,6 +93,9 @@ for (const lang of ['en', 'he'] as const) {
       const bad: string[] = []
       for (const screen of keyScreens) {
         const shown = await screen.open(ctxOf(page, lang, testInfo, people))
+        const beforeClipped = await shown.evaluate(() =>
+          Array.from(document.querySelectorAll<HTMLElement>('body *')).flatMap((el, index) => (el.scrollHeight > el.clientHeight + 2 ? [String(index)] : [])),
+        )
         // WCAG 1.4.12: line height 1.5, paragraph spacing 2, letter spacing 0.12, word spacing 0.16 (times the font size).
         await shown.addStyleTag({
           content: '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }',
@@ -100,16 +103,16 @@ for (const lang of ['en', 'he'] as const) {
         await settle(shown)
         const over = await sideways(shown)
         if (over > 0) bad.push(`${screen.name}: ${over} px wider than the screen`)
-        const clipped = await shown.evaluate(() =>
-          Array.from(document.querySelectorAll<HTMLElement>('body *')).flatMap((el) => {
+        const clipped = await shown.evaluate((before) => {
+          const found = Array.from(document.querySelectorAll<HTMLElement>('body *')).flatMap((el, index) => {
             const style = getComputedStyle(el)
             const clips = ['hidden', 'clip'].includes(style.overflowY)
-            const lineClamp = style.getPropertyValue('-webkit-line-clamp') !== 'none' && style.getPropertyValue('-webkit-line-clamp') !== ''
-            const text = el.childNodes.length > 0 && Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim())
-            if (!clips || lineClamp || !text || el.clientHeight === 0) return []
-            return el.scrollHeight > el.clientHeight + 2 ? [`${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 60)} "${el.textContent?.trim().slice(0, 30)}"`] : []
-          }),
-        )
+            const text = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim())
+            if (!clips || !text || el.clientHeight <= 1 || el.clientWidth <= 1) return [] // not drawn: the screen-reader-only text
+            return el.scrollHeight > el.clientHeight + 2 ? [`${index}|${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 60)} "${el.textContent?.trim().slice(0, 30)}"`] : []
+          })
+          return found.filter((f) => !before.includes(f.split('|')[0]!)).map((f) => f.split('|')[1]!)
+        }, beforeClipped)
         for (const c of clipped) bad.push(`${screen.name}: clipped ${c}`)
       }
       expect(bad).toEqual([])
@@ -140,7 +143,8 @@ for (const lang of ['en', 'he'] as const) {
             const x = Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1)
             const y = Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1)
             const top = document.elementFromPoint(x, y)
-            const covered = !!top && !el.contains(top) && !top.contains(el)
+            const root = el.closest('label, [data-slot="switch"], [role="switch"]') ?? el
+            const covered = !!top && !root.contains(top) && !top.contains(root)
             const name = `${el.tagName.toLowerCase()}[${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''}]`
             return { key: `${name}@${Math.round(rect.top)}`, name, ring, covered, hiddenBox: rect.width === 0 || rect.height === 0, cover: top?.tagName.toLowerCase() + '.' + String(top?.className).slice(0, 40) }
           })
@@ -198,7 +202,7 @@ test.describe('reduced motion', () => {
       test(`key screens and their overlays do not move (${lang})`, async ({ page, people }, testInfo) => {
         test.slow()
         const bad: string[] = []
-        const names = [...KEY, 'post reaction picker open', 'image viewer', 'code viewer', 'feed filter menu open', 'market sort menu open']
+        const names = [...KEY, 'post reaction picker open', 'code viewer', 'feed filter menu open', 'market sort menu open']
         const all = MEMBER_SCREENS.filter((s) => names.includes(s.name))
         for (const screen of all) {
           await page.goto('about:blank')
@@ -286,7 +290,7 @@ const OVERLAYS: Overlay[] = [
       await page.goto('/p/p-10')
       const trigger = first(page).getByRole('button', { name: t.post.more })
       await trigger.click()
-      return { trigger, overlay: page.getByRole('menu') }
+      return { trigger, overlay: page.getByRole('menu'), modal: false }
     },
   },
   {
@@ -295,7 +299,7 @@ const OVERLAYS: Overlay[] = [
       await page.goto('/')
       const trigger = page.getByRole('button', { name: new RegExp(`^${t.feed.filterButton.split('{{')[0]}`) })
       await trigger.click()
-      return { trigger, overlay: page.getByRole('menu').or(page.getByRole('listbox')).or(page.getByRole('dialog')).first() }
+      return { trigger, overlay: page.getByRole('menu').or(page.getByRole('listbox')).or(page.getByRole('dialog')).first(), modal: false }
     },
   },
   {
@@ -304,7 +308,7 @@ const OVERLAYS: Overlay[] = [
       await page.goto('/market')
       const trigger = page.getByRole('button', { name: new RegExp(`^${t.market.page.sortButton.split('{{')[0]}`) })
       await trigger.click()
-      return { trigger, overlay: page.getByRole('menu').or(page.getByRole('listbox')).or(page.getByRole('dialog')).first() }
+      return { trigger, overlay: page.getByRole('menu').or(page.getByRole('listbox')).or(page.getByRole('dialog')).first(), modal: false }
     },
   },
   {

@@ -113,6 +113,14 @@
     @apply font-sans;
     background-color: var(--page);
     color-scheme: light;
+    /* A control the keyboard reaches scrolls clear of the sticky top bar and of the phone tab bar, not under them (WCAG 2.4.11). */
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 1rem;
+  }
+  @media (max-width: 639.98px) {
+    html {
+      scroll-padding-bottom: var(--phone-bottom-clearance);
+    }
   }
   html.dark {
     color-scheme: dark;
