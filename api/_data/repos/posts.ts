@@ -13,17 +13,19 @@ import {
 } from '../../../shared/domain/schemas.ts'
 import type { Comment, FeedQuery, LinkPreview, NewPostInput, Post, PostImage, PostImageView, PostPatch, RepoRef, User } from '../../../shared/domain/types.ts'
 import { LIMITS } from '../../../shared/domain/limits.ts'
+import { isListable, templateRepoOf } from '../../../shared/rules/market.ts'
 import { canDeletePost, canEditPost } from '../../../shared/rules/permissions.ts'
 import { decodeCursor, encodeCursor } from '../../../shared/rules/feed.ts'
 import { repoRefFromUrl } from '../../../shared/rules/github.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db, DbOrTx, Tx } from '../../_db/client.ts'
 import { postRow, toComment, toPost, toPostImageView, toUser } from '../../_db/mappers.ts'
-import { comments, friendships, likes, media, notifications, postImages, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
+import { comments, friendships, likes, listings, media, notifications, postImages, posts, profiles, user, type PostBodyJson, type PostRow } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import type { BlobStore } from '../../_lib/blob-store.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { flushOutbox, notifyFriendsOfPost, RATE } from './events.ts'
+import { checkTemplate, insertListing, listingSummaries, requireListingSlot, requireTemplateCategory, sameRepoRef, searchTextOf, takeListingSlot, withListing, type TemplateSource } from './listings.ts'
 import { lockPerson } from './locks.ts'
 import { attachMedia, deleteMediaObjects, lockMedia, tagAttached } from './media.ts'
 import { applyMentions, deletePostMentions, resolveMentions, syncMentions } from './mentions.ts'
@@ -114,13 +116,16 @@ const sameImages = (a: readonly PostImage[], b: readonly PostImage[]) =>
   a.length === b.length && a.every((x, i) => x.mediaId === b[i]!.mediaId && (x.alt ?? '') === (b[i]!.alt ?? ''))
 
 /** Which post types take images, and the fewest they must keep (IM-spec §1). */
-const MIN_IMAGES: Record<string, number | undefined> = { image: 1, prompt: 0, link: 0 }
+const MIN_IMAGES: Record<string, number | undefined> = { image: 1, prompt: 0, link: 0, code: 0 }
 
 /**
  * `blobs` is a thunk, called only when images are involved (an attach, a removal or a delete of a post that had some), so
  * a server with no storage configured still serves every post that has none.
  */
-export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () => BlobStore | undefined; hub?: RouteDeps['hub'] } = {}) {
+export function createPostsServer(
+  db: Db,
+  opts: { now?: () => Date; blobs?: () => BlobStore | undefined; hub?: RouteDeps['hub']; github?: TemplateSource } = {},
+) {
   const now = () => opts.now?.() ?? new Date()
   const store = () => opts.blobs?.()
 
@@ -199,7 +204,9 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
 
     const ids = shown.map((r) => r.post.id)
     const imageViews = await imagesOf(db, ids)
-    const items = shown.map((r) => toPost(r.post, imageViews[r.post.id]))
+    const withoutListing = shown.map((r) => toPost(r.post, imageViews[r.post.id]))
+    const summaries = await listingSummaries(db, withoutListing, me.userId)
+    const items = withoutListing.map((p) => withListing(p, summaries))
     const liked = await db
       .select({ postId: likes.postId })
       .from(likes)
@@ -283,9 +290,12 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
       return page(me, and(eq(posts.authorId, authorId), byFilter), q)
     },
 
-    async get(id: string): Promise<PostWire | undefined> {
+    /** One post. `viewerId` decides whether an unlisted listing shows: only its author sees it. */
+    async get(id: string, viewerId?: string): Promise<PostWire | undefined> {
       const [row] = await db.select().from(posts).where(eq(posts.id, id))
-      return row ? { ...toPost(row, (await imagesOf(db, [id]))[id]), latestLiker: await latestLikers([id]) } : undefined
+      if (!row) return undefined
+      const post = toPost(row, (await imagesOf(db, [id]))[id])
+      return { ...withListing(post, await listingSummaries(db, [post], viewerId)), latestLiker: await latestLikers([id]) }
     },
 
     /**
@@ -296,12 +306,20 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
     async create(me: SessionUser, input: NewPostInput, preview?: LinkPreview): Promise<Post> {
       const parsed = newPostInputSchema.safeParse(input)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid post')
-      // The table accepts `code` since MK.4, but MK.5 writes the code post and its listing in this transaction; until then both are refused.
-      if (parsed.data.type === 'code') throw new DataError('invalid', 'Code posts are not available yet')
-      if (parsed.data.listing !== undefined) throw new DataError('invalid', 'Listing a post is not available yet')
       const at = now()
       const stored = withServerPreview(bareRepo(parsed.data), preview)
       const images = 'images' in stored ? (stored.images ?? []) : []
+      // The listing is written in this transaction (MK-spec §2). Whether it can be, and the repo's template flag (a GitHub
+      // call), are settled before it opens.
+      const listing = 'listing' in stored ? stored.listing : undefined
+      let isTemplate = false
+      if (listing) {
+        const shape = { type: stored.type, ...('repo' in stored && stored.repo ? { repo: stored.repo } : {}) }
+        if (!isListable(shape)) throw new DataError('invalid', 'This post cannot be listed', 'not_listable')
+        await requireListingSlot(db, me.userId, at) // before the GitHub call; the exact take is in the transaction
+        isTemplate = await checkTemplate(opts.github, templateRepoOf(shape), undefined)
+        requireTemplateCategory(listing, isTemplate)
+      }
       const outbox = new Outbox()
       const created = await db.transaction(async (tx) => {
         await lockPerson(tx, me.userId)
@@ -318,10 +336,14 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
           .returning()
         if (!row) throw new DataError('server', 'Insert failed')
         if (mentioned) await applyMentions(tx, { type: 'post', id: row.id, postId: row.id, authorId: me.userId }, mentioned.ids, at, outbox)
+        if (listing) {
+          await takeListingSlot(tx, me.userId, at)
+          await insertListing(tx, row, listing, isTemplate, at)
+        }
         const written = images.length > 0 ? await writeImages(tx, row, images, [], at) : undefined
         await notifyFriendsOfPost(tx, me.userId, row.id, at, outbox)
         outbox.add({ t: 'feed.posted', authorId: me.userId })
-        const post = toPost(row, (await imagesOf(tx, [row.id]))[row.id])
+        const post = withListing(toPost(row, (await imagesOf(tx, [row.id]))[row.id]), await listingSummaries(tx, [row], me.userId))
         if (written) await tagAttached(store, written.added) // last: before the commit, after everything that can fail on the input
         return post
       })
@@ -344,6 +366,22 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
       if (Object.values(fields).every((v) => v === undefined)) throw new DataError('invalid', 'Nothing to change')
       const at = now()
       const outbox = new Outbox()
+
+      // A listed post's `is_template` is read again when the post is saved (MK-spec §2): GitHub is asked before the
+      // transaction, for the repo the post will have afterwards, and only for the author's own listed post.
+      const [before] = await db
+        .select({ post: posts, listing: listings })
+        .from(posts)
+        .leftJoin(listings, eq(listings.postId, posts.id))
+        .where(eq(posts.id, id))
+      let checked: { repo: RepoRef; isTemplate: boolean } | undefined
+      if (before?.listing && before.listing.unlistedAt === null && before.post.authorId === me.userId) {
+        const stored = (before.post.body as { repo?: RepoRef }).repo
+        const next = fields.url !== undefined && before.post.type === 'link' ? repoRefFromUrl(fields.url) : stored
+        // The stored flag belongs to the stored repo: another repo starts from none.
+        if (next) checked = { repo: next, isTemplate: await checkTemplate(opts.github, next, sameRepoRef(next, stored) ? before.listing.isTemplate : undefined) }
+      }
+
       const result = await db.transaction(async (tx) => {
         const row = await lockedRow(tx, id)
         if (!canEditPost(actorOf(me), toPost(row))) throw new DataError('forbidden', 'Only the author can edit a post')
@@ -354,6 +392,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
           image: ['caption', 'images'],
           link: ['caption', 'url', 'images'],
           prompt: ['caption', 'prompt', 'model', 'output', 'images'],
+          code: ['caption', 'code', 'language', 'sourceUrl', 'images'],
         }
         for (const [key, value] of Object.entries(fields)) {
           if (value !== undefined && !allowed[row.type]?.includes(key)) throw new DataError('invalid', `A ${row.type} post has no ${key}`)
@@ -371,7 +410,8 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
           caption = text === '' ? null : text
         }
         if (fields.prompt !== undefined) body.prompt = fields.prompt
-        for (const key of ['model', 'output'] as const) {
+        if (fields.code !== undefined) body.code = fields.code // as sent: no trimming, CRLF and tabs stay
+        for (const key of ['model', 'output', 'language', 'sourceUrl'] as const) {
           const value = fields[key]
           if (value === undefined) continue
           if (value === '') delete body[key]
@@ -392,17 +432,43 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
           hasRepo = next !== null
         }
 
+        const [listing] = await tx.select().from(listings).where(eq(listings.postId, id))
+        // A listed link post stays a repository (the market lists repos), else "Remove it from the market first".
+        if (listing && listing.unlistedAt === null && row.type === 'link' && !hasRepo) {
+          throw new DataError('conflict', 'Remove it from the market first', 'listed')
+        }
+
+        if (listing) {
+          // The listing keeps its own copy of what is searched, and the flag of the repo the post names. The flag is the
+          // fresh GitHub answer for that repo; with none (GitHub down, or an unlisted listing) the stored flag stays only for
+          // the same repo, and another repo (or none) is not a template. This runs even when the post itself does not change.
+          const repo = body.repo as RepoRef | undefined
+          const storedRepo = (row.body as { repo?: RepoRef }).repo
+          const isTemplate = !repo
+            ? false
+            : checked && sameRepoRef(checked.repo, repo)
+              ? checked.isTemplate
+              : sameRepoRef(repo, storedRepo)
+                ? listing.isTemplate
+                : false
+          const searchText = searchTextOf(listing, { caption, body: body as PostBodyJson })
+          if (isTemplate !== listing.isTemplate || searchText !== listing.searchText) {
+            await tx.update(listings).set({ searchText, isTemplate }).where(eq(listings.postId, id))
+          }
+        }
+
         const current = (await imagesOf(tx, [id]))[id] ?? []
         const imagesChanged = fields.images !== undefined && !sameImages(current, fields.images)
         const changed = caption !== row.caption || JSON.stringify(body) !== JSON.stringify(row.body) || imagesChanged
-        if (!changed) return { post: toPost(row, current), removed: [] as string[] }
+        const withSummary = async (post: Post) => withListing(post, await listingSummaries(tx, [row], me.userId))
+        if (!changed) return { post: await withSummary(toPost(row, current)), removed: [] as string[] }
         const written = imagesChanged ? await writeImages(tx, row, fields.images!, current, at) : undefined
         const [updated] = await tx
           .update(posts)
           .set({ caption, body: body as PostBodyJson, hasRepo, editedAt: at })
           .where(eq(posts.id, id))
           .returning()
-        const post = toPost(updated!, (await imagesOf(tx, [id]))[id])
+        const post = await withSummary(toPost(updated!, (await imagesOf(tx, [id]))[id]))
         if (written) await tagAttached(store, written.added) // last: see `writeImages`
         return { post, removed: written?.removed ?? [] }
       })
@@ -444,7 +510,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
      * not at all when the post or its repo does not match, or when the stored snapshot is under 10 minutes old (M6.5
      * fix round: many cards refreshing one post cost one GitHub call). Returns the post as stored afterwards.
      */
-    async refreshRepo(_me: SessionUser, id: string, repo: RepoRef, lookup: (owner: string, name: string) => Promise<RepoInfo>): Promise<Post> {
+    async refreshRepo(me: SessionUser, id: string, repo: RepoRef, lookup: (owner: string, name: string) => Promise<RepoInfo>): Promise<Post> {
       const parsed = repoRefSchema.safeParse(repo)
       if (!parsed.success) throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Invalid repo')
       const incoming = parsed.data
@@ -462,7 +528,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
       // Fetched under 10 minutes ago (by this server's clock, within the skew): nothing to do, and GitHub is not asked.
       const storedAt = stored.snapshot ? Date.parse(stored.snapshot.fetchedAt) : Number.NaN
       const nowMs = now().getTime()
-      if (storedAt > nowMs - REFRESH_AFTER_MS && storedAt <= nowMs + CLOCK_SKEW_MS) return toPost(found)
+      if (storedAt > nowMs - REFRESH_AFTER_MS && storedAt <= nowMs + CLOCK_SKEW_MS) return withListing(toPost(found), await listingSummaries(db, [found], me.userId))
       const info = await lookup(stored.owner, stored.name)
       const fetchedAt = now().toISOString()
       const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
@@ -481,7 +547,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         // A later snapshot (a concurrent refresh) stays, unless it is dated beyond the clock skew: a client-made future
         // date would otherwise block every refresh.
         const currentAt = current.snapshot ? Date.parse(current.snapshot.fetchedAt) : NaN
-        if (currentAt > Date.parse(fetchedAt) && currentAt <= now().getTime() + CLOCK_SKEW_MS) return toPost(row)
+        if (currentAt > Date.parse(fetchedAt) && currentAt <= now().getTime() + CLOCK_SKEW_MS) return withListing(toPost(row), await listingSummaries(tx, [row], me.userId))
         const { liveUrl: _url, liveUrlSource: _source, snapshot: _old, ...rest } = current
         const live = info.live
           ? { liveUrl: info.live.url, liveUrlSource: info.live.source }
@@ -492,7 +558,7 @@ export function createPostsServer(db: Db, opts: { now?: () => Date; blobs?: () =
         if (!next.success) throw new DataError('server', 'GitHub sent facts that do not fit')
         const body = { ...row.body, repo: next.data }
         const [updated] = await tx.update(posts).set({ body: body as PostBodyJson }).where(eq(posts.id, id)).returning()
-        return toPost(updated!)
+        return withListing(toPost(updated!), await listingSummaries(tx, [updated!], me.userId))
       })
     },
 

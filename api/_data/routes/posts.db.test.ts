@@ -409,18 +409,13 @@ describe('POST /posts', () => {
     })
   })
 
-  it('refuses a listing and a code post until the market is written (MK.4, MK.5): invalid, and no row', async () => {
+  it('accepts a code post and a prompt with a listing (MK.5; the listing rules are in listings-write.db.test.ts)', async () => {
     const listing = { title: 'T', category: 'prompts', tags: [] }
-    for (const body of [
-      { type: 'prompt', prompt: 'p', listing },
-      { type: 'code', code: 'a' },
-      { type: 'code', code: 'a', listing },
-    ]) {
+    for (const body of [{ type: 'prompt', prompt: 'p', listing }, { type: 'code', code: 'a' }, { type: 'code', code: 'a', listing }]) {
       const res = await as(a)('POST', DATA_ROUTES.posts(), body)
-      expect(res.status, JSON.stringify(body)).toBe(400)
-      expect(res.error?.code).toBe('invalid_input')
+      expect(res.status, JSON.stringify(body)).toBe(201)
     }
-    expect(await db().select().from(posts)).toHaveLength(0)
+    expect(await db().select().from(posts)).toHaveLength(3)
   })
 
   it('takes the author from the session: a body naming another author or counters is refused', async () => {
@@ -515,6 +510,55 @@ describe('PATCH /posts/:id', () => {
     const [row] = await db().select().from(posts).where(eq(posts.id, created.data.id))
     expect(row!.editedAt).not.toBeNull()
     expect(row!.type).toBe('prompt')
+  })
+
+  describe('a code post (MK.5)', () => {
+    const CODE = 'if (a) {\r\n\treturn 1  \r\n}\r\n'
+    const code = (extra: object = {}) =>
+      as(a)<Post & { code: string; language?: string; sourceUrl?: string }>('POST', DATA_ROUTES.posts(), { type: 'code', code: CODE, language: 'js', sourceUrl: 'https://github.com/a/b', ...extra })
+    const body = async (id: string) => (await db().select().from(posts).where(eq(posts.id, id)))[0]!
+
+    it('edits the caption alone: the code, language and source stay and edited_at is set', async () => {
+      const created = await code({ caption: 'old' })
+      const res = await as(a)<Post & { code: string }>('PATCH', DATA_ROUTES.post(created.data.id), { caption: 'new' })
+      expect(res.status).toBe(200)
+      expect(res.data).toMatchObject({ type: 'code', caption: 'new', code: CODE, language: 'js', sourceUrl: 'https://github.com/a/b' })
+      expect((await body(created.data.id)).editedAt).not.toBeNull()
+    })
+
+    it('a code patch is stored as sent: CRLF, tabs and trailing spaces stay', async () => {
+      const created = await code()
+      const next = '\r\n\tx = 1 \r\n\t\ty\r\n'
+      const res = await as(a)<Post & { code: string }>('PATCH', DATA_ROUTES.post(created.data.id), { code: next })
+      expect(res.status).toBe(200)
+      expect(res.data.code).toBe(next)
+      expect((await body(created.data.id)).body).toMatchObject({ code: next, language: 'js' })
+      expect((await body(created.data.id)).hasRepo).toBe(false)
+    })
+
+    it("language: '' and sourceUrl: '' remove them; a new language is trimmed; a source that is not GitHub is refused", async () => {
+      const created = await code()
+      const removed = await as(a)<Post>('PATCH', DATA_ROUTES.post(created.data.id), { language: '', sourceUrl: '' })
+      expect(removed.status).toBe(200)
+      expect((await body(created.data.id)).body).toEqual({ code: CODE })
+      expect((await as(a)<Post & { language?: string }>('PATCH', DATA_ROUTES.post(created.data.id), { language: ' Rust ' })).data.language).toBe('Rust')
+      for (const patch of [{ sourceUrl: 'https://gitlab.com/a/b' }, { code: '   ' }, { code: 'a\u0000' }]) {
+        expect((await as(a)('PATCH', DATA_ROUTES.post(created.data.id), patch)).status, JSON.stringify(patch)).toBe(400)
+      }
+    })
+
+    it('a code post has no url, prompt or model to edit', async () => {
+      const created = await code()
+      for (const patch of [{ url: 'https://example.com' }, { prompt: 'x' }, { model: 'x' }]) {
+        expect((await as(a)('PATCH', DATA_ROUTES.post(created.data.id), patch)).status, JSON.stringify(patch)).toBe(400)
+      }
+    })
+
+    it('a patch that changes nothing leaves edited_at alone', async () => {
+      const created = await code()
+      await as(a)('PATCH', DATA_ROUTES.post(created.data.id), { code: CODE, language: 'js' })
+      expect((await body(created.data.id)).editedAt).toBeNull()
+    })
   })
 
   it('is 403 for a non-author, 403 for an admin, and the post is unchanged (Review focus 9)', async () => {

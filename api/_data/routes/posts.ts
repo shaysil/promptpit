@@ -2,12 +2,14 @@
 // never the input's. Server-only.
 import { DataError } from '../../../shared/domain/errors.ts'
 import { feedQueryParamsSchema, pageQueryParamsSchema } from '../../../shared/data-api.ts'
-import { newPostInputSchema, postPatchSchema, repoRefSchema } from '../../../shared/domain/schemas.ts'
+import { listingInputSchema, newPostInputSchema, postPatchSchema, repoRefSchema } from '../../../shared/domain/schemas.ts'
 import { requireMember } from '../../_auth/session.ts'
-import { GitHubError } from '../../_lib/github.ts'
+import { GitHubError, type GitHubClient } from '../../_lib/github.ts'
 import { json, parseBody, parseQuery } from '../../_lib/http.ts'
-import { githubErrorResponse, repoInfoLookup } from '../../_proxy/github-repo.ts'
+import { cachedRepoClient } from '../../_lib/repo-cache.ts'
+import { githubClientFor, githubErrorResponse, repoInfoLookup } from '../../_proxy/github-repo.ts'
 import { linkPreviewFor } from '../../_proxy/link-preview.ts'
+import { createListingsServer } from '../repos/listings.ts'
 import { createPostsServer } from '../repos/posts.ts'
 import type { Route } from '../router.ts'
 import { blobStoreOf } from './blobs.ts'
@@ -17,7 +19,14 @@ export function postsRoutes(deps: RouteDeps): Route[] {
   const now = () => deps.now?.() ?? new Date()
   const member = (request: Request) => requireMember(request, deps.db(), deps.auth(), now())
   const blobs = blobStoreOf(deps)
-  const posts = () => createPostsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}), blobs })
+  // The GitHub client of the template check (`is_template`), opened on first use so building the routes reads no secret.
+  let client: GitHubClient | undefined
+  const github = (() => {
+    const cached = cachedRepoClient(() => (client ??= githubClientFor(deps)))
+    return () => cached
+  })()
+  const posts = () => createPostsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), ...(deps.hub ? { hub: deps.hub } : {}), blobs, github })
+  const listings = () => createListingsServer(deps.db(), { ...(deps.now ? { now: deps.now } : {}), github })
   // The GitHub lookup of `GET /github/repo` (same cache), for the repo refresh.
   const repoInfo = repoInfoLookup(deps)
   // The preview of a link's page (same cache as `GET /link-preview`): the server's own, never the client's (SPEC §6.6).
@@ -62,8 +71,8 @@ export function postsRoutes(deps: RouteDeps): Route[] {
       method: 'GET',
       path: '/posts/:id',
       async handler({ request, params }) {
-        await member(request)
-        const post = await posts().get(params.id!)
+        const me = await member(request)
+        const post = await posts().get(params.id!, me.userId)
         if (!post) throw new DataError('not_found', 'Post not found')
         return json(post)
       },
@@ -94,6 +103,24 @@ export function postsRoutes(deps: RouteDeps): Route[] {
       async handler({ request, params }) {
         const me = await member(request)
         await posts().remove(me, params.id!)
+        return json(null, { status: 204 })
+      },
+    },
+    {
+      method: 'PUT',
+      path: '/posts/:id/listing',
+      async handler({ request, params }) {
+        const me = await member(request)
+        const input = await parseBody(request, listingInputSchema)
+        return json(await listings().put(me, params.id!, input))
+      },
+    },
+    {
+      method: 'DELETE',
+      path: '/posts/:id/listing',
+      async handler({ request, params }) {
+        const me = await member(request)
+        await listings().unlist(me, params.id!)
         return json(null, { status: 204 })
       },
     },
