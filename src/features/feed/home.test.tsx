@@ -118,6 +118,8 @@ function open(path = '/') {
 }
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('main [data-slot="post-card"]')]
+/** The Pits on the page, not counting the one in the chat bubble (UX.6, from 1120 px), which is on every page. */
+const pitsOnPage = () => [...document.querySelectorAll('svg[data-expression]')].filter((el) => !el.closest('[data-slot="chat-bubble"]'))
 /** The ids of the posts on screen, top to bottom (each card's Comment link names its post). */
 const shown = () => cards().map((card) => card.querySelector('[data-slot="action-bar"] a')!.getAttribute('href')!.slice('/p/'.length))
 const loaded = () => waitFor(() => expect(cards().length).toBeGreaterThan(0))
@@ -247,7 +249,7 @@ describe('states', () => {
 })
 
 describe('Pit on the empty and problem states (MASCOT.md §3)', () => {
-  const pits = () => [...document.querySelectorAll('svg[data-expression]')].map((el) => el.getAttribute('data-expression'))
+  const pits = () => pitsOnPage().map((el) => el.getAttribute('data-expression'))
 
   it('shows no Pit while loading, nor once the feed has posts', async () => {
     server.use(http.get(`*${PATHS.feed}`, () => delay('infinite')))
@@ -325,7 +327,7 @@ describe('the new-member card (MASCOT.md §4)', () => {
   const noPosts = () => {
     counts = { prompts: 0, projects: 0, posts: 0 }
   }
-  const pits = () => [...document.querySelectorAll('svg[data-expression]')].map((el) => el.getAttribute('data-expression'))
+  const pits = () => pitsOnPage().map((el) => el.getAttribute('data-expression'))
 
   it('is the first card of the side column, above Live this week, from 1120 px', async () => {
     noPosts()
@@ -545,7 +547,7 @@ describe('new posts and more posts', () => {
     await settle()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     // The list has content: the failed page is a plain Retry, not Pit (MASCOT.md §1).
-    expect(document.querySelector('svg[data-expression]')).toBeNull()
+    expect(pitsOnPage()).toEqual([])
     expect(nextPageReads()).toBe(1)
     expect(shown()).toEqual(['newer'])
 
