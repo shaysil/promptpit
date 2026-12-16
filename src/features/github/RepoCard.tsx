@@ -26,6 +26,8 @@ interface RepoCardProps {
   onViewCode: () => void
   /** Opens the live site; called with its URL. */
   onOpenLive: (url: string) => void
+  /** On a listing's page the market panel owns the one violet button, so Open live app is secondary. */
+  liveVariant?: 'primary' | 'secondary'
   /** The profile's Projects card has a 96 px band instead of 112. */
   compact?: boolean
   now?: Date
@@ -54,7 +56,7 @@ function LiveRepoCard({ repo: stored, postId, ...props }: Omit<RepoCardProps, 'm
   return <RepoCardView {...props} repo={repo} status={status} note={note} />
 }
 
-function RepoCardView({ repo, status, note, onViewCode, onOpenLive, compact, now, className }: Omit<RepoCardProps, 'mode' | 'postId'>) {
+function RepoCardView({ repo, status, note, onViewCode, onOpenLive, liveVariant = 'primary', compact, now, className }: Omit<RepoCardProps, 'mode' | 'postId'>) {
   const { t, i18n } = useTranslation()
   const uiDir = useUiDir()
   const fullName = `${repo.owner}/${repo.name}`
@@ -145,7 +147,7 @@ function RepoCardView({ repo, status, note, onViewCode, onOpenLive, compact, now
                 {t('repo.viewCode')}
               </Button>
               {repo.liveUrl ? (
-                <Button size="sm" onClick={() => onOpenLive(repo.liveUrl!)}>
+                <Button size="sm" variant={liveVariant} onClick={() => onOpenLive(repo.liveUrl!)}>
                   <PlayIcon aria-hidden className="size-3 fill-current" />
                   {t('repo.openLive')}
                 </Button>

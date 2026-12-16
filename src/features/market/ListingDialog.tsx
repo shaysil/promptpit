@@ -142,14 +142,16 @@ function ListingEditor({ postId, busyRef, onClose }: { postId: string; busyRef: 
   const hasListing = post?.listing !== undefined
   const existing = useListing(hasListing ? postId : undefined)
   const [opened, setOpened] = useState<{ post: Post; listing: ListingWire | undefined }>()
-  const ready = post && me && (!hasListing || existing.status === 'ready' || existing.status === 'error')
+  // A listing that cannot be read is not replaced by an empty form: saving it would drop the notes.
+  const ready = post && me && (!hasListing || existing.status === 'ready')
   if (!opened && ready && canEditPost(me, post) && isListable(post)) setOpened({ post, listing: existing.data })
 
   if (opened) return <ListingForm {...opened} busyRef={busyRef} onClose={onClose} />
   if (status === 'offline' || existing.status === 'offline') return <OfflineState />
   if (post && me && !canEditPost(me, post)) return <Notice message="post.cantChange" />
   if (post && me && !isListable(post)) return <Notice message="market.listing.cantList" />
-  if (post || (session.status === 'ready' && !me)) return me ? null : <Notice message="post.cantChange" />
+  if (hasListing && existing.status === 'error') return <ErrorState onRetry={existing.refetch} />
+  if (session.status === 'ready' && !me) return <Notice message="post.cantChange" />
   if (error?.code === 'not_found') return <Notice message="post.notFound" />
   if (status === 'error') return <ErrorState onRetry={refetch} />
   return (
@@ -161,18 +163,23 @@ function ListingEditor({ postId, busyRef, onClose }: { postId: string; busyRef: 
   )
 }
 
+/** The title says Edit once the post is known to be listed. */
+function HeadingFor({ postId }: { postId: string }) {
+  const { t } = useTranslation()
+  const editing = usePost(postId).data?.listing?.listed === true
+  return <DialogTitle>{t(editing ? 'market.listing.titleEdit' : 'market.listing.titleNew')}</DialogTitle>
+}
+
 export function ListingDialog({ overlay, onClose }: { overlay: OverlayState; onClose(): void }) {
   const { t } = useTranslation()
   const busyRef = useRef(false)
   const body = useRef<HTMLDivElement>(null)
   const { postId } = overlay
-  const { data: post } = usePost(postId ?? '')
-  const editing = post?.listing?.listed === true
   return (
     <Dialog open disablePointerDismissal onOpenChange={(open) => !open && !busyRef.current && onClose()}>
       <DialogContent initialFocus={() => body.current?.querySelector<HTMLElement>('input') ?? true} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>{t(editing ? 'market.listing.titleEdit' : 'market.listing.titleNew')}</DialogTitle>
+          {postId ? <HeadingFor postId={postId} /> : <DialogTitle>{t('market.listing.titleNew')}</DialogTitle>}
           <DialogDescription className="sr-only">{t('market.listing.description')}</DialogDescription>
         </DialogHeader>
         <div ref={body}>

@@ -12,6 +12,7 @@ import { CodeBlock } from './CodeBlock'
 import { CodeSource } from './CodeSource'
 import { OutputBlock } from './OutputBlock'
 import { PromptBlock } from './PromptBlock'
+import type { MarketSlots } from './types'
 import { ImageGrid } from './ImageGrid'
 import { imagesOf } from './post-images'
 import { VideoEmbed } from './VideoEmbed'
@@ -42,6 +43,7 @@ export function PostBody({
   author,
   onOpenImage,
   eager = false,
+  market,
 }: {
   post: Post
   full?: boolean
@@ -52,6 +54,8 @@ export function PostBody({
   author: Pick<User, 'displayName'>
   onOpenImage?: (index: number) => void
   eager?: boolean
+  /** On a listing's page the panel holds the one violet button: the repo's Open app is secondary, and a template repo adds its link. */
+  market?: Pick<MarketSlots, 'template'>
 }) {
   const mode = live ? 'live' : 'static'
   const viewCode = (repo: RepoRef) => onViewCode ?? viewOnGitHub(repo)
@@ -77,7 +81,15 @@ export function PostBody({
           ) : null}
           {grid('screenshots')}
           {post.repo ? (
-            <RepoAttachment mode={mode} postId={post.id} repo={post.repo} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
+            <RepoAttachment
+              mode={mode}
+              postId={post.id}
+              repo={post.repo}
+              onViewCode={viewCode(post.repo)}
+              onOpenLive={openLive}
+              liveVariant={market ? 'secondary' : undefined}
+              template={market?.template}
+            />
           ) : null}
         </>
       )
@@ -100,7 +112,15 @@ export function PostBody({
         <>
           {grid('screenshots')}
           {post.repo ? (
-            <RepoCard mode={mode} postId={post.id} repo={post.repo} now={now} onViewCode={viewCode(post.repo)} onOpenLive={openLive} />
+            <RepoCard
+              mode={mode}
+              postId={post.id}
+              repo={post.repo}
+              now={now}
+              onViewCode={viewCode(post.repo)}
+              onOpenLive={openLive}
+              liveVariant={market ? 'secondary' : undefined}
+            />
           ) : video ? (
             <VideoEmbed {...video} title={post.preview?.title} image={post.preview?.image} />
           ) : (

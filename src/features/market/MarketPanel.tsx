@@ -49,7 +49,7 @@ export function MarketPanel({ post }: { post: Post }) {
             aria-label={t('market.panel.tag', { tag })}
             className="hit-area relative rounded-pill border border-line px-3 py-1 text-muted hover:bg-surface"
           >
-            <bdi dir="auto">{tag}</bdi>
+            <bdi dir={textDirection(tag, uiDir)}>{tag}</bdi>
           </Link>
         ))}
       </div>
@@ -63,7 +63,8 @@ export function MarketPanel({ post }: { post: Post }) {
         <Skeleton className="h-5 w-48" />
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <PrimaryAction post={post} isTemplate={data?.isTemplate === true} />
+        {/* A project's button depends on the repository's template flag, so it waits for the listing. */}
+        {data || post.type !== 'link' ? <PrimaryAction post={post} isTemplate={data?.isTemplate === true} /> : <Skeleton className="h-11 w-40 rounded-pill" />}
         {me && !isAuthor ? (
           <Button type="button" variant="secondary" aria-pressed={saved} disabled={!data} onClick={toggleSave}>
             <BookmarkIcon aria-hidden className={cn(saved && 'fill-current')} />

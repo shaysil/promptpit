@@ -50,6 +50,7 @@ function PostMenuButton({
   const { Popup, hint, plainProps } = useDeferredMenu(loadPopup)
   const confirm = useDeferredModule(loadConfirm, () => {
     setConfirming(false)
+    setUnlisting(false)
     toast.error(t('common.actionFailed'))
   })
   // A Delete still waiting for the dialog's code is dropped when the page changes: the dialog does not open late.

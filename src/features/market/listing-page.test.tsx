@@ -10,7 +10,7 @@ import type { ListingSummary } from '@shared/domain/types.ts'
 import { MARKET_ROUTES } from '@shared/market-api.ts'
 import type { ListingWire, RatingWire } from '@shared/market-api.ts'
 import { createHttpDataLayer, DataProvider } from '@/data'
-import { INFO, ME, OTHER, PATHS, data, empty, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
+import { INFO, ME, OTHER, PATHS, data, empty, githubHandlers, post, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
 import type { Post } from '@/data/types'
 import { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
@@ -77,6 +77,7 @@ beforeEach(() => {
   server.use(
     http.get(`*${PATHS.me}`, () => data((asAdmin ? { ...INFO, user: { ...ME, role: 'admin' } } : INFO) as never)),
     ...sessionHandlers(),
+    ...githubHandlers(),
     http.get(`*${PATHS.post}`, () => data({ ...current, latestLiker: {} } as never)),
     http.get(`*${PATHS.postComments}`, () => data([])),
     http.get(`*${PATHS.postLike}`, () => data({ liked: false })),
@@ -160,7 +161,7 @@ describe('the market panel', () => {
     current = post('p1', { authorId: 'u2', type: 'link', url: REPO.url, repo: REPO, listing: { ...SUMMARY, category: 'templates' } } as Partial<Post>)
     wire = listing({ category: 'templates', isTemplate: true })
     open()
-    const link = await screen.findByRole('link', { name: mk.market.panel.useTemplate })
+    const link = await screen.findByRole('link', { name: en.repo.useTemplate })
     expect(link).toHaveAttribute('href', 'https://github.com/acme/starter/generate')
     expect(link).toHaveAttribute('target', '_blank')
     await userEvent.click(link)
@@ -175,6 +176,42 @@ describe('the market panel', () => {
     expect(link).toHaveAttribute('href', REPO.url)
     await userEvent.click(link)
     await waitFor(() => expect(sent('POST', MARKET_ROUTES.listingUse('p1'))[0]?.body).toEqual({ via: 'github' }))
+  })
+
+  const violet = () => [...document.querySelectorAll('button, a')].filter((el) => /(^|\s)bg-brand(\s|$)/.test(el.className))
+
+  it('a project with a live site still has one violet button on the page: Open live app turns secondary', async () => {
+    const live = { ...REPO, liveUrl: 'https://acme.github.io/starter/' }
+    current = post('p1', { authorId: 'u2', type: 'link', url: REPO.url, repo: live, listing: SUMMARY } as Partial<Post>)
+    server.use(...githubHandlers({ 'acme/starter': live.liveUrl }))
+    open()
+    const p = await panel()
+    await within(p).findByRole('link', { name: en.repo.openOnGitHub })
+    await screen.findByRole('button', { name: en.repo.openLive })
+    expect(violet().map((el) => el.textContent)).toEqual([en.repo.openOnGitHub])
+  })
+
+  it('a prompt with a template repository has Copy prompt as the one violet button, and Use this template as a secondary link that records a template use', async () => {
+    const live = { ...REPO, liveUrl: 'https://acme.github.io/starter/' }
+    current = prompt({ repo: live })
+    wire = listing({ isTemplate: true })
+    server.use(...githubHandlers({ 'acme/starter': live.liveUrl }))
+    open()
+    const group = await screen.findByRole('group', { name: 'acme/starter' })
+    const link = await within(group).findByRole('link', { name: en.repo.useTemplate })
+    expect(link).toHaveAttribute('href', 'https://github.com/acme/starter/generate')
+    await screen.findByRole('button', { name: en.repo.openAppLabel })
+    expect(violet().map((el) => el.textContent)).toEqual([en.postCard.prompt.copy])
+    await userEvent.click(link)
+    await waitFor(() => expect(sent('POST', MARKET_ROUTES.listingUse('p1'))[0]?.body).toEqual({ via: 'template' }))
+  })
+
+  it('a project listing waits for the listing before it shows its button', async () => {
+    current = post('p1', { authorId: 'u2', type: 'link', url: REPO.url, repo: REPO, listing: SUMMARY } as Partial<Post>)
+    server.use(http.get(`*${PATHS.listing}`, async () => new Promise(() => {})))
+    open()
+    const p = await panel()
+    expect(within(p).queryByRole('link', { name: en.repo.openOnGitHub })).toBeNull()
   })
 
   it('Save is pressed and counted at once, and it is not offered to the author', async () => {
@@ -220,6 +257,17 @@ describe('Comments and Reviews', () => {
     open()
     expect(await screen.findByRole('tab', { name: mk.market.tabs.comments, selected: true })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: mk.market.tabs.reviews, selected: false })).toBeInTheDocument()
+  })
+
+  it('#reviews scrolls the tabs into view once', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    open('#reviews')
+    await screen.findByRole('tab', { name: mk.market.tabs.reviews, selected: true })
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1))
+    expect(scroll.mock.instances[0]).toHaveProperty('id', 'reviews')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 
   it('#reviews opens the Reviews tab with the reviews, newest first', async () => {

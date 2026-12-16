@@ -209,6 +209,21 @@ describe('the listing dialog', () => {
     await waitFor(() => expect(body).toEqual({ title: 'Better title', category: 'prompts', tags: ['react'], notes: 'Use it well.' }))
   })
 
+  it('does not open an empty form when the listing cannot be read: it offers a retry, and the form then has the saved fields', async () => {
+    posts = [mine({ listing: LISTED })]
+    let fail = true
+    server.use(http.get(`*${PATHS.listing}`, () => (fail ? failure(500, 'server') : data(wire() as never))))
+    open()
+    await choose(en.post.editListing)
+    const dialog = await screen.findByRole('dialog', { name: mk.market.listing.titleEdit })
+    const retry = await within(dialog).findByRole('button', { name: en.states.retry })
+    expect(within(dialog).queryByRole('textbox', { name: mk.composer.listing.title })).toBeNull()
+    fail = false
+    await userEvent.click(retry)
+    expect(await within(dialog).findByRole('textbox', { name: mk.composer.listing.title })).toHaveValue('Review helper')
+    expect(within(dialog).getByRole('textbox', { name: mk.composer.listing.notes })).toHaveValue('Use it well.')
+  })
+
   it.each([
     ['conflict', 'post_changed', mk.market.listing.postChanged],
     ['rate_limited', 'listing_rate', mk.composer.error.listingRate],

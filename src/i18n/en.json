@@ -528,6 +528,7 @@
     "openApp": "Open app",
     "openAppLabel": "Open app",
     "openOnGitHub": "Open on GitHub",
+    "useTemplate": "Use this template",
     "updated": "Updated {{when}}",
     "stars_one": "{{formatted}} star",
     "stars_other": "{{formatted}} stars",

@@ -9,7 +9,7 @@ import { Caption } from './Caption'
 import { LikersLine } from './LikersLine'
 import { PostBody } from './PostBody'
 import { PostHeader } from './PostHeader'
-import type { PostAuthor } from './types'
+import type { MarketSlots, PostAuthor } from './types'
 
 const postHref = (id: string) => `/p/${encodeURIComponent(id)}`
 
@@ -30,7 +30,7 @@ interface PostCardViewProps {
   /** Comments and the comment field of the post page, under the action bar. */
   children?: ReactNode
   /** The post page of a listing: the market panel above the body, in place of the feed's chip and title, and the usage notes under the body. */
-  market?: { panel: ReactNode; notes?: ReactNode }
+  market?: MarketSlots
   /** Copy on a prompt or Code post worked: a listed post counts a use (MK-spec §3). */
   onCopied?: () => void
   now?: Date
@@ -112,6 +112,7 @@ export function PostCardView({
           onViewCode={onViewCode}
           onOpenLive={onOpenLive}
           onOpenImage={onOpenImage}
+          market={market}
         />
         {market?.notes}
       </div>

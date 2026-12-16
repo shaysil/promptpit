@@ -8,6 +8,7 @@ import type { Post } from '@/data/types'
 import { cn } from '@/lib/utils'
 import { PostCardView } from './PostCardView'
 import { PostMenu } from './PostMenu'
+import type { MarketSlots } from './types'
 import { useAuthor } from './useAuthor'
 import { useToggleLike } from './useToggleLike'
 
@@ -21,7 +22,7 @@ interface PostCardProps {
   /** After the viewer deleted this post from its menu. */
   onDeleted?: () => void
   /** The post page of a listing (MK.12): the market panel and the usage notes. */
-  market?: { panel: ReactNode; notes?: ReactNode }
+  market?: MarketSlots
   /** What the post page puts under the action bar: the comments and the comment field. */
   children?: ReactNode
   className?: string
@@ -76,7 +77,7 @@ export function PostCard({ post, full, eager, onComment, onDeleted, market, chil
         open({ view: 'code', postId: post.id })
       }}
       onCopied={listed ? () => recordUse(post.id, 'copy') : undefined}
-      market={market}
+      market={market && { ...market, template: market.template && { ...market.template, onUse: () => recordUse(post.id, 'template') } }}
       onOpenLive={() => open({ view: 'live', postId: post.id })}
       onOpenImage={(index) => open({ view: 'image', postId: post.id, index })}
       eager={eager}

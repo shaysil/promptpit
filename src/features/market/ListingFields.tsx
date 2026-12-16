@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { textDirection } from '@shared/rules/direction.ts'
+import { useUiDir } from '@/lib/useUiDir'
 import type { ListingDraft } from '@shared/domain/types.ts'
 import { charCount } from '@shared/domain/limits.ts'
 import { LISTING_CATEGORIES, MARKET, normalizeTag } from '@shared/rules/market.ts'
@@ -124,6 +126,7 @@ interface TagsFieldProps {
 /** The tags: chips for those added, and a field that adds the typed one with Enter or a comma, with the known tags as suggestions. */
 function TagsField({ tags, error, onChange, onBlur }: TagsFieldProps) {
   const { t } = useTranslation()
+  const uiDir = useUiDir()
   const [text, setText] = useState('')
   // What the last try to add said: the text is not a tag, or the fifth tag is already there.
   const [refused, setRefused] = useState<'invalid' | 'full'>()
@@ -170,7 +173,7 @@ function TagsField({ tags, error, onChange, onBlur }: TagsFieldProps) {
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
             {tags.map((tag) => (
               <li key={tag} className="flex h-8 items-center gap-1 rounded-pill bg-surface ps-3 pe-1 text-small text-ink">
-                <bdi dir="auto">{tag}</bdi>
+                <bdi dir={textDirection(tag, uiDir)}>{tag}</bdi>
                 <button
                   type="button"
                   aria-label={t('composer.listing.removeTag', { tag })}

@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ReviewsTab } from './ReviewsTab'
 
@@ -23,7 +24,18 @@ export function MarketTabs({
   comments: ReactNode
 }) {
   const { t } = useTranslation()
+  const { hash } = useLocation()
+  const wrapper = useRef<HTMLDivElement>(null)
+  const scrolled = useRef(false)
+  // `#reviews` brings the tabs into view once, when the Reviews tab is shown.
+  useEffect(() => {
+    if (hash !== '#reviews' || tab !== 'reviews' || scrolled.current) return
+    scrolled.current = true
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    wrapper.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+  }, [hash, tab])
   return (
+    <div id="reviews" ref={wrapper} className="scroll-mt-20">
     <Tabs value={tab} onValueChange={(value) => onTab(value as MarketTab)}>
       <TabsList aria-label={t('market.tabs.label')}>
         <TabsTrigger value="comments">{t('market.tabs.comments')}</TabsTrigger>
@@ -36,5 +48,6 @@ export function MarketTabs({
         <ReviewsTab postId={postId} isAuthor={isAuthor} />
       </TabsContent>
     </Tabs>
+    </div>
   )
 }

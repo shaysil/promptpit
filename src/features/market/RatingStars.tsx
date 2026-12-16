@@ -30,9 +30,16 @@ export function RatingSummary({ count, sum, className }: { count: number; sum: n
   return (
     <span data-slot="rating-summary" className={cn('inline-flex items-center gap-1.5', className)}>
       <StarIcon aria-hidden className="size-4 text-brand-text" />
-      <span className="font-semibold text-ink" aria-label={average ? t('market.rating.average', { average }) : undefined}>
-        {average ?? t('market.rating.new')}
-      </span>
+      {average ? (
+        <>
+          <span aria-hidden className="font-semibold text-ink">
+            {average}
+          </span>
+          <span className="sr-only">{t('market.rating.average', { average })}</span>
+        </>
+      ) : (
+        <span className="font-semibold text-ink">{t('market.rating.new')}</span>
+      )}
       {count > 0 ? <span className="text-muted">{t('market.rating.count', { count })}</span> : null}
     </span>
   )

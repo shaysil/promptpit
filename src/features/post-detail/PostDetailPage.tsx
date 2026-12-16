@@ -6,6 +6,8 @@ import { EmptyState, ErrorState, OfflineState } from '@/components/DataStates'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, usePost } from '@/data'
+import { useListing } from '@/data/market-hooks'
+import { templateUrl } from '@/features/market/template-url'
 import type { Post } from '@/data/types'
 import { CommentComposer } from '@/features/engagement/CommentComposer'
 import { CommentList } from '@/features/engagement/CommentList'
@@ -54,6 +56,7 @@ function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
   const focusComment = (state as { focusComment?: boolean } | null)?.focusComment === true
   const me = useCurrentUser()
   const listed = post.listing?.listed === true
+  const isTemplate = useListing(listed ? post.id : undefined).data?.isTemplate === true
   // A listing's page has Comments and Reviews (`#reviews` opens Reviews, MK-spec §5).
   const [tab, setTab] = useState<'comments' | 'reviews'>(hash === '#reviews' ? 'reviews' : 'comments')
   const [seenHash, setSeenHash] = useState(hash)
@@ -98,6 +101,8 @@ function PostWithComments({ post, draft, onDraft }: PostWithCommentsProps) {
       market={
         listed
           ? {
+              // A prompt's attached repository that is a template gets its own Use this template link (MK-spec §2).
+              template: isTemplate && post.type === 'prompt' && post.repo ? { href: templateUrl(post.repo) } : undefined,
               panel: (
                 <Suspense fallback={<Skeleton className="h-32" />}>
                   <MarketPanel post={post} />

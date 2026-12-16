@@ -6,10 +6,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { useRecordUse } from '@/data'
 import { useCopyText } from '@/features/post-card/useCopyText'
 import { cn } from '@/lib/utils'
-
-/** `https://github.com/<owner>/<repo>/generate`: GitHub's "Use this template" page. */
-const templateUrl = (repo: { owner: string; name: string }) =>
-  `https://github.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/generate`
+import { templateUrl } from './template-url'
 
 /** The one violet button of a listing: Copy prompt, Copy code, Use this template or Open on GitHub (MK-spec §2, `primaryActionFor`). */
 export function PrimaryAction({ post, isTemplate, className }: { post: Post; isTemplate: boolean; className?: string }) {
@@ -53,7 +50,7 @@ function GitHubAction({ postId, href, template, className }: { postId: string; h
       className={cn(buttonVariants(), className)}
     >
       <ExternalLinkIcon aria-hidden />
-      {template ? t('market.panel.useTemplate') : t('repo.openOnGitHub')}
+      {template ? t('repo.useTemplate') : t('repo.openOnGitHub')}
     </a>
   )
 }
