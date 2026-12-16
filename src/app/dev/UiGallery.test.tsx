@@ -67,16 +67,16 @@ describe('Community look reference sections', () => {
 
   it('Pit: every expression, light and dark, LTR and RTL; the badges only on wave-card; decorative and never mirrored; only walk walks', async () => {
     const { container } = render(<PitReference />)
-    // The still expressions load on first use (MascotStill.tsx), and until then an empty box holds the place: wait until all 11
+    // The still expressions load on first use (MascotStill.tsx), and until then an empty box holds the place: wait until all 12
     // Pits of the 4 frames are drawn (the walking one is not lazy).
-    await waitFor(() => expect(container.querySelectorAll('svg[data-expression] [data-pit="body"]')).toHaveLength(44))
+    await waitFor(() => expect(container.querySelectorAll('svg[data-expression] [data-pit="body"]')).toHaveLength(48))
     const frames = [...container.querySelectorAll<HTMLElement>('[data-frame]')]
     expect(frames.map((f) => f.dataset.frame).sort()).toEqual(['dark-ltr', 'dark-rtl', 'light-ltr', 'light-rtl'])
     for (const frame of frames) {
       expect(frame.classList.contains('dark')).toBe(frame.dataset.frame!.startsWith('dark'))
       const pits = [...frame.querySelectorAll('svg[data-expression]')]
       for (const pit of pits) expect(pit).toHaveAttribute('aria-hidden', 'true')
-      // The four sizes of wave-card, then one of each of the seven expressions.
+      // The four sizes of wave-card, then one of each of the eight expressions.
       const sizes = frame.querySelector('[data-row="sizes"]')!
       expect(sizes.querySelectorAll('svg[data-expression="wave-card"]')).toHaveLength(4)
       // Badges at 300 and 200 px with extras; none without them or at 150 px.
@@ -89,11 +89,12 @@ describe('Community look reference sections', () => {
         'offline',
         'error',
         'lost',
+        'thinking',
         'walk',
       ])
-      expect(pits).toHaveLength(11)
-      // The extras of rest, offline and lost are part of them; wave-card shows no badges at this size.
-      expect(row.querySelectorAll('[data-pit="extras"]')).toHaveLength(3)
+      expect(pits).toHaveLength(12)
+      // The extras of rest, offline, lost and thinking are part of them; wave-card shows no badges at this size.
+      expect(row.querySelectorAll('[data-pit="extras"]')).toHaveLength(4)
       // Only `walk` is animated (MASCOT.md §5): one walking Pit in the row, and none in the size row.
       expect(row.querySelectorAll('svg.pit-walk')).toHaveLength(1)
       expect(sizes.querySelectorAll('svg.pit-walk')).toHaveLength(0)
