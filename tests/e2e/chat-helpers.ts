@@ -8,6 +8,9 @@ export type Strings = typeof en
 export const LANGS = [['en', en], ['he', he]] as const satisfies readonly (readonly ['en' | 'he', Strings])[]
 export { isolate }
 
+/** The address of a conversation's thread: `/messages/<id>`, never `/messages/new` (the new-group page), which also fits `[^/?#]+`. */
+export const THREAD_URL = /\/messages\/(?!new(?:[?#]|$))[^/?#]+$/
+
 export const noSidewaysScroll = (page: Page) =>
   page.evaluate((width) => document.documentElement.scrollWidth <= width, page.viewportSize()!.width)
 

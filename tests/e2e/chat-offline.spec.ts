@@ -1,7 +1,7 @@
 // Offline sends (PLAN RC.22, RC-spec §8): a message sent while the browser is offline shows "Sending…", is retried with the
 // same client id on reconnect, and arrives once on both sides. Two contexts on the real `/api/ws`.
 import { expect, test } from './fixtures.ts'
-import { composer, LANGS, message, noSidewaysScroll, row, send } from './chat-helpers.ts'
+import { composer, LANGS, message, noSidewaysScroll, row, send, THREAD_URL } from './chat-helpers.ts'
 
 for (const [lang, t] of LANGS) {
   test.describe(`offline chat (${lang})`, () => {
@@ -12,7 +12,7 @@ for (const [lang, t] of LANGS) {
       const [ann, bo] = await people('off', 2)
       await ann.page.goto(`/messages/to/${bo.handle}`)
       await send(ann.page, t, 'first, online')
-      await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
+      await expect(ann.page).toHaveURL(THREAD_URL)
       const conversationId = new URL(ann.page.url()).pathname.split('/').pop()!
       await bo.page.goto('/messages')
       await expect(row(bo.page, ann.name)).toBeVisible()
@@ -58,7 +58,7 @@ for (const [lang, t] of LANGS) {
       await expect(row(bo.page, ann.name)).toHaveCount(1)
       await row(bo.page, ann.name).click()
       await expect(message(bo.page, t, 'hello, offline')).toHaveCount(1)
-      await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
+      await expect(ann.page).toHaveURL(THREAD_URL)
       await expect(message(ann.page, t, 'hello, offline')).toHaveCount(1)
       await expect(message(ann.page, t, 'hello, offline').getByText(t.chat.thread.sending)).toHaveCount(0)
     })
@@ -69,7 +69,7 @@ for (const [lang, t] of LANGS) {
       await ann.page.clock.install()
       await ann.page.goto(`/messages/to/${bo.handle}`)
       await send(ann.page, t, 'first, online')
-      await expect(ann.page).toHaveURL(/\/messages\/[^/?#]+$/)
+      await expect(ann.page).toHaveURL(THREAD_URL)
       await bo.page.goto('/messages')
       await expect(row(bo.page, ann.name)).toBeVisible()
       await row(bo.page, ann.name).click()
