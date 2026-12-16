@@ -393,6 +393,14 @@ describe('POST conversations/:id/messages', () => {
     expect((await page(a, id)).data.items[0]!.sharedPost).toEqual({ id: post.data.id, available: false })
     expect((await send(a, id, { sharedPostId: 'nope' })).status).toBe(400)
   })
+
+  it('shares a code post: the kind is code and the first line comes from the code', async () => {
+    const id = await group('Project X', [{ p: a }, { p: b }])
+    const post = await as(b)<{ id: string }>('POST', '/api/data/posts', { type: 'code', code: 'const answer = 42\nconsole.log(answer)', language: 'ts' })
+    const res = await send(a, id, { sharedPostId: post.data.id })
+    expect(res.status).toBe(200)
+    expect(res.data.sharedPost).toMatchObject({ id: post.data.id, available: true, kind: 'code', firstLine: 'const answer = 42', author: { id: b.id } })
+  })
 })
 
 // --- Reading -------------------------------------------------------------------------------------------------------------------
