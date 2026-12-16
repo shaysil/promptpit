@@ -327,7 +327,7 @@ describe('alerts', () => {
     open()
     const card = await section('Alerts')
     expect(within(card).getByText(/Push notifications arrive in a later update/)).toBeInTheDocument()
-    expect(await toggle('Likes on your posts')).toBeChecked()
+    expect(await toggle('Likes and reactions on your posts')).toBeChecked()
     expect(await toggle('Comments on your posts')).not.toBeChecked()
     expect(within(card).getAllByRole('switch')).toHaveLength(8)
   })
@@ -360,7 +360,7 @@ describe('alerts', () => {
 
   it('turning a type off sends it, and stays off', async () => {
     open()
-    const like = await toggle('Likes on your posts')
+    const like = await toggle('Likes and reactions on your posts')
     await userEvent.click(like)
     await waitFor(() => expect(like).not.toBeChecked())
     expect(asked(PATHS.alertPrefs, 'PATCH')).toHaveLength(1)
@@ -383,7 +383,7 @@ describe('alerts', () => {
       }),
     )
     open()
-    const like = await toggle('Likes on your posts')
+    const like = await toggle('Likes and reactions on your posts')
     await userEvent.click(like)
     // Before the server has answered.
     expect(like).not.toBeChecked()
@@ -403,7 +403,7 @@ describe('alerts', () => {
   it('says so, and keeps the switch as it was, when saving fails', async () => {
     server.use(http.patch(`*${PATHS.alertPrefs}`, () => failure(500, 'server_error')))
     open()
-    const like = await toggle('Likes on your posts')
+    const like = await toggle('Likes and reactions on your posts')
     await userEvent.click(like)
     expect(await screen.findByText('Something went wrong. Try again.')).toBeInTheDocument()
     expect(like).toBeChecked()
@@ -416,7 +416,7 @@ describe('alerts', () => {
     const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 4000 })
     broken = false
     await userEvent.click(retry)
-    expect(await toggle('Likes on your posts')).toBeInTheDocument()
+    expect(await toggle('Likes and reactions on your posts')).toBeInTheDocument()
   })
 
   it('shows a loading state while they are read', async () => {

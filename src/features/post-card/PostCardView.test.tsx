@@ -306,6 +306,20 @@ describe('counts row', () => {
     expect(strip(button.getAttribute('aria-label'))).toBe(name)
   })
 
+  it('shows the reaction stack and "reacted" when the post has top reactions, and today\'s heart without them', () => {
+    const { container } = view({ ...PROMPT, likeCount: 3, topReactions: ['like', 'fire'] }, { likerName: 'Sofia Alvarez', onOpenLikers: () => {} })
+    expect(container.querySelectorAll('[data-slot="reaction-stack"] > span')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: /reacted to this/ })).toBeInTheDocument()
+    expect(container.querySelector('[data-slot="likers-heart"]')).toBeNull()
+  })
+
+  it('a post with only likes keeps the single heart circle and "like this"', () => {
+    const { container } = view({ ...PROMPT, likeCount: 3 }, { likerName: 'Sofia Alvarez', onOpenLikers: () => {} })
+    expect(container.querySelector('[data-slot="reaction-stack"]')).toBeNull()
+    expect(container.querySelector('[data-slot="likers-heart"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: /like this/ })).toBeInTheDocument()
+  })
+
   it('falls back to the like count while the liker is unknown', () => {
     view({ ...PROMPT, likeCount: 3 }, { onOpenLikers: () => {} })
     expect(screen.getByRole('button', { name: '3 likes' })).toBeInTheDocument()
