@@ -19,9 +19,8 @@ const toAlertPrefs = (userId: string, row?: AlertPrefsRow): AlertPrefs => ({
   friend_accept: row?.friendAccept ?? true,
   friend_post: row?.friendPost ?? true,
   mention: row?.mention ?? true,
-  // The columns come with the market migration (MK.4); until then both read as on.
-  listing_saved: true,
-  listing_reviewed: true,
+  listing_saved: row?.listingSaved ?? true,
+  listing_reviewed: row?.listingReviewed ?? true,
 })
 
 /** `opts.now` matches the other server repositories (PLAN M2.9); preferences have no timestamps. `hub` hears of the online setting. */
@@ -87,6 +86,8 @@ export function createPrefsServer(db: Db, opts: { now?: () => Date; hub?: RouteD
         ...(patch.friend_accept !== undefined ? { friendAccept: patch.friend_accept } : {}),
         ...(patch.friend_post !== undefined ? { friendPost: patch.friend_post } : {}),
         ...(patch.mention !== undefined ? { mention: patch.mention } : {}),
+        ...(patch.listing_saved !== undefined ? { listingSaved: patch.listing_saved } : {}),
+        ...(patch.listing_reviewed !== undefined ? { listingReviewed: patch.listing_reviewed } : {}),
       }
       if (Object.keys(set).length === 0) return get(me)
       const [row] = await db

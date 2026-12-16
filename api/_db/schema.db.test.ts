@@ -3,7 +3,8 @@
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createTestDb, resetTestDb } from '../_test/db.ts'
-import { befriend, makePost, makeUser } from '../_test/factories.ts'
+import { befriend, makeCodePost, makeListing, makePost, makeUser } from '../_test/factories.ts'
+import { bayesScore } from '../../shared/rules/market.ts'
 import {
   alertPrefs,
   comments,
@@ -12,6 +13,11 @@ import {
   friendRequests,
   friendships,
   likes,
+  listingRatings,
+  listings,
+  listingSaves,
+  listingUses,
+  marketActions,
   media,
   mediaUploads,
   mentions,
@@ -696,5 +702,116 @@ describe('chat tables (RC.4)', () => {
       await handle.db.delete(conversations).where(eq(conversations.id, 'g2'))
       expect(await count('notifications')).toBe(0)
     })
+  })
+})
+
+describe('code market (MK.4)', () => {
+  it('accepts a code post and still refuses an unknown type', async () => {
+    const a = await makeUser(handle.db)
+    const post = await makeCodePost(handle.db, a.id)
+    expect(post.type).toBe('code')
+    expect(await pgCode(handle.db.insert(posts).values({ id: 'x', authorId: a.id, type: 'snippet', body: {} as never }))).toBe(CHECK)
+  })
+
+  it('creates pg_trgm, so a trigram search works', async () => {
+    const { rows } = await handle.db.$client.query<{ s: number }>(`SELECT similarity('react hooks', 'react hook') AS s`)
+    expect(Number(rows[0]!.s)).toBeGreaterThan(0.5)
+  })
+
+  it('keeps the listing 1:1 with its post and checks category and counters', async () => {
+    const a = await makeUser(handle.db)
+    const post = await makeCodePost(handle.db, a.id)
+    const row = await makeListing(handle.db, post.id)
+    expect(row).toMatchObject({ saveCount: 0, usedCount: 0, ratingCount: 0, ratingSum: 0, isTemplate: false, tags: [], unlistedAt: null, isSeed: false })
+    expect(await pgCode(makeListing(handle.db, post.id))).toBe(UNIQUE)
+    const other = await makeCodePost(handle.db, a.id)
+    expect(await pgCode(makeListing(handle.db, other.id, { category: 'bogus' as never }))).toBe(CHECK)
+    expect(await pgCode(makeListing(handle.db, other.id, { saveCount: -1 }))).toBe(CHECK)
+    expect(await pgCode(makeListing(handle.db, other.id, { ratingSum: -1 }))).toBe(CHECK)
+    expect(await pgCode(makeListing(handle.db, 'no-such-post'))).toBe(FK)
+  })
+
+  it('computes bayes_score in the database exactly as bayesScore does', async () => {
+    const a = await makeUser(handle.db)
+    for (const [ratingCount, ratingSum] of [
+      [0, 0],
+      [1, 5],
+      [20, 90],
+      [3, 6],
+      [7, 13],
+    ] as const) {
+      const post = await makeCodePost(handle.db, a.id)
+      await makeListing(handle.db, post.id, { ratingCount, ratingSum })
+      const { rows } = await handle.db.$client.query<{ bayes_score: string }>(`SELECT bayes_score FROM listings WHERE post_id = $1`, [post.id])
+      expect(Number(rows[0]!.bayes_score)).toBeCloseTo(bayesScore(ratingCount, ratingSum), 10)
+    }
+    const post = await makeCodePost(handle.db, a.id)
+    await makeListing(handle.db, post.id, { ratingCount: 1, ratingSum: 5 })
+    await handle.db.update(listings).set({ ratingCount: 2, ratingSum: 9 }).where(eq(listings.postId, post.id))
+    const { rows } = await handle.db.$client.query<{ bayes_score: string }>(`SELECT bayes_score FROM listings WHERE post_id = $1`, [post.id])
+    expect(Number(rows[0]!.bayes_score)).toBeCloseTo(bayesScore(2, 9), 10) // it follows the counters
+  })
+
+  it('fails a duplicate save, use or rating of the same pair, and a rating of 0 or 6', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    const post = await makeCodePost(handle.db, a.id)
+    await makeListing(handle.db, post.id)
+    await handle.db.insert(listingSaves).values({ postId: post.id, userId: b.id })
+    expect(await pgCode(handle.db.insert(listingSaves).values({ postId: post.id, userId: b.id }))).toBe(UNIQUE)
+    await handle.db.insert(listingUses).values({ postId: post.id, userId: b.id, via: 'copy' })
+    expect(await pgCode(handle.db.insert(listingUses).values({ postId: post.id, userId: b.id, via: 'github' }))).toBe(UNIQUE)
+    expect(await pgCode(handle.db.insert(listingUses).values({ postId: post.id, userId: a.id, via: 'email' }))).toBe(CHECK)
+    await handle.db.insert(listingRatings).values({ postId: post.id, userId: b.id, stars: 5 })
+    expect(await pgCode(handle.db.insert(listingRatings).values({ postId: post.id, userId: b.id, stars: 4 }))).toBe(UNIQUE)
+    expect(await pgCode(handle.db.insert(listingRatings).values({ postId: post.id, userId: a.id, stars: 6 }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(listingRatings).values({ postId: post.id, userId: a.id, stars: 0 }))).toBe(CHECK)
+    expect(await pgCode(handle.db.insert(listingSaves).values({ postId: 'no-such-post', userId: a.id }))).toBe(FK)
+  })
+
+  it('checks the market_actions kind', async () => {
+    const a = await makeUser(handle.db)
+    await handle.db.insert(marketActions).values({ id: 'm1', userId: a.id, kind: 'listing' })
+    await handle.db.insert(marketActions).values({ id: 'm2', userId: a.id, kind: 'rating' })
+    expect(await pgCode(handle.db.insert(marketActions).values({ id: 'm3', userId: a.id, kind: 'use' }))).toBe(CHECK)
+  })
+
+  it('accepts the two market alert types and cascades them, and the four tables, with the post', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    const post = await makeCodePost(handle.db, a.id)
+    await makeListing(handle.db, post.id)
+    await handle.db.insert(listingSaves).values({ postId: post.id, userId: b.id })
+    await handle.db.insert(listingUses).values({ postId: post.id, userId: b.id, via: 'copy' })
+    await handle.db.insert(listingRatings).values({ postId: post.id, userId: b.id, stars: 3, review: 'ok' })
+    await handle.db.insert(notifications).values([
+      { id: 'n1', recipientId: a.id, type: 'listing_saved', actorIds: [b.id], postId: post.id, groupKey: `listing_saved:${post.id}` },
+      { id: 'n2', recipientId: a.id, type: 'listing_reviewed', actorIds: [b.id], postId: post.id },
+    ])
+    expect(await pgCode(handle.db.insert(notifications).values({ id: 'n3', recipientId: a.id, type: 'listing_poked', actorIds: [] }))).toBe(CHECK)
+    for (const t of ['listings', 'listing_saves', 'listing_uses', 'listing_ratings', 'notifications']) expect(await count(t)).toBeGreaterThan(0)
+    await handle.db.delete(posts).where(eq(posts.id, post.id))
+    for (const t of ['listings', 'listing_saves', 'listing_uses', 'listing_ratings', 'notifications']) expect(await count(t)).toBe(0)
+  })
+
+  it('removes a person’s saves, uses, ratings and action log with them, and leaves the listing', async () => {
+    const a = await makeUser(handle.db)
+    const b = await makeUser(handle.db)
+    const post = await makeCodePost(handle.db, a.id)
+    await makeListing(handle.db, post.id)
+    await handle.db.insert(listingSaves).values({ postId: post.id, userId: b.id })
+    await handle.db.insert(listingUses).values({ postId: post.id, userId: b.id, via: 'template' })
+    await handle.db.insert(listingRatings).values({ postId: post.id, userId: b.id, stars: 2 })
+    await handle.db.insert(marketActions).values({ id: 'm1', userId: b.id, kind: 'rating' })
+    await handle.db.delete(user).where(eq(user.id, b.id))
+    for (const t of ['listing_saves', 'listing_uses', 'listing_ratings', 'market_actions']) expect(await count(t)).toBe(0)
+    expect(await count('listings')).toBe(1)
+  })
+
+  it('defaults both market alert preferences to on', async () => {
+    const a = await makeUser(handle.db)
+    await handle.db.insert(alertPrefs).values({ userId: a.id })
+    const [row] = await handle.db.select().from(alertPrefs)
+    expect(row).toMatchObject({ listingSaved: true, listingReviewed: true })
   })
 })

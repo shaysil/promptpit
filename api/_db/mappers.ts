@@ -5,6 +5,11 @@ import type {
   Conversation,
   ConversationMember,
   FriendRequest,
+  Listing,
+  ListingRating,
+  ListingSave,
+  ListingSummary,
+  ListingUse,
   Media,
   Message,
   MessageImageView,
@@ -19,6 +24,10 @@ import type {
   ConversationMemberRow,
   ConversationRow,
   FriendRequestRow,
+  ListingRatingRow,
+  ListingRow,
+  ListingSaveRow,
+  ListingUseRow,
   MediaRow,
   MessageRow,
   NotificationRow,
@@ -211,5 +220,50 @@ export function postRow(authorId: string, input: NewPostInput, now: Date, id: st
     commentCount: 0,
     createdAt: now,
     isSeed: false,
+  }
+}
+
+// --- Code market ---------------------------------------------------------------------------------------------------
+
+/** A `listings` row without the server-only columns (`title_key`, `search_text`, `bayes_score`, `is_seed`). */
+export function toListing(r: ListingRow): Listing {
+  return {
+    postId: r.postId,
+    title: r.title,
+    category: r.category as Listing['category'],
+    tags: r.tags,
+    ...(r.notes ? { notes: r.notes } : {}),
+    ...(r.isTemplate ? { isTemplate: true } : {}),
+    listedAt: iso(r.listedAt),
+    ...(r.unlistedAt ? { unlistedAt: iso(r.unlistedAt) } : {}),
+    updatedAt: iso(r.updatedAt),
+    saveCount: r.saveCount,
+    usedCount: r.usedCount,
+    ratingCount: r.ratingCount,
+    ratingSum: r.ratingSum,
+  }
+}
+
+/** What a post card shows of its listing; `listed` is false while the listing is unlisted. */
+export function toListingSummary(r: Pick<ListingRow, 'title' | 'category' | 'tags' | 'unlistedAt'>): ListingSummary {
+  return { title: r.title, category: r.category as ListingSummary['category'], tags: r.tags, listed: r.unlistedAt === null }
+}
+
+export function toListingSave(r: ListingSaveRow): ListingSave {
+  return { postId: r.postId, userId: r.userId, createdAt: iso(r.createdAt) }
+}
+
+export function toListingUse(r: ListingUseRow): ListingUse {
+  return { postId: r.postId, userId: r.userId, firstAt: iso(r.firstAt), via: r.via as ListingUse['via'] }
+}
+
+export function toListingRating(r: ListingRatingRow): ListingRating {
+  return {
+    postId: r.postId,
+    userId: r.userId,
+    stars: r.stars as ListingRating['stars'],
+    ...(r.review ? { review: r.review } : {}),
+    createdAt: iso(r.createdAt),
+    ...(r.editedAt ? { editedAt: iso(r.editedAt) } : {}),
   }
 }
