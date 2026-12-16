@@ -2,7 +2,7 @@
 // (which calls it). The pure rules (tags, rating display, search text) are in shared/rules/market.ts.
 import { z } from 'zod'
 import { LIMITS } from './domain/limits.ts'
-import { listingInputSchema, maxChars, ratingInputSchema } from './domain/schemas.ts'
+import { CONTROL_CHARS, listingInputSchema, maxChars, ratingInputSchema } from './domain/schemas.ts'
 import type { Listing, ListingCategory, ListingUseVia, RepoRef, Stars, User } from './domain/types.ts'
 import { LISTING_CATEGORIES, MARKET, normalizeTag } from './rules/market.ts'
 
@@ -37,7 +37,12 @@ export interface MarketQuery {
  */
 export const marketQuerySchema = z
   .strictObject({
-    q: z.string().trim().superRefine(maxChars(MARKET.qMax)).optional(),
+    q: z
+      .string()
+      .trim()
+      .refine((v) => !CONTROL_CHARS.test(v), { message: 'invalid_q' }) // U+0000 would be a Postgres error (22021), not a 400
+      .superRefine(maxChars(MARKET.qMax))
+      .optional(),
     category: absentWhenBlank(z.enum(LISTING_CATEGORIES)),
     tag: absentWhenBlank(
       z.string().transform((v, ctx) => {
