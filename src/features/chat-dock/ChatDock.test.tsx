@@ -246,12 +246,12 @@ describe('where the dock shows', () => {
   it('keeps the page, the toasts and the install banner clear of it with --dock-clearance', async () => {
     mount()
     await waitFor(() => expect(dockEl()).not.toBeNull())
-    expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('0px')
+    expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('88px')
     act(() => dockStore.open('c1'))
     await screen.findByRole('dialog', { name: 'Omar Haddad' })
     expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('440px')
     act(() => dockStore.minimize('c1'))
-    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('72px'))
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--dock-clearance')).toBe('144px'))
   })
 })
 

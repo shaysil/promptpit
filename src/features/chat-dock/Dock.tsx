@@ -1,13 +1,15 @@
 import { useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConversations } from '@/data'
+import { ChatBubble } from './ChatBubble'
 import { ChatHead } from './ChatHead'
 import { DockWindow } from './DockWindow'
 import { headsOf, useDock, windowsOf } from './dock-state'
 
-/** The room the dock takes at the bottom of the page: an open window's height, or the row of heads. */
+/** The room the dock takes at the bottom of the page: an open window's height, or the heads above the bubble, or the bubble alone (UX-spec §6.2). */
 const WINDOW_CLEARANCE = '440px'
-const HEADS_CLEARANCE = '72px'
+const HEADS_CLEARANCE = '144px'
+const BUBBLE_CLEARANCE = '88px'
 
 export function Dock() {
   const { t } = useTranslation()
@@ -15,7 +17,7 @@ export function Dock() {
   const conversations = useConversations()
   const windows = windowsOf(dock)
   const heads = headsOf(dock)
-  const clearance = windows.length > 0 ? WINDOW_CLEARANCE : heads.length > 0 ? HEADS_CLEARANCE : '0px'
+  const clearance = windows.length > 0 ? WINDOW_CLEARANCE : heads.length > 0 ? HEADS_CLEARANCE : BUBBLE_CLEARANCE
   // The page, the toasts and the install banner keep clear of the dock (`--dock-clearance`, index.css).
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--dock-clearance', clearance)
@@ -34,8 +36,9 @@ export function Dock() {
       {windows.map((id) => (
         <DockWindow key={id} id={id} />
       ))}
-      {/* The heads stack at the inline-end, the oldest highest. */}
+      {/* The rail at the inline-end: the chat bubble is its lowest item, the heads stack above it, the oldest highest. */}
       <div data-slot="dock-rail" className="flex flex-col-reverse items-center gap-2 pb-4">
+        <ChatBubble />
         {heads.map((id) => (
           <ChatHead key={id} id={id} rows={conversations.data} />
         ))}
