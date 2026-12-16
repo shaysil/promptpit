@@ -3,12 +3,12 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { NotificationWire } from '../../../shared/data-api.ts'
 import { DataError } from '../../../shared/domain/errors.ts'
-import type { FriendRequest } from '../../../shared/domain/types.ts'
+import type { FriendRequest, Stars } from '../../../shared/domain/types.ts'
 import { cutQuote } from '../../../shared/rules/mentions.ts'
 import type { SessionUser } from '../../_auth/session.ts'
 import type { Db } from '../../_db/client.ts'
 import { toNotification } from '../../_db/mappers.ts'
-import { comments, conversations, friendRequests, notifications } from '../../_db/schema.ts'
+import { comments, conversations, friendRequests, listingRatings, notifications } from '../../_db/schema.ts'
 import { Outbox } from '../../_realtime/publisher.ts'
 import type { RouteDeps } from '../routes/deps.ts'
 import { flushOutbox, unreadAlerts } from './events.ts'
@@ -31,6 +31,15 @@ const quote = sql<string | null>`case when ${notifications.type} = 'comment' the
     and ${comments.createdAt} <= ${notifications.updatedAt}
   order by ${comments.createdAt} desc, ${comments.id} desc
   limit 1
+) when ${notifications.type} = 'listing_reviewed' then (
+  select split_part(replace(${listingRatings.review}, chr(13), ''), chr(10), 1) from ${listingRatings}
+  where ${listingRatings.postId} = ${notifications.postId} and ${listingRatings.userId} = ${notifications.actorIds}[1]
+) end`
+
+/** The stars of the rating a `listing_reviewed` alert is about, read when the list is built (a stars-only change shows at once). */
+const stars = sql<number | null>`case when ${notifications.type} = 'listing_reviewed' then (
+  select ${listingRatings.stars} from ${listingRatings}
+  where ${listingRatings.postId} = ${notifications.postId} and ${listingRatings.userId} = ${notifications.actorIds}[1]
 ) end`
 
 export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?: RouteDeps['hub'] } = {}) {
@@ -52,7 +61,7 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?
      */
     async list(me: SessionUser, limit: number): Promise<NotificationWire[]> {
       const rows = await db
-        .select({ n: notifications, requestStatus: friendRequests.status, quote, conversationName: conversations.name })
+        .select({ n: notifications, requestStatus: friendRequests.status, quote, stars, conversationName: conversations.name })
         .from(notifications)
         .leftJoin(friendRequests, eq(friendRequests.id, notifications.requestId))
         .leftJoin(conversations, eq(conversations.id, notifications.conversationId))
@@ -65,6 +74,7 @@ export function createNotificationsServer(db: Db, opts: { now?: () => Date; hub?
           ...toNotification(row.n),
           ...(row.requestStatus ? { requestStatus: row.requestStatus as FriendRequest['status'] } : {}),
           ...(text ? { quote: text } : {}),
+          ...(row.stars ? { stars: row.stars as Stars } : {}),
           ...(row.conversationName ? { conversationName: row.conversationName } : {}),
         }
       })

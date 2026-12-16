@@ -167,6 +167,14 @@ describe('Outbox', () => {
     ])
   })
 
+  it('addExcept passes the actor to publish for a listing.changed that names no person', async () => {
+    const p = recordingPublisher()
+    const box = new Outbox()
+    box.addExcept('u1', { t: 'listing.changed', postId: 'p1' })
+    await box.flush(p, unreadOf)
+    expect(p.calls).toEqual([{ op: 'publish', event: { t: 'listing.changed', postId: 'p1' }, recipientId: 'u1' }])
+  })
+
   it('empties itself: a second flush sends nothing', async () => {
     const p = recordingPublisher()
     const box = new Outbox()

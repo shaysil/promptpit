@@ -87,10 +87,10 @@ export class Outbox {
   private conversations = new Set<ID>()
   private users = new Set<ID>()
   private alerts = new Set<ID>()
-  private named: { recipientId: ID; event: Extract<ServerEvent, { t: 'presence' | 'conversation.changed' }> }[] = []
+  private named: { recipientId: ID; event: Extract<ServerEvent, { t: 'presence' | 'conversation.changed' | 'listing.changed' }> }[] = []
 
-  /** `alert.changed` is not added here (`alertChanged` carries the recipient) and `pong` is never queued. */
-  add(e: Exclude<ServerEvent, { t: 'alert.changed' | 'pong' }>): void {
+  /** `alert.changed` is not added here (`alertChanged` carries the recipient), `listing.changed` goes through `addExcept`, and `pong` is never queued. */
+  add(e: Exclude<ServerEvent, { t: 'alert.changed' | 'pong' | 'listing.changed' }>): void {
     this.events.push(e)
   }
 
@@ -101,6 +101,14 @@ export class Outbox {
    */
   addTo(recipientId: ID, event: Extract<ServerEvent, { t: 'presence' | 'conversation.changed' }>): void {
     this.named.push({ recipientId, event })
+  }
+
+  /**
+   * `listing.changed` carries no person: `exceptId` (the actor) is passed to `publish` as its second argument, and `audienceFor`
+   * sends the event to everyone but that person. Sent in the same step as `addTo` events.
+   */
+  addExcept(exceptId: ID, event: Extract<ServerEvent, { t: 'listing.changed' }>): void {
+    this.named.push({ recipientId: exceptId, event })
   }
 
   invalidate(conversationId: ID): void {
