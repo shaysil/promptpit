@@ -198,7 +198,8 @@ export function toMessage(r: MessageRow, images: MessageImageView[] = []): Messa
 export function postRow(authorId: string, input: NewPostInput, now: Date, id: string = newId()): PostInsert {
   // `images` are rows of `post_images`, written by the repo in the same transaction, never part of the JSON body.
   const { type, caption, ...rest } = input
-  const { images: _images, ...body } = rest as typeof rest & { images?: unknown }
+  // `listing` is the listing of the post, written to its own table by the market route (MK.5), never kept in the body.
+  const { images: _images, listing: _listing, ...body } = rest as typeof rest & { images?: unknown; listing?: unknown }
   return {
     id,
     authorId,

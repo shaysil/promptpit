@@ -409,6 +409,20 @@ describe('POST /posts', () => {
     })
   })
 
+  it('refuses a listing and a code post until the market is written (MK.4, MK.5): invalid, and no row', async () => {
+    const listing = { title: 'T', category: 'prompts', tags: [] }
+    for (const body of [
+      { type: 'prompt', prompt: 'p', listing },
+      { type: 'code', code: 'a' },
+      { type: 'code', code: 'a', listing },
+    ]) {
+      const res = await as(a)('POST', DATA_ROUTES.posts(), body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+      expect(res.error?.code).toBe('invalid_input')
+    }
+    expect(await db().select().from(posts)).toHaveLength(0)
+  })
+
   it('takes the author from the session: a body naming another author or counters is refused', async () => {
     for (const extra of [{ authorId: b.id }, { likeCount: 99 }, { id: 'mine' }, { isSeed: true }]) {
       expect((await as(a)('POST', DATA_ROUTES.posts(), { type: 'text', caption: 'x', ...extra })).status).toBe(400)

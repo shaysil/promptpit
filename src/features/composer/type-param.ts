@@ -1,7 +1,7 @@
 import type { PostType } from '@/data'
 
-/** The types the composer offers. */
-export type ComposerType = PostType
+/** The types the composer offers. The Code type joins it with its form (MK.11). */
+export type ComposerType = Exclude<PostType, 'code'>
 
 export const POST_TYPES: readonly ComposerType[] = ['text', 'image', 'video', 'link', 'prompt']
 

@@ -26,7 +26,7 @@ import { createHttpDataLayer } from './layer'
 import type { HttpSession } from './session'
 
 const REQUEST = { id: 'r1', fromId: 'me', toId: 'u2', status: 'pending', createdAt: '2026-01-01T00:00:00.000Z' }
-const PREFS = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true }
+const PREFS = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true, listing_saved: true, listing_reviewed: true }
 
 let queryClient: QueryClient
 let layer: DataLayer
@@ -333,6 +333,42 @@ describe('a chat mention in the alert list (RC.8)', () => {
       conversationId: 'k1',
       messageId: 'm7',
       conversationName: 'Project X',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    server.use(http.get('*/api/data/notifications', () => data([row] as never)))
+    expect(await layer.notifications.list('me', 20)).toEqual([row])
+  })
+})
+
+describe('the code market on the wire (MK.3)', () => {
+  const feed = () => layer.posts.feed('me', { tab: 'everyone', filter: 'all', limit: 10 })
+  const listingOf = (category: string) => ({ title: 'Debounce', category, tags: ['react'], listed: false })
+
+  it('reads a code post with its language and source, and a prompt post with an unlisted listing', async () => {
+    const code = post('p1', { type: 'code', code: '\tconst a = 1\r\n', language: 'TypeScript', sourceUrl: 'https://gist.github.com/m/1' } as Partial<Post>)
+    const prompt = post('p2', { type: 'prompt', prompt: 'p', listing: listingOf('prompts') } as Partial<Post>)
+    server.use(http.get('*/api/data/feed', () => data(page([code, prompt]) as never)))
+    const items = (await feed()).items
+    expect(items[0]).toMatchObject({ type: 'code', code: '\tconst a = 1\r\n', language: 'TypeScript', sourceUrl: 'https://gist.github.com/m/1' })
+    expect(items[1]).toMatchObject({ listing: { title: 'Debounce', category: 'prompts', listed: false } })
+  })
+
+  it('refuses a listing with a category that is not one of the eight', async () => {
+    const bad = post('p2', { type: 'prompt', prompt: 'p', listing: listingOf('gadgets') } as Partial<Post>)
+    server.use(http.get('*/api/data/feed', () => data(page([bad]) as never)))
+    await expect(feed()).rejects.toMatchObject({ code: 'server' })
+  })
+
+  it('keeps the stars of a rating alert', async () => {
+    const row = {
+      id: 'n2',
+      recipientId: 'me',
+      type: 'listing_reviewed',
+      actorIds: ['u2'],
+      postId: 'p1',
+      stars: 4,
+      quote: 'Works well',
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     }

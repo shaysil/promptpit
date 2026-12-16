@@ -5,6 +5,8 @@ const OTHERS = {
   friend_request: 'alerts.friendRequest',
   friend_accept: 'alerts.friendAccept',
   friend_post: 'alerts.friendPost',
+  listing_saved: 'alerts.listingSaved',
+  listing_reviewed: 'alerts.listingReviewed',
 } as const
 
 /**

@@ -31,6 +31,11 @@ export type DataErrorReason =
   | 'edit_window'
   | 'group_full'
   | 'already_member'
+  // The code market (MK.3): the author's own listing, a post that cannot be listed, a listed post edited out of eligibility, a template-only category.
+  | 'own_listing'
+  | 'not_listable'
+  | 'listed'
+  | 'template_only'
 
 /** The one error type the data layer throws. The UI maps `code` (and `reason`) to an i18n message. */
 export class DataError extends Error {

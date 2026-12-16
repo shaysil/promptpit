@@ -4,9 +4,10 @@
 
 import type { ChatSystem } from '../rules/chat.ts'
 import type { MediaKind, MediaMime } from '../rules/media.ts'
+import type { ListingCategory } from '../rules/market.ts'
 import type { Lang } from './lang.ts'
 
-export type { Lang, MediaKind, MediaMime }
+export type { Lang, ListingCategory, MediaKind, MediaMime }
 
 export type ID = string // ULID
 
@@ -91,6 +92,15 @@ export type PostBody =
       repo?: RepoRef
       images?: PostImage[]
     }
+  | {
+      type: 'code'
+      /** At most 20,000 code points, kept byte for byte (MK-spec §1). */
+      code: string
+      language?: string // at most 30
+      /** `https://github.com/...` or `https://gist.github.com/...`. */
+      sourceUrl?: string
+      images?: PostImage[] // 0 to 4
+    }
 
 export type Post = PostBody & {
   id: ID
@@ -100,7 +110,71 @@ export type Post = PostBody & {
   editedAt?: string
   likeCount: number
   commentCount: number // maintained by the server
+  /** Present on a post that is, or was, a market listing (MK-spec §2); `listed` is false while it is unlisted. */
+  listing?: ListingSummary
 }
+
+// The code market (MK-spec "Data model"). The wire shapes are in shared/market-api.ts.
+
+/** What a post card needs to show of its listing. */
+export interface ListingSummary {
+  title: string
+  category: ListingCategory
+  tags: string[]
+  listed: boolean
+}
+
+/** The listing fields a person fills in (the form, and `listing` of a new post). */
+export interface ListingInput {
+  title: string // 1 to 80
+  category: ListingCategory
+  tags: string[] // 0 to 5, normalised
+  notes?: string // sanitized Markdown, at most 2,000, no mentions
+}
+
+/** 1:1 with a post; the post's author owns it. The counters are maintained by the server. */
+export interface Listing {
+  postId: ID
+  title: string
+  category: ListingCategory
+  tags: string[]
+  notes?: string
+  /** Project listings: the repo's `is_template`, from the GitHub API, refreshed on edit. */
+  isTemplate?: boolean
+  listedAt: string // the first listing time, kept when the post is listed again
+  unlistedAt?: string
+  updatedAt: string
+  saveCount: number
+  usedCount: number
+  ratingCount: number
+  ratingSum: number
+}
+
+export interface ListingSave {
+  postId: ID
+  userId: ID
+  createdAt: string
+} // unique per (postId, userId)
+
+export type ListingUseVia = 'copy' | 'github' | 'template'
+
+export interface ListingUse {
+  postId: ID
+  userId: ID
+  firstAt: string
+  via: ListingUseVia
+} // unique per (postId, userId)
+
+export type Stars = 1 | 2 | 3 | 4 | 5
+
+export interface ListingRating {
+  postId: ID
+  userId: ID
+  stars: Stars
+  review?: string // plain text, at most 1,000, no mentions
+  createdAt: string
+  editedAt?: string
+} // unique per (postId, userId)
 
 export interface Comment {
   id: ID
@@ -135,7 +209,15 @@ export interface Friendship {
 export interface Notification {
   id: ID
   recipientId: ID
-  type: 'like' | 'comment' | 'friend_request' | 'friend_accept' | 'friend_post' | 'mention'
+  type:
+    | 'like'
+    | 'comment'
+    | 'friend_request'
+    | 'friend_accept'
+    | 'friend_post'
+    | 'mention'
+    | 'listing_saved'
+    | 'listing_reviewed'
   actorIds: ID[]
   postId?: ID
   commentId?: ID // a `mention` in a comment
@@ -156,6 +238,8 @@ export interface AlertPrefs {
   friend_accept: boolean
   friend_post: boolean
   mention: boolean
+  listing_saved: boolean
+  listing_reviewed: boolean
 }
 
 // Chat (RC-spec "Data model"). The wire shapes are in shared/chat-api.ts.
@@ -228,13 +312,21 @@ export interface FriendState {
   state: 'self' | 'none' | 'outgoing' | 'incoming' | 'friends'
   requestId?: string
 }
-export type NewPostInput = PostBody & { caption?: string }
+export type NewPostInput = PostBody & {
+  caption?: string
+  /** Lists the post in the market in the same transaction; only for a prompt, code or link post (MK-spec §2). */
+  listing?: ListingInput
+}
 export interface PostPatch {
   caption?: string
   prompt?: string
   model?: string
   output?: string
   url?: string
+  /** Code posts: the whole code (kept byte for byte), the language ('' removes it) and the source address ('' removes it). */
+  code?: string
+  language?: string
+  sourceUrl?: string
   /** The post's whole image list, in order (IM-spec §1 Editing): 1 to 4 for an Image post, 0 to 4 for a prompt or link post. */
   images?: PostImage[]
 }
@@ -250,5 +342,16 @@ export interface Draft {
   fields: Record<string, string>
   /** The uploaded images (media ids and descriptions), in order; the bytes are never kept on the device (IM-spec §1 Drafts). */
   images?: PostImage[]
+  /** The listing fields of the composer (MK-spec §2); part of the device draft. */
+  listing?: ListingDraft
   savedAt: string
+}
+
+/** The composer's listing fields as typed: the category may be unchosen, the tags are not yet normalised. */
+export interface ListingDraft {
+  on: boolean
+  title: string
+  category: ListingCategory | ''
+  tags: string[]
+  notes: string
 }

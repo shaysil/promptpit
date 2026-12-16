@@ -62,7 +62,7 @@ beforeEach(async () => {
     http.get(`*${PATHS.adminAccounts}`, () => data(accounts as never)),
     http.get(`*${PATHS.unread}`, () => data({ count: 0 })),
     http.get(`*${PATHS.alertPrefs}`, () =>
-      data({ userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true }),
+      data({ userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true, listing_saved: true, listing_reviewed: true }),
     ),
     http.post(`*${PATHS.adminPassword}`, () => empty()),
     http.post(`*${PATHS.adminBlock}`, ({ params }) => setBlocked(String(params.userId), true)),

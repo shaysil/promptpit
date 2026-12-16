@@ -36,6 +36,10 @@ const DATA_ERROR_REASONS = [
   'edit_window',
   'group_full',
   'already_member',
+  'own_listing',
+  'not_listable',
+  'listed',
+  'template_only',
 ] as const satisfies readonly DataErrorReason[]
 
 // Compile-time check that the list above covers every DataErrorReason.

@@ -1,6 +1,6 @@
 // Pure rules of the code market (MK-spec §2, §4, §5): which posts can be listed, tags, ratings, search text.
 // No database and no UI here; the server and the client both read these.
-import type { RepoRef } from '../domain/types.ts'
+import type { Post, RepoRef } from '../domain/types.ts'
 import { MENTION_TOKEN_RE, searchKey } from './mentions.ts'
 
 /** The listing categories, in the order the chips and the form show them. */
@@ -60,11 +60,10 @@ export interface PostShape {
   repo?: RepoRef
 }
 
-/** A post that can be a listing: a prompt or code post, or a link post with a GitHub repo. */
+/** A post that can be a listing: a prompt or code post, or a link post with a GitHub repo. A real `Post`, narrowed. */
 export type ListablePost =
-  | { type: 'prompt'; repo?: RepoRef }
-  | { type: 'code'; repo?: undefined }
-  | { type: 'link'; repo: RepoRef }
+  | Extract<Post, { type: 'prompt' | 'code' }>
+  | (Extract<Post, { type: 'link' }> & { repo: RepoRef })
 
 export function isListable<P extends PostShape>(post: P): post is P & ListablePost {
   if (post.type === 'prompt' || post.type === 'code') return true
@@ -74,7 +73,7 @@ export function isListable<P extends PostShape>(post: P): post is P & ListablePo
 export type PrimaryAction = 'copy_prompt' | 'copy_code' | 'use_template' | 'open_github'
 
 /** The one primary action of a listing: copy for prompts and code, else Use this template or Open on GitHub. */
-export function primaryActionFor(post: ListablePost, isTemplate: boolean): PrimaryAction {
+export function primaryActionFor(post: { type: ListablePost['type']; repo?: RepoRef }, isTemplate: boolean): PrimaryAction {
   if (post.type === 'prompt') return 'copy_prompt'
   if (post.type === 'code') return 'copy_code'
   return isTemplate ? 'use_template' : 'open_github'

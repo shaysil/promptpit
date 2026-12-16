@@ -2,7 +2,7 @@
 // (which calls them). Relative imports with extensions: api/ is type-checked with nodenext. M2.7 adds the first part;
 // M2.9 and M2.12 append theirs.
 import { z } from 'zod'
-import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Notification, Post, User } from './domain/types.ts'
+import type { AlertPrefs, Comment, FeedPage, FeedQuery, FriendRequest, Notification, Post, Stars, User } from './domain/types.ts'
 import { LIMITS } from './domain/limits.ts'
 import { commentBodySchema } from './domain/schemas.ts'
 import type { MediaKind, MediaMime } from './rules/media.ts'
@@ -126,6 +126,8 @@ export interface NotificationWire extends Notification {
   requestStatus?: FriendRequest['status']
   quote?: string
   conversationName?: string
+  /** A `listing_reviewed` alert: the stars of the rating (MK-spec §4); `quote` is the first line of the review. */
+  stars?: Stars
 }
 
 /** `GET /notifications/unread-count`: unread rows, so a group counts once (SPEC §6.10). */
@@ -160,6 +162,8 @@ export const alertPrefsPatchSchema: z.ZodType<Partial<Omit<AlertPrefs, 'userId'>
   friend_accept: z.boolean().optional(),
   friend_post: z.boolean().optional(),
   mention: z.boolean().optional(),
+  listing_saved: z.boolean().optional(),
+  listing_reviewed: z.boolean().optional(),
 })
 
 // Demo tools (M2.12, SPEC §6.11): local development only. Their paths are not in DATA_ROUTES, so a production build

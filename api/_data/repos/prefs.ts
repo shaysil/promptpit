@@ -19,6 +19,9 @@ const toAlertPrefs = (userId: string, row?: AlertPrefsRow): AlertPrefs => ({
   friend_accept: row?.friendAccept ?? true,
   friend_post: row?.friendPost ?? true,
   mention: row?.mention ?? true,
+  // The columns come with the market migration (MK.4); until then both read as on.
+  listing_saved: true,
+  listing_reviewed: true,
 })
 
 /** `opts.now` matches the other server repositories (PLAN M2.9); preferences have no timestamps. `hub` hears of the online setting. */

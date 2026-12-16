@@ -153,7 +153,7 @@ const sharedPostSchema: z.ZodType<SharedPostWire> = z.union([
     id: idText,
     available: z.literal(true),
     author: userWireSchema,
-    kind: z.enum(['text', 'video', 'link', 'prompt', 'image']),
+    kind: z.enum(['text', 'video', 'link', 'prompt', 'code', 'image']),
     firstLine: z.string(),
     image: z.object({ ...imageViewShape, alt: z.string().optional() }).optional(),
   }),

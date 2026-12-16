@@ -32,7 +32,7 @@ beforeEach(async () => {
   await initI18n('en')
   auth = fakeAuth()
   connected = ['credential']
-  alertPrefs = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true }
+  alertPrefs = { userId: 'me', like: true, comment: true, friend_request: true, friend_accept: true, friend_post: true, mention: true, listing_saved: true, listing_reviewed: true }
   Element.prototype.scrollIntoView = vi.fn()
   server.use(
     ...auth.handlers,

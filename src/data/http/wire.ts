@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import type { AccountSummary, FeedPageWire, IncomingRequest, LikeResult, NotificationWire, PostCounts, PostWire, ResetResult, SessionInfo, SimulateResult, UnreadCount } from '@shared/data-api.ts'
 import { SOCIAL_PROVIDERS } from '@shared/domain/social.ts'
+import { LISTING_CATEGORIES } from '@shared/rules/market.ts'
 import type { AlertPrefs, Comment, FriendRequest, FriendState, Post, User } from '@shared/domain/types.ts'
 
 const str = z.string()
@@ -51,6 +52,13 @@ const preview = z.looseObject({ url: str, title: opt, description: opt, image: o
 // What a reader gets for a post image (PostImageView): the media id and its description, and the size and type the grid needs.
 const postImages = z.array(z.looseObject({ mediaId: str, alt: opt, width: z.number(), height: z.number(), mime: z.enum(['image/webp', 'image/gif']), thumbReady: z.boolean() }))
 
+const listingSummary = z.looseObject({
+  title: str,
+  category: z.enum(LISTING_CATEGORIES),
+  tags: z.array(str),
+  listed: z.boolean(),
+})
+
 const base = {
   id: str,
   authorId: str,
@@ -59,6 +67,7 @@ const base = {
   editedAt: opt,
   likeCount: z.number(),
   commentCount: z.number(),
+  listing: listingSummary.optional(),
 }
 
 export const post: z.ZodType<Post> = z.discriminatedUnion('type', [
@@ -71,6 +80,7 @@ export const post: z.ZodType<Post> = z.discriminatedUnion('type', [
   }),
   z.looseObject({ ...base, type: z.literal('link'), url: str, preview: preview.optional(), repo: repo.optional(), images: postImages.optional() }),
   z.looseObject({ ...base, type: z.literal('prompt'), prompt: str, model: opt, output: opt, repo: repo.optional(), images: postImages.optional() }),
+  z.looseObject({ ...base, type: z.literal('code'), code: str, language: opt, sourceUrl: opt, images: postImages.optional() }),
 ])
 
 export const comment: z.ZodType<Comment> = z.looseObject({
@@ -122,7 +132,7 @@ export const notifications: z.ZodType<NotificationWire[]> = z.array(
   z.looseObject({
     id: str,
     recipientId: str,
-    type: z.enum(['like', 'comment', 'friend_request', 'friend_accept', 'friend_post', 'mention']),
+    type: z.enum(['like', 'comment', 'friend_request', 'friend_accept', 'friend_post', 'mention', 'listing_saved', 'listing_reviewed']),
     actorIds: z.array(str),
     postId: opt,
     commentId: opt,
@@ -136,6 +146,7 @@ export const notifications: z.ZodType<NotificationWire[]> = z.array(
     requestStatus: requestStatus.optional(),
     quote: opt,
     conversationName: opt,
+    stars: z.literal([1, 2, 3, 4, 5]).optional(),
   }),
 )
 export const unreadCount: z.ZodType<UnreadCount> = z.looseObject({ count: z.number() })
@@ -148,6 +159,8 @@ export const alertPrefs: z.ZodType<AlertPrefs> = z.looseObject({
   friend_accept: z.boolean(),
   friend_post: z.boolean(),
   mention: z.boolean(),
+  listing_saved: z.boolean(),
+  listing_reviewed: z.boolean(),
 })
 
 export const accounts: z.ZodType<AccountSummary[]> = z.array(

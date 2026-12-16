@@ -235,6 +235,12 @@ describe('messageWireSchema', () => {
     expect(parses(wire({ sharedPost: { id: 'p1', available: true } }))).toBe(false)
   })
 
+  it('accepts a shared code post', () => {
+    expect(
+      parses(wire({ sharedPost: { id: 'p1', available: true, author: user, kind: 'code', firstLine: 'const a = 1' } })),
+    ).toBe(true)
+  })
+
   it('a message image has no description: the type has no alt', () => {
     expectTypeOf<MessageImageView>().not.toHaveProperty('alt')
     expectTypeOf<Message['images']>().toEqualTypeOf<MessageImageView[] | undefined>()

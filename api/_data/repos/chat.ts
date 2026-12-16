@@ -143,8 +143,8 @@ async function sharedPostsOf(x: DbOrTx, ids: readonly ID[]): Promise<Map<ID, Sha
   for (const r of rows) {
     const author = authors.get(r.authorId)
     if (!author) continue
-    const body = r.body as { prompt?: string; url?: string }
-    const source = r.caption && r.caption.trim() !== '' ? displayText(r.caption, handleOf) : (body.prompt ?? body.url ?? '')
+    const body = r.body as { prompt?: string; url?: string; code?: string }
+    const source = r.caption && r.caption.trim() !== '' ? displayText(r.caption, handleOf) : (body.prompt ?? body.code ?? body.url ?? '')
     const image = firstImage.get(r.id)
     out.set(r.id, { id: r.id, available: true, author, kind: r.type as PostType, firstLine: cut(firstLineOf(source)), ...(image ? { image } : {}) })
   }
