@@ -345,6 +345,30 @@ const OVERLAYS: Overlay[] = [
     },
   },
   {
+    name: 'reaction picker',
+    async open(page, t) {
+      await page.goto('/p/p-10')
+      const trigger = first(page).getByRole('button', { name: t.postCard.like, exact: true })
+      await trigger.focus()
+      await page.keyboard.press('ArrowUp')
+      return { trigger, overlay: page.getByLabel(t.reactions.pickerLabel).first(), modal: false }
+    },
+  },
+  {
+    name: 'listing dialog (from the post menu of an own post)',
+    async open(_page, t, people) {
+      const [ann] = await people('a11y-m-lo', 1)
+      const created = await ann!.api.post('/api/data/posts', { data: { type: 'prompt', caption: `Mine ${ann!.handle}`, prompt: 'Explain this stack trace.' } })
+      expect(created.ok()).toBe(true)
+      const id: string = (await created.json()).data.id
+      await ann!.page.goto(`/p/${id}`)
+      const trigger = first(ann!.page).getByRole('button', { name: t.post.more })
+      await trigger.click()
+      await ann!.page.getByRole('menuitem', { name: t.post.listInMarket }).click()
+      return { trigger, overlay: ann!.page.getByRole('dialog', { name: t.market.listing.titleNew }), page: ann!.page }
+    },
+  },
+  {
     name: 'post menu',
     async open(page, t) {
       await page.goto('/p/p-10')
@@ -397,11 +421,13 @@ for (const lang of ['en', 'he'] as const) {
   test.describe(`overlays: Escape and focus return (${lang})`, () => {
     test.use({ lang })
     for (const o of OVERLAYS) {
-      test(o.name, async ({ page, people }, testInfo) => {
+      test(o.name, async ({ page: fixturePage, people }, testInfo) => {
         test.skip(o.only !== undefined && o.only !== testInfo.project.name, `${o.only} only`)
         test.skip(o.needsBucket === true && process.env.PP_E2E_S3 !== '1', 'needs the dev S3 bucket')
         test.slow()
-        const { trigger, overlay, modal = true } = await o.open(page, STRINGS[lang], people)
+        const opened = await o.open(fixturePage, STRINGS[lang], people)
+        const { trigger, overlay, modal = true } = opened
+        const page = opened.page ?? fixturePage
         await expect(overlay).toBeVisible()
         await settle(page)
         if (modal) {
