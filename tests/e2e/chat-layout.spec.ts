@@ -24,7 +24,8 @@ const widthOf = async (target: Locator) => (await target.boundingBox())!.width
 
 async function openChat(page: Page, handle: string, messageLabel: string) {
   await page.goto(`/u/${handle}`)
-  await page.getByRole('button', { name: messageLabel }).click()
+  // In the page body only: the top bar's "Messages" button also contains the word "Message" in English.
+  await page.getByRole('main').getByRole('button', { name: messageLabel }).click()
 }
 
 for (const [lang, t] of LANGS) {
