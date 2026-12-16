@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useConnectedProviders } from '@/data'
+import { useConnectedProviders } from '@/data/screen-hooks'
 import { SignOutButton } from '../SignOutButton'
 import { ChangePassword } from './ChangePassword'
 import { SettingsSection } from './SettingsSection'

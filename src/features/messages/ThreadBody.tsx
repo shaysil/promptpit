@@ -7,17 +7,9 @@ import type { ConversationWire, MemberWire } from '@shared/chat-api.ts'
 import { useOverlay } from '@/app/overlay'
 import { ErrorState, OfflineState } from '@/components/DataStates'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  useConnectionState,
-  useData,
-  useDirectWith,
-  useFriendState,
-  useMessages,
-  useOnlineFriends,
-  type MessagesState,
-  type SendTarget,
-  type ThreadMessage,
-} from '@/data'
+import { useConnectionState, useData, useOnlineFriends, type SendTarget } from '@/data'
+import { useDirectWith, useMessages, type MessagesState, type ThreadMessage } from '@/data/chat-hooks'
+import { useFriendState } from '@/data/screen-hooks'
 import type { User } from '@/data/types'
 import { FriendButton } from '@/features/people/FriendButton'
 import { ChatComposer } from './ChatComposer'

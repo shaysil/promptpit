@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
-import { useStorageEstimate } from '@/data'
+import { useStorageEstimate } from '@/data/screen-hooks'
 import { InstallSteps } from '@/features/pwa/InstallSteps'
 import { currentPlatform, isStandalone } from '@/features/pwa/platform'
 import { useInstallPrompt } from '@/features/pwa/useInstallPrompt'

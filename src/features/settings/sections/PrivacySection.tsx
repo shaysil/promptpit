@@ -4,7 +4,8 @@ import { toast } from '@/lib/toast'
 import { ErrorState, OfflineState } from '@/components/DataStates'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { DataError, useData, usePrivacy } from '@/data'
+import { DataError, useData } from '@/data'
+import { usePrivacy } from '@/data/chat-hooks'
 import { SettingsSection } from './SettingsSection'
 
 /**

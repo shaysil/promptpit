@@ -22,7 +22,7 @@
 
 ## Global constraints
 - Node ≥ 22.22 (this machine: 24.14). Package majors as in §8.1. Never install `react-router-dom`; import from `react-router` / `react-router/dom`. No `baseUrl` in tsconfig.
-- **Data-layer boundary (§8.3):** only `src/data/` may call `fetch` for `/api/data/*` or `/api/auth/*`, touch `localStorage` for drafts or session state, or import the TanStack Query client for app data. The UI uses `useData()` and the hooks in `src/data/hooks.ts`. Dexie is gone after M2.10; nothing may import `dexie`, `dexie-react-hooks` or touch `indexedDB`.
+- **Data-layer boundary (§8.3):** only `src/data/` may call `fetch` for `/api/data/*` or `/api/auth/*`, touch `localStorage` for drafts or session state, or import the TanStack Query client for app data. The UI uses `useData()` and the hooks in `src/data/hooks.ts` (the ones the first-paint chunk needs) and in the lazy-only `chat-hooks.ts`, `screen-hooks.ts`, `github-hooks.ts` and `market-hooks.ts`, imported directly by lazy chunks, never through `@/data`. Dexie is gone after M2.10; nothing may import `dexie`, `dexie-react-hooks` or touch `indexedDB`.
 - **Domain rules run on the server** (§8.3): notifications and grouping, the friend-request state machine, counters, cascades and permissions live in `shared/rules/` (pure) and `api/_data/` (applied in transactions). The browser never decides whether a write is allowed.
 - **The acting user comes only from the session cookie.** Server code never reads an actor id from the URL, query or body. Every route except `/api/auth/*` requires a session (401 `unauthenticated`). Every changing request (POST, PUT, PATCH, DELETE) also needs an `Origin` equal to the app's origin (403 `bad_origin`).
 - **Never touch the shared database from tests or local development.** Tests use per-file databases on the local container and refuse any non-local `DATABASE_URL`. Local `npm run dev` refuses a non-local URL unless `PP_ALLOW_REMOTE_DB=1`. Only the owner runs `db:*` scripts against Neon, with `--remote`.
@@ -103,6 +103,8 @@ src/
   i18n/       index.ts, en.json, he.json
   data/       types.ts schemas.ts limits.ts ids.ts errors.ts (re-exports of shared/domain), ui-prefs.ts,
               repos.ts provider.tsx hooks.ts online.ts index.ts
+              chat-hooks.ts screen-hooks.ts github-hooks.ts market-hooks.ts proxy.ts (lazy-only hooks, imported
+              directly, never via index.ts)
               http/ (client, keys, layer, session, users, posts, comments, likes, friends, notifications,
                      prefs, admin, demo, device, drafts)
   components/ ui/ (shadcn, restyled), Avatar.tsx, ConfirmDialog.tsx

@@ -1,57 +1,28 @@
 // Read hooks over the repositories (SPEC §8.3, PLAN M2.10). Changes go through useData(); they invalidate these.
 // Offline, every hook gives `status: 'offline'` and no data, never stale data (SPEC §6.13). The one exception is the
 // list of sign-in providers, which is not app data (see useSocialProviders).
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-  type InfiniteData,
-  type QueryClient,
-  type QueryKey,
-  type UseQueryResult,
-} from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+//
+// The feed entry carries this file, so it holds only the hooks eager code uses. The rest sit in files that only lazy chunks import,
+// directly and never through the `@/data` barrel (SPEC §10.2): ./chat-hooks.ts, ./screen-hooks.ts (people, profile, alerts, settings),
+// ./github-hooks.ts and ./market-hooks.ts. A new hook goes in one of them unless something in the first-paint chunk calls it.
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey, type UseQueryResult } from '@tanstack/react-query'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { lastSignedInId } from './session-hint'
 import { markFirstContent } from '@/lib/first-content'
-import {
-  EmbedCheckSchema,
-  LinkPreviewSchema,
-  ReadmeSchema,
-  RepoFileSchema,
-  RepoInfoSchema,
-  RepoTreeSchema,
-  type EmbedCheck,
-  type LinkPreviewResponse,
-  type Readme,
-  type RepoFile,
-  type RepoInfo,
-  type RepoTree,
-} from '@shared/api.ts'
-import type { ConversationRowWire, ConversationWire, MessageWire, PrivacyPrefs } from '@shared/chat-api.ts'
-import {
-  FEED_PAGE_SIZE,
-  type AccountSummary,
-  type IncomingRequest,
-  type LikersWire,
-  type MediaCohortWire,
-  type MediaUsageWire,
-  type NotificationWire,
-  type PostCounts,
-  DATA_ROUTES,
-} from '@shared/data-api.ts'
+import { RepoInfoSchema, type RepoInfo } from '@shared/api.ts'
+import { FEED_PAGE_SIZE, DATA_ROUTES, type PostCounts } from '@shared/data-api.ts'
 import type { SocialProvider } from '@shared/domain/social.ts'
 import type { ListingUseVia, Reaction } from '@shared/domain/types.ts'
 import { liveTiles, type LiveTileEntry } from '@shared/rules/feed.ts'
 import { ApiClientError, getJson } from './api-client'
 import { DataError } from './errors'
-import { mergeNewest, prependOlder } from './http/chat-cache'
 import { STALE_MS, keys } from './http/keys'
 import { LIMITS } from './limits'
 import { useOnline } from './online'
+import { MINUTE, PROXY } from './proxy'
 import { useData } from './provider'
-import type { MessagesCache } from './realtime-cache'
 import type { PendingSend } from './repos'
-import type { AlertPrefs, Comment, FeedFilter, FeedPage, FeedTab, FriendState, Post, User } from './types'
+import type { FeedFilter, FeedPage, FeedTab, Post, User } from './types'
 
 import { READ, behindSession, poll, toState, useLive, useRead, useSession, type DataState } from './read'
 
@@ -250,14 +221,6 @@ export function useUserPosts(userId: string): PagedState {
   return usePages(keys.userPosts(userId), (_me, before) => data.posts.byAuthor(userId, FEED_PAGE_SIZE, before))
 }
 
-/** The profile's Projects card: this person's posts with a repo, newest first. One page, 50 at most. */
-export function useUserProjects(userId: string): DataState<Post[]> {
-  const data = useData()
-  return useRead(keys.userProjects(userId), async () =>
-    (await data.posts.byAuthor(userId, LIMITS.feedPageMax, undefined, 'projects')).items,
-  )
-}
-
 export function usePost(id: string): DataState<Post> {
   const data = useData()
   return useRead(keys.post(id), async () => found(await data.posts.get(id)))
@@ -279,24 +242,9 @@ export function useUser(id: string | undefined): DataState<User> {
   return useRead(keys.user(id ?? ''), async () => found(await data.users.get(id!)), { enabled: id !== undefined })
 }
 
-/** `data: null` means there is no such person; `handle` undefined waits, with no request. */
-export function useUserByHandle(handle: string | undefined): DataState<User | null> {
-  const data = useData()
-  return useRead(keys.userByHandle(handle ?? ''), async () => (await data.users.getByHandle(handle!)) ?? null, {
-    enabled: handle !== undefined,
-  })
-}
-
 export function useUsers(): DataState<User[]> {
   const data = useData()
   return useRead(keys.users, () => data.users.list())
-}
-
-export function useComments(postId: string, latest?: number): DataState<Comment[]> {
-  const data = useData()
-  return useRead(keys.comments(postId, latest), () =>
-    data.comments.list(postId, latest === undefined ? undefined : { latest }),
-  )
 }
 
 /** The person's reaction to the post: `null` for none, `undefined` while it is not known (UX-spec §9.4). */
@@ -311,149 +259,14 @@ export function useHasLiked(postId: string): boolean | undefined {
   return reaction === undefined ? undefined : reaction !== null
 }
 
-export function useLikers(postId: string): DataState<LikersWire> {
-  const data = useData()
-  return useRead(keys.likers(postId), () => data.likes.likers(postId))
-}
-
-export function useFriendState(otherId: string): DataState<FriendState> {
-  const data = useData()
-  return useRead(keys.friendState(otherId), (me) => data.friends.state(me, otherId))
-}
-
 export function useFriends(userId: string): DataState<User[]> {
   const data = useData()
   return useRead(keys.friends(userId), () => data.friends.friendsOf(userId), { enabled: userId !== '' })
 }
 
-/**
- * A friend button reads its own copy of the state. A polled list says who is waiting before that copy is read again,
- * so the copy is brought in line before the list is shown.
- */
-function markWaiting(queryClient: QueryClient, userId: string, requestId: string) {
-  queryClient.setQueryData<FriendState>(keys.friendState(userId), { state: 'incoming', requestId })
-}
-
-export function useIncomingRequests(): DataState<IncomingRequest[]> {
-  const data = useData()
-  const queryClient = useQueryClient()
-  return useRead(
-    keys.incoming,
-    async (me, { signal }) => {
-      const requests = await data.friends.incoming(me)
-      // Cancelled by a change made here: this answer may be older than the states.
-      if (signal.aborted) return requests
-      for (const { request, from } of requests) markWaiting(queryClient, from.id, request.id)
-      // Whoever left the list was answered or withdrawn elsewhere: read how it stands before the row moves.
-      const waiting = new Set(requests.map((r) => r.from.id))
-      const left = queryClient
-        .getQueriesData<FriendState>({ queryKey: keys.friendStates })
-        .filter(([key, friend]) => friend?.state === 'incoming' && !waiting.has(key[1] as string))
-      await Promise.all(
-        left.map(([queryKey]) =>
-          queryClient
-            .fetchQuery({ queryKey, queryFn: () => data.friends.state(me, queryKey[1] as string), staleTime: 0 })
-            .catch(() => queryClient.resetQueries({ queryKey, exact: true })),
-        ),
-      )
-      return requests
-    },
-    { poll: true },
-  )
-}
-
-export function useSuggestions(limit: number, opts: { enabled?: boolean } = {}): DataState<User[]> {
-  const data = useData()
-  return useRead(keys.suggestions(limit), (me) => data.friends.suggestions(me, limit), { enabled: opts.enabled })
-}
-
-/**
- * At most 100 rows; there is no cursor. Offer Accept only when `requestStatus` is `pending`. The badge polls on its own
- * timer, so a list that changed reads its number again.
- */
-export function useNotifications(limit: number): DataState<NotificationWire[]> {
-  const data = useData()
-  const queryClient = useQueryClient()
-  const state = useRead(
-    keys.notificationList(limit),
-    async (me, { signal }) => {
-      const list = await data.notifications.list(me, limit)
-      if (signal.aborted) return list
-      for (const n of list) {
-        if (n.type === 'friend_request' && n.requestStatus === 'pending' && n.requestId) {
-          markWaiting(queryClient, n.actorIds[0]!, n.requestId)
-        }
-      }
-      return list
-    },
-    { poll: true },
-  )
-  useEffect(() => {
-    if (state.data) void queryClient.invalidateQueries({ queryKey: keys.unread })
-  }, [state.data, queryClient])
-  return state
-}
-
 export function useUnreadCount(): number {
   const data = useData()
   return useRead(keys.unread, (me) => data.notifications.unreadCount(me), { poll: true }).data ?? 0
-}
-
-export function useAlertPrefs(): DataState<AlertPrefs> {
-  const data = useData()
-  return useRead(keys.alertPrefs, (me) => data.prefs.getAlerts(me))
-}
-
-export function useUsedModels(): string[] {
-  const data = useData()
-  return useRead(keys.models, () => data.posts.usedModels()).data ?? []
-}
-
-/** The signed-in account's sign-ins (provider ids, `'credential'` included). */
-export function useConnectedProviders(): DataState<string[]> {
-  const data = useData()
-  return useRead(keys.connectedProviders, () => data.session.connectedProviders())
-}
-
-// --- Chat (RC-spec "Client", PLAN RC.12). Live events patch these caches (src/data/realtime.ts); while the socket is down they poll. ---
-
-export interface ConversationsState extends DataState<ConversationRowWire[]> {
-  hasMore: boolean
-  loadMore(): void
-  loadingMore: boolean
-  /** The next page failed; `loadMore` tries it again. */
-  loadMoreError: boolean
-}
-
-/** The person's conversations, newest activity first, 20 a page. */
-export function useConversations(): ConversationsState {
-  const data = useData()
-  const online = useOnline()
-  const session = useSession()
-  const live = useLive()
-  const me = session.data?.user.id
-  const query = useInfiniteQuery({
-    ...READ,
-    ...poll(live),
-    queryKey: keys.conversationList,
-    queryFn: ({ pageParam }) => data.chat.list(pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor,
-    enabled: me !== undefined,
-  })
-  // A refresh can move a conversation across a page boundary, so ids are kept once.
-  const items = query.data && [...new Map(query.data.pages.flatMap((p) => p.items).map((c) => [c.id, c])).values()]
-  const state = behindSession(session, toState({ data: items, error: query.error, refetch: query.refetch }, online))
-  const ready = state.status === 'ready'
-  return {
-    ...state,
-    hasMore: ready && query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    loadMoreError: ready && query.isFetchNextPageError && !query.isFetchingNextPage,
-    loadMore: () => {
-      if (ready && query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage()
-    },
-  }
 }
 
 /** How many conversations are unread and not muted: the Messages badge. */
@@ -462,147 +275,10 @@ export function useChatUnread(): number {
   return useRead(keys.chatUnread, () => data.chat.unreadCount(), { poll: true }).data ?? 0
 }
 
-/** One conversation with its members. `undefined` waits, with no request; one the person cannot see is an `error` with `not_found`. */
-export function useConversation(conversationId: string | undefined): DataState<ConversationWire> {
-  const data = useData()
-  return useRead(keys.conversation(conversationId ?? ''), () => data.chat.get(conversationId!), { enabled: conversationId !== undefined })
-}
-
-/** The direct conversation with a friend: `data: null` when there is none yet (the first send creates it). */
-export function useDirectWith(userId: string | undefined): DataState<ConversationWire | null> {
-  const data = useData()
-  return useRead(keys.directWith(userId ?? ''), () => data.chat.directWith(userId!), { enabled: userId !== undefined })
-}
-
-/** A message in a thread: one the server stored, or a send still waiting (`pending`), which has no stored id yet (`id` is its `clientId`). */
-export type ThreadMessage = MessageWire & {
-  pending?: 'sending' | 'failed'
-  /** A queued send that shares a post: the card shows when the server has the message, so the UI may show a placeholder. */
-  pendingSharedPostId?: string
-}
-
-/** A queued send as a message for the thread. */
-export function pendingAsMessage(send: PendingSend): ThreadMessage {
-  const { clientId, body, code, images, sharedPostId } = send.input
-  return {
-    id: clientId,
-    conversationId: 'conversationId' in send.target ? send.target.conversationId : '',
-    authorId: send.authorId,
-    clientId,
-    ...(body ? { body } : {}),
-    ...(code ? { code } : {}),
-    images: images ?? [],
-    createdAt: new Date(send.firstAt).toISOString(),
-    pending: send.status,
-    ...(sharedPostId ? { pendingSharedPostId: sharedPostId } : {}),
-  }
-}
-
 /** The sends waiting for the network or the server, and the failed ones ("Not sent · Retry"); empty when nothing is queued. */
 export function usePendingSends(): readonly PendingSend[] {
   const { chat } = useData()
   return useSyncExternalStore(chat.onPendingChange, chat.pendingSends)
-}
-
-export interface MessagesState extends DataState<ThreadMessage[]> {
-  /** Older messages remain. */
-  hasMore: boolean
-  loadOlder(): void
-  loadingOlder: boolean
-  loadOlderError: boolean
-  /** This thread's queued sends, also while the thread itself cannot be read (offline). */
-  pending: ThreadMessage[]
-}
-
-/**
- * A conversation's messages, oldest first: the newest page, older ones through `loadOlder`, and then this thread's queued
- * sends (merged by `clientId`: once the server has a message it replaces its queued copy). Live events and polling keep it
- * current; a thread read again keeps the older pages already loaded and whatever arrived while it was read. A direct thread
- * with no conversation yet passes `withUser` (the other person), so its first message shows as sending; the conversation id
- * can then be undefined. Offline the cached messages stay in `data`, with the queued sends after them.
- */
-export function useMessages(conversationId: string | undefined, opts: { withUser?: string } = {}): MessagesState {
-  const data = useData()
-  const queryClient = useQueryClient()
-  const online = useOnline()
-  const session = useSession()
-  const live = useLive()
-  const queued = usePendingSends()
-  const me = session.data?.user.id
-  const key = keys.messages(conversationId ?? '')
-  const query = useQuery({
-    ...READ,
-    ...poll(live),
-    queryKey: key,
-    queryFn: async () => {
-      const fresh = await data.chat.messages(conversationId!)
-      // Read now, not before the request: what a live event or a send put in meanwhile must survive.
-      return mergeNewest(queryClient.getQueryData<MessagesCache>(key), fresh)
-    },
-    enabled: me !== undefined && conversationId !== undefined,
-  })
-
-  const [older, setOlder] = useState<'idle' | 'loading' | 'error'>('idle')
-  const reading = useRef(false)
-  const loadOlder = useCallback(() => {
-    const cache = queryClient.getQueryData<MessagesCache>(key)
-    const first = cache?.items[0]
-    if (conversationId === undefined || !cache?.hasMore || !first || reading.current) return
-    reading.current = true
-    setOlder('loading')
-    data.chat
-      .messages(conversationId, { before: first.id })
-      .then((page) => {
-        queryClient.setQueryData<MessagesCache>(key, (current) => current && prependOlder(current, page))
-        setOlder('idle')
-      })
-      .catch(() => setOlder('error'))
-      .finally(() => {
-        reading.current = false
-      })
-  }, [data, queryClient, key, conversationId])
-
-  const withUser = opts.withUser
-  const pending = useMemo(
-    () =>
-      queued
-        .filter((p) =>
-          'conversationId' in p.target
-            ? conversationId !== undefined && p.target.conversationId === conversationId
-            : withUser !== undefined && p.target.userId === withUser,
-        )
-        .map(pendingAsMessage),
-    [queued, conversationId, withUser],
-  )
-  const items = useMemo(() => {
-    if (!query.data) return undefined
-    const stored = new Set(query.data.items.map((m) => m.clientId))
-    return [...query.data.items, ...pending.filter((m) => !stored.has(m.clientId))]
-  }, [query.data, pending])
-
-  const base = behindSession(session, toState({ data: items, error: query.error, refetch: query.refetch }, online))
-  // The one exception to "offline gives no data" (RC-spec §8): the thread stays, with its "Sending…" messages.
-  const state = base.status === 'offline' && items ? { ...base, data: items } : base
-  const ready = state.status === 'ready'
-  return {
-    ...state,
-    hasMore: ready && (query.data?.hasMore ?? false),
-    loadOlder,
-    loadingOlder: older === 'loading',
-    loadOlderError: older === 'error',
-    pending,
-  }
-}
-
-/** The ids of the people typing in a conversation, from live events only (this query is never fetched). */
-export function useTyping(conversationId: string | undefined): string[] {
-  return useQuery<string[]>({
-    queryKey: keys.typing(conversationId ?? ''),
-    queryFn: () => [],
-    initialData: [],
-    staleTime: Infinity,
-    enabled: false,
-  }).data
 }
 
 /** The ids of the friends who are online and shown. */
@@ -621,59 +297,8 @@ export function useIsOnline(userId: string): boolean {
   return userId !== me?.id && (online.data?.includes(userId) ?? false)
 }
 
-/** "Show when I'm online". */
-export function usePrivacy(): DataState<PrivacyPrefs> {
-  const data = useData()
-  return useRead(keys.privacy, () => data.presence.getPrivacy())
-}
-
-/** The signed-in person's stored image bytes and their quota (Settings, and the composer's quota message). */
-export function useMediaUsage(): DataState<MediaUsageWire> {
-  const data = useData()
-  return useRead(keys.mediaUsage, () => data.media.usage())
-}
-
-/** The cohort's stored bytes and this month's uploads (Settings → Accounts). Admins only; for anyone else it stays `loading` and asks nothing. */
-export function useMediaCohort(): DataState<MediaCohortWire> {
-  const data = useData()
-  const admin = useCurrentUser()?.role === 'admin'
-  return useRead(keys.mediaCohort, () => data.media.cohort(), { enabled: admin })
-}
-
-/** Admins only; for anyone else it stays `loading` and asks nothing. */
-export function useAccounts(): DataState<AccountSummary[]> {
-  const data = useData()
-  const admin = useCurrentUser()?.role === 'admin'
-  return useRead(keys.accounts, () => data.admin.accounts(), { enabled: admin })
-}
-
-/**
- * What this device has stored for the app, for Settings; `null` when the browser cannot say, `undefined` until it has.
- * Not behind the session and not app data, so it is read the same offline.
- */
-export function useStorageEstimate(): { usage: number; quota: number } | null | undefined {
-  const data = useData()
-  return useQuery({
-    queryKey: keys.storage,
-    queryFn: () => data.device.storageEstimate(),
-    staleTime: STALE_MS,
-    networkMode: 'always',
-  }).data
-}
-
 // --- The proxy routes (PLAN M6.5, SPEC §6.5): GitHub and the embed check. They need a session (the server says 401), but
 // not the app data's session gate: they are read by cards and viewers already behind it.
-
-const MINUTE = 60_000
-
-/**
- * Retries once, except for an answer: rate-limited (trying again makes it worse), missing, refused or signed out. A
- * network failure, an upstream error or a reply that does not fit is tried again.
- */
-const proxyRetry = (failures: number, error: ApiClientError) =>
-  failures < 1 && !['rate_limited', 'not_found', 'conflict', 'invalid_input', 'forbidden', 'unauthenticated', 'blocked_url'].includes(error.code)
-
-const PROXY = { retry: proxyRetry, refetchOnWindowFocus: false } as const
 
 /** A repo's metadata and its live site (§6.5.2). Fresh for 10 minutes, the server's cache time. */
 export function useRepoInfo(owner: string, repo: string): UseQueryResult<RepoInfo, ApiClientError> {
@@ -683,65 +308,6 @@ export function useRepoInfo(owner: string, repo: string): UseQueryResult<RepoInf
     queryFn: ({ signal }) => getJson(DATA_ROUTES.githubRepo(owner, repo), RepoInfoSchema, { signal }),
     staleTime: 10 * MINUTE,
     enabled: owner !== '' && repo !== '',
-  })
-}
-
-/** The recursive tree at `ref`, or one level of `path` (§6.5.4). */
-export function useRepoTree(owner: string, repo: string, ref: string, path?: string): UseQueryResult<RepoTree, ApiClientError> {
-  return useQuery<RepoTree, ApiClientError>({
-    ...PROXY,
-    queryKey: keys.githubTree(owner, repo, ref, path),
-    queryFn: ({ signal }) => getJson(DATA_ROUTES.githubTree(owner, repo, ref, path), RepoTreeSchema, { signal }),
-    staleTime: 60 * MINUTE,
-    enabled: owner !== '' && repo !== '' && ref !== '',
-  })
-}
-
-/** One file; nothing is read until there is a `path`. */
-export function useRepoFile(owner: string, repo: string, ref: string, path: string | undefined): UseQueryResult<RepoFile, ApiClientError> {
-  return useQuery<RepoFile, ApiClientError>({
-    ...PROXY,
-    queryKey: keys.githubFile(owner, repo, ref, path ?? ''),
-    queryFn: ({ signal }) => getJson(DATA_ROUTES.githubFile(owner, repo, ref, path!), RepoFileSchema, { signal }),
-    staleTime: 60 * MINUTE,
-    enabled: owner !== '' && repo !== '' && ref !== '' && path !== undefined && path !== '',
-  })
-}
-
-/** The rendered README; `html: null` when the repo has none. */
-export function useReadme(owner: string, repo: string): UseQueryResult<Readme, ApiClientError> {
-  return useQuery<Readme, ApiClientError>({
-    ...PROXY,
-    queryKey: keys.githubReadme(owner, repo),
-    queryFn: ({ signal }) => getJson(DATA_ROUTES.githubReadme(owner, repo), ReadmeSchema, { signal }),
-    staleTime: 10 * MINUTE,
-    enabled: owner !== '' && repo !== '',
-  })
-}
-
-/** May the live-app viewer frame `url` (§6.5.5)? Nothing is sent until there is a URL. */
-export function useEmbedCheck(url: string | undefined): UseQueryResult<EmbedCheck, ApiClientError> {
-  return useQuery<EmbedCheck, ApiClientError>({
-    ...PROXY,
-    queryKey: keys.embedCheck(url ?? ''),
-    queryFn: ({ signal }) => getJson(DATA_ROUTES.embedCheck(url!), EmbedCheckSchema, { signal }),
-    staleTime: 60 * MINUTE,
-    enabled: url !== undefined && url !== '',
-  })
-}
-
-/**
- * The preview card of a link that is not a repository or a video (SPEC §6.6), read from the page by the server. Used by
- * the composer; feeds render the stored snapshot and never call this. Nothing is sent until there is a URL. A day is the
- * server's cache time.
- */
-export function useLinkPreview(url: string | undefined): UseQueryResult<LinkPreviewResponse, ApiClientError> {
-  return useQuery<LinkPreviewResponse, ApiClientError>({
-    ...PROXY,
-    queryKey: keys.linkPreview(url ?? ''),
-    queryFn: ({ signal }) => getJson(DATA_ROUTES.linkPreview(url!), LinkPreviewSchema, { signal }),
-    staleTime: 60 * MINUTE,
-    enabled: url !== undefined && url !== '',
   })
 }
 

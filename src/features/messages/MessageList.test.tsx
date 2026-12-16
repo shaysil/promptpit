@@ -14,7 +14,8 @@ import { isolate } from '@/lib/bidi'
 import { HIGHLIGHT_MS, MessageList, type MessageListProps } from './MessageList'
 import { ME_USER, OMAR, YAEL, minutesAgo, mountWith, resetViewport, setViewport, wireMessage } from '@/test/thread-test-kit'
 import type { Receipt } from './thread-model'
-import { createHttpDataLayer, type ThreadMessage } from '@/data'
+import { createHttpDataLayer } from '@/data'
+import { type ThreadMessage } from '@/data/chat-hooks'
 
 const mountPage = (ui: ReactNode) => mountWith(ui, '/messages/c1', '/messages/:conversationId', (queryClient) => createHttpDataLayer({ queryClient }))
 const people = new Map([ME_USER, OMAR, YAEL].map((u) => [u.id, u]))

@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useConversations } from '@/data'
+import { useConversations } from '@/data/chat-hooks'
 import { ChatBubble } from './ChatBubble'
 import { ChatHead } from './ChatHead'
 import { DockWindow } from './DockWindow'

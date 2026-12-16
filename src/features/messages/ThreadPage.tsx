@@ -9,14 +9,9 @@ import { NotFoundPage } from '@/app/NotFoundPage'
 import { ErrorState, OfflineState } from '@/components/DataStates'
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  DataError,
-  useConversation,
-  useCurrentUser,
-  useMessages,
-  useOnlineFriends,
-  useUserByHandle,
-} from '@/data'
+import { DataError, useCurrentUser, useOnlineFriends } from '@/data'
+import { useConversation, useMessages } from '@/data/chat-hooks'
+import { useUserByHandle } from '@/data/screen-hooks'
 import type { User } from '@/data/types'
 import { BLEED } from '@/features/profile/styles'
 import { useUiDir } from '@/lib/useUiDir'

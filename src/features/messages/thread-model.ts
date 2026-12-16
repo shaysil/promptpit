@@ -1,7 +1,7 @@
 // The pure part of the thread (RC-spec §4): which rows the list shows, in what groups, and who has seen what. No React, no clock
 // (callers pass `now`), so the rules are tested without a screen.
 import type { MemberWire } from '@shared/chat-api.ts'
-import type { ThreadMessage } from '@/data'
+import type { ThreadMessage } from '@/data/chat-hooks'
 import type { User } from '@/data/types'
 
 export type Row =

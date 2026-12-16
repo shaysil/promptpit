@@ -4,7 +4,8 @@ import { toast } from '@/lib/toast'
 import { ErrorState, OfflineState } from '@/components/DataStates'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { DataError, useAlertPrefs, useCurrentUser, useData, type AlertPrefs } from '@/data'
+import { DataError, useCurrentUser, useData, type AlertPrefs } from '@/data'
+import { useAlertPrefs } from '@/data/screen-hooks'
 import { SettingsSection } from './SettingsSection'
 
 const TYPES = ['like', 'comment', 'mention', 'friend_request', 'friend_accept', 'friend_post'] as const

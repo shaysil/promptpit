@@ -6,7 +6,8 @@ import { MentionInput } from '@/components/mentions/MentionInput'
 import { useHandleOf } from '@/components/mentions/mention-people'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { DataError, useData, type ThreadMessage } from '@/data'
+import { DataError, useData } from '@/data'
+import { type ThreadMessage } from '@/data/chat-hooks'
 import type { User } from '@/data/types'
 
 /**

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { RepoTree } from '@shared/api.ts'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useRepoTree } from '@/data'
+import { useRepoTree } from '@/data/github-hooks'
 import { cn } from '@/lib/utils'
 import { useProxyStatus } from './viewer-status'
 

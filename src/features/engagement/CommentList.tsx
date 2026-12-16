@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { ErrorState } from '@/components/DataStates'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useComments } from '@/data'
+import { useComments } from '@/data/screen-hooks'
 import { CommentItem } from './CommentItem'
 import { useCommentAnchor } from './commentAnchor'
 

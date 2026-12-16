@@ -6,7 +6,8 @@ import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { RepoInfo } from '@shared/api.ts'
 import { ApiClientError } from './api-client'
-import { useEmbedCheck, useLinkPreview, useReadme, useRepoFile, useRepoInfo, useRepoTree } from './hooks'
+import { useRepoInfo } from './hooks'
+import { useEmbedCheck, useLinkPreview, useReadme, useRepoFile, useRepoTree } from './github-hooks'
 import { data, failure, record, server, type Seen } from './http/test-server'
 
 const INFO: RepoInfo = {

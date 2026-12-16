@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { parseAst } from 'vite'
 import { describe, expect, it } from 'vitest'
 import { slimZod, zodSlimPlugin } from './zod-slim.ts'
 
@@ -16,9 +17,18 @@ describe('slimZod', () => {
     expect(slim).not.toContain('toJSONSchema')
     expect(slim).not.toContain('createStandardJSONSchemaMethod')
     expect(slim).not.toContain('createToJSONSchemaMethod')
-    // `minLength`, `maxValue` and friends read the checks through this helper.
-    expect(slim).toContain('processors.aggregateChecks(inst)')
-    expect(slim).toContain('import * as processors from')
+    // `minLength`, `maxValue` and friends read the checks through this helper; nothing here asks a schema for them.
+    expect(source).toContain('processors.aggregateChecks(inst)')
+    expect(slim).not.toContain('aggregateChecks')
+    // The checks, the methods beside the getters and the parsing stay.
+    expect(slim).toContain('regex(...args)')
+    expect(slim).toContain('gte(value, params)')
+    expect(slim).toContain('core.$ZodNumber.init(inst, def)')
+  })
+
+  it('leaves a module that still parses (a broken brace would fail the build, not only the bundle size)', () => {
+    expect(() => parseAst(source)).not.toThrow()
+    expect(() => parseAst(slimZod(source))).not.toThrow()
   })
 
   it('throws when zod looks different (a zod upgrade), so the saving cannot vanish unseen', () => {
