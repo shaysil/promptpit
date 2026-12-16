@@ -144,8 +144,37 @@ export function createRealtime(o: RealtimeOptions): Realtime {
   const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
   const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
-  const invalidate = (queryKey: readonly unknown[], refetchType?: 'none') =>
+  /** Query hashes that wait for their first fetch to settle so that they read again once (see `invalidate`). */
+  const rereads = new Set<string>()
+
+  /**
+   * Marks the queries of `queryKey` stale and reads the active ones again. A query with no data whose first fetch is still
+   * in flight is the exception in TanStack Query: a refetch (even with `cancelRefetch`) joins that fetch, so the answer it
+   * gets may predate the event and nothing corrects it while the socket keeps polling off. For those, read once more
+   * after the first fetch settles.
+   */
+  const invalidate = (queryKey: readonly unknown[], refetchType?: 'none') => {
+    const firstFetches =
+      refetchType === 'none'
+        ? []
+        : queryClient
+            .getQueryCache()
+            .findAll({ queryKey })
+            .filter((q) => q.state.data === undefined && q.state.fetchStatus === 'fetching' && !rereads.has(q.queryHash))
+    for (const q of firstFetches) rereads.add(q.queryHash)
     void queryClient.invalidateQueries({ queryKey, ...(refetchType ? { refetchType } : {}) })
+    for (const q of firstFetches) {
+      // The query's own fetch, not the refetch above: an inactive query is not refetched, so that promise settles at once.
+      // `cancelRefetch: false` joins the fetch in flight (it never starts one here, as it was seen fetching a moment ago).
+      void q
+        .fetch(undefined, { cancelRefetch: false })
+        .catch(() => {})
+        .then(() => {
+          rereads.delete(q.queryHash)
+          return queryClient.invalidateQueries({ queryKey: q.queryKey, exact: true })
+        })
+    }
+  }
 
   // --- The effect of each event on the cache -----------------------------------------------------------------------
 

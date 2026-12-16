@@ -121,5 +121,38 @@ for (const [lang, t] of LANGS) {
       await expect(badged).toHaveCount(0)
       await expect(bo.page.getByRole('dialog', { name: ann.name })).toHaveCount(0)
     })
+
+    test('a message that lands while the first unread count is still in flight still raises the badge', async ({ people }) => {
+      test.slow()
+      const [ann, bo] = await people('badge-race', 2)
+      await ann.page.goto(`/messages/to/${bo.handle}`)
+      await expect(composer(ann.page, t)).toBeVisible()
+      // Bo's first unread read gets its answer (no unread) from the server at once, but the page receives it only after Ann's
+      // message is in: the event reaches Bo's page while that read is in flight, and the read predates the message.
+      let release!: () => void
+      const held = new Promise<void>((resolve) => (release = resolve))
+      let first = true
+      await bo.page.route('**/api/data/conversations/unread', async (route) => {
+        if (!first) return route.continue()
+        first = false
+        const response = await route.fetch()
+        await held
+        await route.fulfill({ response })
+      })
+      const bosSocket = bo.page.waitForEvent('websocket', (ws) => new URL(ws.url()).pathname === '/api/ws')
+      await bo.page.goto('/people')
+      // Ann's header shows Bo as online once the server holds Bo's socket.
+      await expect(ann.page.getByText(t.messages.online, { exact: true })).toBeVisible()
+      await send(ann.page, t, 'are you there?')
+      await expect(message(ann.page, t, 'are you there?')).toBeVisible()
+      // Only when the event is at Bo's page, with the first read still held, is the race on.
+      await (await bosSocket).waitForEvent('framereceived', { predicate: (f) => String(f.payload).includes('"message.new"') })
+      release()
+      const nav = bo.page.getByRole('navigation', { name: t.app.mainNavigation })
+      const badged = nav
+        .getByRole('link', { name: t.nav.messagesBadge_one.replace('{{label}}', t.nav.messages).replace('{{count}}', '1'), exact: true })
+        .or(nav.getByRole('button', { name: t.nav.messagesBadge_one.replace('{{label}}', t.nav.messages).replace('{{count}}', '1'), exact: true }))
+      await expect(badged).toBeVisible()
+    })
   })
 }
