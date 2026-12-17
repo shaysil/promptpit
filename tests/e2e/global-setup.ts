@@ -22,6 +22,7 @@ export default async function globalSetup(config: FullConfig) {
 
   const baseURL = config.projects[0]!.use.baseURL!
   await verifyServerDatabase(baseURL)
+  await warmLazyModules(baseURL)
   for (const [key, account] of Object.entries(ACCOUNTS)) {
     const api = await request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL } })
     const signUp = await api.post('/api/auth/sign-up/email', {
@@ -51,5 +52,33 @@ async function markEmailVerified(email: string): Promise<void> {
     expect(updated.rowCount, `verify ${email}`).toBe(1)
   } finally {
     await db.end()
+  }
+}
+
+// The lazy screens and overlays the specs open. The dev server transforms a module on its first request; asking for each one
+// here (one at a time, before any worker starts) keeps that cost out of the 5 s expectations of the first test that opens it,
+// and out of the fetch that failed while a worker was still waiting for the module (a cold Dock.tsx under two workers).
+// A failed request is not an error: the module is only warmed, and a test that needs it asks again.
+const LAZY_MODULES = [
+  'features/chat-dock/Dock.tsx',
+  'features/chat-dock/DockListPopup.tsx',
+  'features/composer/ComposerDialog.tsx',
+  'features/composer/ComposerPage.tsx',
+  'features/post-card/EditPostDialog.tsx',
+  'features/post-card/ReactionPicker.tsx',
+  'features/engagement/LikersDialog.tsx',
+  'features/messages/MessagesLayout.tsx',
+  'features/messages/MessagesPage.tsx',
+  'features/messages/ThreadPage.tsx',
+  'features/people/PeoplePage.tsx',
+  'features/profile/ProfilePage.tsx',
+  'features/post-detail/PostDetailPage.tsx',
+  'features/feed/SideColumn.tsx',
+  'features/feed/ProfileSummary.tsx',
+]
+
+async function warmLazyModules(baseURL: string): Promise<void> {
+  for (const module of LAZY_MODULES) {
+    await fetch(new URL(`/src/${module}`, baseURL)).then((response) => response.arrayBuffer()).catch(() => undefined)
   }
 }
