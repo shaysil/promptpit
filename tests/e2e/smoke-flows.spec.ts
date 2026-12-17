@@ -1,75 +1,21 @@
 // One happy path each for flows no other spec walks end to end (owner request 2026-12-16, coverage table in the task report):
-// a Code post listed in the market from the composer and saved by someone else; a reaction chosen by keyboard and seen live
-// by the author; the chat bubble with its unread badge. English and Hebrew, phone and desktop (the bubble is the desktop one).
-// Every test makes its own people (see `people` in fixtures.ts).
-// TODO: these are placeholders. Delete the Code post test when MK.17 (`code-post.spec.ts`) lands, and the reaction and the
-// chat bubble tests when UX.10 (`reactions.spec.ts`, `chat-bubble.spec.ts`) lands: they cover the same flows in full.
+// a reaction chosen by keyboard and seen live by the author; the chat bubble with its unread badge. English and Hebrew, phone
+// and desktop (the bubble is the desktop one). Every test makes its own people (see `people` in fixtures.ts).
+// TODO: these are placeholders. Delete the reaction and the chat bubble tests when UX.10 (`reactions.spec.ts`,
+// `chat-bubble.spec.ts`) lands: they cover the same flows in full. (The Code post test went when MK.17 landed: `code-post.spec.ts`, `market.spec.ts`.)
 import en from '../../src/i18n/en.json' with { type: 'json' }
 import he from '../../src/i18n/he.json' with { type: 'json' }
-import marketEn from '../../src/i18n/market.en.json' with { type: 'json' }
-import marketHe from '../../src/i18n/market.he.json' with { type: 'json' }
 import { clientId, isolate } from './chat-helpers.ts'
 import { expect, test } from './fixtures.ts'
 
-type Market = typeof marketEn
-type Strings = Omit<typeof en, 'market' | 'composer'> & { market: typeof en.market & Market['market']; composer: typeof en.composer & Market['composer'] }
-/** The app's strings with the market bundle (`src/i18n/market.*.json`, loaded on demand by the app) merged in. */
-const merge = (base: typeof en, market: Market): Strings => ({
-  ...base,
-  market: { ...base.market, ...market.market },
-  composer: { ...base.composer, ...market.composer, type: { ...base.composer.type, ...market.composer.type } },
-}) as Strings
 const LANGS = [
-  ['en', merge(en, marketEn)],
-  ['he', merge(he as typeof en, marketHe as unknown as Market)],
+  ['en', en],
+  ['he', he],
 ] as const
 
 for (const [lang, t] of LANGS) {
   test.describe(`smoke flows (${lang})`, () => {
     test.use({ lang })
-
-    test('a Code post is listed from the composer, found in the market by someone else, saved, and the author is alerted', async ({ people }, testInfo) => {
-      test.slow()
-      const [ann, bo] = await people('smk-code', 2)
-      const title = `Debounce helper ${ann.handle}`
-
-      // Ann composes a Code post and switches "List in the market" on.
-      await ann.page.goto('/')
-      let form
-      if (testInfo.project.name === 'phone') {
-        await ann.page.getByRole('navigation').getByRole('link', { name: t.nav.post, exact: true }).click()
-        await expect(ann.page).toHaveURL(/\/compose$/)
-        form = ann.page.locator('main')
-      } else {
-        await ann.page.getByRole('banner').getByRole('button', { name: t.nav.post }).click()
-        form = ann.page.getByRole('dialog', { name: t.composer.title })
-      }
-      await form.getByRole('button', { name: t.composer.type.code, exact: true }).click()
-      await form.getByRole('textbox', { name: t.composer.code.label }).fill('export const debounce = (fn, ms) => fn')
-      await form.getByRole('switch').click()
-      await form.getByLabel(t.composer.listing.title).fill(title)
-      await form.getByLabel(t.composer.listing.category).selectOption('code_snippets')
-      await form.getByRole('button', { name: t.composer.post, exact: true }).click()
-      await expect(ann.page.getByText(t.composer.posted, { exact: true })).toBeVisible()
-
-      // Ann's own listing is under My listings.
-      await ann.page.goto('/market?tab=mine')
-      await expect(ann.page.locator('[data-slot="listing-card"]').filter({ hasText: title })).toBeVisible()
-
-      // Bo finds it by its title and saves it; it is then under Saved.
-      await bo.page.goto(`/market?q=${encodeURIComponent(title)}`)
-      const card = bo.page.locator('[data-slot="listing-card"]').filter({ hasText: title })
-      await expect(card).toBeVisible()
-      const save = card.getByRole('button', { name: t.market.page.save.replace('{{title}}', isolate(title)) })
-      await save.click()
-      await expect(save).toHaveAttribute('aria-pressed', 'true')
-      await bo.page.goto('/market?tab=saved')
-      await expect(bo.page.locator('[data-slot="listing-card"]').filter({ hasText: title })).toBeVisible()
-
-      // Ann gets the alert for the save.
-      await ann.page.goto('/alerts')
-      await expect(ann.page.getByRole('link', { name: t.alerts.listingSaved.single.replace('{{a}}', isolate(bo.name)) })).toBeVisible()
-    })
 
     test('a reaction chosen from the keyboard shows on the card, and reaches the author live', async ({ people }) => {
       test.slow()
