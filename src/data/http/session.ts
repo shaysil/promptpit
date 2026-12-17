@@ -67,12 +67,14 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
 
   // The idle sign-out reached the server (this page load); until then every session read asks again.
   let endedOnServer = false
-  const endOnServer = () => {
-    if (endedOnServer) return
-    void auth('POST', '/api/auth/sign-out', wire.anything, {}).then(
+  let ending: Promise<void> | undefined
+  const endOnServer = (): Promise<void> => {
+    if (endedOnServer) return Promise.resolve()
+    ending ??= auth('POST', '/api/auth/sign-out', wire.anything, {}).then(
       () => void (endedOnServer = true),
       () => {},
-    )
+    ).finally(() => void (ending = undefined))
+    return ending
   }
 
   const fetchSession = async (): Promise<SessionInfo | null> => {
@@ -134,10 +136,12 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
   }
 
   const enter = async (path: string, body: unknown): Promise<SessionInfo> => {
+    // An owed sign-out reaches the server first, so it cannot land after (and end) the new session.
+    if (signOutOwed()) await endOnServer()
+    await auth('POST', path, wire.authResult, body)
     // A real sign-in: an old idle count or an owed sign-out must not end it.
     forgetActivity()
     clearOwed()
-    await auth('POST', path, wire.authResult, body)
     return switched()
   }
 
@@ -153,10 +157,15 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     return info
   }
 
-  const start = async (path: string, body: unknown): Promise<string> => {
+  const start = async (path: string, body: unknown): Promise<string> =>
+    (await auth('POST', path, wire.socialStart, body)).url
+  /** A provider sign-in or sign-up (a real sign-in: the idle count and an owed sign-out must not end it). Not Connect. */
+  const startSignIn = async (path: string, body: unknown): Promise<string> => {
+    if (signOutOwed()) await endOnServer()
+    const url = await start(path, body)
     forgetActivity()
     clearOwed()
-    return (await auth('POST', path, wire.socialStart, body)).url
+    return url
   }
 
   return {
@@ -197,7 +206,7 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     startSocial(provider, opts) {
       // By value: the types let an `undefined` code through, and that must not ask to create an account.
       const joining = opts.inviteCode !== undefined
-      return start('/api/auth/sign-in/social', {
+      return startSignIn('/api/auth/sign-in/social', {
         provider,
         callbackURL: opts.next,
         errorCallbackURL: `${joining ? '/welcome/create' : '/welcome'}?next=${encodeURIComponent(opts.next)}`,

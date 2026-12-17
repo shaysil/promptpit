@@ -242,6 +242,38 @@ describe('route guard', () => {
     expect(screen.queryByText(IDLE)).toBeNull()
   })
 
+  it('Connect (from Settings) keeps the idle count and an owed sign-out; a provider sign-in clears them', async () => {
+    server.use(
+      http.post(`*${PATHS.connectStart}`, () => HttpResponse.json({ url: 'https://example.test/connect', redirect: true })),
+      http.post(`*${PATHS.socialStart}`, () => HttpResponse.json({ url: 'https://example.test/start', redirect: true })),
+    )
+    const { layer } = open('/settings')
+    await heading('Settings')
+    localStorage.setItem('pp.lastActive', '12345')
+    localStorage.setItem('pp.idleOut', '67890')
+    await layer.session.startConnect('github')
+    expect(localStorage.getItem('pp.lastActive')).toBe('12345')
+    expect(localStorage.getItem('pp.idleOut')).toBe('67890')
+    await layer.session.startSocial('github', { next: '/' })
+    expect(localStorage.getItem('pp.lastActive')).toBeNull()
+    expect(localStorage.getItem('pp.idleOut')).toBeNull()
+  })
+
+  it('a failed sign-in keeps the owed sign-out, and a sign-in waits for the owed sign-out request first', async () => {
+    auth.set(null)
+    localStorage.setItem('pp.idleOut', String(Date.now() - 3_600_000))
+    server.use(http.post(`*${PATHS.signIn}`, () => failure(401, 'unauthenticated', 'bad_credentials')))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    await fillSignIn()
+    await press('Sign in')
+    await waitFor(() => expect(alertMessage()).toHaveTextContent("That email and password don't match."))
+    expect(localStorage.getItem('pp.idleOut')).not.toBeNull()
+    const order = seen.filter((r) => r.method === 'POST').map((r) => r.path)
+    expect(order.indexOf(PATHS.signOut)).toBeGreaterThanOrEqual(0)
+    expect(order.indexOf(PATHS.signOut)).toBeLessThan(order.indexOf(PATHS.signIn))
+  })
+
   it('a fresh sign-in is not ended by an old idle count or an owed sign-out', async () => {
     auth.set(null)
     localStorage.setItem('pp.lastActive', String(Date.now() - 3 * 3_600_000))

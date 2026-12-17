@@ -19,12 +19,23 @@ function read(key: string): string | null {
     return null
   }
 }
-function write(key: string, value: string | null): void {
+/** False when storage refused the write (blocked or full). */
+function write(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
+    return true
   } catch {
-    // Storage blocked or full: the person stays signed in until the server's own limit.
+    return false
+  }
+}
+/** True when reading storage throws (blocked). */
+function readBlocked(): boolean {
+  try {
+    localStorage.getItem(ACTIVE_KEY)
+    return false
+  } catch {
+    return true
   }
 }
 
@@ -56,9 +67,9 @@ export function idleSignedOut(now: number = Date.now()): boolean {
 export const oweSignOut = (fresh = true, now: number = Date.now()): void => {
   if (fresh || read(NOTICE_KEY) === null) write(NOTICE_KEY, String(now))
 }
-export const clearOwed = (): void => write(NOTICE_KEY, null)
+export const clearOwed = (): void => void write(NOTICE_KEY, null)
 /** The session ended (any way): the next sign-in starts a fresh idle count. */
-export const forgetActivity = (): void => write(ACTIVE_KEY, null)
+export const forgetActivity = (): void => void write(ACTIVE_KEY, null)
 /** At start: the last activity is too old, so no session may be shown (the session layer ends it before any read). */
 export const idleLapsed = (now: number = Date.now()): boolean => isIdleExpired(now, lastActive())
 
@@ -78,10 +89,13 @@ export function startIdleWatch(hooks: IdleHooks): () => void {
   let wrote = 0
   let kept = now()
   let ending = false
-  // Storage blocked: the tab still keeps its own count.
+  // The tab's own count is used only when storage does not work (blocked, or refusing writes). With working storage the
+  // shared key is the truth: a missing key (another tab signed out or connected a provider) never counts this tab's old time.
   let own: number | undefined
+  let writeFailed = false
   const last = (): number | undefined => {
     const shared = lastActive()
+    if (!writeFailed && !readBlocked()) return shared
     return shared === undefined ? own : own === undefined ? shared : Math.max(shared, own)
   }
 
@@ -98,7 +112,7 @@ export function startIdleWatch(hooks: IdleHooks): () => void {
   const stamp = () => {
     wrote = now()
     own = wrote
-    write(ACTIVE_KEY, String(wrote))
+    if (!write(ACTIVE_KEY, String(wrote))) writeFailed = true
   }
 
   const onActivity = () => {

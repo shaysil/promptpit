@@ -165,6 +165,19 @@ describe('while open', () => {
     }
   })
 
+  it('does not count a tab\'s old own time when the shared key is gone (another tab signed out or connected a provider)', () => {
+    const stopFirst = startIdleWatch({ signOut: signOut as () => Promise<void>, expire, keepAlive })
+    // A second tab, active just now, with its own count: the shared key moves on.
+    vi.advanceTimersByTime(LIMIT - 5 * MIN)
+    localStorage.setItem('pp.lastActive', String(Date.now()))
+    // The key is removed (another tab's sign-out path or startConnect), and this tab's own count is now old.
+    vi.advanceTimersByTime(MIN)
+    localStorage.removeItem('pp.lastActive')
+    vi.advanceTimersByTime(10 * MIN)
+    expect(signOut).not.toHaveBeenCalled()
+    stopFirst()
+  })
+
   it('follows another tab that signed out for idleness', () => {
     start()
     window.dispatchEvent(new StorageEvent('storage', { key: 'pp.idleOut', newValue: '1' }))
