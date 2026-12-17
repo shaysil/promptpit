@@ -1,6 +1,6 @@
 # Code market: design
 
-Date: 2026-12-11. Status: draft, waiting for the owner's approval. This is Spec 3 of 3. It comes after the Render deploy, Spec 1 (`2026-12-11-images-and-mentions-design.md`) and Spec 2 (`2026-12-11-realtime-and-chat-design.md`).
+Date: 2026-12-11. Status: **built, and amended on 2026-12-17 to match the code** (PLAN task MK.18); `docs/SPEC.md` §6.15 and the §13.1 entry of 2026-12-17 are the as-built text, and this file keeps the reasons. Where a line below says *(as built: …)* the code differs from the first draft. This is Spec 3 of 3. It comes after the Render deploy, Spec 1 (`2026-12-11-images-and-mentions-design.md`) and Spec 2 (`2026-12-11-realtime-and-chat-design.md`).
 
 **Order (owner decision 2026-12-11):** Render deploy, then Spec 1, then Spec 2, then this spec. Everything here assumes they are built: one Node server on Render, Spec 1's images and mentions, Spec 2's live events and the Messages navigation item.
 
@@ -54,11 +54,11 @@ Snippets (owner decision): a **new Code post type**, rather than GitHub links on
 | **Code** (new) | code | caption, language, GitHub source URL | code ≤ 20,000 characters, language ≤ 30 (combobox: a list in code + free text), source URL must be `https://github.com/...` or `https://gist.github.com/...` |
 
 - **Card body:** a code block (DM Mono, `dir="ltr"`, never mirrored, highlighted by Shiki when the language is known, plain otherwise). In the feed it is clamped to 12 lines (8 on phones) with "Show all code". On the post page nothing is clamped. Long lines scroll sideways inside the block and never wrap.
-- **Action bar:** Like, Comment, **Copy code** (shows **Copied** for 2 s, exact text, no added whitespace).
+- **Action bar:** Like, Comment, **Copy code** (shows **Copied** for 2 s, exact text, no added whitespace). *(As built: on the post page of a listed post the market panel's primary action replaces the action bar's Copy, so the view keeps one violet button; Open live app turns secondary there. In the feed the action bar's Copy stays and counts as a use.)*
 - The source URL shows as a one-line attachment: GitHub logo, the path, **Open on GitHub**.
 - Composer: a **Code** shortcut and `/compose?type=code`. Tabs are inserted as 2 spaces in the code field. Edit and delete follow §6.4.4.
-- **Images** (spec author's call): Code posts take 1–4 screenshots, like Prompt and Link posts (Spec 1). They show on the post and in the feed, but not on market listing cards.
-- Header verb: "Shared code".
+- **Images** (spec author's call): Code posts take up to 4 screenshots, like Prompt and Link posts (Spec 1). *(As built: 0 to 4; the field is optional.)* They show on the post and in the feed, but not on market listing cards.
+- Header verb: "Shared code" *(as built: the existing `post.kind.code`)*.
 
 ### 2. Listing a post
 - **Which posts can be listed:** Prompt posts, Code posts, and Link posts with a GitHub repo. A post by someone else can never be listed. Only the author lists, edits or removes a listing.
@@ -84,10 +84,10 @@ Snippets (owner decision): a **new Code post type**, rather than GitHub links on
 ### 4. Saves, ratings and reviews
 - **Save** (lucide `Bookmark`, `aria-pressed`, optimistic like likes): any member except the author. The count shows on the listing. Saved listings are in **Market → Saved**.
 - **Rating:** 1–5 stars, one rating for each member, which they can change or remove. The author can't rate. Optional **review** text (≤ 1,000, plain text, direction by the §9 rule) goes with the rating. *(Spec author's call: reviews and usage notes take no @mentions. Mentions stay in captions, comments and chat.)*
-- **The average** shows only from **3 ratings** ("4.6 · 12 ratings"). Below 3 it shows "New" with the count ("2 ratings"). The **Top rated** sort uses a Bayesian average (prior 3.5 with weight 3), so few ratings can't top the list. The builder may tune the prior, noted in the code.
+- **The average** shows only from **3 ratings** ("4.6" beside "12 ratings"; *as built: no "·" between them*). Below 3 it shows "New" with the count ("2 ratings"). *(Owner decision 2026-12-17: the Popular card shows "New · 2 ratings", and "New" alone with no ratings.)* The **Top rated** sort uses a Bayesian average (prior 3.5 with weight 3), so few ratings can't top the list. The builder may tune the prior, noted in the code.
 - **Reviews list** on the listing page: newest first, with avatar, name, stars, text and an "edited" mark. Authors delete their own. The admin can delete any review (as with comments, §6.12). There are no replies to reviews; comments on the post remain the place to talk.
 - **Alerts** (amends §6.10): new types **`listing_saved`** (grouped like likes: "Omar and 2 others saved your listing") and **`listing_reviewed`** ("Maya rated your listing ★★★★" plus the first line of the review; not grouped). Each has its own toggle in Settings → Alerts, on by default. There is no alert for your own actions, and no alert for a rating change unless the review text changes.
-- **Live updates** (Spec 2): the save count, rating and reviews update through `post.counts`-style events (`listing.changed { postId }`).
+- **Live updates** (Spec 2): the save count, rating and reviews update through `post.counts`-style events (`listing.changed { postId }`). *(As built: the event names no person and goes to everyone except the actor, so nobody learns who saved or used a listing; the acting tab updates from the answer to its own request. The star rating is a radio group that stays left to right in Hebrew: Right and Up add a star, owner decision 2026-12-17.)*
 
 ### 5. The market page
 | Route | Screen |
@@ -98,13 +98,13 @@ Snippets (owner decision): a **new Code post type**, rather than GitHub links on
 - **Layout:** a search field (type `search`, debounced 300 ms, `dir="auto"`), category chips (horizontal scroll on phones), the sort menu (the same text-button-with-chevron pattern as the feed filter), and tabs **All**, **Saved** and **My listings**. Results are **listing cards**, 10 at a time on scroll.
 - **Listing card:** title, category, tags, author avatar and name, the post type icon, a 3-line preview of the prompt or code (DM Mono, LTR) or the repo line, and the counts row: ★ average or "New", saves, used. The card opens `/p/:postId`. **Save** sits on the card.
 - **Tag:** tapping a tag anywhere opens `/market?tag=<tag>`.
-- **Search** matches the title, tags, usage notes, caption and the prompt or code text. It is case-insensitive and ignores niqqud. It ranks title matches first, then tags, then the rest. Results ignore the sort while `q` is set, unless a sort is chosen explicitly.
+- **Search** matches the title, tags, usage notes, caption and the prompt or code text. It is case-insensitive and ignores niqqud. It ranks title matches first, then tags, then the rest. Results ignore the sort while `q` is set, unless a sort is chosen explicitly. *(As built: `sort` is optional in the query; with `q` the order is relevance, else newest; a close title match by `word_similarity >= 0.4` comes after a tag match.)*
 - **Empty states** with Pit: no listings yet ("Be the first to list something", with a link that opens the composer), no results ("Nothing matches" and **Clear filters**), nothing saved.
 - **Listing page** (`/p/:postId` when listed): the normal post page (§6.4.3) with a **market panel** above the body: title, category, tags, ★ rating and count, saves, used, **Save**, and the primary action (**Copy prompt**, **Copy code**, **Use this template** or **Open on GitHub**; one primary per view, §7). Usage notes follow the body. Below the body are two tabs: **Comments** (as today) and **Reviews** (with your own rating form at the top when you aren't the author).
 
 ### 6. Navigation and side column (amends §6.1, §6.3)
 - **Market** (lucide `Store`) is a navigation item after Messages: Feed, People, Messages, Market, **Post**, Alerts, Profile. See Constraints for the 7-item phone check.
-- **Popular in the market** (≥ 1120 px, side column, under Live this week): up to 3 listings with the most saves **made** in the last 30 days, counted from `listing_saves.created_at` (ties go to the newest), each showing the title, author and ★. "See the market" opens `/market?sort=saved`. It is hidden when there are no listings.
+- **Popular in the market** (≥ 1120 px, side column, under Live this week): up to 3 listings with the most saves **made** in the last 30 days, counted from `listing_saves.created_at` (ties go to the newest), each showing the title, author and ★. "See the market" opens `/market?sort=saved`. It is hidden when there are no listings. *(As built: it is filled up with listings with no recent saves, newest first; a row shows the author's first name and the average, or "New · N ratings" under 3 ratings.)*
 - The feed filter menu stays as it is (All posts, Prompts, Projects). Code posts appear under All posts. *(Spec author's call: a "Code" filter isn't added, because the owner chose the market as the place to find code.)*
 
 ## Technical design
@@ -124,14 +124,15 @@ interface ListingRating { postId: ID; userId: ID; stars: 1|2|3|4|5; review?: str
 Notification.type += 'listing_saved' | 'listing_reviewed'
 AlertPrefs        += listing_saved: boolean; listing_reviewed: boolean
 ```
-- `pg_trgm` extension (in a migration) with GIN trigram indexes on `listings.title` and on a generated `search_text` column (title, tags, notes, caption, prompt or code; niqqud stripped with `translate()` in the generated expression). Plus indexes for each sort: `(listed_at)`, `(save_count)`, `(used_count)`, and the Bayesian score expression.
+- `pg_trgm` extension (in a migration) with GIN trigram indexes on `listings.title` and on a generated `search_text` column (title, tags, notes, caption, prompt or code; niqqud stripped with `translate()` in the generated expression). Plus indexes for each sort: `(listed_at)`, `(save_count)`, `(used_count)`, and the Bayesian score expression. *(As built, migration `0007_code_market`: `title_key` and `search_text` are plain columns written by the server in the listing's transaction through `marketSearchText()` and `searchKey` (niqqud folded in JavaScript), with GIN trigram indexes on both; `bayes_score` is the generated column; `market_actions` is the append-only log for the listing and rating limits.)*
 - Tags are a `text[]` with a GIN index. Tag suggestions come from `unnest` with counts (small scale).
-- `is_seed` on all new tables. The seed lists about 10 seeded posts (including 3 new Code posts and 1 template repo) with saves, ratings and reviews among seeded people.
+- `is_seed` on all new tables *(as built: except `market_actions`, a log whose rows go with their person)*. The seed lists about 10 seeded posts (including 3 new Code posts and 1 template repo) with saves, ratings and reviews among seeded people.
 
 ### Routes (`/api/data/*`, amends §8.5)
 | Route | Notes |
 |---|---|
 | `GET market?q&category&tag&sort&tab&cursor` | Listing cards (post plus listing plus the viewer's saved and rated state) |
+| `GET listings/:id` | *(Added when built.)* The listing with `listed`, `viewerSaved` and `viewerRating`, for the listing page and dialog |
 | `PUT / DELETE posts/:id/listing` | Create or update the listing (author, eligible type, zod-validated fields; checks `is_template` for repos) and unlist |
 | `PUT / DELETE listings/:id/save` | Idempotent, like likes |
 | `PUT / DELETE listings/:id/rating` | `{ stars, review? }`. Not the author |
@@ -141,7 +142,7 @@ AlertPrefs        += listing_saved: boolean; listing_reviewed: boolean
 | `GET market/tags?prefix` | Tag suggestions |
 | `GET market/popular` | The side column card |
 
-The Code type joins the existing post create and edit routes. The rate limits of §6.4.4 cover listings, ratings and use events (use: 60/min per person).
+The Code type joins the existing post create and edit routes. The rate limits of §6.4.4 cover listings, ratings and use events (use: 60/min per person). *(As built: listing writes 10 and ratings 30 per 10 minutes, counted from `market_actions`; uses 60 a minute from an in-memory limiter.)*
 
 ### Client (amends §8.3)
 - `MarketRepo` in `src/data/` with hooks (`useMarket`, `useListing`, `useSaveListing`, `useRateListing`, `useRecordUse`, `useTagSuggestions`, `usePopularListings`). Saves and ratings are optimistic. Copy and template actions call `recordUse` without waiting.
@@ -157,6 +158,6 @@ The Code type joins the existing post create and edit routes. The rate limits of
 - Visual details of the listing card, market panel and chips within the design system (`promptpit-design`).
 - The language list for the Code combobox, and the mapping from language names to Shiki grammars.
 - Exact trigram thresholds and ranking weights within the stated order.
-- **Check first:** before relying on `pg_trgm` for Hebrew, test on Neon (and the local Postgres 18) that the database locale treats Hebrew letters as word characters for trigram extraction. If it doesn't, fall back to `ILIKE` over the normalised `search_text` (fine at this scale) and say so in the plan.
+- **Check first:** before relying on `pg_trgm` for Hebrew, test on Neon (and the local Postgres 18) that the database locale treats Hebrew letters as word characters for trigram extraction. If it doesn't, fall back to `ILIKE` over the normalised `search_text` (fine at this scale) and say so in the plan. *(Result: the local Postgres 18 extracts Hebrew trigrams, so `MARKET.fuzzy = true` and `word_similarity` is ORed in; `ILIKE` is the matcher either way. The Neon check is an owner step; on failure set `fuzzy` to `false`.)*
 - The Bayesian prior (starting at 3.5 with weight 3), noted in the code.
 - Migration naming and splitting.

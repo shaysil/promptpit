@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Describes the database as built, 2026-12-14 (migrations `0000`–`0006`, branch `phase-1`) |
+| Status | Describes the database as built, 2026-12-17 (migrations `0000`–`0008`, branch `phase-1`) |
 | Source of truth | `api/_db/schema.ts` (tables), `drizzle/*.sql` (applied DDL), `api/_data/repos/*` (how rows change) |
-| Related | SPEC §8.3–§8.8; `docs/archive/2026-12-04-shared-database-design.md` (why a shared DB), `2026-12-11-images-and-mentions-design.md` (IM-spec), `2026-12-11-realtime-and-chat-design.md` (RC-spec) |
+| Related | SPEC §8.3–§8.8; `docs/archive/2026-12-04-shared-database-design.md` (why a shared DB), `2026-12-11-images-and-mentions-design.md` (IM-spec), `2026-12-11-realtime-and-chat-design.md` (RC-spec), `2026-12-11-code-market-design.md` (MK-spec) |
 
 This document explains how the data is stored and why. When it and the code disagree, the code wins; update this file in the same commit as the schema change.
 
@@ -50,7 +50,7 @@ Guards that keep the environments apart:
 | Time | `timestamptz` everywhere. Chat timestamps are stamped from one JS `Date` (never SQL `now()`), so Postgres compares the same milliseconds that `shared/rules/chat.ts` compares. |
 | Enumerations | `text` + a `CHECK (... in (...))` constraint, not Postgres enums (`ALTER TYPE ... ADD VALUE` cannot run in the migration transaction). |
 | Limits | Length and count limits that the UI also enforces come from `shared/rules/*` constants (`MEDIA_LIMITS`, `CHAT_LIMITS`) and are baked into `CHECK` constraints. |
-| Seed rows | Every content table has `is_seed boolean not null default false`. A seed person is a `profiles` row with `is_seed = true` (Better Auth's `user` has no flag). |
+| Seed rows | Every content table has `is_seed boolean not null default false`. A seed person is a `profiles` row with `is_seed = true` (Better Auth's `user` has no flag). **One exception:** `market_actions` is a log, not content: its rows go with their person, so it has no flag. |
 | Deletes | Hard deletes with `ON DELETE CASCADE` from `user` and `posts` downward; the exceptions are listed in §5. Chat messages are soft-deleted (`deleted_at`). |
 | `updated_at` | Auto-updated only on Better Auth tables. App tables set their times explicitly (marking an alert read must not move it in the list). |
 | Naming | snake_case tables and columns, indexes `<table>_<cols>_idx`, checks `<table>_<rule>`. |
@@ -76,6 +76,11 @@ erDiagram
   user ||--o{ friendships : "user_a / user_b"
   user ||--o{ notifications : receives
   posts ||--o{ notifications : about
+  posts ||--o| listings : "is listed as"
+  posts ||--o{ listing_saves : "saved by"
+  posts ||--o{ listing_uses : "first use by"
+  posts ||--o{ listing_ratings : "rated by"
+  user ||--o{ market_actions : "limit log"
   comments ||--o{ notifications : about
   friend_requests ||--o{ notifications : about
   user ||--o{ mentions : "is mentioned"
@@ -105,7 +110,7 @@ Column names follow Better Auth's field names exactly; re-check them with its CL
 | Table | Key | Purpose and rules |
 |---|---|---|
 | `profiles` | `user_id` (PK, FK `user`) | public profile: `handle` (unique, `CHECK` lowercase), `bio`, `github_username`, `website`, `locale` (`en`/`he`), `show_online`, `onboarded_at`, `avatar_media_id` (FK `media`, `SET NULL`). The profile row is also the **per-person lock** (`lockPerson`). |
-| `alert_prefs` | `user_id` | one boolean per alert type; a missing row means all on |
+| `alert_prefs` | `user_id` | one boolean per alert type (`like`, `comment`, `friend_request`, `friend_accept`, `friend_post`, `mention`, `listing_saved`, `listing_reviewed`); a missing row means all on; the two market columns arrived in `0007` |
 | `friend_requests` | `id` | `status` ∈ pending / accepted / declined / cancelled. A partial unique index allows **one pending request per (from, to)**; history rows stay. |
 | `friendships` | (`user_a`, `user_b`) | one row per pair, `CHECK user_a < user_b` with `COLLATE "C"` (the same byte order as `pairOf` in `shared/rules/friends.ts`); second index on `user_b` for "my friends" from either side |
 
@@ -113,21 +118,21 @@ Column names follow Better Auth's field names exactly; re-check them with its CL
 
 | Table | Key | Purpose and rules |
 |---|---|---|
-| `posts` | `id` | `type` ∈ text / video / link / prompt / image; `caption`; `body jsonb` = the type-specific part of `PostBody` minus `type` and `images` (`PostBodyJson`); `has_repo` (denormalized filter); `like_count`, `comment_count` (server-maintained, `CHECK >= 0`); `edited_at` |
+| `posts` | `id` | `type` ∈ text / video / link / prompt / image / code; `caption`; `body jsonb` = the type-specific part of `PostBody` minus `type` and `images` (`PostBodyJson`); `has_repo` (denormalized filter); `like_count`, `comment_count` (server-maintained, `CHECK >= 0`); `edited_at` |
 | `comments` | `id` | `body` text; cascade from the post and the author |
-| `likes` | (`post_id`, `user_id`) | the PK makes liking idempotent (`ON CONFLICT DO NOTHING`) |
+| `likes` | (`post_id`, `user_id`) | the PK makes liking idempotent (`ON CONFLICT DO NOTHING`). `reaction` text, default `like`, `CHECK likes_reaction_valid` over the list in `shared/rules/reactions.ts` (like, laugh, wow, fire, celebrate, insight): one reaction per person per post, so changing it updates the row (`created_at` stays, no alert) and `like_count` counts every reaction. Added in `0008`; old rows read `like`. |
 | `post_images` | (`post_id`, `position`) | position `0 .. maxImages-1`, `alt` length check; `media_id` unique (one image on one post only) |
 | `mentions` | (`source_type`, `source_id`, `user_id`) | who a post, comment or message mentions (`<@USER_ID>` tokens). No FK on `source_id` (it points at three tables); `sweepMentions` cleans up. Edits diff against it so only newly added people are alerted. |
 
-Why `jsonb` for the post body: the four post shapes differ (video ids, link preview, repo snapshot, prompt/output), are always read whole with the post, and are validated by zod in `shared/` on the way in and out (`api/_db/mappers.ts`). Columns that queries filter on (`type`, `has_repo`, `author_id`, `created_at`) are real columns.
+Why `jsonb` for the post body: the post shapes differ (video ids, link preview, repo snapshot, prompt/output, code with its language and source URL), are always read whole with the post, and are validated by zod in `shared/` on the way in and out (`api/_db/mappers.ts`). Columns that queries filter on (`type`, `has_repo`, `author_id`, `created_at`) are real columns.
 
 ### 4.5 Alerts
 
 | Table | Key | Purpose and rules |
 |---|---|---|
-| `notifications` | `id` | `type` ∈ like / comment / friend_request / friend_accept / friend_post / mention; `actor_ids text[]` (newest first); optional FKs to `post`, `request`, `comment`, `conversation`, `message` (all cascade, so an alert disappears with its subject); `group_key`; `updated_at` = latest activity; `read_at` |
+| `notifications` | `id` | `type` ∈ like / comment / friend_request / friend_accept / friend_post / mention / listing_saved / listing_reviewed; `actor_ids text[]` (newest first); optional FKs to `post`, `request`, `comment`, `conversation`, `message` (all cascade, so an alert disappears with its subject); `group_key`; `updated_at` = latest activity; `read_at` |
 
-Grouping (SPEC §6.10, `shared/rules/notifications.ts`): likes and comments on one post share `group_key = '<type>:<postId>'`. A partial unique index on (`recipient_id`, `group_key`) **where unread** guarantees at most one open group; a new actor is moved to the front of `actor_ids` and `updated_at` moves (`addActor`). Once read, the next event starts a new row. Unlike / comment delete removes the actor (`removeActor`, `retract`).
+Grouping (SPEC §6.10, `shared/rules/notifications.ts`): likes, comments and listing saves on one post share `group_key = '<type>:<postId>'` (`listing_reviewed` is never grouped). A partial unique index on (`recipient_id`, `group_key`) **where unread** guarantees at most one open group; a new actor is moved to the front of `actor_ids` and `updated_at` moves (`addActor`). Once read, the next event starts a new row. Unlike / comment delete removes the actor (`removeActor`, `retract`).
 
 ### 4.6 Chat (RC-spec)
 
@@ -158,17 +163,35 @@ Upload flow: ticket inserts a `pending` row → browser posts to `uploads/<id>` 
 | `app_meta` | key/value; holds `seed_version` (`api/_db/seed/version.ts`) so a deployed database knows whether the seed needs a refresh |
 | `_migrations` | created by `migrateDb`: applied file name, content hash, time. Not in `schema.ts`. |
 
+### 4.9 Market (MK-spec, migration `0007_code_market`)
+
+The migration starts with `CREATE EXTENSION IF NOT EXISTS pg_trgm;` (added by hand to the generated file; Neon and the local container both allow it).
+
+| Table | Key | Purpose and rules |
+|---|---|---|
+| `listings` | `post_id` (PK, FK `posts`, cascade) | the listing of a post (1:1): `title`, `title_key`, `category` (`CHECK` over the eight ids of `LISTING_CATEGORIES`), `tags text[]`, `notes`, `is_template`, `search_text`, `listed_at` (the first listing time, kept on relisting), `unlisted_at` (null while listed), `updated_at`, the counters `save_count`, `used_count`, `rating_count`, `rating_sum` (`CHECK >= 0`) and `bayes_score numeric` **generated** as `(rating_sum + 10.5) / (rating_count + 3)` (the prior 3.5 with the weight 3 of `MARKET`; a change needs a migration, a test pins it to `bayesScore`). |
+| `listing_saves` | (`post_id`, `user_id`) | one save per person; `created_at` is what Popular counts |
+| `listing_uses` | (`post_id`, `user_id`) | the first use of each person (`first_at`, `via` ∈ copy / github / template); the PK makes it idempotent (`ON CONFLICT DO NOTHING`), and `used_count` rises only when a row was inserted |
+| `listing_ratings` | (`post_id`, `user_id`) | `stars` 1 to 5 (`CHECK`), `review`, `created_at`, `edited_at`; index `(post_id, created_at desc)` serves the reviews page |
+| `market_actions` | `id` | append-only log of listing writes and rating writes (`kind` ∈ listing / rating) that the rate limits count (10 and 30 per 10 minutes per person); rows older than a day are pruned on insert; **no `is_seed`** (see §3) |
+
+- **Search columns are plain, not generated.** `title_key` and `search_text` are lower case and free of niqqud (`searchKey`); the server writes them in the same transaction as the listing (`marketSearchText()` over title, tags, notes, caption and prompt or code, mention tokens removed) and again when a listed post is edited. Two **trigram GIN** indexes (`gin_trgm_ops` on `title_key` and on `search_text`) serve `ILIKE '%…%'` (the term goes through `escapeLike` and `ESCAPE '\'`) and `word_similarity(q, title_key) >= 0.4` (`MARKET.fuzzy`). `ILIKE` is always the matcher, so the result is right even where `pg_trgm` extracts no Hebrew trigrams; the local Postgres 18 does (`api/_db/trgm-locale.db.test.ts`), the same check on Neon is an owner step.
+- **Other indexes:** GIN on `tags` (the tag filter and the suggestions, `unnest` with counts); `listed_at desc, post_id desc` (newest, and the tie-break of every sort); `save_count desc`, `used_count desc` and `bayes_score desc` (the other sorts, with no tie-break column, which is fine at a few hundred listings); `listing_saves (created_at)` for Popular's 30-day window; `user_id` indexes on the three child tables for the person cascade; `market_actions (user_id, kind, created_at)` and `(created_at)`.
+- **Counters are recounted, not incremented**, under the post lock (`lockPost`): a save or a rating locks the post (`lockPost`, then the listing row) and sets `save_count`, `rating_count` and `rating_sum` from the child rows, so the counters equal the rows. The one exception is a use: it takes `FOR KEY SHARE` on the listing and post rows (so a racing post delete waits or wins) and raises `used_count` by 1 only when its `listing_uses` insert succeeded.
+- **Alerts:** `notifications` gains the types `listing_saved` (grouped, `group_key = 'listing_saved:<postId>'`) and `listing_reviewed`, and the check `notifications_type_valid` is rebuilt with all of them; `alert_prefs` gains `listing_saved` and `listing_reviewed` (default true). `posts_type_valid` gains `code`.
+- **What the wire adds to a post:** `Post.listing` (title, category, tags, `listed`) is joined in by `listingSummaries` (one grouped query per page), for listed posts, and for the author's own unlisted ones.
+
 ## 5. Delete behaviour
 
 | When this goes | Cascades | Kept / set null |
 |---|---|---|
-| a `user` | sessions, accounts, profile, prefs, media (→ post/message images), posts (→ comments, likes, images, alerts), their comments and likes, requests, friendships, alerts, mentions, membership periods | `conversations.created_by` and `messages.author_id` → null (the conversation lives on for others); `media_uploads` rows stay |
-| a `post` | comments, likes, `post_images`, alerts about it | `messages.shared_post_id` stays (dangling by design); `mentions` swept by code |
+| a `user` | sessions, accounts, profile, prefs, media (→ post/message images), posts (→ comments, likes, images, listings and their children, alerts), their comments, likes, saves, uses, ratings and `market_actions` rows, requests, friendships, alerts, mentions, membership periods | `conversations.created_by` and `messages.author_id` → null (the conversation lives on for others); `media_uploads` rows stay |
+| a `post` | comments, likes, `post_images`, its `listings` row and the saves, uses and ratings of it, alerts about it | `messages.shared_post_id` stays (dangling by design); `mentions` swept by code |
 | a `comment` | alerts about it | `posts.comment_count` recounted by code in the same transaction |
 | a `media` row | its `post_images` / `message_images` row | `profiles.avatar_media_id` → null. The stored files (S3 objects or `media_blobs` rows) are not cascaded: code deletes them after the commit, and a failed delete or an account delete leaves them for `npm run media:orphans` (S3 only) |
 | a `conversation` | members, messages (→ images), alerts | — |
 
-Cascades do not touch counters. Any code path that deletes likes or comments indirectly (for example `unseed`) recounts the affected posts in the same transaction.
+Cascades do not touch counters. Any code path that deletes likes or comments indirectly (for example `unseed`) recounts the affected posts in the same transaction, and `unseed`, which deletes the saves, ratings and uses of seed people, recounts the four counters of every real listing they touched (an account delete does not exist yet).
 
 ## 6. Concurrency and integrity
 
@@ -178,8 +201,8 @@ Cascades do not touch counters. Any code path that deletes likes or comments ind
   1. person (`lockPerson`, the `profiles` row) before post (`lockPost`);
   2. two people in `pairOf` order (friend actions, crossing requests);
   3. a person's media rows in id order, one statement (`lockMedia`), with a 3 s `lock_timeout` that becomes a retryable `conflict`.
-- **Rate limits are counted under the person lock**, so two tabs cannot both slip under the limit (`RATE` in `events.ts`: posts 10 / 10 min, comments 30 / 10 min, friend requests 20 / 10 min, messages 60 / min, uploads 30 / 10 min).
-- **Idempotency in the schema:** the `likes` PK, the pending-request partial index, the unread-group partial index, the active-membership partial index and (`author_id`, `client_id`) on messages. Retries and double taps converge instead of duplicating.
+- **Rate limits are counted under the person lock**, so two tabs cannot both slip under the limit (`RATE` in `events.ts`: posts 10 / 10 min, comments 30 / 10 min, friend requests 20 / 10 min, messages 60 / min, uploads 30 / 10 min; the market's listing writes 10 and ratings 30 per 10 minutes come from `market_actions`, `RATE_MARKET`). The use limit (60 a minute) is an in-memory limiter of the one process, since a use records nothing for a repeat.
+- **Idempotency in the schema:** the `likes`, `listing_saves`, `listing_uses` and `listing_ratings` PKs, the pending-request partial index, the unread-group partial index, the active-membership partial index and (`author_id`, `client_id`) on messages. Retries and double taps converge instead of duplicating.
 - **Realtime after commit only.** Repositories collect events in an `Outbox` during the transaction and `flushOutbox` publishes them after `COMMIT`, so a rollback publishes nothing (`api/_realtime/publisher.ts`).
 - **Neon pooler (PgBouncer, transaction mode):** app code avoids session state: no `SET` (use `SET LOCAL` inside a transaction), no `LISTEN`/`NOTIFY`, no SQL `PREPARE`, no session advisory locks. The migrator uses a transaction-scoped advisory lock on the direct URL.
 
@@ -192,6 +215,7 @@ Cascades do not touch counters. Any code path that deletes likes or comments ind
 | Feed filter by type | `posts_type_idx` |
 | Comments of a post in order; a person's recent comments (rate limit) | `comments_post_created_at_idx`, `comments_author_created_at_idx` |
 | Posts a person liked | `likes_user_id_idx` (PK covers per-post) |
+| Market: search, tag filter, each sort, Popular, reviews | `listings_title_key_trgm_idx`, `listings_search_text_trgm_idx`, `listings_tags_idx`, `listings_listed_at_idx`, `listings_save_count_idx`, `listings_used_count_idx`, `listings_bayes_score_idx`, `listing_saves_created_at_idx`, `listing_ratings_post_created_at_idx` |
 | Incoming requests | `friend_requests_to_status_idx` |
 | Friends from either side | PK (`user_a`, …) + `friendships_user_b_idx` |
 | Alerts list; open group lookup | `notifications_recipient_updated_at_idx`; `notifications_unread_group_idx` |
@@ -227,10 +251,15 @@ History:
 | `0004_chat` | conversations, members, messages, message images, chat links on notifications, `show_online` |
 | `0005_chat_no_time_defaults` | drop SQL defaults on chat times (stamped from JS) |
 | `0006_media_blobs` | `media_blobs` (file bytes for `BLOB_STORE=db`) |
+| `0007_code_market` | `pg_trgm`; `listings`, `listing_saves`, `listing_uses`, `listing_ratings`, `market_actions`; `alert_prefs.listing_saved` and `listing_reviewed`; `code` in `posts_type_valid`; the two market types in `notifications_type_valid` |
+| `0008_reactions` | `likes.reaction` (default `like`) and `likes_reaction_valid` |
 
 ## 9. Seed data
 
-- `npm run db:seed` (idempotent, `api/_db/seed/`) inserts ~16 people, ~36 posts of every type in both languages, likes, comments, friendships, demo requests and alerts, and, when the S3 settings are in the environment, writes the small seed images (`api/_db/seed/media/`) to the bucket and adds six image posts, three avatars and mentions (`media` rows with `is_seed`, `ready`, `thumb = 'ready'`, attached); every row has `is_seed = true` and fixed ids.
+- `npm run db:seed` (idempotent, `api/_db/seed/`) inserts ~16 people, ~40 posts of every type (Code included) in both languages, likes, comments, friendships, demo requests and alerts, and, when the S3 settings are in the environment, writes the small seed images (`api/_db/seed/media/`) to the bucket and adds six image posts, three avatars and mentions (`media` rows with `is_seed`, `ready`, `thumb = 'ready'`, attached); every row has `is_seed = true` and fixed ids.
+- **Seed version** (`api/_db/seed/version.ts`, `app_meta.seed_version`): **5** added the code market (`seed/market.ts`: posts p-43 to p-46, three Code posts and a link to a GitHub template repository, and eleven listings with saves, ratings, reviews and uses by seed people only, so `listing_*` rows carry `is_seed`; Dana gets two read market alerts; child rows are inserted only for listings the run inserted, so a reseed never brings back a deleted review or drifts a counter); **6** added reactions to about a quarter of the seeded likes (`seed/reactions.ts`; an existing like is never changed, so a version-5 database keeps plain likes until `db:unseed` then `db:seed`). Both run with `db:seed` alone after `db:migrate` has applied `0007` and `0008`.
+- `npm run db:unseed` also deletes the market's `is_seed` rows by name (it locks the seed posts, then the seed people, in id order first, so a live save cannot deadlock with it) and recounts the counters of real listings.
+- **`npm run db:befriend -- --email <address> [--count N] [--remote]`** (`api/_db/befriend.ts`, owner script) makes a real account friends with seed people until it has N of them (default 5), in `id` order and skipping blocked ones. The `friendships` rows are seed rows (`is_seed`, `pairOf` order), so `db:unseed` removes them; a pending request between the pair is deleted and no alert is created; it is idempotent. It refuses an unknown or seed address, an account with no profile, and a database with no seed. The running server's hub learns the new friends at its next restart (presence only; the friend list and chats read the database).
 - The **welcome package** (`seed/welcome.ts`) gives each new account a few seed friends and one pending request, also flagged `is_seed`.
 - `npm run db:unseed` (`api/_db/unseed.ts`) deletes all seed rows and seed people in one transaction, lets the FKs cascade, recounts real posts that lost seed likes or comments, sweeps mentions and repairs conversations left without an owner.
 - `app_meta.seed_version` tells a deployed database when the seed content changed.
@@ -249,4 +278,4 @@ History:
 - File bytes are outside the foreign keys: deleting a person cascades their `media` rows but not their files, so stray files wait for `npm run media:orphans`. Under `BLOB_STORE=db` the bytes sit in Neon (`media_blobs`, capped at 350 MB), which counts against the free plan's 0.5 GB.
 - Counters are recounted under a row lock; this serializes writers of one post, which is fine at cohort scale (tens of users) but would need a different scheme at large scale.
 - The migrator has no non-transactional escape hatch; add one when a migration needs `CREATE INDEX CONCURRENTLY`.
-- No read replicas, no partitioning, no full-text search index yet.
+- No read replicas, no partitioning. Market search is trigram `ILIKE` over `search_text`, fine for a few hundred listings (the 300-listing `EXPLAIN` runs under 10 ms); the sort indexes have no tie-break column and the market cursor is an offset, so a listing that moves above the page boundary can be skipped. Postgres has no Hebrew full-text dictionary, which is why `pg_trgm` is used.
