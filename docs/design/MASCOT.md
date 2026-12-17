@@ -10,7 +10,7 @@
 
 ## 1. The rule
 
-Pit appears **only where a screen would otherwise be empty, where something went wrong, or while the app starts**, plus one card that welcomes a new member. Pit is never in the feed, post cards, comments, dialogs, sheets, toasts, menus or forms, and never more than once on a screen. While pages, lists and cards load inside the app, skeletons show, not Pit. Once a list has content, Pit is gone. Inside the app Pit moves in one place only: the loading screen when the app starts (§5). It also walks on the sign-in pages (owner decision 2026-12-11, SIGN-IN.md §5).
+Pit appears **only where a screen would otherwise be empty, where something went wrong, or while the app starts**, plus one card that welcomes a new member, **and one owner exception (2026-12-16): Pit, thinking, inside the chat bubble button** beside the dock (SPEC §6.14; §2, `thinking`). The bubble's Pit does not count toward "never more than once on a screen", so an empty-state Pit may show on the same page. Pit is never in the feed, post cards, comments, dialogs, sheets, toasts, menus or forms, and never more than once on a screen. While pages, lists and cards load inside the app, skeletons show, not Pit. Once a list has content, Pit is gone. Inside the app Pit moves in one place only: the loading screen when the app starts (§5). It also walks on the sign-in pages (owner decision 2026-12-11, SIGN-IN.md §5).
 
 ## 2. Expressions
 
@@ -22,9 +22,10 @@ Pit appears **only where a screen would otherwise be empty, where something went
 | `offline` | worried, hands out | no-wifi badge (`--tint-blush` circle, lucide `WifiOff` in `--on-tint`) | offline |
 | `error` | worried, hands out | none | a screen that failed to load |
 | `lost` | eyes to one side, wavy mouth, hands out | "?" in `--brand-text` | page, profile or post not found |
+| `thinking` | eyes glancing up, left brow level and right brow raised, a slanted "hmm" mouth, one hand on the chin (in front) and the other arm hanging | a thought cloud with two trail dots up and to the right, cloud filled with `--brand-soft` (the one place `--brand-soft` is used in Pit), outline `--brand-line` | the chat bubble beside the dock (SPEC §6.14, owner exception, §1) |
 | `walk` | smiling, walking in place, arms swinging (animated, §5) | dashed ground in `--brand-line` sliding under it | the loading screen when the app starts, and the sign-in pages |
 
-`src/design/Mascot.tsx` (from the sign-in work) takes an `expression` prop with these seven values, plus `size`. The shapes for each are in `pit-<expression>-themed.svg` (`pit-walk-themed.svg` for `walk`); the body, head, antenna, feet and floor shadow are shared, and only the face, the arms and the extra change. `walk` is the only animated expression. Pit is never mirrored in Hebrew, and it is `aria-hidden` everywhere in the app: the text next to it carries the message.
+`src/design/Mascot.tsx` (from the sign-in work) takes an `expression` prop with these eight values, plus `size` and, for the still ones, `crop="head"` (a square crop of the head, the chin hand and the thought cloud, viewBox `112 -28 272 272`, so the face stays readable at 52 px; `walk` ignores it). The shapes for each are in `pit-<expression>-themed.svg` (`pit-walk-themed.svg` for `walk`); the body, head, antenna, feet and floor shadow are shared, and only the face, the arms and the extra change. `walk` is the only animated expression. Pit is never mirrored in Hebrew, and it is `aria-hidden` everywhere in the app: the text next to it carries the message.
 
 ## 3. Empty and problem states
 
@@ -99,9 +100,10 @@ Add a section like this to `.claude/skills/promptpit-design/SKILL.md`, next to t
 - Pit only where a screen would otherwise be empty or something went wrong, plus the new-member card on
   home. Never in the feed, post cards, dialogs, toasts or forms; never twice on a screen; skeletons while
   pages and lists load.
-- <Mascot expression="wave-card|wave|rest|offline|error|lost|walk" size={...} />, aria-hidden, never mirrored.
+- <Mascot expression="wave-card|wave|rest|offline|error|lost|thinking|walk" size={...} crop="head"? />, aria-hidden, never mirrored.
 - Pit walks on the app-start loading screen (MASCOT.md §5, after 400 ms) and on the sign-in pages, stands still
-  with reduced motion, and moves nowhere else.
+  with reduced motion, and moves nowhere else. One exception to the rule above: the chat bubble button holds
+  <Mascot expression="thinking" crop="head" size={52} /> (owner decision 2026-12-16).
 - Empty and problem states use DataStates with the mascot prop: Pit, title 18/600, one muted line, at most
   one action (next step primary, Retry secondary).
 ```

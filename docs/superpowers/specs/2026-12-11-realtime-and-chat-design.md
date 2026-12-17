@@ -50,7 +50,7 @@ Within A (spec author's call): **writes go over HTTP, the socket only pushes.** 
 
 ### 1. Navigation and routes (amends §6.1)
 - **Messages** becomes a sixth navigation item (lucide `MessageCircle`), placed after People: Feed, People, Messages, **Post**, Alerts, Profile. It is in the phone tab bar and the 640+ top bar, with its own unread badge on `--brand`. The badge counts conversations with unread messages, not counting muted ones. The phone tab bar gets 6 equal columns with 44 px targets. *As built:* top-bar items are at least 64 px wide below 768 px and 76 × 60 px from 768 px, because six items do not fit a 640 px bar otherwise; the badge reads "99+" above 99.
-- **Floating chat dock** (≥ 1120 px only): see §3.
+- **Floating chat dock** (≥ 1120 px only): see §3. The chat bubble that sits in the dock's rail is specified in UX-spec §6 (`2026-12-16-chat-bubble-and-reactions-design.md`).
 
 | Route | Screen |
 |---|---|
