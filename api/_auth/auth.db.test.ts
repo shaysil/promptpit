@@ -51,14 +51,25 @@ describe('session lifetime (SPEC §6.1, AU.1)', () => {
     expect(line).toMatch(new RegExp(`Max-Age=${SESSION_MAX_IDLE_MS / 1000}\\b`, 'i'))
   })
 
-  it('moves the expiry forward when the session is read more than the refresh age after its last update', async () => {
+  it('moves the expiry forward when get-session reads it more than the refresh age after its last update', async () => {
     const cookie = await signedUp()
     const stale = new Date(Date.now() - SESSION_REFRESH_MS - 60_000)
     await db().update(session).set({ updatedAt: stale, expiresAt: new Date(stale.getTime() + SESSION_MAX_IDLE_MS) })
     const old = (await sessionRow()).expiresAt.getTime()
-    await getSessionUser(new Request('http://localhost/x', { headers: { cookie } }), app.auth)
+    const read = await app.authFetch('/api/auth/get-session', { cookie })
+    expect(read.status).toBe(200)
     expect((await sessionRow()).expiresAt.getTime()).toBeGreaterThan(old)
     expect((await sessionRow()).expiresAt.getTime() - Date.now()).toBeGreaterThan(SESSION_MAX_IDLE_MS - 60_000)
+  })
+
+  it('does not move it for a data-route read (getSessionUser), so polling never keeps a session alive', async () => {
+    const cookie = await signedUp()
+    const stale = new Date(Date.now() - SESSION_REFRESH_MS - 60_000)
+    await db().update(session).set({ updatedAt: stale, expiresAt: new Date(stale.getTime() + SESSION_MAX_IDLE_MS) })
+    const old = (await sessionRow()).expiresAt.getTime()
+    const me = await getSessionUser(new Request('http://localhost/x', { headers: { cookie } }), app.auth)
+    expect(me).not.toBeNull()
+    expect((await sessionRow()).expiresAt.getTime()).toBe(old)
   })
 
   it("does not move it for the socket's own check (disableRefresh), so a socket never keeps a session alive", async () => {
@@ -73,7 +84,7 @@ describe('session lifetime (SPEC §6.1, AU.1)', () => {
   it('does not move it when the session was updated within the refresh age', async () => {
     const cookie = await signedUp()
     const before = (await sessionRow()).expiresAt.getTime()
-    await getSessionUser(new Request('http://localhost/x', { headers: { cookie } }), app.auth)
+    await app.authFetch('/api/auth/get-session', { cookie })
     expect((await sessionRow()).expiresAt.getTime()).toBe(before)
   })
 

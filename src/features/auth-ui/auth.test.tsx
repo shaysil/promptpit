@@ -181,12 +181,79 @@ describe('route guard', () => {
   it('after an idle sign-out, lands on plain /welcome (no next) with the notice', async () => {
     const { url, layer } = open('/alerts')
     await heading('Alerts')
-    localStorage.setItem('pp.idleOut', '1')
+    localStorage.setItem('pp.idleOut', String(Date.now()))
     auth.set(null)
     await act(() => layer.session.expire?.())
     await heading('Welcome to PromptPit')
     expect(url()).toBe('/welcome')
     expect(screen.getByRole('status')).toHaveTextContent(IDLE)
+  })
+
+  it('a failed idle sign-out request does not let a reload back in (the sign-out stays owed)', async () => {
+    server.use(http.post(`*${PATHS.signOut}`, () => HttpResponse.error()))
+    const first = open('/alerts')
+    await heading('Alerts')
+    // What the idle watcher does: the marker, the screen, then the request, which fails.
+    localStorage.setItem('pp.idleOut', String(Date.now()))
+    await act(async () => {
+      first.layer.session.expire?.()
+      await first.layer.session.signOut().catch(() => {})
+    })
+    await heading('Welcome to PromptPit')
+    cleanup()
+    // The cookie is still valid on the server; the next page load must not show the app.
+    server.resetHandlers()
+    server.use(...auth.handlers)
+    seen.length = 0
+    const { url } = open('/alerts')
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome')
+    await waitFor(() => expect(posts(PATHS.signOut)).toHaveLength(1))
+    expect(screen.queryByRole('heading', { level: 1, name: 'Alerts' })).toBeNull()
+  })
+
+  it('an app reopened after the idle limit never shows the feed: it asks to sign out and lands on /welcome with the notice', async () => {
+    localStorage.setItem('pp.lastActive', String(Date.now() - 3 * 3_600_000))
+    localStorage.setItem('pp.signedIn', INFO.user.id)
+    const { url } = open('/')
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome')
+    expect(screen.getByRole('status')).toHaveTextContent(IDLE)
+    expect(screen.queryByRole('heading', { level: 1, name: 'Feed' })).toBeNull()
+    // Nothing was read with the old cookie: no session read, no /me.
+    expect(seen.filter((r) => r.path === PATHS.session || r.path === PATHS.me)).toHaveLength(0)
+    await waitFor(() => expect(posts(PATHS.signOut)).toHaveLength(1))
+  })
+
+  it('opened offline after the idle limit, shows the notice and not the shell', async () => {
+    localStorage.setItem('pp.lastActive', String(Date.now() - 3 * 3_600_000))
+    localStorage.setItem('pp.signedIn', INFO.user.id)
+    onlineManager.setOnline(false)
+    open('/')
+    await screen.findByText(OFFLINE)
+    expect(screen.queryByRole('heading', { level: 1, name: 'Feed' })).toBeNull()
+  })
+
+  it('an old idle marker owes a sign-out but shows no notice and keeps next', async () => {
+    localStorage.setItem('pp.idleOut', String(Date.now() - 30 * 60_000))
+    const { url } = open('/alerts')
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome?next=%2Falerts')
+    expect(screen.queryByText(IDLE)).toBeNull()
+  })
+
+  it('a fresh sign-in is not ended by an old idle count or an owed sign-out', async () => {
+    auth.set(null)
+    localStorage.setItem('pp.lastActive', String(Date.now() - 3 * 3_600_000))
+    localStorage.setItem('pp.idleOut', String(Date.now() - 3_600_000))
+    const { url } = open('/welcome')
+    await heading('Welcome to PromptPit')
+    await fillSignIn()
+    await press('Sign in')
+    await heading('Feed')
+    expect(localStorage.getItem('pp.idleOut')).toBeNull()
+    expect(localStorage.getItem('pp.lastActive')).toBeNull()
+    expect(url()).toBe('/')
   })
 
   it('a 401 while on /alerts lands on /welcome and comes back (Review focus 3)', async () => {
@@ -423,7 +490,7 @@ describe('/welcome', () => {
   })
 
   it('shows the idle notice after an idle sign-out, until someone signs in', async () => {
-    localStorage.setItem('pp.idleOut', '1')
+    localStorage.setItem('pp.idleOut', String(Date.now()))
     open('/welcome')
     await heading('Welcome to PromptPit')
     expect(screen.getByRole('status')).toHaveTextContent(IDLE)

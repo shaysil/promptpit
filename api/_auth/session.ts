@@ -36,7 +36,9 @@ export async function findSession(headers: Headers, auth: Auth, opts: { disableR
 
 /** The signed-in person, or null: no cookie, an unknown or expired session, a banned account. */
 export async function getSessionUser(request: Request, auth: Auth = getAuth()): Promise<SessionUser | null> {
-  const found = await findSession(request.headers, auth)
+  // No refresh: data routes (polling) never renew a session. Only `get-session` does (page load, the app's 30-minute
+  // keep-alive while the person is active, sign-in), so a tab that is polling on its own cannot keep it alive (AU.1).
+  const found = await findSession(request.headers, auth, { disableRefresh: true })
   if (!found || found === 'blocked') return null
   return { userId: found.user.id, email: found.user.email, role: roleOf(found.user.role, found.user.emailVerified === true) }
 }

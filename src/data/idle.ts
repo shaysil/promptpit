@@ -30,19 +30,42 @@ function write(key: string, value: string | null): void {
 
 const lastActive = (): number | undefined => {
   const raw = read(ACTIVE_KEY)
-  return raw === null ? undefined : Number(raw)
+  if (raw === null) return undefined
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : undefined
 }
 
-/** True after the app signed this device out for idleness, until someone signs in (Sign in shows the notice meanwhile). */
-export const idleSignedOut = (): boolean => read(NOTICE_KEY) !== null
-export const clearIdleNotice = (): void => write(NOTICE_KEY, null)
+/** The notice (and the plain /welcome) is for a sign-out this recent; a flag from yesterday is not news. */
+const NOTICE_WINDOW_MS = 10 * 60_000
+
+/**
+ * "A sign-out is owed": the app decided to end the session for idleness, and the server may not know yet (the request
+ * failed or never left). Holds the time of the decision. It stays until a real sign-in (`clearOwed`, called by the
+ * session layer's sign-in and provider start), so a reload cannot bring the person back in on a cookie that is still
+ * valid: the session layer ends it again the next time it reads the session.
+ */
+export const signOutOwed = (): boolean => read(NOTICE_KEY) !== null
+/** True for the first minutes after an idle sign-out: Sign in shows the notice, and the guard sends no `next`. */
+export function idleSignedOut(now: number = Date.now()): boolean {
+  const raw = read(NOTICE_KEY)
+  if (raw === null) return false
+  const at = Number(raw)
+  return Number.isFinite(at) && now - at >= 0 && now - at < NOTICE_WINDOW_MS
+}
+/** Records the decision (keeps an earlier time unless `fresh`). */
+export const oweSignOut = (fresh = true, now: number = Date.now()): void => {
+  if (fresh || read(NOTICE_KEY) === null) write(NOTICE_KEY, String(now))
+}
+export const clearOwed = (): void => write(NOTICE_KEY, null)
 /** The session ended (any way): the next sign-in starts a fresh idle count. */
 export const forgetActivity = (): void => write(ACTIVE_KEY, null)
+/** At start: the last activity is too old, so no session may be shown (the session layer ends it before any read). */
+export const idleLapsed = (now: number = Date.now()): boolean => isIdleExpired(now, lastActive())
 
 export interface IdleHooks {
-  /** Ends the session on the server and here (the usual sign-out, which closes the session's sockets). */
+  /** Ends the session on the server (the usual sign-out, which closes the session's sockets and drops it here). */
   signOut(): Promise<void>
-  /** Drops the session here only: the server already ended it (another tab) or could not be reached. */
+  /** Drops the session here without a request. Called first, so the feed goes at once; the server call follows. */
   expire(): void
   /** Reads the session from the server so its cookie and expiry slide while the person is active. */
   keepAlive(): void
@@ -55,17 +78,26 @@ export function startIdleWatch(hooks: IdleHooks): () => void {
   let wrote = 0
   let kept = now()
   let ending = false
+  // Storage blocked: the tab still keeps its own count.
+  let own: number | undefined
+  const last = (): number | undefined => {
+    const shared = lastActive()
+    return shared === undefined ? own : own === undefined ? shared : Math.max(shared, own)
+  }
 
   const idleOut = () => {
     if (ending) return
     ending = true
-    write(NOTICE_KEY, '1')
+    // The marker first (it outlives a failed request), then the screen, then the server.
+    oweSignOut(true, now())
     forgetActivity()
-    hooks.signOut().catch(() => hooks.expire())
+    hooks.expire()
+    hooks.signOut().catch(() => {})
   }
-  const expired = () => isIdleExpired(now(), lastActive())
+  const expired = () => isIdleExpired(now(), last())
   const stamp = () => {
     wrote = now()
+    own = wrote
     write(ACTIVE_KEY, String(wrote))
   }
 
@@ -78,8 +110,8 @@ export function startIdleWatch(hooks: IdleHooks): () => void {
   const check = () => {
     if (ending) return
     if (expired()) return idleOut()
-    const last = lastActive()
-    if (now() - kept >= SESSION_KEEP_ALIVE_MS && last !== undefined && now() - last < SESSION_KEEP_ALIVE_MS) {
+    const seen = last()
+    if (now() - kept >= SESSION_KEEP_ALIVE_MS && seen !== undefined && now() - seen < SESSION_KEEP_ALIVE_MS) {
       kept = now()
       hooks.keepAlive()
     }
@@ -88,14 +120,14 @@ export function startIdleWatch(hooks: IdleHooks): () => void {
     if (document.visibilityState === 'visible') check()
   }
   const onStorage = (event: StorageEvent) => {
-    // Another tab signed this device out for idleness: its cookie is gone.
+    // Another tab signed this device out for idleness: its cookie is going.
     if (event.key === NOTICE_KEY && event.newValue !== null && !ending) {
       ending = true
       hooks.expire()
     }
   }
 
-  if (lastActive() === undefined) stamp()
+  if (last() === undefined) stamp()
   else check()
   const options = { capture: true, passive: true } as const
   for (const name of EVENTS) window.addEventListener(name, onActivity, options)

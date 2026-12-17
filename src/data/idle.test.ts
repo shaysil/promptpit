@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_IDLE_SIGN_OUT_MS as LIMIT } from '@shared/rules/session.ts'
-import { clearIdleNotice, forgetActivity, idleSignedOut, startIdleWatch } from './idle'
+import { clearOwed, forgetActivity, idleLapsed, idleSignedOut, oweSignOut, signOutOwed, startIdleWatch } from './idle'
 
 const H = 3_600_000
 const MIN = 60_000
@@ -44,7 +44,9 @@ describe('at start', () => {
     localStorage.setItem('pp.lastActive', String(START - GAP))
     start()
     expect(signOut).toHaveBeenCalledTimes(1)
+    expect(expire).toHaveBeenCalledTimes(1)
     expect(idleSignedOut()).toBe(true)
+    expect(signOutOwed()).toBe(true)
     // The next sign-in starts a fresh count.
     expect(localStorage.getItem('pp.lastActive')).toBeNull()
   })
@@ -126,12 +128,41 @@ describe('while open', () => {
     expect(signOut).toHaveBeenCalledTimes(1)
   })
 
-  it('drops the session here when the server could not be reached', async () => {
-    signOut.mockRejectedValue(new Error('offline'))
+  it('drops the session here first, then asks the server; a failed request leaves the sign-out owed', async () => {
+    const order: string[] = []
+    expire.mockImplementation(() => void order.push('expire'))
+    signOut.mockImplementation(() => {
+      order.push('signOut')
+      return Promise.reject(new Error('offline'))
+    })
     localStorage.setItem('pp.lastActive', String(START - GAP))
     start()
     await vi.advanceTimersByTimeAsync(0)
-    expect(expire).toHaveBeenCalledTimes(1)
+    expect(order).toEqual(['expire', 'signOut'])
+    expect(signOutOwed()).toBe(true)
+  })
+
+  it('still signs out when storage is blocked (its own count in memory)', () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    try {
+      start()
+      vi.advanceTimersByTime(LIMIT - MIN)
+      expect(signOut).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(2 * MIN)
+      expect(signOut).toHaveBeenCalledTimes(1)
+    } finally {
+      get.mockRestore()
+      set.mockRestore()
+      remove.mockRestore()
+    }
   })
 
   it('follows another tab that signed out for idleness', () => {
@@ -168,14 +199,33 @@ describe('keeping the server session alive', () => {
   })
 })
 
-describe('the notice flag', () => {
-  it('is set by an idle sign-out and cleared by clearIdleNotice', () => {
+describe('the owed sign-out marker', () => {
+  it('is a time: the notice lasts 10 minutes, the owed sign-out stays', () => {
     expect(idleSignedOut()).toBe(false)
+    expect(signOutOwed()).toBe(false)
+    oweSignOut(true, START)
+    expect(idleSignedOut(START + 9 * MIN)).toBe(true)
+    expect(idleSignedOut(START + 11 * MIN)).toBe(false)
+    expect(signOutOwed()).toBe(true)
+  })
+  it('keeps the first time unless fresh, and is cleared by clearOwed only', () => {
+    oweSignOut(true, START)
+    oweSignOut(false, START + 5 * MIN)
+    expect(localStorage.getItem('pp.idleOut')).toBe(String(START))
+    oweSignOut(true, START + 5 * MIN)
+    expect(localStorage.getItem('pp.idleOut')).toBe(String(START + 5 * MIN))
+    clearOwed()
+    expect(signOutOwed()).toBe(false)
+  })
+  it('idleLapsed reads the stored activity time', () => {
+    expect(idleLapsed(START)).toBe(false)
+    localStorage.setItem('pp.lastActive', String(START - GAP))
+    expect(idleLapsed(START)).toBe(true)
+  })
+  it('is set by an idle sign-out', () => {
     localStorage.setItem('pp.lastActive', String(START - GAP))
     start()
     expect(idleSignedOut()).toBe(true)
-    clearIdleNotice()
-    expect(idleSignedOut()).toBe(false)
   })
   it('forgetActivity removes the stored time', () => {
     localStorage.setItem('pp.lastActive', '5')

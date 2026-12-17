@@ -4,6 +4,8 @@
 // nothing more is shown, and every write is still refused offline. With no hint, opening offline shows the
 // "no connection" notice. Written by the session (src/data/http/session.ts) on every answer, and removed when the
 // answer is "nobody" (sign-out, a 401 / expiry) or an account that is not onboarded.
+import { idleLapsed, signOutOwed } from './idle'
+
 const KEY = 'pp.signedIn'
 /** A user id is a short opaque token (a ULID, or a seed id). */
 const ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -19,6 +21,8 @@ export function rememberSession(info: { user: { id: string }; onboarded: boolean
 
 /** The id of the member who last used this device, if they were signed in and onboarded then. */
 export function lastSignedInId(): string | undefined {
+  // A device whose idle time ran out, or that owes a sign-out, shows no one (src/data/idle.ts).
+  if (signOutOwed() || idleLapsed()) return undefined
   try {
     const id = localStorage.getItem(KEY)
     return id && ID.test(id) ? id : undefined

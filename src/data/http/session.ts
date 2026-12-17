@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { DATA_ROUTES, type SessionInfo } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { SessionRepo } from '../repos'
-import { clearIdleNotice, forgetActivity } from '../idle'
+import { clearOwed, forgetActivity, idleLapsed, oweSignOut, signOutOwed } from '../idle'
 import { lastSignedInId, rememberSession } from '../session-hint'
 import { writeUiPrefs } from '../ui-prefs'
 import type { User } from '../types'
@@ -40,9 +40,8 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     value = info
     loadedAt = Date.now()
     rememberSession(info)
-    // Someone signed in ends the "signed out for idleness" notice; nobody starts the next idle count afresh (src/data/idle.ts).
-    if (info) clearIdleNotice()
-    else forgetActivity()
+    // Nobody signed in: the next sign-in starts a fresh idle count (src/data/idle.ts).
+    if (!info) forgetActivity()
   }
 
   // The provider list is the server's setup, not a person's data, so it stays too.
@@ -66,7 +65,28 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     queryClient.setQueryData(keys.session, info)
   }
 
+  // The idle sign-out reached the server (this page load); until then every session read asks again.
+  let endedOnServer = false
+  const endOnServer = () => {
+    if (endedOnServer) return
+    void auth('POST', '/api/auth/sign-out', wire.anything, {}).then(
+      () => void (endedOnServer = true),
+      () => {},
+    )
+  }
+
   const fetchSession = async (): Promise<SessionInfo | null> => {
+    // A sign-out is owed (the app ended the session for idleness, and the request failed or never ran), or the last
+    // activity is too old at this very start: no session is shown, and the server is asked to end it (src/data/idle.ts).
+    // Before any read, so a cookie that is still valid is neither renewed nor shown.
+    if (signOutOwed() || idleLapsed()) {
+      oweSignOut(false)
+      forgetActivity()
+      endOnServer()
+      if (value !== undefined && value !== null) reset(null)
+      else put(null)
+      return null
+    }
     const started = epoch
     // get-session first: it is the call that extends the cookie's lifetime. On a device that last saw someone signed in,
     // /me goes out at the same time instead of after it (SPEC §10.2); its answer counts only when get-session agrees.
@@ -114,6 +134,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
   }
 
   const enter = async (path: string, body: unknown): Promise<SessionInfo> => {
+    // A real sign-in: an old idle count or an owed sign-out must not end it.
+    forgetActivity()
+    clearOwed()
     await auth('POST', path, wire.authResult, body)
     return switched()
   }
@@ -130,8 +153,11 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     return info
   }
 
-  const start = async (path: string, body: unknown): Promise<string> =>
-    (await auth('POST', path, wire.socialStart, body)).url
+  const start = async (path: string, body: unknown): Promise<string> => {
+    forgetActivity()
+    clearOwed()
+    return (await auth('POST', path, wire.socialStart, body)).url
+  }
 
   return {
     current: async () => (value !== undefined && Date.now() - loadedAt < STALE_MS ? value : load()),
@@ -141,6 +167,7 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
       enter('/api/auth/sign-up/email', { name, email, password, inviteCode }),
     async signOut() {
       await auth('POST', '/api/auth/sign-out', wire.anything, {})
+      endedOnServer = true
       reset(null)
     },
     async changePassword(currentPassword, newPassword) {
