@@ -48,7 +48,7 @@ describe('render.yaml', () => {
     expect(service.get('runtime')).toBe('node')
     expect(service.get('plan')).toBe('free')
     expect(service.get('autoDeploy')).toBe('true')
-    expect(service.get('branch')).toBe('phase-1')
+    expect(service.get('branch')).toBe('master')
     expect(lines.filter((line) => /^\s*-\s*type:/.test(line))).toHaveLength(1)
   })
 

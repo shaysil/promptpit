@@ -9,7 +9,7 @@ services:
     # Same region as the Neon project (the owner picks it).
     region: frankfurt
     # The branch Render deploys on every push. The owner may change it.
-    branch: phase-1
+    branch: master
     autoDeploy: true
     # No `tsc -b` here (512 MB): `npm run verify` runs locally before every deploy. Node comes from package.json engines.
     buildCommand: npm ci --include=dev && npx vite build

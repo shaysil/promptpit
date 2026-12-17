@@ -95,7 +95,7 @@ The full file map is in `docs/PLAN.md`.
 - **Dependencies:** after any change to dependencies (`npm install/update/uninstall`, `npx shadcn add`, editing package.json), run `npm run deps:check` and follow the `dependency-check` skill (`.claude/skills/dependency-check/SKILL.md`). A new direct dependency must be vetted and added to `scripts/deps-policy.json` before its task is done. Never edit the policy just to make the check pass.
 - Milestone gate: `npm run verify`, then a ui-verifier pass across phone/desktop × light/dark × en/he.
 - Report "working" only with evidence from this session (command + result, or a screenshot path). Never skip, weaken or delete a test to get green.
-- Commits: `feat(M3.2): <summary> (§6.4)`, on branch `phase-1`.
+- Commits: `feat(M3.2): <summary> (§6.4)`, on branch `master`.
 
 ## Machine limits (Windows 11, ~8 GB RAM, often <1.5 GB free)
 - **Delegate to subagents whenever possible (owner rule 2026-12-15):** the main session orchestrates; implementation, review, research, UI checks and long test runs go to subagents (`implementer`, `spec-reviewer`, `ui-verifier`, `Explore`, ...). Do work inline only when it is a few quick commands or a step a subagent cannot do (owner-only steps, merges).
