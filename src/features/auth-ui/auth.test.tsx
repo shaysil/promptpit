@@ -15,6 +15,7 @@ import { initI18n } from '@/i18n'
 
 let auth: ReturnType<typeof fakeAuth>
 let seen: Seen[]
+const IDLE = 'You were signed out after 1 hour without activity.'
 const OFFLINE = "You're offline. Try again when you're back online."
 
 beforeAll(async () => {
@@ -175,6 +176,17 @@ describe('route guard', () => {
     const { url } = open('/welcome')
     await heading('Feed')
     expect(url()).toBe('/')
+  })
+
+  it('after an idle sign-out, lands on plain /welcome (no next) with the notice', async () => {
+    const { url, layer } = open('/alerts')
+    await heading('Alerts')
+    localStorage.setItem('pp.idleOut', '1')
+    auth.set(null)
+    await act(() => layer.session.expire?.())
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome')
+    expect(screen.getByRole('status')).toHaveTextContent(IDLE)
   })
 
   it('a 401 while on /alerts lands on /welcome and comes back (Review focus 3)', async () => {
@@ -402,6 +414,25 @@ describe('/welcome', () => {
     await press('Sign in')
     await waitFor(() => expect(alertMessage()).toHaveTextContent(message))
     expectFree(screen.getByRole('button', { name: 'Sign in' }))
+  })
+
+  it('shows no idle notice for a plain visit', async () => {
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    expect(screen.queryByText(IDLE)).toBeNull()
+  })
+
+  it('shows the idle notice after an idle sign-out, until someone signs in', async () => {
+    localStorage.setItem('pp.idleOut', '1')
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    expect(screen.getByRole('status')).toHaveTextContent(IDLE)
+    auth.set(null)
+    await fillSignIn()
+    auth.set(INFO)
+    await press('Sign in')
+    await heading('Feed')
+    expect(localStorage.getItem('pp.idleOut')).toBeNull()
   })
 
   it('asks for both fields without sending', async () => {

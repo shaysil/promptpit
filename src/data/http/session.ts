@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { DATA_ROUTES, type SessionInfo } from '@shared/data-api.ts'
 import { DataError } from '@shared/domain/errors.ts'
 import type { SessionRepo } from '../repos'
+import { clearIdleNotice, forgetActivity } from '../idle'
 import { lastSignedInId, rememberSession } from '../session-hint'
 import { writeUiPrefs } from '../ui-prefs'
 import type { User } from '../types'
@@ -39,6 +40,9 @@ export function createSession(queryClient: QueryClient, data: Call, auth: Call):
     value = info
     loadedAt = Date.now()
     rememberSession(info)
+    // Someone signed in ends the "signed out for idleness" notice; nobody starts the next idle count afresh (src/data/idle.ts).
+    if (info) clearIdleNotice()
+    else forgetActivity()
   }
 
   // The provider list is the server's setup, not a person's data, so it stays too.

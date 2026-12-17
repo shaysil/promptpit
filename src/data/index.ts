@@ -9,6 +9,7 @@ export type { ConnectionState } from './realtime'
 export { createHttpDataLayer } from './http/layer'
 export * from './hooks'
 export { lastSignedInId, wasSignedIn } from './session-hint'
+export { idleSignedOut } from './idle'
 export type {
   ConversationPageWire,
   ConversationRowWire,

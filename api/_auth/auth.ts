@@ -6,6 +6,7 @@ import { addOAuthServerContext, APIError, createAuthMiddleware, getIP, getOAuthS
 import { admin } from 'better-auth/plugins'
 import { isIP } from 'node:net'
 import { eq } from 'drizzle-orm'
+import { SESSION_MAX_IDLE_MS, SESSION_REFRESH_MS } from '../../shared/rules/session.ts'
 import { displayNameSchema } from '../../shared/domain/schemas.ts'
 import { newId } from '../../shared/domain/ids.ts'
 import { type Db, getDb } from '../_db/client.ts'
@@ -131,6 +132,9 @@ function configure(opts: { db: Db; env: ServerEnv; now: () => Date }) {
     account: { accountLinking: { allowDifferentEmails: true, requireLocalEmailVerified: true } },
     // A callback that cannot return to the screen it started from (used or expired state) lands on Sign in.
     onAPIError: { errorURL: new URL(SIGN_IN_ERROR_PATH, env.authUrl).href },
+    // A session not used for 24 h expires, and every use after the first hour renews it (sliding), SPEC §6.1. The app
+    // itself signs a person out after 1 h without activity (src/data/idle.ts); this is the cap for a device that is gone.
+    session: { expiresIn: SESSION_MAX_IDLE_MS / 1000, updateAge: SESSION_REFRESH_MS / 1000 },
     plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] })],
     rateLimit: { enabled: true, storage: 'database', customRules: customRules() },
     advanced: {
