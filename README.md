@@ -68,7 +68,7 @@ npm run dev          # http://localhost:5173 (Vite plus the api/ routes)
 - **Listing:** a Prompt, a Code post or a project (a link to a GitHub repo) gets a **List in the market** switch in the composer, and **List in the market**, **Edit listing** and **Remove from the market** in the post's more menu. Only the author lists. A listing is the post itself, so removing it keeps the post.
 - **Reputation:** members save, rate (1 to 5 stars, with an optional review) and use listings; nobody can save, rate or count as a use of their own. The average shows from 3 ratings ("New" before that). **Popular in the market** (a side card from 1120 px) shows the listings saved most in the last 30 days.
 - **Search:** by title, tags, notes and the prompt or code text, in English and Hebrew, with or without niqqud, plus categories, tags and four sorts. It uses `pg_trgm` on Postgres (the migration `0007_code_market` creates the extension).
-- **Production:** after a deploy that adds a migration, the owner runs `npm run db:migrate -- --remote` first and checks the output says "remote". `npm run db:seed` adds the market seed (11 listings).
+- **Production:** after a deploy that adds a migration, the owner runs `npm run db:migrate -- --remote` **before** pushing the code, and checks that the output names the remote (Neon) database. `npm run db:seed` adds the market seed (11 listings).
 - Design: `docs/superpowers/specs/2026-12-11-code-market-design.md`; the tables: `docs/DB-ARCHITECTURE.md` §4.9; as built: `docs/SPEC.md` §6.15.
 
 ## Hosting (for the owner)

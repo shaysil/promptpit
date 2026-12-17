@@ -50,7 +50,7 @@ Within A (spec author's call): **writes go over HTTP, the socket only pushes.** 
 
 ### 1. Navigation and routes (amends §6.1)
 - **Messages** becomes a sixth navigation item (lucide `MessageCircle`), placed after People: Feed, People, Messages, **Post**, Alerts, Profile. It is in the phone tab bar and the 640+ top bar, with its own unread badge on `--brand`. The badge counts conversations with unread messages, not counting muted ones. The phone tab bar gets 6 equal columns with 44 px targets. *As built:* top-bar items are at least 64 px wide below 768 px and 76 × 60 px from 768 px, because six items do not fit a 640 px bar otherwise; the badge reads "99+" above 99.
-- **Floating chat dock** (≥ 1120 px only): see §3. The chat bubble that sits in the dock's rail is specified in UX-spec §6 (`2026-12-16-chat-bubble-and-reactions-design.md`).
+- **Floating chat dock** (≥ 1120 px only): see §3.
 
 | Route | Screen |
 |---|---|
@@ -72,6 +72,7 @@ Within A (spec author's call): **writes go over HTTP, the socket only pushes.** 
 ### 3. The floating chat dock (≥ 1120 px)
 - It sits along the bottom at the inline-end. The **Messages** nav item (the top-bar item, off the chat pages) opens a compact conversation list popover ("Recent chats", with "See all in Messages"). Choosing a row opens a **chat window** (about 328 × 440, white card, shadow) docked at the bottom. Up to **3 open windows** fit side by side. Opening a fourth collapses the oldest into a **chat head** (avatar bubble with an unread badge and a presence dot) stacked beside them; the dock keeps at most 8 chats. Each window has minimize, "Open full page" (`/messages/:id`; it closes the window) and close (the focus moves to the next window, else the next head, else the Messages item). *As built:* a dock entry is a conversation id or `to:<handle>` (a friend's unsent thread, replaced by the conversation after the first send, taking the draft with it); a window uses the same thread body as the page (`ThreadBody`), so edits, images, code, typing and queued sends work in it; an image opened in a window carries its conversation in the overlay (`?view=image&msg=<id>&conv=<id>`).
 - The dock persists across page changes. It adds no history entries (it isn't modal) and is hidden on `/messages*` (the page is already showing chats). Its open windows are UI preferences, kept in device storage (`pp.ui`, `dock`) **per account** (another account sees an empty dock; sign-out clears it), and other tabs follow through the storage event.
+- **Chat bubble:** a round launcher in the dock's rail (from 1120 px) that opens the list of chats; specified in UX-spec §6 (`2026-12-16-chat-bubble-and-reactions-design.md`).
 - Keyboard: windows are `role="dialog"`, `aria-modal="false"`, labelled by the conversation name. Focus moves into a window when it opens (to the message box), and Escape minimizes it and focuses its head. They are not focus traps. A window asked for while the dock was hidden does not take the focus when the dock returns. "Read" in a dock window needs the focus inside that window.
 - An incoming message in a conversation that isn't open does **not** pop a window. It updates the badge and the head.
 
