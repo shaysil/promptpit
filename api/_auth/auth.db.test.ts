@@ -8,9 +8,10 @@ import { fakeProvider, socialFlow, TEST_OAUTH } from '../_test/oauth.ts'
 import { cookieOf, createTestApp, type TestApp } from '../_test/request.ts'
 import { WS_CLOSE } from '../../shared/rules/realtime.ts'
 import { recordingPublisher } from '../_realtime/publisher.ts'
+import { SESSION_MAX_IDLE_MS, SESSION_REFRESH_MS } from '../../shared/rules/session.ts'
 import { RATE_LIMIT_RULES } from './auth.ts'
 import * as lockout from './lockout.ts'
-import { getSessionUser, requireAdmin, requireMember, requireSession, withSession } from './session.ts'
+import { findSession, getSessionUser, requireAdmin, requireMember, requireSession, withSession } from './session.ts'
 
 type Handle = Awaited<ReturnType<typeof createTestDb>>
 let handle: Handle
@@ -31,6 +32,69 @@ const body = async <T = Record<string, unknown>>(response: Response): Promise<T>
 const errorOf = async (response: Response) => (await body<{ error: { code: string; message: string; reason?: string } }>(response)).error
 const userCount = async () => (await db().select().from(user)).length
 const NOW = new Date('2026-12-07T12:00:00.000Z')
+
+describe('session lifetime (SPEC §6.1, AU.1)', () => {
+  const signedUp = async () => {
+    const res = await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io', password: 'longenough', inviteCode: 'cohort-7' })
+    expect(res.status).toBe(200)
+    return cookieOf(res)
+  }
+  const sessionRow = async () => (await db().select().from(session))[0]!
+
+  it('gives a new session 24 h from now, and a cookie of the same length', async () => {
+    const before = Date.now()
+    const res = await app.signUp({ name: 'Maya Rosen', email: 'maya@x.io', password: 'longenough', inviteCode: 'cohort-7' })
+    const row = await sessionRow()
+    expect(row.expiresAt.getTime() - before).toBeGreaterThanOrEqual(SESSION_MAX_IDLE_MS - 5_000)
+    expect(row.expiresAt.getTime() - Date.now()).toBeLessThanOrEqual(SESSION_MAX_IDLE_MS)
+    const line = res.headers.getSetCookie().find((l) => l.includes('session_token'))!
+    expect(line).toMatch(new RegExp(`Max-Age=${SESSION_MAX_IDLE_MS / 1000}\\b`, 'i'))
+  })
+
+  it('moves the expiry forward when get-session reads it more than the refresh age after its last update', async () => {
+    const cookie = await signedUp()
+    const stale = new Date(Date.now() - SESSION_REFRESH_MS - 60_000)
+    await db().update(session).set({ updatedAt: stale, expiresAt: new Date(stale.getTime() + SESSION_MAX_IDLE_MS) })
+    const old = (await sessionRow()).expiresAt.getTime()
+    const read = await app.authFetch('/api/auth/get-session', { cookie })
+    expect(read.status).toBe(200)
+    expect((await sessionRow()).expiresAt.getTime()).toBeGreaterThan(old)
+    expect((await sessionRow()).expiresAt.getTime() - Date.now()).toBeGreaterThan(SESSION_MAX_IDLE_MS - 60_000)
+  })
+
+  it('does not move it for a data-route read (getSessionUser), so polling never keeps a session alive', async () => {
+    const cookie = await signedUp()
+    const stale = new Date(Date.now() - SESSION_REFRESH_MS - 60_000)
+    await db().update(session).set({ updatedAt: stale, expiresAt: new Date(stale.getTime() + SESSION_MAX_IDLE_MS) })
+    const old = (await sessionRow()).expiresAt.getTime()
+    const me = await getSessionUser(new Request('http://localhost/x', { headers: { cookie } }), app.auth)
+    expect(me).not.toBeNull()
+    expect((await sessionRow()).expiresAt.getTime()).toBe(old)
+  })
+
+  it("does not move it for the socket's own check (disableRefresh), so a socket never keeps a session alive", async () => {
+    const cookie = await signedUp()
+    const stale = new Date(Date.now() - SESSION_REFRESH_MS - 60_000)
+    await db().update(session).set({ updatedAt: stale, expiresAt: new Date(stale.getTime() + SESSION_MAX_IDLE_MS) })
+    const old = (await sessionRow()).expiresAt.getTime()
+    await findSession(new Headers({ cookie }), app.auth, { disableRefresh: true })
+    expect((await sessionRow()).expiresAt.getTime()).toBe(old)
+  })
+
+  it('does not move it when the session was updated within the refresh age', async () => {
+    const cookie = await signedUp()
+    const before = (await sessionRow()).expiresAt.getTime()
+    await app.authFetch('/api/auth/get-session', { cookie })
+    expect((await sessionRow()).expiresAt.getTime()).toBe(before)
+  })
+
+  it('refuses a session unused for more than 24 h', async () => {
+    const cookie = await signedUp()
+    await db().update(session).set({ expiresAt: new Date(Date.now() - 1000) })
+    const read = await app.authFetch('/api/auth/get-session', { cookie })
+    expect(await body(read)).toBeNull()
+  })
+})
 
 describe('sign-up', () => {
   it('creates the account, a session cookie, a profile, alert prefs and a hashed password', async () => {

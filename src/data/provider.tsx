@@ -5,6 +5,7 @@ import { createHttpDataLayer } from './http/layer'
 import { keys } from './http/keys'
 import { once, prefetch, whenIdle } from '@/lib/deferred'
 import type { Realtime } from './realtime'
+import { startIdleWatch } from './idle'
 import { socketUrl } from './realtime-cache'
 import type { DataLayer } from './repos'
 
@@ -70,6 +71,15 @@ function RealtimeHost({ layer, children }: { layer: DataLayer; children: ReactNo
         },
       )
     void begin()
+    // Sign out after 1 h without activity (SPEC §6.1, src/data/idle.ts).
+    const stopIdle = startIdleWatch({
+      signOut: () => layer.session.signOut(),
+      expire: () => layer.session.expire?.(),
+      keepAlive: () => {
+        layer.session.stale?.()
+        layer.session.current().catch(() => {})
+      },
+    })
     // The chat code (the Messages badge, a thread) loads at its first call; fetching it when idle makes that call quick.
     const cancelIdle = whenIdle(() => {
       prefetch(() => import('./http/chat'))
@@ -79,6 +89,7 @@ function RealtimeHost({ layer, children }: { layer: DataLayer; children: ReactNo
     })
     return () => {
       live = false
+      stopIdle()
       cancelIdle()
       stopWaiting?.()
       started?.stop()

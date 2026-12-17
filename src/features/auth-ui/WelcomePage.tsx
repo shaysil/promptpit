@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { useData } from '@/data'
+import { idleSignedOut, useData } from '@/data'
 import { Field, FormError, PasswordField, SubmitButton, useFieldErrors } from './form'
 import { ForgotPasswordNote } from './ForgotPasswordNote'
 import { safeNext, withNext } from './safe-next'
@@ -32,6 +32,8 @@ export function WelcomePage() {
     () => undefined,
     (provider) => session.startSocial(provider, { next }),
   )
+  // Read once: the flag goes when someone signs in, and the notice goes with this page.
+  const [idleNotice] = useState(idleSignedOut)
   const busy = form.pending || social.pending
   const createPath = withNext('/welcome/create', next)
 
@@ -41,6 +43,11 @@ export function WelcomePage() {
     <>
       <title>{`${t('auth.welcome.title')} | ${t('app.name')}`}</title>
       <SignInHeader title={t('auth.welcome.title')} tagline={t('auth.welcome.tagline')} />
+      {idleNotice ? (
+        <p role="status" className="m-0 mb-4 rounded-panel bg-surface p-3 text-meta">
+          {t('auth.idleSignedOut')}
+        </p>
+      ) : null}
       <form
         noValidate
         onSubmit={(event) => {

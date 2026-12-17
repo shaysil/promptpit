@@ -8,7 +8,20 @@ import { keys } from './http/keys'
 import type { SocketLike } from './realtime'
 import { createHttpDataLayer } from './http/layer'
 import { DataProvider, useData, useRealtime } from './provider'
+import type { IdleHooks } from './idle'
 import type { DataLayer } from './repos'
+
+const idle = vi.hoisted(() => ({ hooks: undefined as IdleHooks | undefined }))
+vi.mock('./idle', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./idle')>()
+  return {
+    ...real,
+    startIdleWatch: (hooks: IdleHooks) => {
+      idle.hooks = hooks
+      return real.startIdleWatch(hooks)
+    },
+  }
+})
 
 const wrapperFor = (layer?: DataLayer) => {
   const queryClient = new QueryClient()
@@ -185,5 +198,44 @@ describe('the live socket', () => {
     await new Promise((r) => setTimeout(r, 30))
     expect(FakeSocket.all).toHaveLength(1)
     fetchSpy.mockRestore()
+  })
+})
+
+describe('the idle sign-out (AU.1)', () => {
+  const setup = () => {
+    idle.hooks = undefined
+    const queryClient = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <DataProvider>{children}</DataProvider>
+      </QueryClientProvider>
+    )
+    return { queryClient, wrapper }
+  }
+
+  it('starts the watch while someone is signed in, wired to the real session: expire drops it here, signOut asks the server', async () => {
+    const calls: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${new URL(String(input), 'http://localhost').pathname}`)
+      return Response.json({ success: true })
+    })
+    try {
+      const { queryClient, wrapper } = setup()
+      renderHook(() => useConnectionState(), { wrapper })
+      expect(idle.hooks).toBeUndefined()
+      await act(async () => void queryClient.setQueryData(keys.session, INFO))
+      await waitFor(() => expect(idle.hooks).toBeDefined())
+
+      await act(async () => idle.hooks!.expire())
+      expect(queryClient.getQueryData(keys.session)).toBeNull()
+      expect(calls).not.toContain('POST /api/auth/sign-out')
+
+      await act(async () => void queryClient.setQueryData(keys.session, INFO))
+      await act(() => idle.hooks!.signOut())
+      expect(calls).toContain('POST /api/auth/sign-out')
+      expect(queryClient.getQueryData(keys.session)).toBeNull()
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })

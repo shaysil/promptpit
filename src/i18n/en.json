@@ -507,6 +507,7 @@
       "tagline": "Share your prompts and the projects you built with your cohort.",
       "noAccount": "No account yet?"
     },
+    "idleSignedOut": "You were signed out after 1 hour without activity.",
     "email": "Email",
     "password": "Password",
     "showPassword": "Show password",

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { useSession, wasSignedIn } from '@/data'
+import { idleSignedOut, useSession, wasSignedIn } from '@/data'
 import { safeNext, withNext } from './safe-next'
 import { clearSigningOut, isSigningOut } from './sign-out-intent'
 import { LoadingScreen } from './LoadingScreen'
@@ -47,7 +47,7 @@ export function RequireSession({ children, whileLoading }: { children: ReactNode
   }
 
   const here = location.pathname + location.search
-  if (data === null) return <Navigate replace to={isSigningOut() ? '/welcome' : withNext('/welcome', here)} />
+  if (data === null) return <Navigate replace to={isSigningOut() || idleSignedOut() ? '/welcome' : withNext('/welcome', here)} />
 
   const onboarding = location.pathname.replace(/\/+$/, '') === '/onboarding'
   if (!data.onboarded && !onboarding) return <Navigate replace to={withNext('/onboarding', here)} />

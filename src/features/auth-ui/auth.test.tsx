@@ -15,6 +15,7 @@ import { initI18n } from '@/i18n'
 
 let auth: ReturnType<typeof fakeAuth>
 let seen: Seen[]
+const IDLE = 'You were signed out after 1 hour without activity.'
 const OFFLINE = "You're offline. Try again when you're back online."
 
 beforeAll(async () => {
@@ -174,6 +175,116 @@ describe('route guard', () => {
   it('sends a signed-in visitor of /welcome to the feed', async () => {
     const { url } = open('/welcome')
     await heading('Feed')
+    expect(url()).toBe('/')
+  })
+
+  it('after an idle sign-out, lands on plain /welcome (no next) with the notice', async () => {
+    const { url, layer } = open('/alerts')
+    await heading('Alerts')
+    localStorage.setItem('pp.idleOut', String(Date.now()))
+    auth.set(null)
+    await act(() => layer.session.expire?.())
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome')
+    expect(screen.getByRole('status')).toHaveTextContent(IDLE)
+  })
+
+  it('a failed idle sign-out request does not let a reload back in (the sign-out stays owed)', async () => {
+    server.use(http.post(`*${PATHS.signOut}`, () => HttpResponse.error()))
+    const first = open('/alerts')
+    await heading('Alerts')
+    // What the idle watcher does: the marker, the screen, then the request, which fails.
+    localStorage.setItem('pp.idleOut', String(Date.now()))
+    await act(async () => {
+      first.layer.session.expire?.()
+      await first.layer.session.signOut().catch(() => {})
+    })
+    await heading('Welcome to PromptPit')
+    cleanup()
+    // The cookie is still valid on the server; the next page load must not show the app.
+    server.resetHandlers()
+    server.use(...auth.handlers)
+    seen.length = 0
+    const { url } = open('/alerts')
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome')
+    await waitFor(() => expect(posts(PATHS.signOut)).toHaveLength(1))
+    expect(screen.queryByRole('heading', { level: 1, name: 'Alerts' })).toBeNull()
+  })
+
+  it('an app reopened after the idle limit never shows the feed: it asks to sign out and lands on /welcome with the notice', async () => {
+    localStorage.setItem('pp.lastActive', String(Date.now() - 3 * 3_600_000))
+    localStorage.setItem('pp.signedIn', INFO.user.id)
+    const { url } = open('/')
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome')
+    expect(screen.getByRole('status')).toHaveTextContent(IDLE)
+    expect(screen.queryByRole('heading', { level: 1, name: 'Feed' })).toBeNull()
+    // Nothing was read with the old cookie: no session read, no /me.
+    expect(seen.filter((r) => r.path === PATHS.session || r.path === PATHS.me)).toHaveLength(0)
+    await waitFor(() => expect(posts(PATHS.signOut)).toHaveLength(1))
+  })
+
+  it('opened offline after the idle limit, shows the notice and not the shell', async () => {
+    localStorage.setItem('pp.lastActive', String(Date.now() - 3 * 3_600_000))
+    localStorage.setItem('pp.signedIn', INFO.user.id)
+    onlineManager.setOnline(false)
+    open('/')
+    await screen.findByText(OFFLINE)
+    expect(screen.queryByRole('heading', { level: 1, name: 'Feed' })).toBeNull()
+  })
+
+  it('an old idle marker owes a sign-out but shows no notice and keeps next', async () => {
+    localStorage.setItem('pp.idleOut', String(Date.now() - 30 * 60_000))
+    const { url } = open('/alerts')
+    await heading('Welcome to PromptPit')
+    expect(url()).toBe('/welcome?next=%2Falerts')
+    expect(screen.queryByText(IDLE)).toBeNull()
+  })
+
+  it('Connect (from Settings) keeps the idle count and an owed sign-out; a provider sign-in clears them', async () => {
+    server.use(
+      http.post(`*${PATHS.connectStart}`, () => HttpResponse.json({ url: 'https://example.test/connect', redirect: true })),
+      http.post(`*${PATHS.socialStart}`, () => HttpResponse.json({ url: 'https://example.test/start', redirect: true })),
+    )
+    const { layer } = open('/settings')
+    await heading('Settings')
+    localStorage.setItem('pp.lastActive', '12345')
+    localStorage.setItem('pp.idleOut', '67890')
+    await layer.session.startConnect('github')
+    expect(localStorage.getItem('pp.lastActive')).toBe('12345')
+    expect(localStorage.getItem('pp.idleOut')).toBe('67890')
+    await layer.session.startSocial('github', { next: '/' })
+    expect(localStorage.getItem('pp.lastActive')).toBeNull()
+    expect(localStorage.getItem('pp.idleOut')).toBeNull()
+  })
+
+  it('a failed sign-in keeps the owed sign-out, and a sign-in waits for the owed sign-out request first', async () => {
+    auth.set(null)
+    localStorage.setItem('pp.idleOut', String(Date.now() - 3_600_000))
+    server.use(http.post(`*${PATHS.signIn}`, () => failure(401, 'unauthenticated', 'bad_credentials')))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    await fillSignIn()
+    await press('Sign in')
+    await waitFor(() => expect(alertMessage()).toHaveTextContent("That email and password don't match."))
+    expect(localStorage.getItem('pp.idleOut')).not.toBeNull()
+    const order = seen.filter((r) => r.method === 'POST').map((r) => r.path)
+    expect(order.indexOf(PATHS.signOut)).toBeGreaterThanOrEqual(0)
+    expect(order.indexOf(PATHS.signOut)).toBeLessThan(order.indexOf(PATHS.signIn))
+  })
+
+  it('a fresh sign-in is not ended by an old idle count or an owed sign-out', async () => {
+    auth.set(null)
+    localStorage.setItem('pp.lastActive', String(Date.now() - 3 * 3_600_000))
+    localStorage.setItem('pp.idleOut', String(Date.now() - 3_600_000))
+    const { url } = open('/welcome')
+    await heading('Welcome to PromptPit')
+    await fillSignIn()
+    await press('Sign in')
+    await heading('Feed')
+    expect(localStorage.getItem('pp.idleOut')).toBeNull()
+    expect(localStorage.getItem('pp.lastActive')).toBeNull()
     expect(url()).toBe('/')
   })
 
@@ -402,6 +513,25 @@ describe('/welcome', () => {
     await press('Sign in')
     await waitFor(() => expect(alertMessage()).toHaveTextContent(message))
     expectFree(screen.getByRole('button', { name: 'Sign in' }))
+  })
+
+  it('shows no idle notice for a plain visit', async () => {
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    expect(screen.queryByText(IDLE)).toBeNull()
+  })
+
+  it('shows the idle notice after an idle sign-out, until someone signs in', async () => {
+    localStorage.setItem('pp.idleOut', String(Date.now()))
+    open('/welcome')
+    await heading('Welcome to PromptPit')
+    expect(screen.getByRole('status')).toHaveTextContent(IDLE)
+    auth.set(null)
+    await fillSignIn()
+    auth.set(INFO)
+    await press('Sign in')
+    await heading('Feed')
+    expect(localStorage.getItem('pp.idleOut')).toBeNull()
   })
 
   it('asks for both fields without sending', async () => {

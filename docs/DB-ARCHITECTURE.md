@@ -98,7 +98,7 @@ erDiagram
 | Table | Purpose | Notes |
 |---|---|---|
 | `user` | account identity: name, email (unique), `role`, `banned`, `ban_reason`, `ban_expires` | never returned to other members (no email in the public `User`) |
-| `session` | session tokens | `token` unique; cascade from `user`; `impersonated_by` from the admin plugin |
+| `session` | session tokens; a session unused for 24 h expires, and a use after 1 h renews it (SPEC §6.1) | `token` unique; cascade from `user`; `impersonated_by` from the admin plugin |
 | `account` | one row per sign-in method (password, GitHub, Google) | `password` holds Better Auth's hash; OAuth tokens are never sent to the browser |
 | `verification` | short-lived verification values | index on `identifier` |
 | `rate_limit` | Better Auth's sign-in / sign-up rate limit buckets | `key` unique |
