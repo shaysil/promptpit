@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { MARKET_ROUTES, type ListingWire, type MarketCardWire } from '@shared/market-api.ts'
 import { createHttpDataLayer, DataProvider } from '@/data'
 import { OTHER, PATHS, data, record, server, sessionHandlers, type Seen } from '@/data/http/test-server'
-import { initI18n } from '@/i18n'
+import i18n, { initI18n } from '@/i18n'
 import en from '@/i18n/en.json'
 import { SideColumn } from './SideColumn'
 
@@ -83,8 +83,40 @@ describe('Popular in the market', () => {
     expect(within(region).getAllByText(/Omar/)).toHaveLength(3)
     expect(within(region).getByText('שלום עולם')).toHaveAttribute('dir', 'rtl')
     expect(within(region).getByText(/Average rating 4\.5 out of 5/)).toBeInTheDocument()
-    expect(within(region).getAllByText(en.feed.side.popularNew)).toHaveLength(2)
+    expect(within(region).getByText('New · 1 rating')).toBeInTheDocument()
+    expect(within(region).getByText(en.feed.side.popularNew)).toBeInTheDocument()
     expect(within(region).getByRole('link', { name: en.feed.side.seeMarket })).toBeInTheDocument()
+  })
+
+  it('keeps "New" under 3 ratings and adds the count for 1 and 2', async () => {
+    cards = [
+      card('p1', { ratingCount: 0 }),
+      card('p2', { ratingCount: 1, ratingSum: 5 }),
+      card('p3', { ratingCount: 2, ratingSum: 9 }),
+    ]
+    mount()
+    const region = await screen.findByRole('region', { name: en.feed.side.popular })
+    expect(within(region).getByText('New')).toBeInTheDocument()
+    expect(within(region).getByText('New · 1 rating')).toBeInTheDocument()
+    expect(within(region).getByText('New · 2 ratings')).toBeInTheDocument()
+  })
+
+  it('says the count in Hebrew with the one, two and other forms', async () => {
+    await i18n.changeLanguage('he')
+    try {
+      cards = [
+        card('p1', { ratingCount: 0 }),
+        card('p2', { ratingCount: 1, ratingSum: 5 }),
+        card('p3', { ratingCount: 2, ratingSum: 9 }),
+      ]
+      mount()
+      const region = await screen.findByRole('region', { name: 'פופולרי בשוק' })
+      expect(within(region).getByText('חדש')).toBeInTheDocument()
+      expect(within(region).getByText('חדש · דירוג אחד')).toBeInTheDocument()
+      expect(within(region).getByText('חדש · שני דירוגים')).toBeInTheDocument()
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 
   it('is hidden when the market has no listings, and so is the column', async () => {

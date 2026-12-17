@@ -6,12 +6,11 @@ import { tintFor } from '@shared/rules/avatar.ts'
 import { textDirection } from '@shared/rules/direction.ts'
 import { ratingDisplay } from '@shared/rules/market.ts'
 import { isolate } from '@/lib/bidi'
+import { firstNameOf } from '@/lib/names'
 import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
 import { cn } from '@/lib/utils'
 import { SideCard } from './SideCard'
-
-const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] ?? ''
 
 function PopularItem({ card }: { card: MarketCardWire }) {
   const { t, i18n } = useTranslation()
@@ -41,7 +40,7 @@ function PopularItem({ card }: { card: MarketCardWire }) {
                 <span className="sr-only">{t('feed.side.popularRating', { average })}</span>
               </>
             ) : (
-              <span>{t('feed.side.popularNew')}</span>
+              <span>{rating.count > 0 ? t('feed.side.popularNewCount', { count: rating.count }) : t('feed.side.popularNew')}</span>
             )}
           </span>
         </span>

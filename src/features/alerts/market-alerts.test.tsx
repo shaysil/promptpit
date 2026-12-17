@@ -1,6 +1,6 @@
 // The two market alerts (MK-spec §4): "saved" grouped like likes, "rated" with its stars and the first line of the review.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { NotificationWire } from '@shared/data-api.ts'
@@ -87,6 +87,23 @@ describe('the market alert rows', () => {
   it('says one star in the singular, and shows no stars when the rating is gone', () => {
     const one = row(wire('listing_reviewed', [omar], { stars: 1 }), [omar])
     expect(within(one).getByRole('img', { name: '1 star out of 5' })).toBeInTheDocument()
+  })
+
+  it('names the stars in Hebrew with the one, two and other forms', async () => {
+    await i18n.changeLanguage('he')
+    try {
+      const names = ['כוכב אחד מתוך 5', 'שני כוכבים מתוך 5', '4 כוכבים מתוך 5']
+      for (const [i, stars] of ([1, 2, 4] as const).entries()) {
+        const { unmount } = render(<></>)
+        unmount()
+        const li = row(wire('listing_reviewed', [omar], { stars }), [omar])
+        const img = within(li).getByRole('img', { name: names[i] })
+        expect(within(li).getByRole('link')).toHaveAttribute('aria-describedby', img.id)
+        cleanup()
+      }
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 
   it('a read alert whose rating was removed has no stars', () => {
