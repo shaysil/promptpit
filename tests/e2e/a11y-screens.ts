@@ -122,7 +122,9 @@ const withChats = (name: string, open: (c: Ctx, p: { ann: Person; bo: Person; cy
 export const MEMBER_SCREENS: Screen[] = [
   // Feed
   go('feed', '/', ({ page, t }) => Promise.all([expect(heading(page, t.feed.title)).toBeAttached(), feedReady(page)])),
-  go('feed friends', '/?tab=friends', ({ page, t }) => expect(page.getByRole('link', { name: t.feed.tab.friends })).toHaveAttribute('aria-current', 'page')),
+  // The profile card beside the feed has its own Friends link (once the member has friends), so the tab is looked up in its group.
+  go('feed friends', '/?tab=friends', ({ page, t }) =>
+    expect(page.getByRole('group', { name: t.feed.tabsLabel }).getByRole('link', { name: t.feed.tab.friends })).toHaveAttribute('aria-current', 'page')),
   go('feed filtered', '/?filter=prompts', ({ page }) => feedReady(page)),
   {
     name: 'feed filter menu open',

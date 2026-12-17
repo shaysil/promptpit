@@ -9,6 +9,9 @@ export default defineConfig({
   workers: 2,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
+  // The dev server transforms each module on its first request, and two workers share a small machine: a lazy screen
+  // can take longer than the default 5 s to show. The checks are the same; they only wait longer before they fail.
+  expect: { timeout: 10_000 },
   use: {
     baseURL: 'http://localhost:5174',
     trace: 'retain-on-failure',
