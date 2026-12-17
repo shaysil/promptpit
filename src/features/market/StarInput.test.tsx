@@ -65,15 +65,23 @@ describe('StarInput', () => {
     expect(onChange).toHaveBeenCalledTimes(2)
   })
 
+  // Owner decision 2026-12-17: the stars keep their left-to-right arrow behaviour in Hebrew (Right and Up add a star).
   it('stays left to right in Hebrew: the arrows follow the screen, not the language', async () => {
     await i18n.changeLanguage('he')
     document.documentElement.dir = 'rtl'
     const user = userEvent.setup()
     const { group } = show(1)
     expect(group).toHaveAttribute('dir', 'ltr')
+    const radios = screen.getAllByRole('radio')
     await user.tab()
     await user.keyboard('{ArrowRight}')
-    expect(screen.getAllByRole('radio')[1]).toHaveFocus()
+    expect(radios[1]).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(radios[2]).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(radios[1]).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(radios[0]).toHaveFocus()
     document.documentElement.dir = 'ltr'
     await i18n.changeLanguage('en')
   })

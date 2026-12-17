@@ -331,6 +331,9 @@
       "seeEveryone": "להצגת כולם",
       "popular": "פופולרי בשוק",
       "popularNew": "חדש",
+      "popularNewCount_one": "חדש · דירוג אחד",
+      "popularNewCount_two": "חדש · שני דירוגים",
+      "popularNewCount_other": "חדש · {{count}} דירוגים",
       "popularRating": "דירוג ממוצע {{average}} מתוך 5",
       "seeMarket": "להצגת השוק"
     }

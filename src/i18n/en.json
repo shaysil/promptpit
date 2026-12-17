@@ -313,6 +313,8 @@
       "seeEveryone": "See everyone",
       "popular": "Popular in the market",
       "popularNew": "New",
+      "popularNewCount_one": "New · {{count}} rating",
+      "popularNewCount_other": "New · {{count}} ratings",
       "popularRating": "Average rating {{average}} out of 5",
       "seeMarket": "See the market"
     }

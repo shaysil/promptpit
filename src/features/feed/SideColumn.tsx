@@ -16,6 +16,7 @@ import type { User } from '@/data/types'
 import { useAuthor } from '@/features/post-card/useAuthor'
 import { isolate } from '@/lib/bidi'
 import { useFirstContentShown } from '@/lib/first-content'
+import { firstNameOf } from '@/lib/names'
 import { openExternal } from '@/lib/openExternal'
 import { TINT_BG } from '@/lib/tints'
 import { useUiDir } from '@/lib/useUiDir'
@@ -28,9 +29,6 @@ import { homeHref } from './params'
 const LIVE_ROWS = 3
 const POPULAR_ROWS = 3
 const SUGGESTED = 3
-
-/** "Maya Rosen" -> "Maya". */
-const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] ?? ''
 
 /** The live-app viewer is not built yet (M6), so a row opens the app in a new tab, as the post card does. */
 function LiveItem({ post, repo }: LiveTileEntry) {
